@@ -347,7 +347,7 @@ describe("cross-machine directed session graph", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("initiator relay leaves outbox item unacked when target machine is unreachable", () =>
+  it.effect("an initiator relay to a target machine that is unreachable is queued in the outbox", () =>
     Effect.gen(function* () {
       const { net, a, b, rbId, rcId } = yield* threeMachinesLinked
 

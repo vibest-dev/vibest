@@ -22,38 +22,55 @@ describe.concurrent("Session", () => {
       )
     })
 
-  const parkedInsert = () => {
+  const heldAdmission = () => {
     const reached = Deferred.makeUnsafe<void>()
     const go = Deferred.makeUnsafe<void>()
-    const state = { armed: false }
+    const checked = Deferred.makeUnsafe<boolean>()
+    const state = { armed: false, owner: "", inserted: false }
 
     const options: TestOptions = {
       sessionStore: (sessionStore) => ({
         ...sessionStore,
-        insertSession: (...args) =>
+        runByRequest: (...args) =>
           state.armed
             ? Deferred.succeed(reached, undefined).pipe(
                 Effect.andThen(Deferred.await(go)),
-                Effect.andThen(sessionStore.insertSession(...args)),
+                Effect.andThen(sessionStore.runByRequest(...args)),
               )
-            : sessionStore.insertSession(...args),
+            : sessionStore.runByRequest(...args),
+        insertSession: (...args) =>
+          sessionStore.insertSession(...args).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                state.inserted = state.armed
+              }),
+            ),
+          ),
+        othersLiveInDirectory: (id) =>
+          (state.armed && id === state.owner ? Deferred.succeed(checked, state.inserted) : Effect.void).pipe(
+            Effect.andThen(sessionStore.othersLiveInDirectory(id)),
+          ),
       }),
     }
 
     return {
       options,
-      arm: Effect.sync(() => {
-        state.armed = true
-      }),
+      arm: (owner: string) =>
+        Effect.sync(() => {
+          state.armed = true
+          state.owner = owner
+        }),
       reached: Deferred.await(reached),
       release: Deferred.succeed(go, undefined).pipe(Effect.asVoid),
+      checkedBeforeRelease: Deferred.await(checked).pipe(
+        Effect.as(true),
+        Effect.raceFirst(TestClock.withLive(Effect.sleep("1 second")).pipe(Effect.as(false))),
+      ),
+      sawBorrower: Deferred.await(checked),
     }
   }
 
-  const parked = parkedInsert()
-
-  test(
-    "owner archive cannot delete a clean worktree while run --worktree is admitted",
+  const archiveDuringAdmission = (borrowThroughExited: boolean) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -61,48 +78,52 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
       const worktree = yield* sessionWorktree(owner.id)
-      yield* parked.arm
+      let through = owner.id
+
+      if (borrowThroughExited) {
+        const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
+        yield* until(
+          owner.sessionStore.getSession(mid.id),
+          (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
+        )
+        yield* herdr.runtime.close({ id: (yield* herdr.agent(mid.id))!.terminal })
+        yield* owner.sessionStore.endProcess(mid.id, "exited")
+        yield* owner.sessionStore.setStatus(mid.id, "unknown")
+        through = mid.id
+      }
+
+      const held = borrowThroughExited ? heldThroughExited : heldThroughOwner
+      yield* held.arm(owner.id)
       const cwd = yield* processes.holdCwd()
       const split = yield* herdr.hold("open")
-      const reset = Effect.all([cwd.release(), split.release(), parked.release], { discard: true }).pipe(Effect.ignore)
+      const reset = Effect.all([cwd.release(), split.release(), held.release], { discard: true }).pipe(Effect.ignore)
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id }))
-
-        yield* parked.reached
-        const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
-
-        const listed = yield* Effect.race(
-          cwd.reached.pipe(Effect.as(true)),
-          TestClock.withLive(Effect.sleep("2 seconds")).pipe(Effect.as(false)),
+        const starting = yield* Effect.forkChild(
+          owner.sessions.run({ ...(yield* runInput(repo)), worktree: through, request: "borrow" }),
         )
 
-        if (listed) {
-          yield* parked.release
-          yield* until(sessionsInDirectory(owner.id), (rows) => rows.length === 1)
-          yield* cwd.release()
-          const archived = (yield* Fiber.join(archiving))!
-          const exists = yield* fs.exists(worktree)
-          assert.fail(
-            "archive listed no borrower then removed the tree after admit: worktree=" +
-              archived.worktree +
-              " exists=" +
-              String(exists),
-          )
-        }
-
-        assert.isUndefined(archiving.pollUnsafe())
-        yield* parked.release
-        yield* until(sessionsInDirectory(owner.id), (rows) => rows.length === 1)
+        yield* held.reached
+        const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
+        yield* TestClock.adjust("30 seconds")
+        assert.isFalse(yield* held.checkedBeforeRelease, "archive read the directory's sessions during the admission")
+        yield* held.release
+        yield* cwd.reached
         yield* cwd.release()
         const archived = (yield* Fiber.join(archiving))!
+        assert.isTrue(yield* held.sawBorrower)
         assert.strictEqual(archived.worktree, "kept")
-        assert.include(archived.reasons.join("\n"), (yield* sessionsInDirectory(owner.id))[0]!.id)
         assert.isTrue(yield* fs.exists(worktree))
         yield* split.release()
         yield* Fiber.join(starting)
       }).pipe(Effect.ensuring(reset))
-    }),
-    parked.options,
+    })
+
+  const heldThroughOwner = heldAdmission()
+
+  test(
+    "an archive waits for a run --worktree admission that holds the directory, then keeps the tree for it",
+    archiveDuringAdmission(false),
+    heldThroughOwner.options,
   )
 
   test(
@@ -136,65 +157,12 @@ describe.concurrent("Session", () => {
     }),
   )
 
-  const parkedAtInsert = parkedInsert()
+  const heldThroughExited = heldAdmission()
 
   test(
-    "run --worktree of an exited session takes the directory's lock, so another archive cannot delete the tree",
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const herdr = yield* FakeRuntime
-      const processes = yield* FakeProcesses
-      const repo = yield* makeRepository
-      const owner = yield* idleSession(repo)
-      const worktree = yield* sessionWorktree(owner.id)
-      const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
-      yield* until(
-        owner.sessionStore.getSession(mid.id),
-        (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
-      )
-      const midPane = (yield* herdr.agent(mid.id))!.terminal
-      yield* herdr.runtime.close({ id: midPane })
-      yield* owner.sessionStore.endProcess(mid.id, "exited")
-      yield* owner.sessionStore.setStatus(mid.id, "unknown")
-      yield* parkedAtInsert.arm
-      const cwd = yield* processes.holdCwd()
-      const split = yield* herdr.hold("open")
-
-      const reset = Effect.all([cwd.release(), split.release(), parkedAtInsert.release], { discard: true }).pipe(
-        Effect.ignore,
-      )
-
-      yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: mid.id }))
-        yield* parkedAtInsert.reached
-        const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
-
-        const listed = yield* Effect.race(
-          cwd.reached.pipe(Effect.as(true)),
-          TestClock.withLive(Effect.sleep("2 seconds")).pipe(Effect.as(false)),
-        )
-
-        if (listed) {
-          yield* parkedAtInsert.release
-          yield* until(sessionsInDirectory(owner.id), (rows) =>
-            rows.some((s) => s.id !== mid.id && exitedAt(s) === null),
-          )
-          yield* cwd.release()
-          const archived = (yield* Fiber.join(archiving))!
-          assert.fail("owner archive listed before the join insert and removed the tree: worktree=" + archived.worktree)
-        }
-
-        yield* parkedAtInsert.release
-        yield* until(sessionsInDirectory(owner.id), (rows) => rows.some((s) => s.id !== mid.id))
-        yield* cwd.release()
-        const archived = (yield* Fiber.join(archiving))!
-        assert.strictEqual(archived.worktree, "kept")
-        assert.isTrue(yield* fs.exists(worktree))
-        yield* split.release()
-        yield* Fiber.join(starting)
-      }).pipe(Effect.ensuring(reset))
-    }),
-    parkedAtInsert.options,
+    "run --worktree through an exited session holds the same directory, so the owner's archive waits and keeps the tree",
+    archiveDuringAdmission(true),
+    heldThroughExited.options,
   )
 
   test(
