@@ -5,7 +5,7 @@ mod server;
 
 use std::path::PathBuf;
 
-use vibest_api::types::{HarnessListResponse, endpoints};
+use vibest_api::types::{HarnessListResponse, HarnessStatus, endpoints};
 use vibest_api::{Client, vibest_home};
 
 use crate::ask::{TerminalUi, Ui};
@@ -153,9 +153,10 @@ pub async fn choose_harness(
         .await
         .map_err(|error| error.to_string())?;
     let usable: Vec<String> = rows
+        .data
         .into_iter()
-        .filter(|row| row.problem.is_none())
-        .map(|row| row.harness)
+        .filter(|row| row.status == HarnessStatus::Available)
+        .map(|row| row.id)
         .collect();
 
     if usable.len() == 1 {

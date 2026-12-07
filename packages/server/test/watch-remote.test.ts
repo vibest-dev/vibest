@@ -6,6 +6,7 @@ import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { WatchLagged } from "@vibest/protocol/errors"
+import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
@@ -14,6 +15,7 @@ import { remoteHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import type { HarnessInfo } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
@@ -93,12 +95,20 @@ const remoteProject = (id: string) => ({
   openAttentionCount: 0,
 })
 
-const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup)
+const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup).add(HarnessGroup)
+
+const remoteHarness = (listedAt: number): HarnessInfo => ({
+  id: "pi",
+  binary: "pi",
+  status: { type: "available" },
+  listing: { type: "listed", listedAt },
+})
 
 const fakeRemoteSocket = (options: {
   readonly protocol: number
   readonly version: string
   readonly remoteWatch?: boolean
+  readonly harnesses?: () => ReadonlyArray<HarnessInfo>
   readonly id?: string
   readonly watch?: () => Stream.Stream<WatchEvent, WatchLagged>
 }) =>
@@ -113,7 +123,9 @@ const fakeRemoteSocket = (options: {
           Effect.succeed({
             version: options.version,
             protocol: options.protocol,
-            capabilities: { ...(options.remoteWatch === true && { remoteWatch: true }) },
+            capabilities: {
+              ...(options.remoteWatch === true && { remoteWatch: true }),
+            },
           }),
         )
         .handle("daemon.stop", () => Effect.die("unused"))
@@ -138,6 +150,15 @@ const fakeRemoteSocket = (options: {
       handlers.handle("watch.subscribe", () => Effect.succeed(options.watch ? options.watch() : Stream.never)),
     )
 
+    const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
+      handlers
+        .handle("harness.list", () => Effect.sync(() => ({ data: options.harnesses?.() ?? [] })))
+        .handle("harness.get", () => Effect.die("unused"))
+        .handle("harness.models", () => Effect.die("unused"))
+        .handle("harness.setup", () => Effect.die("unused"))
+        .handle("harness.install", () => Effect.die("unused")),
+    )
+
     const noopMiddleware = Layer.mergeAll(
       Layer.succeed(AdmissionMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
@@ -147,7 +168,7 @@ const fakeRemoteSocket = (options: {
     )
 
     const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
-      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, watchHandlers)),
+      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, watchHandlers, harnessHandlers)),
       Layer.provide(CallerGuardsLive),
       Layer.provide(noopMiddleware),
     )
@@ -536,6 +557,68 @@ describe("Watch with remote machines", () => {
           `ProjectRemoved ${p3}`,
           "MachineRemoved",
         ])
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "a remote machine's harness rows reach the watch stream tagged with machine: read on connect, relayed as they change, none while it is away, read again on reconnect",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* makeStack(net)
+        let reads = 0
+        let watches = 0
+
+        const remote = yield* fakeRemoteSocket({
+          protocol: PROTOCOL,
+          version: "0.0.2-dev",
+          remoteWatch: true,
+          harnesses: () => [remoteHarness(++reads)],
+          watch: () => {
+            watches++
+            const snapshot = Listing.WatchEvents.Snapshot({ projects: [], sessions: [], machines: [] })
+
+            return watches === 1
+              ? Stream.concat(
+                  Stream.make(snapshot, Listing.WatchEvents.Harness({ harness: remoteHarness(100) })),
+                  Stream.never,
+                )
+              : Stream.concat(Stream.make(snapshot), Stream.never)
+          },
+        })
+
+        net.route("hb-host", remote.socket)
+        const seen: Array<WatchEvent> = []
+        yield* a.cli(a.raw["server.watch"]["watch.subscribe"]({})).pipe(
+          Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+          Effect.forkScoped,
+        )
+
+        const harnessRows = Effect.sync(() =>
+          seen.flatMap((e) =>
+            Predicate.isTagged(e, "Harness") && e.harness.listing.type === "listed"
+              ? [`${e.machine} ${e.harness.id} ${e.harness.listing.listedAt}`]
+              : [],
+          ),
+        )
+
+        const machineState = (state: string) =>
+          Effect.sync(() =>
+            seen.some((e) => Predicate.isTagged(e, "Machine") && e.machine.name === "hb" && e.machine.state === state),
+          )
+
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: "hb-host" } }))
+        yield* untilVirtual(harnessRows, (rows) => rows.length === 2)
+        assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100"])
+
+        net.fail("hb-host", 255, "ssh: connect to host hb-host port 22: Connection refused")
+        yield* net.cutAll("hb-host")
+        yield* untilVirtual(machineState("unreachable"), (ok) => ok)
+        assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100"])
+
+        net.route("hb-host", remote.socket)
+        yield* untilVirtual(harnessRows, (rows) => rows.length === 3)
+        assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100", "hb pi 2"])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

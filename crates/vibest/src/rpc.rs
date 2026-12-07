@@ -649,12 +649,12 @@ mod tests {
             ),
             (
                 404,
-                r#"{"_tag":"UnknownMachine","machine":"box","machines":[]}"#,
+                r#"{"_tag":"UnknownMachine","machine":"box","machines":[],"message":"unknown machine \"box\"; none is added (vibest machine add)"}"#,
                 "UnknownMachine: unknown machine \"box\"; none is added (vibest machine add)",
             ),
             (
                 404,
-                r#"{"_tag":"UnknownMachine","machine":"box","machines":["mini","studio"]}"#,
+                r#"{"_tag":"UnknownMachine","machine":"box","machines":["mini","studio"],"message":"unknown machine \"box\"; machines: mini, studio"}"#,
                 "UnknownMachine: unknown machine \"box\"; machines: mini, studio",
             ),
             (

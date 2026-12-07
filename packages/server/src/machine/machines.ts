@@ -766,7 +766,7 @@ const make = Effect.gen(function* () {
     const row = yield* remoteStore.machineNamed(name)
 
     if (row === undefined)
-      return yield* new UnknownMachine({
+      return yield* UnknownMachine.of({
         machine: name,
         machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
@@ -914,7 +914,7 @@ const make = Effect.gen(function* () {
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))
-        return yield* new UnknownMachine({
+        return yield* UnknownMachine.of({
           machine: name,
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })

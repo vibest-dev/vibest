@@ -333,10 +333,10 @@ async fn onboard_and_harness_setup_apply_diff_only_on_y_and_refuse_non_interacti
             }
             ("GET", "/api/harness") => (
                 200,
-                json!([
-                    { "harness": "claude", "binary": "claude", "problem": null, "models": [] },
-                    { "harness": "pi", "binary": "pi", "problem": null, "models": [] }
-                ])
+                json!({ "data": [
+                    { "id": "claude", "binary": "claude", "status": { "type": "available" }, "listing": { "type": "pending" } },
+                    { "id": "pi", "binary": "pi", "status": { "type": "available" }, "listing": { "type": "pending" } }
+                ] })
                 .to_string(),
             ),
             _ => (404, "{}".to_string()),
@@ -494,7 +494,7 @@ async fn connect_server_pings_without_caller_headers_and_does_not_swallow_http_e
                     "/api/daemon/ping" => {
                         json!({ "protocol": PROTOCOL, "version": vibest::VERSION }).to_string()
                     }
-                    "/api/harness" => "[]".to_string(),
+                    "/api/harness" => r#"{"data":[]}"#.to_string(),
                     _ => "{}".to_string(),
                 };
                 let resp = format!(

@@ -38,6 +38,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     available: (id) => Effect.succeed(installed.includes(id)),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
+    listing: () => Effect.die("unused"),
     setup: () => Effect.die("unused"),
     install: () => Effect.die("unused"),
     version: () => Effect.succeed(undefined),

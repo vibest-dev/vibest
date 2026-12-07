@@ -67,7 +67,8 @@ with no project is a new project, always. A checkout that moved is moved only by
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
-folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memories/, artifacts/). `vibest ls` and the other
+folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). On start, and again
+when a session starts, vibestd folds a leftover `memories/` into `memory/` and removes it: a rename when `memory/` is absent, otherwise each file moves to the same path, an identical file is dropped, and a differing file is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`. `vibest ls` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
@@ -84,11 +85,11 @@ and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`),
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
-files. The system prompt loads the curated index `memories/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
+files. The system prompt loads the curated index `memory/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
 on a line boundary, with an explicit warning when truncated to compact under 70 lines) rather than enumerating
-`memories/*.md`; topic files in `memories/` are read and searched on demand with file tools, and saving or updating a memory maintains both `memories/<name>.md`
-and its one-line entry in `memories/MEMORY.md` (updating or removing stale entries instead of only appending). When
-`memories/MEMORY.md` does not exist yet and `.md` files exist in `memories/`, vibest bootstraps `memories/MEMORY.md`
+`memory/*.md`; topic files in `memory/` are read and searched on demand with file tools, and saving or updating a memory maintains both `memory/<name>.md`
+and its one-line entry in `memory/MEMORY.md` (updating or removing stale entries instead of only appending). When
+`memory/MEMORY.md` does not exist yet and `.md` files exist in `memory/`, vibest bootstraps `memory/MEMORY.md`
 once, sorted by `mtime` descending (deterministic tie-breaker by path), stopping at 70 lines and 5,600 bytes with each
 line built from the file's frontmatter `description` (one `description:` line, not a folded YAML block) or first
 non-empty line and clipped to 150 characters.
