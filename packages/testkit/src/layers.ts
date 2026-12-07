@@ -1,6 +1,5 @@
 import { equalToReplay } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { memorySqlite, services } from "@vibest/core/fakes/bun"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
@@ -11,6 +10,8 @@ import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { memorySqlite, services } from "./bun.ts"
 
 export const platform = LayerNode.make({ name: "test/Platform", layer: services, deps: [] })
 

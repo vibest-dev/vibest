@@ -252,7 +252,7 @@ async fn attempt_run(
             .get_json(endpoints::HARNESS_LIST.path)
             .await
             .map_err(RequestedFailure::Api)?;
-        if choices.iter().any(|choice| choice.harness == prompt) {
+        if choices.data.iter().any(|choice| choice.id == prompt) {
             return Err(RequestedFailure::Validation(format!(
                 "EmptyInput: the prompt is missing: {prompt} is a harness; give the prompt after it"
             )));

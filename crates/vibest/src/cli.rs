@@ -69,7 +69,7 @@ enum Special {
     Session(SessionCommand),
     #[command(
         about = "Projects: create, clone, add, move, archive, ls",
-        long_about = "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
+        long_about = "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
         subcommand
     )]
     Project(ProjectCommand),
@@ -167,7 +167,7 @@ enum Shell {
 #[derive(Subcommand)]
 enum HarnessCommand {
     #[command(
-        about = "Each harness: its binary, whether vibest can start it, the model it runs by default (null: the harness chooses) and, when it cannot start, why. --machine lists another machine's. This is the whole machine. A repository's own harness settings can change the default model in that project; vibest does not read them"
+        about = "Each harness as JSON: id, binary, version, status (type available, or missing, outdated, setup or plugin with the message saying why it cannot start) and listing (type pending, listed with listedAt, or failed with listedAt and the message). Answers at once and never waits on model listing; vibest harness models lists the models. --machine lists another machine's. This is the whole machine"
     )]
     Ls {
         #[arg(
@@ -178,7 +178,7 @@ enum HarnessCommand {
         machine: Option<String>,
     },
     #[command(
-        about = "The models each harness accepts, as the harness reports them. Start a session with one entry's harness, provider (null: leave it out) and model"
+        about = "The models a harness accepts, as the harness reports them: id, name, default and provider when it has one. With a harness it prints that harness's list, or fails with HarnessListingFailed and the reason when its listing failed, or HarnessUnavailable when it cannot start. Without one it asks every available harness at once and prints one entry per harness: harness and data, or harness and error. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session with an entry's harness, provider and model id"
     )]
     Models {
         #[arg(help = "Only this harness")]

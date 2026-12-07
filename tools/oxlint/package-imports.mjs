@@ -63,7 +63,7 @@ const isTestFile = (file) =>
 const permits = (entry, source) =>
   entry.startsWith("=") ? source === entry.slice(1) : source === entry || source.startsWith(`${entry}/`)
 
-const specifierOf = (source) => {
+export const specifierOf = (source) => {
   if (Predicate.isString(source?.value)) return source.value
 
   if (source?.type === "TemplateLiteral" && source.expressions.length === 0) return source.quasis[0].value.cooked
@@ -74,7 +74,7 @@ const specifierOf = (source) => {
 export const packageImports = {
   create(context) {
     const file = context.filename.replaceAll("\\", "/")
-    const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/src\//.exec(file)
+    const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/(?:src|fakes)\//.exec(file)
     const allowTestkit = isTestFile(file)
 
     if (match === null && allowTestkit) return {}

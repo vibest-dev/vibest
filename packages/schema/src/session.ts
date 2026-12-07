@@ -110,15 +110,6 @@ export type HarnessId = string
 export const addPluginHint =
   "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home"
 
-export class HarnessUnavailable extends Schema.TaggedError<HarnessUnavailable>()(
-  "HarnessUnavailable",
-  {
-    harness: Schema.String,
-    message: Schema.String,
-  },
-  { httpApiStatus: 503 },
-) {}
-
 export class RuntimeUnreachable extends Schema.TaggedError<RuntimeUnreachable>()(
   "RuntimeUnreachable",
   {
@@ -283,23 +274,90 @@ export const describeRun = (s: {
 }
 
 export const HarnessModel = Schema.Struct({
-  provider: Schema.NullOr(Schema.String),
-  model: Schema.String,
+  id: Schema.String,
   name: Schema.String,
   default: Schema.Boolean,
+  provider: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "Harness.Model" })
+
+export type HarnessModel = typeof HarnessModel.Type
+
+export const HarnessStatus = Schema.Union([
+  Schema.Struct({ type: Schema.tag("available") }),
+  Schema.Struct({ type: Schema.tag("missing"), message: Schema.String }),
+  Schema.Struct({
+    type: Schema.tag("outdated"),
+    message: Schema.String,
+    update: Schema.optionalKey(Schema.Array(Schema.String)),
+  }),
+  Schema.Struct({ type: Schema.tag("setup"), message: Schema.String }),
+  Schema.Struct({ type: Schema.tag("plugin"), message: Schema.String }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.Status" }))
+
+export type HarnessStatus = typeof HarnessStatus.Type
+
+export class HarnessUnavailable extends Schema.TaggedError<HarnessUnavailable>()(
+  "HarnessUnavailable",
+  {
+    harness: Schema.String,
+    message: Schema.String,
+    status: Schema.optionalKey(HarnessStatus),
+  },
+  { httpApiStatus: 422 },
+) {}
+
+export const HarnessListingReason = Schema.Literals(["timeout", "no-list", "failed"]).annotate({
+  identifier: "Harness.ListingReason",
 })
 
-export const HarnessChoice = Schema.Struct({
-  harness: Schema.String,
+export type HarnessListingReason = typeof HarnessListingReason.Type
+
+export const HarnessListing = Schema.Union([
+  Schema.Struct({ type: Schema.tag("pending") }),
+  Schema.Struct({ type: Schema.tag("listed"), listedAt: Schema.Int }),
+  Schema.Struct({
+    type: Schema.tag("failed"),
+    reason: HarnessListingReason,
+    message: Schema.String,
+    listedAt: Schema.Int,
+    retryAt: Schema.Int,
+  }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.Listing" }))
+
+export type HarnessListing = typeof HarnessListing.Type
+
+export const HarnessInfo = Schema.Struct({
+  id: Schema.String,
   binary: Schema.String,
-  problem: Schema.NullOr(Schema.String),
-  models: Schema.Array(HarnessModel),
-  version: Schema.optional(Schema.String),
-  minVersion: Schema.optional(Schema.String),
-  update: Schema.optional(Schema.Array(Schema.String)),
-})
+  version: Schema.optionalKey(Schema.String),
+  minVersion: Schema.optionalKey(Schema.String),
+  status: HarnessStatus,
+  listing: HarnessListing,
+}).annotate({ identifier: "Harness.Info" })
 
-export type HarnessChoice = typeof HarnessChoice.Type
+export type HarnessInfo = typeof HarnessInfo.Type
+
+export class HarnessNotFound extends Schema.TaggedError<HarnessNotFound>()(
+  "HarnessNotFound",
+  {
+    harness: Schema.String,
+    harnesses: Schema.Array(Schema.String),
+    message: Schema.String,
+  },
+  { httpApiStatus: 404 },
+) {}
+
+export class HarnessListingFailed extends Schema.TaggedError<HarnessListingFailed>()(
+  "HarnessListingFailed",
+  {
+    harness: Schema.String,
+    reason: HarnessListingReason,
+    message: Schema.String,
+    listedAt: Schema.Int,
+    retryAt: Schema.Int,
+  },
+  { httpApiStatus: 502 },
+) {}
 
 export const HarnessSetup = Schema.Struct({
   harness: Schema.String,

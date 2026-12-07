@@ -106,7 +106,7 @@ fn run_validation_attachments_capability_gates_and_harness_guard() {
     assert!(!h.sentinel.exists());
 
     let _ = fs::remove_file(&h.sock);
-    let harness_list = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[]}]"#;
+    let harness_list = r#"{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}]}"#;
     let server = spawn_scripted_server(
         &h.sock,
         vec![
@@ -267,7 +267,7 @@ srv.bind(sock_path)
 srv.listen(8)
 srv.settimeout(5.0)
 
-ping_body = b'{"protocol":24,"version":"0.0.2-dev","capabilities":{"requests":true}}'
+ping_body = b'{"protocol":26,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"sessions":[],"machines":[]}'
 sub_body = b'[]'
 

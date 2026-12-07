@@ -270,9 +270,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
           },
         })
 
-        const memoriesDir = path.join(layout.project(claimed.projectId), "memories")
-        fs.mkdirSync(memoriesDir, { recursive: true })
-        fs.writeFileSync(path.join(memoriesDir, "note.md"), "Remember: single source of truth via VibestApi\n", "utf8")
+        const memoryDir = path.join(layout.project(claimed.projectId), "memory")
+        fs.mkdirSync(memoryDir, { recursive: true })
+        fs.writeFileSync(path.join(memoryDir, "note.md"), "Remember: single source of truth via VibestApi\n", "utf8")
 
         yield* cli["server.mcp"]["mcp.add"]({
           params: { server: "docs-mcp" },
@@ -323,7 +323,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           assert.deepStrictEqual(execResult.value, {
             sessionCount: 1,
             gotId: claimed.sessionId,
-            hit: "memories/note.md:1: Remember: single source of truth via VibestApi",
+            hit: "memory/note.md:1: Remember: single source of truth via VibestApi",
             skillName: "release",
             skillText: skillBody,
           })

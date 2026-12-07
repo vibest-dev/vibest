@@ -7,7 +7,6 @@ import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { services as platformServices } from "@vibest/core/fakes/bun"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -74,6 +73,7 @@ import {
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
+import { services as platformServices } from "./bun.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
 
 export const runtimeNode = fakeRuntime()

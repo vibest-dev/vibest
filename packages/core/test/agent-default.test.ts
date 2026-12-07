@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
+import { memoryPluginHost } from "@vibest/testkit/bun"
 import { Effect } from "effect"
 
 import { agentPlugin } from "../../plugin-builtins/src/agent.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
-import { memoryPluginHost } from "../fakes/bun.ts"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../fakes/harnesses.ts"
 import { Agents } from "../src/agent/registry.ts"
 import { makePlugins } from "../src/plugin.ts"

@@ -499,10 +499,22 @@ const make = Effect.gen(function* () {
 
     unlink: Effect.fn("Remote.unlink")(edgesTo("remote.unlink")),
 
-    harnesses: Effect.fn("Remote.harnesses")((machine: string, provider: string | undefined) =>
-      machines.ask(machine, (client) =>
-        client["server.harness"]["harness.list"]({ query: provider === undefined ? {} : { provider } }),
-      ),
+    harnesses: Effect.fn("Remote.harnesses")((machine: string) =>
+      machines.ask(machine, (client) => client["server.harness"]["harness.list"]({ query: {} })),
+    ),
+
+    harness: Effect.fn("Remote.harness")((machine: string, harnessID: string) =>
+      machines.ask(machine, (client) => client["server.harness"]["harness.get"]({ params: { harnessID }, query: {} })),
+    ),
+
+    harnessModels: Effect.fn("Remote.harnessModels")(
+      (machine: string, harnessID: string, provider: string | undefined) =>
+        machines.ask(machine, (client) =>
+          client["server.harness"]["harness.models"]({
+            params: { harnessID },
+            query: provider === undefined ? {} : { provider },
+          }),
+        ),
     ),
 
     clone: (machine: string | undefined, input: { readonly url: string; readonly directory?: string | undefined }) =>

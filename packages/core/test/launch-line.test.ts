@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { launchLine } from "@vibest/core/agent/launch"
 import { typedLine } from "@vibest/plugin/effect/launch"
+import * as Platform from "@vibest/testkit/bun"
 import { Effect, FileSystem, Path } from "effect"
 
-import * as Platform from "../fakes/bun.ts"
 import { tempDirectory } from "../fakes/directory.ts"
 
 const argvOf = (command: ReadonlyArray<string>, env?: Record<string, string>) =>

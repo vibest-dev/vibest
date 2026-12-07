@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { privateTmp, UserPlatform } from "@vibest/core/session/system-prompt"
+import * as Platform from "@vibest/testkit/bun"
 import { Cause, Effect, Exit, FileSystem } from "effect"
 
-import * as Platform from "../fakes/bun.ts"
 import { tempDirectory } from "../fakes/directory.ts"
 
 describe("System prompt directory", () => {

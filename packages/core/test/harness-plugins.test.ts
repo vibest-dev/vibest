@@ -6,6 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
+import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
 import { harnessesLayer } from "../fakes/harnesses.ts"
@@ -33,6 +34,7 @@ const pluginDirWith = (overrideExists: boolean) => {
   const configured = overrideExists ? explicit : path.join(root, "gone")
 
   const layer = Harness.layer.pipe(
+    Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([plain])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(

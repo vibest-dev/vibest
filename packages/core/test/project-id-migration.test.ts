@@ -10,11 +10,10 @@ import { Issue } from "@vibest/schema/issue"
 import { Layout } from "@vibest/schema/layout"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
+import { memorySqlite } from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Layer, Path } from "effect"
 import { SqlClient } from "effect/sql"
-
-import { memorySqlite } from "../fakes/bun.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -26,7 +25,7 @@ const ISSUE = Issue.ID.make("iss_000000000001CCCCCCCCCCCCCC")
 const ATTENTION = Attention.ID.make("att_000000000001DDDDDDDDDDDDDD")
 const AUTOMATION = "aut_000000000001EEEEEEEEEEEEEE"
 const PROJECT_ID = /^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$/
-const FOLDER_FILES = ["preferences.md", "notes.md", "memories/a.md", "artifacts/b.md"]
+const FOLDER_FILES = ["preferences.md", "notes.md", "memory/a.md", "artifacts/b.md"]
 
 const seedOldLedger = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient

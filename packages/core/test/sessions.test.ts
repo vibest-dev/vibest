@@ -339,6 +339,19 @@ describe.concurrent("Session", () => {
       assert.match(error.message, /this machine can run: .*claude/)
       assert.notMatch(error.message, /can run: .*\bpi\b/)
     }),
+    { missingBinary: ["pi"] },
+  )
+
+  test(
+    "a harness whose model listing failed is refused before launch with the reason",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+
+      const error = yield* Effect.flip((yield* Session.Service).run({ ...(yield* runInput(repo)), harness: "pi" }))
+
+      assert.strictEqual(error._tag, "HarnessUnavailable")
+      assert.include(error.message, "pi model discovery failed: Not logged in")
+    }),
     { unusable: ["pi"] },
   )
 

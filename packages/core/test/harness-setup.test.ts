@@ -6,6 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
+import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
 import { harnessesLayer } from "../fakes/harnesses.ts"
@@ -42,6 +43,7 @@ const world = () => {
   const file = path.join(home, "harness", "config.txt")
 
   const layer = Harness.layer.pipe(
+    Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([marked])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(BunServices.layer),

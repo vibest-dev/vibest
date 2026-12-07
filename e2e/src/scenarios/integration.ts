@@ -722,7 +722,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       needs("herdr", "claude")
 
-      type Info = { directory: string; preferences: string; memories: string; artifacts: string }
+      type Info = { directory: string; preferences: string; memory: string; artifacts: string }
 
       await w.ok(["server", "start"])
       const own = await w.api<Info>("/api/project/info")

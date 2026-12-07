@@ -29,11 +29,11 @@ import { randomId } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { memorySqlite } from "@vibest/testkit/bun"
 import { Clock, Cron, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Result } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { memorySqlite } from "../fakes/bun.ts"
 import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
 
 describe("Automation core", () => {

@@ -14,10 +14,9 @@ import { Projectors } from "@vibest/core/reactor"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
+import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
-
-import { memorySqlite } from "../fakes/bun.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 

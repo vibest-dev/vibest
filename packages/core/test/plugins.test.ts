@@ -16,12 +16,12 @@ import {
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
+import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
 import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
 import { Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { memoryPluginHost } from "../fakes/bun.ts"
 import { projectOf } from "../fakes/directory.ts"
 import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "../fakes/harnesses.ts"
 import { until, yieldToIo } from "../fakes/observe.ts"
