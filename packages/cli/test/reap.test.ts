@@ -50,6 +50,36 @@ it("cleanup of an ended run stops only the processes it recorded: not a reused p
   }
 })
 
+it("cleanup of a run also stops the detached processes whose environment carries its reap file, and no other run's", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-env-"))
+  const ours = path.join(dir, "ours")
+  const theirs = path.join(dir, "theirs")
+
+  const detached = (file: string) =>
+    Number(
+      childProcess
+        .spawnSync("sh", ["-c", '"$0" -e "setTimeout(() => {}, 60000)" >/dev/null 2>&1 & echo $!', process.execPath], {
+          encoding: "utf8",
+          env: { ...process.env, VIBEST_REAP_FILE: file },
+        })
+        .stdout.trim(),
+    )
+
+  const left = detached(ours)
+  const other = detached(theirs)
+
+  try {
+    fs.writeFileSync(ours, "")
+    await endNoted(ours)
+
+    assert.isFalse(alive(left), "a detached process carrying this run's reap file was left running")
+    assert.isTrue(alive(other), "a process carrying another run's reap file was stopped")
+  } finally {
+    for (const pid of [left, other]) if (alive(pid)) process.kill(pid, "SIGKILL")
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and detached servers are noted and reaped", async ({
   onTestFinished,
 }) => {
