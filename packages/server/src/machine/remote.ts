@@ -1,5 +1,6 @@
 import { withHeaders } from "@vibest/client/client"
 import type { PipeClient } from "@vibest/client/pipe"
+import { Bus } from "@vibest/core/bus"
 import { callerKind } from "@vibest/core/caller"
 import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { RemotePort } from "@vibest/core/dispatch/remote-port"
@@ -31,6 +32,7 @@ import type { SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
+import { Digest } from "effect/crypto"
 
 import { Machines } from "./machines.ts"
 
@@ -90,6 +92,8 @@ const make = Effect.gen(function* () {
   const dispatch = yield* Dispatch.Service
   const sshHosts = yield* RepositoryUrl.Service
   const remotePort = yield* RemotePort.Service
+  const bus = yield* Bus.Service
+  const digest = yield* Digest.Digest
   const scope = yield* Effect.scope
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
@@ -300,25 +304,56 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const tellSender = (from: AgentFrom | null | undefined, message: string) =>
-    Effect.gen(function* () {
-      if (from === null || from === undefined) return yield* Effect.logWarning(`${message} (sent by the user)`)
+  const wake = (machine: string | undefined): Effect.Effect<void> =>
+    machine === undefined
+      ? Effect.void
+      : Effect.asVoid(
+          Effect.forkIn(
+            sending.withLock(machine)(Effect.suspend(() => (synced.has(machine) ? sendHeld(machine) : Effect.void))),
+            scope,
+          ),
+        )
 
-      if (from.machine === undefined) return yield* inboxStore.insertNoticeTo(from.session, message)
+  const tellSender = (from: AgentFrom | null | undefined, message: string, request?: string) =>
+    Effect.gen(function* () {
+      if (from === null || from === undefined) {
+        yield* Effect.logWarning(`${message} (sent by the user)`)
+
+        return undefined
+      }
+
+      if (from.machine === undefined) {
+        yield* inboxStore.insertNoticeTo(from.session, message)
+
+        return undefined
+      }
+
       const machine = yield* remoteStore.machineNamed(from.machine)
 
-      if (machine === undefined)
-        return yield* Effect.logWarning(
-          `${message} (sent by ${from.session} on ${from.machine}, which is not known here)`,
-        )
-      yield* remoteStore.holdSend({ remoteId: machine.remoteId, recipient: from.session, content: message })
-      yield* Effect.forkIn(
-        sending.withLock(machine.name)(
-          Effect.suspend(() => (synced.has(machine.name) ? sendHeld(machine.name) : Effect.void)),
-        ),
-        scope,
-      )
+      if (machine === undefined) {
+        yield* Effect.logWarning(`${message} (sent by ${from.session} on ${from.machine}, which is not known here)`)
+
+        return undefined
+      }
+
+      yield* remoteStore.holdSend({ remoteId: machine.remoteId, recipient: from.session, content: message, request })
+
+      return machine.name
     })
+
+  const dropOne = (remoteId: string, held: { readonly id: string; readonly from: AgentFrom | null }, message: string) =>
+    bus
+      .transaction(tellSender(held.from, message).pipe(Effect.tap(() => remoteStore.ackOutbox(remoteId, [held.id]))))
+      .pipe(Effect.orDie, Effect.flatMap(wake))
+
+  const noticeId = (id: string) =>
+    digest.digestHex(Digest.sha256, new TextEncoder().encode(`notice ${id}`)).pipe(
+      Effect.orDie,
+      Effect.map(
+        (hex) =>
+          `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((Number.parseInt(hex[16]!, 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
+      ),
+    )
 
   const notDelivered = (recipient: string, machine: string, reason: string, content: string) =>
     `A message to ${recipient} on ${machine} was not delivered: ${reason}\n\n${content}`
@@ -333,12 +368,8 @@ const make = Effect.gen(function* () {
         (one) => recipient === undefined || one.recipient === recipient,
       )
 
-      yield* remoteStore.ackOutbox(
-        row.remoteId,
-        held.map((one) => one.id),
-      )
-
-      for (const one of held) yield* tellSender(one.from, notDelivered(one.recipient, machine, reason, one.content))
+      for (const one of held)
+        yield* dropOne(row.remoteId, one, notDelivered(one.recipient, machine, reason, one.content))
 
       return held
     })
@@ -373,9 +404,8 @@ const make = Effect.gen(function* () {
         if (Predicate.isTagged(err, "MachineUnavailable") || Predicate.isTagged(err, "MachineIncompatible")) return
 
         if (Predicate.isTagged(err, "NoSuchSession") || Predicate.isTagged(err, "Forbidden")) {
-          yield* remoteStore.ackOutbox(row.remoteId, [held.id])
           yield* Effect.logWarning(`${machine}: dropped a held send for ${held.recipient}: ${err.message}`)
-          yield* tellSender(held.from, notDelivered(held.recipient, machine, err.message, held.content))
+          yield* dropOne(row.remoteId, held, notDelivered(held.recipient, machine, err.message, held.content))
           continue
         }
 
@@ -496,7 +526,11 @@ const make = Effect.gen(function* () {
       Predicate.isTagged(err, "UnknownMachine")
     ) {
       yield* Effect.logWarning(`${machine.name}: dropped a relayed message for ${item.session}: ${err.message}`)
-      yield* tellSender(item.from, notDelivered(item.session, machine.name, err.message, item.content))
+      yield* tellSender(
+        item.from,
+        notDelivered(item.session, machine.name, err.message, item.content),
+        yield* noticeId(item.id),
+      ).pipe(Effect.flatMap(wake))
 
       return true
     }
@@ -543,13 +577,18 @@ const make = Effect.gen(function* () {
 
     send,
 
-    dropHeld: Effect.fn("Remote.dropHeld")((name: string) =>
+    remove: Effect.fn("Remote.remove")((name: string) =>
       sending.withLock(name)(
-        Effect.map(dropHeldTo(name, undefined, `${name} was removed`), (held) =>
-          [...Map.groupBy(held, (row) => row.recipient)].map(([recipient, rows]) => ({
+        Effect.gen(function* () {
+          const held = yield* dropHeldTo(name, undefined, `${name} was removed`)
+          const removed = yield* machines.remove(name)
+
+          const dropped = [...Map.groupBy(held, (row) => row.recipient)].map(([recipient, rows]) => ({
             message: `dropped ${rows.length} held message${rows.length === 1 ? "" : "s"} to ${recipient}`,
-          })),
-        ),
+          }))
+
+          return { notes: [...dropped, ...removed.notes] }
+        }),
       ),
     ),
 
@@ -798,6 +837,7 @@ export const node = LayerNode.make({
   service: Service,
   layer: layer,
   deps: [
+    Bus.node,
     ProjectStore.node,
     SessionStore.node,
     RemoteStore.node,
@@ -813,6 +853,7 @@ export const node = LayerNode.make({
     PlatformNode.fileSystem,
     PlatformNode.path,
     PlatformNode.layout,
+    PlatformNode.digest,
     pluginLoaderNode,
   ],
 })
