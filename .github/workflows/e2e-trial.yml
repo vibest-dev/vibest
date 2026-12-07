@@ -93,6 +93,7 @@ jobs:
       - name: login shell
         run: |
           printf 'export PATH=%q\n' "$PATH" > ~/.zshenv
+          zsh -c 'autoload -U compaudit && compaudit' | xargs -r sudo chmod g-w,o-w
           zsh -l -i -c 'command -v herdr hc pi claude opencode grok node bun'
       - run: pnpm e2e ${{ matrix.areas }}
       - if: failure()
@@ -101,3 +102,15 @@ jobs:
           name: e2e-evidence-${{ strategy.job-index }}
           path: e2e/evidence
           retention-days: 7
+
+  rex-probe:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          brew install --cask rex-app || echo "rex install failed"
+          ls /Applications | grep -i rex || true
+          B="/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
+          ls -la "$B" || true
+          "$B" version || true
+          sw_vers; sysctl -n hw.ncpu
