@@ -52,8 +52,9 @@ even when B keeps that checkout inside a project folder.
 
 ## M12. A B on an older protocol
 
-A `vibest run --machine` to a B whose vibest speaks an older protocol is refused on A with `run vibest update on <B>`;
-A records nothing and B starts nothing.
+A `vibest run --machine` to a B whose vibest speaks an older protocol answers with the session id and a note naming
+`run vibest update on <B>`; `vibest ls` on A shows the session `waiting for machine`, and B starts nothing until A
+connects to it again with an equal protocol.
 
 ## M13. Choosing B's project
 
@@ -99,11 +100,27 @@ Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `deskto
 
 `vibest run --machine <B>` writes A's session row (on machine B, with the commit and folders to start from), its links
 and its first input in one step, then sends the session to B, which keeps a copy under the same id; `--issue` works as
-it does here. A `vibest run --machine` while B is not connected is refused at once and records nothing. When B created
-the session but the connection dropped before A heard back, or A's vibestd stopped while sending it, the run (or A's next
-start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
+it does here. When B created the session but the connection dropped before A heard back, or A's vibestd stopped while
+sending it, the run (or A's next start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
 it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
-`send`, `interrupt`, `peek`, `result` and `stop` fail while B is not connected.
+A `vibest run --machine` while B is not connected is accepted the same way: the run answers with the session id and a
+note, `vibest ls` shows `waiting for machine` (the machine's reason is under `machines`), and A sends it when B is
+connected again. A `vibest send` to a session on B while B is not connected, or before A has sent B the sessions
+waiting for it after a reconnect, is accepted and kept on A: the send answers with a note that it is held for B,
+`vibest ls` counts it under `held` on the session's row, and A sends it on the next connection, after the sessions
+waiting for B, under the same request id: B admits it once. Messages to one session reach B in the order they were
+sent; a later send to a session with a held message waits behind it. A held message that one session cannot take now
+(busy, no runtime) does not hold up the others; it is tried again with the next send to B or the next connection. When
+B refuses a held message (no such session, not allowed), or the session is archived, or `vibest machine remove` drops
+it (the command says how many messages to which sessions), the sending session gets a notice that it was not
+delivered, with the message; a message the user sent from a terminal has no session to tell, so its refusal is
+written to A's vibestd log and the session's `held` count goes down. A held message skipped because its session
+could not take it waits on A until the next send to B or the next connection, nothing retries it in between. When
+B refuses one of the sessions A sends it after a reconnect, that session is marked refused and A goes on with the
+others and the held messages. `send --steer`,
+`interrupt`, `peek`, `result` and `stop` are about now: they fail at once while B is not connected. A machine whose
+target now answers as a different vibestd is not a gap to wait across: `run --machine` and `send` to it fail at once
+saying to remove the machine and add it again.
 
 ## M17. B refuses a session
 
