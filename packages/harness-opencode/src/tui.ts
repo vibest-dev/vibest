@@ -89,27 +89,44 @@ const submitLaunchPrompt = (ctx: TuiContext, session: string, text: string) => {
 
 const INTERRUPT_KEY = "ctrl+y"
 
-const interruptShownSession = (ctx: TuiContext) => {
-  const route = ctx.ui.router.current()
+const followVibestSession = (ctx: TuiContext, launched: string) => {
+  let followed = launched
 
-  if (route.type === "session" && route.sessionID !== undefined)
-    void ctx.client.session.interrupt({ sessionID: route.sessionID }).catch(() => undefined)
+  const dispose = ctx.data.on("session.execution.started", (event) => {
+    const info = ctx.data.session.get(event.data.sessionID)
+
+    if (info !== undefined && info.parentID === undefined) followed = event.data.sessionID
+  })
+
+  return { current: () => followed, dispose }
 }
+
+const interrupt = (ctx: TuiContext, sessionID: string) =>
+  void ctx.client.session.interrupt({ sessionID }).catch((error: Error) =>
+    ctx.ui.toast.show({
+      variant: "error",
+      title: "vibest interrupt",
+      message: `could not interrupt ${sessionID}: ${error.message}`,
+    }),
+  )
 
 export default {
   id: "vibest",
   setup: (ctx: TuiContext) => {
-    if (!process.env.VIBEST_SESSION_ID) return undefined
+    const session = flag(process.argv, "--session")
+
+    if (!process.env.VIBEST_SESSION_ID || session === undefined) return undefined
+    const vibestSession = followVibestSession(ctx, session)
     ctx.keymap.layer(() => ({
       mode: "global",
-      commands: [{ bind: INTERRUPT_KEY, run: () => interruptShownSession(ctx) }],
+      commands: [{ bind: INTERRUPT_KEY, run: () => interrupt(ctx, vibestSession.current()) }],
     }))
-    const session = flag(process.argv, "--session")
     const text = flag(process.argv, "--prompt")
+    const stop = text === undefined || text === "" ? () => undefined : submitLaunchPrompt(ctx, session, text)
 
-    if (session === undefined || text === undefined || text === "") return undefined
-    const stop = submitLaunchPrompt(ctx, session, text)
-
-    return async () => stop()
+    return async () => {
+      stop()
+      vibestSession.dispose()
+    }
   },
 }

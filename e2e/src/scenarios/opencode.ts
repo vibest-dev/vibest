@@ -282,11 +282,9 @@ const fullIntegration = (runtime: Runtime): Check => ({
       await o.send(id, "oc-hold")
       await until("the held request", () => o.model.requests.some((m) => text(m.at(-1)).includes("oc-hold")), 60_000)
       await w.ok(["interrupt", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
-      await wait("the interrupted execution", 4, 60_000)
-      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
-
       await o.send(id, "oc-fail")
       await wait("the failed execution", 5, 180_000)
+      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
       const failed = o.executions(id)[4]!
       expect(failed.outcome === "failed" && (failed.failure ?? "") !== "", `failure: ${shown(o, id)}`)
 
@@ -294,8 +292,9 @@ const fullIntegration = (runtime: Runtime): Check => ({
         o.model.requests.findLast((m) => text(m[0]).includes("OpenCode") && lastUser(m).includes("oc-fail")) ?? []
 
       expect(
-        failedRequest.some((m) => m.role === "user" && text(m).includes("oc-hold")),
-        `the interrupted message left OpenCode's history: ${JSON.stringify(failedRequest.map(text))}`,
+        failedRequest.some((m) => m.role === "user" && text(m).includes("oc-hold")) &&
+          failedRequest.filter((m) => m.role === "user" && text(m).includes("oc-fail")).length === 1,
+        `the interrupted message left OpenCode's history, or the send after it is not one turn: ${JSON.stringify(failedRequest.map(text))}`,
       )
 
       await o.send(id, "oc-after")

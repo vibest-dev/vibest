@@ -144,8 +144,10 @@ through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for examp
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
 the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is
 interrupted when OpenCode reports it interrupted. `vibest interrupt` presses `Ctrl+Y`, which the plugin's TUI part binds to
-OpenCode's plain interrupt of the shown session (a person's `Ctrl+Y` in that pane does the same): the interrupted message stays
-in the session's history and nothing is put into or taken from the input box. OpenCode's own `Esc Esc` is left to the person; it
+OpenCode's plain interrupt of the session vibest follows: the launch's session, or the top-level session whose execution started
+last, whatever the pane shows (a subagent's child session, the session list or another session). A person's `Ctrl+Y` in that pane
+does the same. The interrupted message stays in the session's history and nothing is put into or taken from the input box; when
+OpenCode refuses the interrupt, the TUI shows the error. OpenCode's own `Esc Esc` is left to the person; it
 also takes a prompt not yet answered out of the history and back into the input box, which is why vibest does not use it. Messages for the session are pulled by the
 plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends; the prompt begins with the same `Message from` line
 the other harnesses show, naming the sender. A tool call vibest's guard refuses

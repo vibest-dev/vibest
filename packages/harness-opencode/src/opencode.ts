@@ -99,6 +99,11 @@ export interface TuiContext {
     readonly session: { readonly interrupt: (input: { readonly sessionID: string }) => Promise<object> }
   }
   readonly data: {
+    readonly on: (
+      type: "session.execution.started",
+      listener: (event: { readonly data: { readonly sessionID: string } }) => void,
+    ) => () => void
+    readonly session: { readonly get: (sessionID: string) => { readonly parentID?: string } | undefined }
     readonly location: {
       readonly sync: (location: Location) => Promise<void>
       readonly agent: { readonly list: (location: Location) => ReadonlyArray<object> | undefined }
@@ -109,5 +114,8 @@ export interface TuiContext {
   readonly ui: {
     readonly router: { readonly current: () => { readonly type: string; readonly sessionID?: string } }
     readonly model: { readonly current: () => object | undefined }
+    readonly toast: {
+      readonly show: (input: { readonly variant: "error"; readonly title: string; readonly message: string }) => void
+    }
   }
 }
