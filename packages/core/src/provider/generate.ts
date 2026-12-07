@@ -1,12 +1,5 @@
-import {
-  ai,
-  AI,
-  type AIError,
-  DecisionModel,
-  type DecisionResponse,
-  DecisionModelCompatibility,
-  Media,
-} from "@opencode/ai/effect"
+import type { AIError, DecisionResponse } from "@opencode/ai/effect"
+import type * as OpencodeAI from "@opencode/ai/effect"
 import { InvalidRequestError } from "@vibest/schema/error"
 import {
   ConfigProvider,
@@ -135,181 +128,192 @@ const providerError = (ref: Model.Ref, error: AIError) => {
   })
 }
 
-export const make = Effect.gen(function* () {
-  const llm = yield* AI.Service
-  const provider = yield* Provider.Service
-  const modelsDev = yield* ModelsDev.Service
-  const credentials = yield* Credential.Service
-  const secrets = yield* Secret.Service
+export type AILayer = (sdk: typeof OpencodeAI) => typeof OpencodeAI.AI.fetchLayer
 
-  const envValue = (names: ReadonlyArray<string>) =>
-    Effect.forEach(names, (name) => Config.String(name).pipe(Config.option, Effect.orElseSucceed(Option.none))).pipe(
-      Effect.map(
-        (values) => values.flatMap((value) => (Option.isSome(value) && value.value !== "" ? [value.value] : []))[0],
-      ),
-    )
+export const make = (aiLayer: AILayer) =>
+  Effect.gen(function* () {
+    const loadSdk = yield* Effect.cached(Effect.promise(() => import("@opencode/ai/effect")))
+    const provider = yield* Provider.Service
+    const modelsDev = yield* ModelsDev.Service
+    const credentials = yield* Credential.Service
+    const secrets = yield* Secret.Service
 
-  const apiKey = Effect.fn("Generate.apiKey")(function* (providerID: string, env: ReadonlyArray<string>) {
-    const active = (yield* credentials.list).find((entry) => entry.integrationID === providerID && entry.active)
-
-    if (active?.value.type === "key") return active.value.key
-
-    return yield* envValue(env)
-  })
-
-  const runtimeInfo = Effect.fn("Generate.runtimeInfo")(function* (ref: Model.Ref) {
-    const item = (yield* provider.configured)[ref.providerID]
-    const config = item?.models?.[ref.id]
-    const complete = config?.type === "decision" && (config.package ?? item?.package) !== undefined
-    const source = complete ? undefined : (yield* modelsDev.catalog).get(item?.canonical ?? ref.providerID)
-    const base = source?.models.get(config?.modelID ?? ref.id) ?? source?.models.get(ref.id)
-
-    if ((config === undefined && base === undefined) || config?.disabled === true) return yield* notFound(ref)
-    const key = yield* apiKey(ref.providerID, item?.env ?? source?.env ?? [])
-
-    if (item === undefined && key === undefined) return yield* notFound(ref)
-    const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
-
-    return {
-      key,
-      modelID: config?.modelID ?? ref.id,
-      type: config?.type ?? base?.type ?? "chat",
-      package: DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? ""),
-      canonical: item?.canonical,
-      settings: settings.apiKey === "" ? Struct.omit(settings, ["apiKey"]) : settings,
-      headers: mergeHeaders(item?.headers, config?.headers),
-      body: item?.body === undefined && config?.body === undefined ? undefined : { ...item?.body, ...config?.body },
-      mediaInput: Option.getOrUndefined(
-        decodeMediaInput(config?.compatibility?.mediaInput ?? base?.decision?.mediaInput),
-      ),
-    }
-  })
-
-  const expandBaseURL = Effect.fn("Generate.expandBaseURL")(function* (ref: Model.Ref, settings: Schema.JsonObject) {
-    const baseURL = Option.getOrUndefined(decodeString(settings.baseURL))
-
-    if (baseURL === undefined || !baseURL.includes("${")) return settings
-    const names = [...new Set(Array.from(baseURL.matchAll(PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
-    const region = Option.getOrUndefined(decodeString(settings.region))
-
-    const values = new Map(
-      yield* Effect.forEach(names, (name) =>
-        (name === "AWS_REGION" && region !== undefined
-          ? Effect.succeed(region)
-          : Config.String(name).pipe(
-              Config.option,
-              Effect.orElseSucceed(Option.none),
-              Effect.map(Option.getOrUndefined),
-            )
-        ).pipe(Effect.map((value) => [name, value] as const)),
-      ),
-    )
-
-    const missing = names.filter((name) => values.get(name) === undefined)
-
-    if (missing.length > 0)
-      return yield* new InvalidRequestError({
-        message: `Cannot initialize ${label(ref)}: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required to resolve the provider endpoint`,
-        field: "model",
-      })
-
-    return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
-  })
-
-  const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
-    Effect.forEach(
-      Object.entries(record),
-      ([name, value]): Effect.Effect<readonly [string, unknown], InvalidRequestError | ServiceUnavailableError> =>
-        Predicate.isString(value)
-          ? secrets.resolve(value).pipe(Effect.map((resolved) => [name, resolved] as const))
-          : Effect.succeed([name, value] as const),
-    ).pipe(Effect.map((entries): R => ({ ...record, ...Object.fromEntries(entries) })))
-
-  const resolve = Effect.fn("Generate.resolve")(function* (ref: Model.Ref) {
-    const runtime = yield* runtimeInfo(ref)
-
-    if (runtime.type !== "decision")
-      return yield* unsupported(ref, `${label(ref)} is a ${runtime.type} model, not a decision model`)
-    const load = DecisionPackages.loaders.get(runtime.package)
-
-    const noRoute = unsupported(
-      ref,
-      `${label(ref)} has no decision API vibest can call (package ${runtime.package === "" ? "unknown" : runtime.package})`,
-    )
-
-    if (load === undefined) return yield* noRoute
-    const prepared = yield* expandBaseURL(ref, runtime.settings).pipe(Effect.flatMap(withSecrets))
-    const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
-
-    const keyless =
-      runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
-
-    const settings: DecisionPackages.Settings = {
-      ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
-      ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
-      ...(headers !== undefined && { headers }),
-      ...(runtime.body !== undefined && { body: runtime.body }),
-      ...(runtime.key !== undefined && { apiKey: runtime.key }),
-      ...(keyless && { apiKey: false }),
-    }
-
-    const invalid = (cause: unknown) =>
-      new InvalidRequestError({
-        message: cause instanceof globalThis.Error ? cause.message : String(cause),
-        field: "model",
-      })
-
-    const module = yield* Effect.tryPromise({ try: load, catch: invalid })
-
-    const built = yield* Effect.try({
-      try: () => DecisionPackages.construct(module, runtime.modelID, settings),
-      catch: invalid,
-    })
-
-    if (built === undefined) return yield* noRoute
-
-    return runtime.mediaInput === undefined
-      ? built
-      : new DecisionModel({
-          ...built,
-          compatibility: DecisionModelCompatibility.make({ ...built.compatibility, mediaInput: runtime.mediaInput }),
-        })
-  })
-
-  const decisions = Effect.fn("Generate.decisions")(function* (input: Schemas.DecisionRequest) {
-    const model = yield* resolve(input.model)
-
-    const response = yield* ai.decision
-      .generate({
-        model,
-        input: input.input.map((part) =>
-          part.type === "file"
-            ? { type: "media" as const, media: Media.base64(part.data, part.mime), filename: part.name }
-            : part,
+    const envValue = (names: ReadonlyArray<string>) =>
+      Effect.forEach(names, (name) => Config.String(name).pipe(Config.option, Effect.orElseSucceed(Option.none))).pipe(
+        Effect.map(
+          (values) => values.flatMap((value) => (Option.isSome(value) && value.value !== "" ? [value.value] : []))[0],
         ),
-        questions: input.questions,
-      })
-      .pipe(
-        Effect.provideService(AI.Service, llm),
-        Retry.retryOneShot,
-        Effect.mapError((error) => providerError(input.model, error)),
       )
 
-    const usage = response.usage
-    const counted = usage?.inputTokens !== undefined || usage?.outputTokens !== undefined
+    const apiKey = Effect.fn("Generate.apiKey")(function* (providerID: string, env: ReadonlyArray<string>) {
+      const active = (yield* credentials.list).find((entry) => entry.integrationID === providerID && entry.active)
 
-    return {
-      answers: response.answers,
-      cost: usage?.cost === undefined ? undefined : Money.USD.make(usage.cost),
-      tokens: counted ? { input: usage?.inputTokens, output: usage?.outputTokens } : undefined,
-      native: response.providerMetadata === undefined ? undefined : plainJson(response.providerMetadata),
-    } satisfies Schemas.DecisionResult
+      if (active?.value.type === "key") return active.value.key
+
+      return yield* envValue(env)
+    })
+
+    const runtimeInfo = Effect.fn("Generate.runtimeInfo")(function* (ref: Model.Ref) {
+      const item = (yield* provider.configured)[ref.providerID]
+      const config = item?.models?.[ref.id]
+      const complete = config?.type === "decision" && (config.package ?? item?.package) !== undefined
+      const source = complete ? undefined : (yield* modelsDev.catalog).get(item?.canonical ?? ref.providerID)
+      const base = source?.models.get(config?.modelID ?? ref.id) ?? source?.models.get(ref.id)
+
+      if ((config === undefined && base === undefined) || config?.disabled === true) return yield* notFound(ref)
+      const key = yield* apiKey(ref.providerID, item?.env ?? source?.env ?? [])
+
+      if (item === undefined && key === undefined) return yield* notFound(ref)
+      const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
+
+      return {
+        key,
+        modelID: config?.modelID ?? ref.id,
+        type: config?.type ?? base?.type ?? "chat",
+        package: DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? ""),
+        canonical: item?.canonical,
+        settings: settings.apiKey === "" ? Struct.omit(settings, ["apiKey"]) : settings,
+        headers: mergeHeaders(item?.headers, config?.headers),
+        body: item?.body === undefined && config?.body === undefined ? undefined : { ...item?.body, ...config?.body },
+        mediaInput: Option.getOrUndefined(
+          decodeMediaInput(config?.compatibility?.mediaInput ?? base?.decision?.mediaInput),
+        ),
+      }
+    })
+
+    const expandBaseURL = Effect.fn("Generate.expandBaseURL")(function* (ref: Model.Ref, settings: Schema.JsonObject) {
+      const baseURL = Option.getOrUndefined(decodeString(settings.baseURL))
+
+      if (baseURL === undefined || !baseURL.includes("${")) return settings
+      const names = [...new Set(Array.from(baseURL.matchAll(PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
+      const region = Option.getOrUndefined(decodeString(settings.region))
+
+      const values = new Map(
+        yield* Effect.forEach(names, (name) =>
+          (name === "AWS_REGION" && region !== undefined
+            ? Effect.succeed(region)
+            : Config.String(name).pipe(
+                Config.option,
+                Effect.orElseSucceed(Option.none),
+                Effect.map(Option.getOrUndefined),
+              )
+          ).pipe(Effect.map((value) => [name, value] as const)),
+        ),
+      )
+
+      const missing = names.filter((name) => values.get(name) === undefined)
+
+      if (missing.length > 0)
+        return yield* new InvalidRequestError({
+          message: `Cannot initialize ${label(ref)}: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required to resolve the provider endpoint`,
+          field: "model",
+        })
+
+      return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
+    })
+
+    const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
+      Effect.forEach(
+        Object.entries(record),
+        ([name, value]): Effect.Effect<readonly [string, unknown], InvalidRequestError | ServiceUnavailableError> =>
+          Predicate.isString(value)
+            ? secrets.resolve(value).pipe(Effect.map((resolved) => [name, resolved] as const))
+            : Effect.succeed([name, value] as const),
+      ).pipe(Effect.map((entries): R => ({ ...record, ...Object.fromEntries(entries) })))
+
+    const resolve = Effect.fn("Generate.resolve")(function* (ref: Model.Ref) {
+      const runtime = yield* runtimeInfo(ref)
+
+      if (runtime.type !== "decision")
+        return yield* unsupported(ref, `${label(ref)} is a ${runtime.type} model, not a decision model`)
+      const load = DecisionPackages.loaders.get(runtime.package)
+
+      const noRoute = unsupported(
+        ref,
+        `${label(ref)} has no decision API vibest can call (package ${runtime.package === "" ? "unknown" : runtime.package})`,
+      )
+
+      if (load === undefined) return yield* noRoute
+      const prepared = yield* expandBaseURL(ref, runtime.settings).pipe(Effect.flatMap(withSecrets))
+      const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
+
+      const keyless =
+        runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
+
+      const settings: DecisionPackages.Settings = {
+        ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
+        ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
+        ...(headers !== undefined && { headers }),
+        ...(runtime.body !== undefined && { body: runtime.body }),
+        ...(runtime.key !== undefined && { apiKey: runtime.key }),
+        ...(keyless && { apiKey: false }),
+      }
+
+      const invalid = (cause: unknown) =>
+        new InvalidRequestError({
+          message: cause instanceof globalThis.Error ? cause.message : String(cause),
+          field: "model",
+        })
+
+      const module = yield* Effect.tryPromise({ try: load, catch: invalid })
+      const sdk = yield* loadSdk
+
+      const built = yield* Effect.try({
+        try: () => DecisionPackages.construct(module, runtime.modelID, settings, Schema.is(sdk.DecisionModelSchema)),
+        catch: invalid,
+      })
+
+      if (built === undefined) return yield* noRoute
+
+      return runtime.mediaInput === undefined
+        ? built
+        : new sdk.DecisionModel({
+            ...built,
+            compatibility: sdk.DecisionModelCompatibility.make({
+              ...built.compatibility,
+              mediaInput: runtime.mediaInput,
+            }),
+          })
+    })
+
+    const decisions = Effect.fn("Generate.decisions")(function* (input: Schemas.DecisionRequest) {
+      const model = yield* resolve(input.model)
+      const sdk = yield* loadSdk
+
+      const response = yield* sdk.ai.decision
+        .generate({
+          model,
+          input: input.input.map((part) =>
+            part.type === "file"
+              ? { type: "media" as const, media: sdk.Media.base64(part.data, part.mime), filename: part.name }
+              : part,
+          ),
+          questions: input.questions,
+        })
+        .pipe(
+          Effect.provide(aiLayer(sdk)),
+          Retry.retryOneShot,
+          Effect.mapError((error) => providerError(input.model, error)),
+        )
+
+      const usage = response.usage
+      const counted = usage?.inputTokens !== undefined || usage?.outputTokens !== undefined
+
+      return {
+        answers: response.answers,
+        cost: usage?.cost === undefined ? undefined : Money.USD.make(usage.cost),
+        tokens: counted ? { input: usage?.inputTokens, output: usage?.outputTokens } : undefined,
+        native: response.providerMetadata === undefined ? undefined : plainJson(response.providerMetadata),
+      } satisfies Schemas.DecisionResult
+    })
+
+    return Service.of({ decisions })
   })
 
-  return Service.of({ decisions })
-})
-
-export const layer = Layer.effect(Service, make).pipe(Layer.provide(AI.fetchLayer))
+export const layer = Layer.effect(
+  Service,
+  make((sdk) => sdk.AI.fetchLayer),
+)
 
 export const node = LayerNode.make({
   service: Service,
