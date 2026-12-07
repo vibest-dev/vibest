@@ -99,6 +99,8 @@ export const noteChildren = (file: string) => {
   }
 }
 
+export const parentPid = (stat: string) => /^\s+\S+\s+(\d+)/.exec(stat.slice(stat.lastIndexOf(")") + 1))?.[1]
+
 const carrying = (file: string) => {
   const needle = `VIBEST_REAP_FILE=${file}`
 
@@ -108,7 +110,7 @@ const carrying = (file: string) => {
 
       try {
         const env = fs.readFileSync(`/proc/${name}/environ`, "utf8").split("\0")
-        const ppid = /\)\s+\S+\s+(\d+)/.exec(fs.readFileSync(`/proc/${name}/stat`, "utf8"))?.[1]
+        const ppid = parentPid(fs.readFileSync(`/proc/${name}/stat`, "utf8"))
 
         return ppid === "1" && env.includes(needle) ? [Number(name)] : []
       } catch {

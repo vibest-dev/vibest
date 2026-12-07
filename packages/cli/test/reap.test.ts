@@ -9,7 +9,7 @@ import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
-import { alive, endNoted, note, reapEndedRuns } from "../../../tools/reap.ts"
+import { alive, endNoted, note, parentPid, reapEndedRuns } from "../../../tools/reap.ts"
 
 const noteIn = (file: string, pid: number | undefined, marker: string) => {
   const saved = process.env.VIBEST_REAP_FILE
@@ -19,6 +19,11 @@ const noteIn = (file: string, pid: number | undefined, marker: string) => {
   if (saved === undefined) delete process.env.VIBEST_REAP_FILE
   else process.env.VIBEST_REAP_FILE = saved
 }
+
+it("a process name containing ) does not shift the Linux parent pid", () => {
+  assert.strictEqual(parentPid("12 (git) S 1 2"), "1")
+  assert.strictEqual(parentPid("12 (x) S 1) S 9 2"), "9")
+})
 
 it("cleanup of an ended run stops only the processes it recorded: not a reused pid, not a live run's process", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-dir-"))
