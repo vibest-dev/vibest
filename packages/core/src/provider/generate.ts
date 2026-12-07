@@ -132,7 +132,16 @@ export type AILayer = (sdk: typeof OpencodeAI) => typeof OpencodeAI.AI.fetchLaye
 
 export const make = (aiLayer: AILayer) =>
   Effect.gen(function* () {
-    const loadSdk = yield* Effect.cached(Effect.promise(() => import("@opencode/ai/effect")))
+    const scope = yield* Effect.scope
+
+    const loadSdk = yield* Effect.cached(
+      Effect.gen(function* () {
+        const sdk = yield* Effect.promise(() => import("@opencode/ai/effect"))
+
+        return { sdk, ai: yield* Layer.buildWithScope(aiLayer(sdk), scope) }
+      }),
+    )
+
     const provider = yield* Provider.Service
     const modelsDev = yield* ModelsDev.Service
     const credentials = yield* Credential.Service
@@ -256,7 +265,7 @@ export const make = (aiLayer: AILayer) =>
         })
 
       const module = yield* Effect.tryPromise({ try: load, catch: invalid })
-      const sdk = yield* loadSdk
+      const { sdk } = yield* loadSdk
 
       const built = yield* Effect.try({
         try: () => DecisionPackages.construct(module, runtime.modelID, settings, Schema.is(sdk.DecisionModelSchema)),
@@ -278,7 +287,7 @@ export const make = (aiLayer: AILayer) =>
 
     const decisions = Effect.fn("Generate.decisions")(function* (input: Schemas.DecisionRequest) {
       const model = yield* resolve(input.model)
-      const sdk = yield* loadSdk
+      const { sdk, ai } = yield* loadSdk
 
       const response = yield* sdk.ai.decision
         .generate({
@@ -291,7 +300,7 @@ export const make = (aiLayer: AILayer) =>
           questions: input.questions,
         })
         .pipe(
-          Effect.provide(aiLayer(sdk)),
+          Effect.provide(ai),
           Retry.retryOneShot,
           Effect.mapError((error) => providerError(input.model, error)),
         )
