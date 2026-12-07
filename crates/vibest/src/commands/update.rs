@@ -8,8 +8,8 @@ use std::process::ExitCode;
 use vibest_api::types::{PROTOCOL, PingResult};
 use vibest_api::{Client, ensure_server, socket_path_in, vibest_home};
 use vibest_update::{
-    Channel, Checksum, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
-    PlatformTarget, ReleaseConfig, ResolvedRelease, build_http_client, channel_of,
+    Channel, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
+    PlatformTarget, ReleaseConfig, ResolvedRelease, UpdateError, build_http_client, channel_of,
     compare_versions, detect_install_method, detect_platform_target, download_and_verify,
     extra_vibests, extract_tar_gz, format_megabytes, install_command, install_versioned_layout,
     link_version, resolve_latest, shell_quote,
@@ -236,16 +236,12 @@ async fn install_curl(
         &mut report_progress,
     )
     .await
-    .and_then(|(_, checksum)| extract_tar_gz(&archive_path, &stage_dir).map(|_| checksum));
+    .and_then(|_| extract_tar_gz(&archive_path, &stage_dir));
     let stage_err = match fetched {
-        Ok(Checksum::Verified) => None,
-        Ok(Checksum::Unpublished) => {
-            progress.say(&format!(
-                "{} lists no SHA-256 for {}, so vibest {latest} is installed without a checksum check",
-                info.checksums_url, info.archive_name
-            ));
-            None
-        }
+        Ok(_) => None,
+        Err(UpdateError::ChecksumMissing { asset, url }) => Some(format!(
+            "{url} lists no SHA-256 for {asset}, so it cannot be checked"
+        )),
         Err(error) => Some(format!("it could not be fetched ({error})")),
     };
 

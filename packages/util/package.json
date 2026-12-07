@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/util"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/util",
+    "lint": "cd ../.. && oxlint packages/util"
   },
   "dependencies": {
     "effect": "catalog:"

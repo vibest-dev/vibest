@@ -77,10 +77,33 @@ fi
 
 target="${os}-${cpu}${abi}"
 
+archive=vibest-$target.tar.gz
+if ! sums=$(curl -fsSL "$url/SHA256SUMS"); then
+  echo "vibest: $url/SHA256SUMS could not be read, so $archive cannot be checked; nothing was installed" >&2
+  exit 1
+fi
+expected=$(printf '%s\n' "$sums" | awk -v f="$archive" '$2 == f || $2 == "*" f { print tolower($1); exit }')
+if [ -z "$expected" ]; then
+  echo "vibest: $url/SHA256SUMS lists no SHA-256 for $archive, so it cannot be checked; nothing was installed" >&2
+  exit 1
+fi
+
 mkdir -p "$share/versions" "$bin"
-tmp=$(mktemp -d "$share/versions/.download.XXXXXX")
-trap 'rm -rf "$tmp"; rm -f "$bin/.vibest.new"' EXIT
-curl -fsSL "$url/vibest-$target.tar.gz" | tar -xzf - -C "$tmp"
+work=$(mktemp -d "$share/versions/.download.XXXXXX")
+trap 'rm -rf "$work"; rm -f "$bin/.vibest.new"' EXIT
+curl -fsSL "$url/$archive" -o "$work/$archive"
+if command -v sha256sum >/dev/null 2>&1; then
+  actual=$(sha256sum "$work/$archive" | cut -d' ' -f1)
+else
+  actual=$(shasum -a 256 "$work/$archive" | cut -d' ' -f1)
+fi
+if [ "$actual" != "$expected" ]; then
+  echo "vibest: checksum mismatch for $archive: SHA256SUMS lists $expected, the download is $actual; nothing was installed" >&2
+  exit 1
+fi
+tmp=$work/unpacked
+mkdir "$tmp"
+tar -xzf "$work/$archive" -C "$tmp"
 version=$("$tmp/bin/vibest" --version | sed 's/^vibest v//')
 case "$version" in ''|*/*|.*) echo "vibest: the downloaded binary reports no version" >&2; exit 1 ;; esac
 

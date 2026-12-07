@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test test"
+    "test": "bun test test",
+    "lint": "cd .. && oxlint e2e"
   },
   "dependencies": {
     "@vibest/cli": "workspace:*",

@@ -15,7 +15,8 @@
     "check": "for mod in dist/mods/*/; do herdr-app check \"$mod\" || exit 1; rm -f \"$mod\"gpui-kit.d.ts \"$mod\"herdr.d.ts \"$mod\"jsconfig.json; done",
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.build.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run apps/vibest-herdr-app",
-    "setup": "bun build.ts && bun install.ts"
+    "setup": "bun build.ts && bun install.ts",
+    "lint": "cd ../.. && oxlint apps/vibest-herdr-app"
   },
   "dependencies": {
     "@vibest/protocol": "workspace:*"

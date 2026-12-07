@@ -8,5 +8,8 @@
     "base.json",
     "neutral.json",
     "web-globals.d.ts"
-  ]
+  ],
+  "scripts": {
+    "lint": "cd ../.. && oxlint tools/tsconfig"
+  }
 }

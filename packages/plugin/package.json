@@ -27,7 +27,8 @@
   "scripts": {
     "pack:npm": "bun script/pack.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin/"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin/",
+    "lint": "cd ../.. && oxlint packages/plugin"
   },
   "dependencies": {
     "@vibest/schema": "workspace:*"
