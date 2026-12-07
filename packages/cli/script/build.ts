@@ -6,8 +6,9 @@ import util from "node:util"
 import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
-import { packDirectoryArchive } from "../src/assets-archive.ts"
+import { packFiles } from "../src/assets-archive.ts"
 import { detectPlatformTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
+import { skillFiles } from "./skill-files.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 const repoDir = path.resolve(cliDir, "../..")
@@ -93,21 +94,26 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
       }
     }
 
-    const archive = packDirectoryArchive([
-      { prefix: "harnesses", dir: targetHarnessesDir },
-      { prefix: "skills", dir: path.join(repoDir, "skills") },
+    const harnessFiles = fs
+      .readdirSync(targetHarnessesDir, { recursive: true, encoding: "utf8" })
+      .map((rel) => rel.split(path.sep).join("/"))
+      .filter((rel) => fs.statSync(path.join(targetHarnessesDir, rel)).isFile())
+
+    const archive = packFiles([
+      ...harnessFiles.map((rel) => ({ path: `harnesses/${rel}`, file: path.join(targetHarnessesDir, rel) })),
+      ...skillFiles().map(({ rel, file }) => ({ path: `skills/${rel}`, file })),
     ])
 
-    const archivePath = path.join(cliDir, "dist", "vibest-assets.bin")
+    const hash = new Bun.CryptoHasher("sha256").update(archive).digest("hex").slice(0, 16)
+    const archivePath = path.join(cliDir, "dist", `vibest-assets-${hash}.bin`)
     fs.mkdirSync(path.dirname(archivePath), { recursive: true })
-    fs.writeFileSync(archivePath, archive)
+    const tmp = `${archivePath}.${process.pid}.tmp`
+    fs.writeFileSync(tmp, archive)
+    fs.renameSync(tmp, archivePath)
 
     return {
       archivePath,
-      cleanup: () => {
-        fs.rmSync(archivePath, { force: true })
-        fs.rmSync(stageDir, { recursive: true, force: true })
-      },
+      cleanup: () => fs.rmSync(stageDir, { recursive: true, force: true }),
     }
   } catch (error) {
     fs.rmSync(stageDir, { recursive: true, force: true })
