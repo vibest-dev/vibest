@@ -3,18 +3,21 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, publishBadges } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
 import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
   activeProjectMember,
+  type BundleFailure,
   failedBundle,
   type InspectorTab,
+  isListed,
   type IssuesView,
   loadedBundle,
   type ProjectBundle,
@@ -31,8 +34,10 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
   machine: member.machine,
   loading: true,
   issues: [],
-  issuesNote: "",
+  failure: null,
   attention: [],
+  info: null,
+  notes: null,
   loadedAt: 0,
 })
 
@@ -105,6 +110,8 @@ export default class Agents extends View {
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
 
+    if (member.machine !== LOCAL || !isListed(this.feed.state, member)) return
+
     if (this.inFlight.has(key)) {
       this.again.add(key)
 
@@ -118,9 +125,9 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const next = await projectSnapshot(member.project.directory, member.machine).then(
+      const next = await projectSnapshot(member.project.directory).then(
         (snap) => loadedBundle(existing, snap, Date.now()),
-        (err: Error) => failedBundle(existing, err.message),
+        () => failedBundle(existing, "load"),
       )
 
       this.bundles.set(key, next)
@@ -133,10 +140,10 @@ export default class Agents extends View {
     })
   }
 
-  failed(member: MachineMember, message: string): void {
+  failed(member: MachineMember, failure: BundleFailure): void {
     const key = memberKeyOf(member)
 
-    this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), message))
+    this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), failure))
   }
 
   submitReply(id: string, cx: Context): void {
@@ -149,13 +156,13 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await replyAttention(member.project.directory, id, message, member.machine).then(
+      await replyAttention(member.project.directory, id, message).then(
         () => {
           this.replyingId = null
           this.replyInput.set_value("")
           this.refreshMember(member)
         },
-        (err: Error) => this.failed(member, err.message),
+        () => this.failed(member, "reply"),
       )
       this.replySending = false
       task.notify()
@@ -171,7 +178,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await resolveAttention(member.project.directory, id, member.machine).then(
+      await resolveAttention(member.project.directory, id).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null
@@ -180,7 +187,7 @@ export default class Agents extends View {
 
           this.refreshMember(member)
         },
-        (err: Error) => this.failed(member, err.message),
+        () => this.failed(member, "dismiss"),
       )
       this.replySending = false
       task.notify()
@@ -286,6 +293,11 @@ export default class Agents extends View {
       },
       submitReply: (id, cx) => this.submitReply(id, cx),
       dismissAttention: (id, cx) => this.dismissAttention(id, cx),
+      openArtifact: (rel) => {
+        const folder = bundle?.info?.artifacts
+
+        if (folder) showPanelFile({ path: `${folder}/${rel}`, on: null })
+      },
     }
 
     return inspectorView(themeColors(), chosen, member, bundle, state, this.now, ui)

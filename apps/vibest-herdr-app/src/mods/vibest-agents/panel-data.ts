@@ -1,8 +1,16 @@
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { isBusy, type VibestMachine, type VibestSession } from "../../shared/vibest-model.ts"
-import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import { isBusy, type VibestMachine, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
+import type {
+  ProjectSnapshot,
+  VibestAttention,
+  VibestIssue,
+  VibestIssueStatus,
+  VibestProjectInfo,
+} from "../../shared/vibest-source.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
+
+export type BundleFailure = "load" | "reply" | "dismiss"
 
 export interface ProjectBundle {
   readonly memberKey: string
@@ -10,8 +18,10 @@ export interface ProjectBundle {
   readonly machine: string
   readonly loading: boolean
   readonly issues: readonly VibestIssue[]
-  readonly issuesNote: string
+  readonly failure: BundleFailure | null
   readonly attention: readonly VibestAttention[]
+  readonly info: VibestProjectInfo | null
+  readonly notes: string | null
   readonly loadedAt: number
 }
 
@@ -20,15 +30,20 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   loading: false,
   issues: snap.issues,
   attention: snap.attention,
-  issuesNote: "",
+  info: snap.info,
+  notes: snap.notes,
+  failure: null,
   loadedAt: now,
 })
 
-export const failedBundle = (bundle: ProjectBundle, message: string): ProjectBundle => ({
+export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): ProjectBundle => ({
   ...bundle,
   loading: false,
-  issuesNote: message,
+  failure,
 })
+
+export const isListed = (state: VibestState, member: MachineMember): boolean =>
+  state.projects.some((p) => p.id === member.project.id && p.machine === member.machine)
 
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,

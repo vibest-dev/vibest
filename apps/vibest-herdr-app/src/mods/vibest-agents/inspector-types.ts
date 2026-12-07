@@ -19,4 +19,5 @@ export interface InspectorUi {
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
   dismissAttention(id: string, cx: Context): void
+  openArtifact(rel: string): void
 }

@@ -83,7 +83,7 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
 `types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
-(`Watch` events, stored session events, issues, attention items, harness choices, launch and send payloads) come from
+(`Watch` events, stored session events, issues, attention items, project info, harness choices, launch and send payloads) come from
 `@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
 The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
@@ -93,17 +93,19 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-All live state comes from one connection to vibestd's `Watch` stream, owned by the top bar
-(`src/shared/vibest-source.ts`), which publishes it as the herdr shared value `vibest.state`; the other mods read
+All live state comes from one connection to vibestd's `Watch` stream, owned through a lease by whichever top bar holds
+it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared value `vibest.state`; the other mods read
 that value. It carries projects, sessions and machines, including other machines' projects and sessions, which vibestd
 mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
-The Agents panel reads the shown project's issues and attention items with `vibest issue ls` and `vibest attention ls`
-in the project's directory, when the shown project changes or a `Project` event for it arrives (issue and attention
-changes produce one). vibestd's interface server does not serve `issue.list`, `attention.list`, `attention.resolve`
-or `project.info` yet, which is why these go through the CLI, and why Notes and artifact links say they are not
-available.
+The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
+`project.info`) from vibestd's interface server, naming the project by its directory, when the shown project changes,
+its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go
+through `attention.reply` and `attention.resolve` the same way. Notes renders the project's `notes.md`, and an
+issue's artifact opens in the Files panel. A project on another machine has no directory here, so these panels say they
+are not available for it. Archived projects never reach the interface (`Watch` leaves them out), so these calls,
+which would un-archive a project named by directory, are never sent for one.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its

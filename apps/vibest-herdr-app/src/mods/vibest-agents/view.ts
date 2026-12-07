@@ -39,7 +39,7 @@ const inspectorBody = (
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "notes":
-      return notesBody(t)
+      return notesBody(t, member, bundle)
   }
 }
 

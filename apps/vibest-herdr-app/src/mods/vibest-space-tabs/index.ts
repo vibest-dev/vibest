@@ -27,6 +27,10 @@ export default class SpaceTabs extends View {
     if (!checking()) this.watch.start(cx)
   }
 
+  close(): void {
+    this.watch.release()
+  }
+
   render(): Element {
     if (!checking()) {
       followView()

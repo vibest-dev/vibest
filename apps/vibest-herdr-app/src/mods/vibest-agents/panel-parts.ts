@@ -49,5 +49,10 @@ export const chipButton = (
     .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(SMALL_ICON).flex_none().text_color(t.dim)))
     .child(div().max_w(CHIP_LABEL_WIDTH).truncate().child(label))
 
-export const noProject = (t: Theme): Element =>
-  div().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(TEXT()).text_color(t.muted).child("No vibest project selected.")
+export const paneText = (t: Theme, text: string): Element =>
+  div().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(TEXT()).text_color(t.muted).child(text)
+
+export const noProject = (t: Theme): Element => paneText(t, "No vibest project selected.")
+
+export const elsewhere = (t: Theme): Element =>
+  paneText(t, "Issues, attention and notes are not available for a project on another machine.")

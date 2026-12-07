@@ -125,6 +125,10 @@ export default class Topbar extends View {
     }
   }
 
+  close(): void {
+    this.feed.release()
+  }
+
   render(): Element {
     const tree = liveLayout()
     const allSpaces = spaces()

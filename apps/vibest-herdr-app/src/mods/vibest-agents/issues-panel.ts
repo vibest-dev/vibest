@@ -22,11 +22,13 @@ import {
   RADIUS,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { attentionSection } from "./attention-card.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
   artifactRelPath,
+  type BundleFailure,
   groupIssues,
   isClosedIssue,
   type IssueBoard,
@@ -37,9 +39,16 @@ import {
   type ProjectBundle,
   sessionChipInfo,
 } from "./panel-data.ts"
-import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
+import { chipButton, elsewhere, noProject, statusIcon } from "./panel-parts.ts"
 
 const TEXT_INDENT = ICON + INLINE_GAP
+
+const FAILURES: Readonly<Record<BundleFailure, string>> = {
+  load: "Couldn't load issues",
+  reply: "Couldn't send the reply",
+  dismiss: "Couldn't dismiss the item",
+}
+
 const COLUMN_MIN_HEIGHT = 120
 
 const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
@@ -85,9 +94,17 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
             }),
           )
           .children(
-            issue.artifacts.map((ref, idx) =>
-              chipButton(t, `issue-art-${issue.id}-${idx}`, artifactRelPath(ref) ?? ref, "file-text", null),
-            ),
+            issue.artifacts.map((ref, idx) => {
+              const rel = artifactRelPath(ref)
+
+              return chipButton(
+                t,
+                `issue-art-${issue.id}-${idx}`,
+                rel ?? ref,
+                "file-text",
+                rel === null ? null : () => ui.openArtifact(rel),
+              )
+            }),
           ),
       ),
     )
@@ -214,12 +231,14 @@ export const issuesBody = (
 ): Element => {
   if (!group || !member) return noProject(t)
 
+  if (member.machine !== LOCAL) return elsewhere(t)
+
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
   const groups = groupIssues(issues)
   const issuesById = new Map(issues.map((issue) => [issue.id, issue]))
   const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
-  const note = bundle?.issuesNote ?? ""
+  const note = bundle?.failure ? FAILURES[bundle.failure] : ""
 
   return v_flex()
     .id("issues-list")

@@ -4,6 +4,7 @@ import type { LaunchPayload, LaunchSuccess, SendBody } from "@vibest/protocol/pa
 import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
+import type { ProjectInfoResult } from "@vibest/schema/project"
 import type { HarnessChoice } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
@@ -53,10 +54,12 @@ interface SeenParams {
 
 interface ReplyAttentionParams {
   readonly message: string
+  readonly directory: string
 }
 
 interface ResolveAttentionParams {
   readonly id: string
+  readonly directory: string
 }
 
 interface ArchiveProjectParams {
@@ -80,6 +83,8 @@ export type VibestIssue = Issue.Info
 
 export type VibestAttention = Attention.Info
 
+export type VibestProjectInfo = typeof ProjectInfoResult.Type
+
 export class VibestdError extends Error {
   constructor(
     readonly tag: string,
@@ -96,15 +101,8 @@ interface RemoteReply<T> {
   readonly body: (T & { _tag?: string; message?: string }) | null
 }
 
-const there = async <T>(
-  machine: string,
-  method: string,
-  path: string,
-  body: string,
-  repository?: string,
-): Promise<T | null> => {
-  const args = ["-c", REMOTE_READER, method, path, body, ...(repository ? [repository] : [])]
-  const ran = await exec("python3", args, { on: machine, timeout: REMOTE_MS })
+const there = async <T>(machine: string, method: string, path: string, body: string): Promise<T | null> => {
+  const ran = await exec("python3", ["-c", REMOTE_READER, method, path, body], { on: machine, timeout: REMOTE_MS })
 
   if (ran.code !== 0) throw new Error(ran.stderr.trim().split("\n").at(-1) || `cannot reach vibest on ${machine}`)
 
@@ -120,24 +118,16 @@ const there = async <T>(
   return reply.body
 }
 
-const call = async <T>(
-  method: string,
-  path: string,
-  body?: CallBody,
-  machine = LOCAL,
-  repository?: string,
-): Promise<T | null> => {
-  if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "", repository)
+const call = async <T>(method: string, path: string, body?: CallBody, machine = LOCAL): Promise<T | null> => {
+  if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "")
 
   const d = await daemon()
 
   if (!d) throw new Error("vibestd is not running")
 
-  const baseHeaders = repository ? { ...auth(d), "vibest-caller": "cli", "vibest-repository": repository } : auth(d)
-
   const init: ShellFetchOptions = body
-    ? { method, headers: { ...baseHeaders, "content-type": "application/json" }, body: JSON.stringify(body) }
-    : { method, headers: baseHeaders }
+    ? { method, headers: { ...auth(d), "content-type": "application/json" }, body: JSON.stringify(body) }
+    : { method, headers: auth(d) }
 
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
@@ -195,30 +185,33 @@ interface AddedProject {
 export const addProject = async (directory: string): Promise<string | null> =>
   (await cli<AddedProject>(["project", "add"], directory, LOCAL))?.projectId ?? null
 
-export const replyAttention = async (
-  directory: string,
-  ref: string,
-  message: string,
-  machine: string,
-): Promise<VibestAttention | null> =>
-  call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message }, machine, directory)
+export const replyAttention = async (directory: string, ref: string, message: string): Promise<void> => {
+  await call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message, directory })
+}
 
-export const resolveAttention = async (directory: string, id: string, machine: string): Promise<void> => {
-  await cli<object>(["attention", "resolve", id], directory, machine)
+export const resolveAttention = async (directory: string, id: string): Promise<void> => {
+  await call<VibestAttention[]>("POST", "/api/attention/resolve", { id, directory })
 }
 
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
+  readonly info: VibestProjectInfo | null
+  readonly notes: string | null
 }
 
-export const projectSnapshot = async (directory: string, machine: string): Promise<ProjectSnapshot> => {
-  const [issues, attention] = await Promise.all([
-    cli<VibestIssue[]>(["issue", "ls"], directory, machine),
-    cli<VibestAttention[]>(["attention", "ls"], directory, machine),
+export const projectSnapshot = async (directory: string): Promise<ProjectSnapshot> => {
+  const at = `?directory=${encodeURIComponent(directory)}`
+
+  const [issues, attention, info] = await Promise.all([
+    call<VibestIssue[]>("GET", `/api/issue${at}`),
+    call<VibestAttention[]>("GET", `/api/attention${at}`),
+    call<VibestProjectInfo>("GET", `/api/project/info${at}`),
   ])
 
-  return { issues: issues ?? [], attention: attention ?? [] }
+  const notes = info === null ? null : await readTextFile(info.notes)
+
+  return { issues: issues ?? [], attention: attention ?? [], info, notes }
 }
 
 const STATE = "vibest.state"
@@ -331,6 +324,14 @@ export class WatchOwner {
   start(cx: AsyncContext): void {
     this.step(cx)
     cx.timer.every(LEASE_MS, (tick) => this.step(tick))
+  }
+
+  release(): void {
+    if (!this.owning) return
+
+    this.owning = false
+    this.feed.stop()
+    setShared(LEASE, "")
   }
 
   step(cx: AsyncContext): void {

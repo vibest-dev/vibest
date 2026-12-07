@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import { emptyState } from "../../shared/watch-state.ts"
 import {
   activeProjectMember,
   agentCards,
@@ -16,6 +17,7 @@ import {
   projectOfflineMachines,
   sessionChipInfo,
   failedBundle,
+  isListed,
   loadedBundle,
   type ProjectBundle,
 } from "./panel-data.ts"
@@ -129,6 +131,17 @@ describe("panel-data", () => {
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
   })
 
+  it("treats a project that left the feed, as an archive does, as no longer listed", () => {
+    const [local, remote] = group.members
+    const state = { ...emptyState(""), projects: [local!.project] }
+
+    expect([isListed(state, local!), isListed(state, remote!), isListed({ ...state, projects: [] }, local!)]).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
   it("returns only disconnected machines that belong to the selected project group", () => {
     const machines: VibestMachine[] = [
       { name: "local", state: "connected", reason: "" },
@@ -173,26 +186,29 @@ describe("reloading a project's issues", () => {
     machine: "local",
     loading: true,
     issues: [],
-    issuesNote: "",
+    failure: null,
     attention: [],
+    info: null,
+    notes: null,
     loadedAt: 0,
   }
 
   it("keeps the shown attention when a reply fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [item] }, 5)
-    const failed = failedBundle(shown, "attention a1 is already resolved")
+    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
+    const failed = failedBundle(shown, "reply")
 
-    expect([failed.attention, failed.issuesNote]).toEqual([[item], "attention a1 is already resolved"])
+    expect([failed.attention, failed.failure]).toEqual([[item], "reply"])
   })
 
-  it("keeps the shown issues and attention when a reload or a Dismiss fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [issue], attention: [item] }, 5)
-    const failed = failedBundle({ ...shown, loading: true }, "vibest: timed out")
+  it("keeps the shown issues, attention and notes when a reload or a Dismiss fails, and says why", () => {
+    const shown = loadedBundle(empty, { issues: [issue], attention: [item], info: null, notes: "# Notes" }, 5)
+    const failed = failedBundle({ ...shown, loading: true }, "load")
 
-    expect([failed.issues, failed.attention, failed.issuesNote, failed.loading]).toEqual([
+    expect([failed.issues, failed.attention, failed.notes, failed.failure, failed.loading]).toEqual([
       [issue],
       [item],
-      "vibest: timed out",
+      "# Notes",
+      "load",
       false,
     ])
   })
