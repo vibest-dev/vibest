@@ -153,6 +153,7 @@ const archiveSteps: Array<Step> =
 
 const curlSteps: Array<Step> = curlLeg
   ? [
+      ["SHA256SUMS", ["sh", "-c", "shasum -a 256 vibest-*.tar.gz > SHA256SUMS"], { cwd: release }],
       [
         "install.sh",
         ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${path.join(root, "packages/cli/install.sh")}`],
