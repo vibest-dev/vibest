@@ -99,6 +99,31 @@ describe("plugins: start hook", () => {
     },
   )
 
+  test(
+    "an agent the caller named is final: session.agent is not asked, and it chooses only when none is named",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const sessionStore = yield* SessionStore.Service
+      const named = yield* (yield* Session.Service).run(yield* runInput(repo, { harness: "pi" }))
+
+      const chosen = yield* (yield* Session.Service).run({
+        ...(yield* runInput(repo, { harness: "pi" })),
+        agent: undefined,
+      })
+
+      assert.strictEqual((yield* sessionStore.getSession(named.id))?.agent, "general")
+      assert.strictEqual((yield* sessionStore.getSession(chosen.id))?.agent, "coordinator")
+    }),
+    {
+      plugins: [
+        Plugin.define({
+          id: "override",
+          effect: (ctx) => ctx.session.hook("agent", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
+        }),
+      ],
+    },
+  )
+
   const stuckHookEntered = { value: false }
   const pastUninterruptibleSleep = "1 minute"
   test(

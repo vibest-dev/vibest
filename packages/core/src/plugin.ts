@@ -422,15 +422,14 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return yield* f(trace)
       })
 
-    const agent = Effect.fn("Plugins.agent")(function* (input: VibestPlugin.SessionAgent) {
+    const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.SessionAgent, "agent">) {
       const entries = yield* admit("session.agent")
-      const event = { ...input }
+      const event: VibestPlugin.SessionAgent = { ...input, agent: undefined }
 
-      const choose = (draft: VibestPlugin.SessionAgent, plugin: string) => {
-        const changes = draft.agent === event.agent ? [] : [decide("agent", event.agent, draft.agent, plugin, {})]
+      const choose = (draft: VibestPlugin.SessionAgent) => {
         event.agent = draft.agent
 
-        return changes
+        return []
       }
 
       const stopped = yield* Hooks.dispatch("session.agent", entries, event, choose, [], root, timeout)

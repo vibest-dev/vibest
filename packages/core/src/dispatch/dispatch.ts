@@ -338,7 +338,7 @@ export const make = Effect.gen(function* () {
       const prompt = secrets.redact(input.prompt)
       const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
 
-      const agent = input.origin === undefined ? yield* plugins.agent({ ...facts, agent: input.agent }) : input.agent!
+      const agent = input.agent ?? (yield* plugins.agent(facts))
 
       const decision = yield* plugins.start(
         {
@@ -568,7 +568,7 @@ export const make = Effect.gen(function* () {
       const prompt = secrets.redact(input.prompt)
       const { root, parentSessionId } = input
 
-      const agent = yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues, agent: input.agent })
+      const agent = input.agent ?? (yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues }))
 
       const now = yield* Clock.currentTimeMillis
 

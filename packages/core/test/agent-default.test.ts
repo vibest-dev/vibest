@@ -51,7 +51,7 @@ const started = (
     ),
     Effect.flatMap((plugins) =>
       Effect.gen(function* () {
-        const agent = yield* plugins.agent(input)
+        const agent = input.agent ?? (yield* plugins.agent(input))
 
         const decision = yield* plugins.start({
           ...input,

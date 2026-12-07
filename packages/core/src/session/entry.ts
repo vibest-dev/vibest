@@ -160,7 +160,7 @@ const make = Effect.gen(function* () {
   }) =>
     Effect.gen(function* () {
       const facts = { project: input.root, parentSessionId: undefined, prompt: "", files: [] }
-      const agent = input.current?.agent ?? (yield* plugins.agent({ ...facts, agent: input.agent }))
+      const agent = input.agent ?? (yield* plugins.agent(facts))
 
       const decision = yield* plugins.start({
         ...facts,
