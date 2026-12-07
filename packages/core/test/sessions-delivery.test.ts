@@ -3,6 +3,7 @@ import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/ro
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
+import { shownTail } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -31,6 +32,8 @@ const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   id: "trust-dialog",
   startup: Effect.succeed((pane) => pane.sendKeys(["enter"])),
 }
+
+const longScreen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
 
 describe.concurrent("Session", () => {
   test(
@@ -256,11 +259,11 @@ describe.concurrent("Session", () => {
       const reply = (yield* sessionStore.latestReply(id))!
       assert.strictEqual(reply.status, "not_started")
       assert.include(reply.failure, "did not start working on its first message")
-      assert.include(reply.failure, "Its terminal shows:\n\npane tail")
+      assert.include(reply.failure, `Its terminal shows:\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
-      assert.include(notice, "Its terminal shows:\n\npane tail")
+      assert.include(notice, `Its terminal shows:\n\n${shownTail(longScreen)}`)
     }),
-    { promptsIgnored: true, hooked: ["pi"] },
+    { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )
 
   test(
