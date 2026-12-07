@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { FakeRuntime, until } from "@vibest/testkit/fakes"
+import { FakeRuntime, until, untilVirtual } from "@vibest/testkit/fakes"
 import { inboxOf, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Predicate, Stream } from "effect"
@@ -315,9 +315,9 @@ describe("cross-machine directed session graph", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("initiator relay leaves outbox item unacked when target machine is unreachable", () =>
+  it.effect("a relay to a known machine that is down stays unacked and reaches it once after it reconnects", () =>
     Effect.gen(function* () {
-      const { net, a, b, rbId, rcId } = yield* threeMachinesLinked
+      const { net, a, b, c, rbId, rcId } = yield* threeMachinesLinked
 
       net.fail("c-host", 255, "connection refused")
       yield* net.cutAll("c-host")
@@ -333,6 +333,21 @@ describe("cross-machine directed session graph", () => {
 
       const pending = yield* until(b.run(outboxRows), (rows) => rows.length === 1)
       assert.lengthOf(pending, 1)
+
+      net.route("c-host", c.layout.socket)
+      yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
+        rows.every((r) => r.state === "connected"),
+      )
+
+      const delivered = yield* until(c.run(inboxOf(rcId)), (rows) =>
+        rows.some((r) => r.content.includes("queued while mc down")),
+      )
+
+      yield* until(b.run(outboxRows), (rows) => rows.length === 0)
+      assert.lengthOf(
+        delivered.filter((r) => r.content.includes("queued while mc down")),
+        1,
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

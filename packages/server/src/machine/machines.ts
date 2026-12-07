@@ -532,7 +532,19 @@ const make = Effect.gen(function* () {
           return
         }
 
-        if (targetMachine !== undefined) return
+        if (targetMachine !== undefined) {
+          yield* remoteStore.holdSend({
+            remoteId: targetMachine.remoteId,
+            recipient: targetSessionId,
+            content,
+            from,
+            request: item.id,
+          })
+          yield* ack(link, item.id)
+
+          return
+        }
+
         yield* Effect.logWarning(`${name}: dropped a ${item.kind} for unknown remote ${targetRemoteId}`)
         yield* ack(link, item.id)
 
