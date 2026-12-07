@@ -6,7 +6,7 @@ import { OpenApi } from "effect/http-api"
 
 import { ACCESS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
-import { CAPABILITIES } from "../src/protocol.ts"
+import { CAPABILITIES, GENERATION } from "../src/protocol.ts"
 import { GENERATED_RS, renderRust } from "./gen-rust.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
@@ -16,6 +16,7 @@ export { GENERATED_RS, renderRust }
 
 const contract = () => ({
   protocol: PROTOCOL,
+  generation: GENERATION,
   capabilities: CAPABILITIES,
   access: ACCESS,
   openapi: OpenApi.fromApi(VibestApi),

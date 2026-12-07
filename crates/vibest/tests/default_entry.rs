@@ -22,9 +22,7 @@ use vibest_api::types::{
 
 use self::fixture::{BIN, MockServer, MockUi, TempDir, env_in};
 
-fn sample_ping(agents_cap: bool, latest_update: Option<&str>) -> PingResult {
-    let mut caps = BTreeMap::new();
-    caps.insert("agents".to_string(), agents_cap);
+fn sample_ping(latest_update: Option<&str>) -> PingResult {
     PingResult {
         protocol: Some(f64::from(PROTOCOL)),
         version: vibest::VERSION.to_string(),
@@ -39,7 +37,9 @@ fn sample_ping(agents_cap: bool, latest_update: Option<&str>) -> PingResult {
         instance: Some("inst_1".to_string()),
         command: None,
         started_at: None,
-        capabilities: Some(caps),
+        capabilities: None,
+        generation: None,
+        remote: None,
     }
 }
 
@@ -161,7 +161,7 @@ async fn default_attach_to_claim_flow_moves_session_chdirs_and_prints_notices() 
         suppress_update_notice: false,
         pid: 9999,
     };
-    let ping = sample_ping(true, Some("99.0.0"));
+    let ping = sample_ping(Some("99.0.0"));
     let mut ui = MockUi::new(true, "1\n");
 
     let outcome = run_default_with(
@@ -247,7 +247,7 @@ async fn default_attach_to_launch_flow_handles_detach_and_hc_attach_command() {
     )
     .await;
 
-    let ping = sample_ping(true, None);
+    let ping = sample_ping(None);
     let ctx = EntryContext {
         here: Path::new("/repo/root"),
         caller_env: BTreeMap::new(),
@@ -373,7 +373,7 @@ async fn default_no_runtime_detected_falls_back_to_choose_runtime_and_harness() 
     .await;
 
     let env_cfg = test_env(&dir.0);
-    let ping = sample_ping(true, None);
+    let ping = sample_ping(None);
     let ctx = EntryContext {
         here: Path::new("/repo/root"),
         caller_env: BTreeMap::new(),
@@ -455,22 +455,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
         pid: 1,
     };
 
-    let no_agent_ping = sample_ping(false, None);
-    let agent_err = run_default_with(
-        &server.client(),
-        &no_agent_ping,
-        &DefaultCommand {
-            agent: Some("reviewer".to_string()),
-            ..DefaultCommand::default()
-        },
-        &mut MockUi::new(true, ""),
-        &ctx,
-    )
-    .await
-    .expect_err("missing agents capability fails");
-    assert!(agent_err.contains("this vibestd does not take --agent; run vibest update"));
-
-    let ok_ping = sample_ping(true, None);
+    let ok_ping = sample_ping(None);
     let session_err = run_default_with(
         &server.client(),
         &ok_ping,

@@ -27,6 +27,8 @@ export const protocolMismatch = (
 })
 
 export const PROTOCOL_HEADER = "vibest-protocol"
+export const GENERATION_HEADER = "vibest-generation"
+export const GENERATION = 1
 export const TOKEN_HEADER = "vibest-token"
 export const CALLER_HEADER = "vibest-caller"
 export const SESSION_HEADER = "vibest-session-id"
@@ -45,7 +47,7 @@ export const REMOTE_BY_HEADER = "vibest-remote-by"
 export const REMOTE_BY_USER = "user"
 
 export const remoteHeaders = (remote: string, project?: string, by?: string) => ({
-  [PROTOCOL_HEADER]: String(PROTOCOL),
+  [GENERATION_HEADER]: String(GENERATION),
   [CALLER_HEADER]: "remote",
   [REMOTE_HEADER]: remote,
   ...(project !== undefined && { [REMOTE_PROJECT_HEADER]: project }),
@@ -101,13 +103,8 @@ export const CAPABILITIES = {
   http: true,
   requests: true,
   watch: true,
-  remoteWatch: true,
   events: true,
   projects: true,
-  projectClone: true,
-  load: true,
-  agents: true,
-  worktrees: true,
   stop: true,
   mcp: true,
   codemode: true,

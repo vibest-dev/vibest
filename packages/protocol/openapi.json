@@ -1,16 +1,12 @@
 {
-  "protocol": 24,
+  "protocol": 25,
+  "generation": 1,
   "capabilities": {
     "http": true,
     "requests": true,
     "watch": true,
-    "remoteWatch": true,
     "events": true,
     "projects": true,
-    "projectClone": true,
-    "load": true,
-    "agents": true,
-    "worktrees": true,
     "stop": true,
     "mcp": true,
     "codemode": true,
@@ -176,7 +172,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "24"
+      "version": "25"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -385,6 +381,37 @@
                             "type": "object",
                             "additionalProperties": {
                               "type": "boolean"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "generation": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "remote": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
                             }
                           },
                           {

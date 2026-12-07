@@ -24,21 +24,16 @@ pub mod headers {
 }
 
 pub mod capabilities {
-    pub const AGENTS: &str = "agents";
     pub const AUTOMATION: &str = "automation";
     pub const CODEMODE: &str = "codemode";
     pub const EVENTS: &str = "events";
     pub const HARNESS_SETUP: &str = "harnessSetup";
     pub const HTTP: &str = "http";
-    pub const LOAD: &str = "load";
     pub const MCP: &str = "mcp";
-    pub const PROJECT_CLONE: &str = "projectClone";
     pub const PROJECTS: &str = "projects";
-    pub const REMOTE_WATCH: &str = "remoteWatch";
     pub const REQUESTS: &str = "requests";
     pub const STOP: &str = "stop";
     pub const WATCH: &str = "watch";
-    pub const WORKTREES: &str = "worktrees";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3518,6 +3513,10 @@ pub struct DaemonPingResponse {
     pub started_at: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<BTreeMap<String, bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

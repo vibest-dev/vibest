@@ -148,14 +148,7 @@ pub fn run() -> ExitCode {
         write_stderr_line(&notice);
     }
 
-    let has_load = ping.as_ref().is_some_and(|p| {
-        p.get("capabilities")
-            .and_then(Value::as_object)
-            .and_then(|caps| caps.get("load"))
-            .and_then(Value::as_bool)
-            == Some(true)
-    });
-    let load = if has_load {
+    let load = if ping.is_some() {
         env::current_dir()
             .ok()
             .and_then(|cwd| cwd.to_str().map(str::to_owned))

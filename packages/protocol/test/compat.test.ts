@@ -26,6 +26,7 @@ interface Stub {
   readonly cli?: Operation["x-cli"]
   readonly access?: string | ReadonlyArray<string>
   readonly protocol?: number
+  readonly generation?: number
   readonly capabilities?: Readonly<Record<string, boolean>>
 }
 
@@ -47,6 +48,7 @@ const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
 
   return {
     protocol: stub.protocol ?? 1,
+    ...(stub.generation !== undefined && { generation: stub.generation }),
     capabilities: stub.capabilities ?? { watch: true },
     access: Object.fromEntries(all.map((each) => [each.id ?? "session.run", each.access ?? "agent"])),
     openapi: {
@@ -356,6 +358,25 @@ describe("contract diff: the verdict", () => {
   it("a breaking difference fails without a bump and passes with one", () => {
     assert.isTrue(check(old, next).fails)
     assert.isFalse(check(old, contract({ input: object({ prompt: text }), protocol: 2 })).fails)
+  })
+
+  it("a breaking difference on a remote-callable endpoint both offer fails without a generation raise", () => {
+    const old = contract({ access: "remote", generation: 1 })
+
+    const narrowed = (generation: number) =>
+      contract({ access: "remote", generation, protocol: 2, input: object({ prompt: text, model: text }) })
+
+    const removed = contract({ id: "session.other", access: "remote", generation: 1, protocol: 2 })
+
+    assert.isTrue(check(old, narrowed(1)).fails)
+    assert.isFalse(check(old, narrowed(2)).fails)
+    assert.isFalse(check(old, removed).fails)
+    assert.isFalse(
+      check(
+        contract({ generation: 1 }),
+        contract({ generation: 1, protocol: 2, input: object({ prompt: text, model: text }) }),
+      ).fails,
+    )
   })
 
   it("an identical contract and an additive one pass without a bump", () => {

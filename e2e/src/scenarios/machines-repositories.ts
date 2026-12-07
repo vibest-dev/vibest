@@ -1,7 +1,8 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
+import pkg from "../../../packages/cli/package.json" with { type: "json" }
+import { GENERATION } from "../../../packages/protocol/src/protocol.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { binary, expect, until, type World } from "../world.ts"
@@ -33,13 +34,19 @@ const twoRepositories = async (w: World) => {
   return { combo, shop, admin }
 }
 
-const olderProtocol = async (w: World) =>
-  buildPackagedVibest(w, path.join(w.root, `older-protocol-${crypto.randomUUID().slice(0, 8)}`), {
+const VERSION_LITERAL = `"${pkg.version}"`
+
+const otherRelease = async (w: World, version: string) =>
+  buildPackagedVibest(w, path.join(w.root, `release-${version}-${crypto.randomUUID().slice(0, 8)}`), {
     patchServer: (bytes) => {
-      const from = `PROTOCOL = ${PROTOCOL};`
+      const from = `GENERATION = ${GENERATION};`
       const at = bytes.indexOf(from)
       expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
-      bytes.write(`PROTOCOL = ${String(PROTOCOL - 1).padStart(String(PROTOCOL).length, "0")};`, at)
+      bytes.write(`GENERATION = ${String(GENERATION - 1).padStart(String(GENERATION).length, "0")};`, at)
+      const to = `"${version}"`
+      expect(to.length === VERSION_LITERAL.length, `${version} is not as long as ${pkg.version}`)
+
+      for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1)) bytes.write(to, i)
     },
   })
 
@@ -109,54 +116,73 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B whose vibestd speaks the previous protocol: run --machine answers with the id and a note naming run vibest update on mb, A's ls shows it waiting for machine, and B starts nothing",
+      "a B on another release: A shows it incompatible naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
-        const oldBin = await olderProtocol(w)
+        const [newerBin, olderBin] = await Promise.all([otherRelease(w, "9.9.9-dev"), otherRelease(w, "0.0.0-dev")])
         s = await setup(w)
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
-          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; since: number; reason?: string }>)[0]
+          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; reason?: string }>)[0]
 
-        const firstConnection = (await mb())?.since
+        const bRuns = async (bin: string | undefined) => {
+          await stopVibestd(s!.bEnv.VIBEST_HOME)
+          const env = bin === undefined ? s!.bEnv : { ...s!.bEnv, PATH: `${path.dirname(bin)}:${s!.bEnv.PATH}` }
 
-        await stopVibestd(s.bEnv.VIBEST_HOME)
+          const exports = Object.entries(env)
+            .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
+            .join(" ")
 
-        const oldBEnv = { ...s.bEnv, PATH: `${path.dirname(oldBin)}:${s.bEnv.PATH}` }
+          await fs.writeFile(
+            path.join(w.root, "bin", "ssh"),
+            fakeSsh(w.root, exports, path.join(w.root, "empty-zdotdir")),
+            {
+              mode: 0o755,
+            },
+          )
+        }
 
-        const exports = Object.entries(oldBEnv)
-          .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
-          .join(" ")
+        const shown = (advice: string) =>
+          until(
+            `mb incompatible advising ${advice}`,
+            async () => {
+              const now = await mb()
 
-        const empty = path.join(w.root, "empty-zdotdir")
-        await fs.writeFile(path.join(w.root, "bin", "ssh"), fakeSsh(w.root, exports, empty), { mode: 0o755 })
+              return now?.state === "incompatible" && now.reason?.includes(advice) === true
+            },
+            60_000,
+          )
 
-        await until(
-          "mb answered from the old vibestd",
-          async () => {
-            const now = await mb()
+        await bRuns(newerBin)
+        await shown("update this machine")
 
-            return now?.since !== firstConnection && now?.reason?.includes("run vibest update on mb") === true
-          },
-          30_000,
-        )
+        await bRuns(olderBin)
+        await shown("run vibest machine update mb")
 
         const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", "mold"], { env: s.aEnv, asIs: true })
         const printed = JSON.parse(ran.stdout || "{}") as { id?: string; notes?: Array<string> }
         expect(
-          ran.code === 0 && printed.notes?.some((n) => n.includes("run vibest update on mb")) === true,
+          ran.code === 0 && printed.notes?.some((n) => n.includes("run vibest machine update mb")) === true,
           `run --machine to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
         )
         const waiting = await s.listedOnA(printed.id!)
         expect(
           waiting.length === 1 && waiting[0]!.state === "waiting for machine",
-          `A's ls with mb on an older protocol: ${JSON.stringify(waiting)}`,
+          `A's ls with mb on an older release: ${JSON.stringify(waiting)}`,
         )
-        const started = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
-        expect(started === 0, `B has ${started} sessions`)
+        const none = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
+        expect(none === 0, `B has ${none} sessions`)
+
+        await bRuns(undefined)
+        await until("mb connected again", async () => (await mb())?.state === "connected", 150_000)
+        await until(
+          "the waiting session started on mb",
+          async () => s!.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n === 1,
+          60_000,
+        )
       } finally {
         await s?.stop()
       }

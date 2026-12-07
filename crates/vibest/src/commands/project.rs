@@ -7,7 +7,7 @@ use vibest_api::CallerHeaders;
 use vibest_api::types::{
     ProjectArchiveRequest, ProjectArchiveResponse, ProjectCloneRequest, ProjectCloneStep,
     ProjectCreateRequest, ProjectCreateResponse, ProjectMoveRequest, ProjectMoveResponse,
-    ProjectOpenRequest, ProjectOpenResponse, capabilities, endpoints,
+    ProjectOpenRequest, ProjectOpenResponse, endpoints,
 };
 
 use crate::caller::require_user;
@@ -154,20 +154,7 @@ fn run_clone(url: &str, machine: Option<&str>, dir: Option<&str>) -> ExitCode {
         machine: machine.map(str::to_owned),
     };
     let machine_owned = machine.map(str::to_owned);
-    run_vibest(|client, ping| async move {
-        let supported = ping
-            .capabilities
-            .as_ref()
-            .and_then(|caps| caps.get(capabilities::PROJECT_CLONE))
-            .copied()
-            .unwrap_or(false);
-        if !supported {
-            return Err(BridgeError::Custom(
-                "ProjectCloneFailed: this vibestd does not clone projects; run vibest update"
-                    .to_string(),
-            ));
-        }
-
+    run_vibest(|client, _ping| async move {
         let mut stream = client
             .post_sse::<ProjectCloneRequest, ProjectCloneStep>(
                 endpoints::PROJECT_CLONE.path,

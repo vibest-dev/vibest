@@ -372,6 +372,8 @@ fn requested_timeout_does_not_retry_session_run() {
         command: None,
         started_at: None,
         capabilities: Some(BTreeMap::from([(capabilities::REQUESTS.to_string(), true)])),
+        generation: None,
+        remote: None,
     };
 
     let result: Result<Value, ExitCode> = block_on(with_requested_on_client_async(

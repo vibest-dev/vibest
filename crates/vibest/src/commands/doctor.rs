@@ -8,7 +8,7 @@ use vibest_api::types::{
     AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
     HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
     PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
-    ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
+    ServerConcurrencyResponse, ServerRequestsResponse, endpoints,
 };
 use vibest_api::{
     ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
@@ -289,13 +289,6 @@ async fn run_async() -> ExitCode {
     sections.push(harness_section);
 
     if talks {
-        let has_agents = ping
-            .as_ref()
-            .and_then(|info| info.capabilities.as_ref())
-            .and_then(|caps| caps.get(capabilities::AGENTS))
-            .copied()
-            == Some(true);
-
         let (runtimes, concurrency, agents_listing, loaded, codemode, requests) = tokio::join!(
             async {
                 client
@@ -313,14 +306,10 @@ async fn run_async() -> ExitCode {
                     .ok()
             },
             async {
-                if has_agents {
-                    client
-                        .get_json::<AgentListResponse>(endpoints::AGENT_LIST.path)
-                        .await
-                        .ok()
-                } else {
-                    None
-                }
+                client
+                    .get_json::<AgentListResponse>(endpoints::AGENT_LIST.path)
+                    .await
+                    .ok()
             },
             async {
                 client
@@ -425,7 +414,7 @@ async fn run_async() -> ExitCode {
 
         sections.push(DoctorSection {
             title: "Agent definitions".to_string(),
-            findings: agent_definition_findings(has_agents, agents_listing.as_ref()),
+            findings: agent_definition_findings(agents_listing.as_ref()),
         });
 
         sections.push(DoctorSection {

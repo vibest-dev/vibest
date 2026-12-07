@@ -198,11 +198,15 @@ const makeRouting = Effect.gen(function* () {
         }),
       interrupt: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.interrupt", id, local, (at, project, by) =>
-          remote.forward(at, project, by, (c, { id }) => c["server.session"]["session.interrupt"]({ params: { id } })),
+          remote.forward(at, project, by, "session.interrupt", (c, { id }) =>
+            c["server.session"]["session.interrupt"]({ params: { id } }),
+          ),
         ),
       stop: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.stop", id, local, (at, project, by) =>
-          remote.forward(at, project, by, (c, { id }) => c["server.session"]["session.stop"]({ params: { id } })),
+          remote.forward(at, project, by, "session.stop", (c, { id }) =>
+            c["server.session"]["session.stop"]({ params: { id } }),
+          ),
         ),
       get: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.get", id, local, (at, project, by) => remote.get(at, project, by)),

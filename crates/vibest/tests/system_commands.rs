@@ -245,11 +245,6 @@ fn doctor_formatting_and_verdict_match_typescript_unit_tests() {
         "1 problem; run the fix lines above."
     );
 
-    let older_agents = agent_definition_findings(false, None);
-    assert_eq!(older_agents.len(), 1);
-    assert_eq!(older_agents[0].mark, FindingMark::Problem);
-    assert_eq!(older_agents[0].fix.as_deref(), Some("vibest update"));
-
     let listing = AgentListResponse {
         agents: vec![],
         invalid: vec![AgentListResponseInvalidItem {
@@ -259,7 +254,7 @@ fn doctor_formatting_and_verdict_match_typescript_unit_tests() {
             plugin: "p".to_string(),
         }],
     };
-    let listed = agent_definition_findings(true, Some(&listing));
+    let listed = agent_definition_findings(Some(&listing));
     assert_eq!(listed[1].text, "/a: e");
     assert_eq!(listed[1].fix.as_deref(), Some("fix or remove /a"));
 
@@ -282,6 +277,8 @@ fn server_plan_and_yes_no_parser_match_typescript() {
         command: Some(vec!["/v/1/bin/vibest".to_string()]),
         started_at: None,
         capabilities: None,
+        generation: None,
+        remote: None,
     };
 
     assert_eq!(

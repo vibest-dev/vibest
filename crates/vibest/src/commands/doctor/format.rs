@@ -118,17 +118,7 @@ pub fn runtime_sections(rows: &[RuntimeDoctorResponseItem], width: usize) -> Vec
         .collect()
 }
 
-pub fn agent_definition_findings(
-    listed: bool,
-    listing: Option<&AgentListResponse>,
-) -> Vec<Finding> {
-    if !listed {
-        return vec![Finding {
-            mark: FindingMark::Problem,
-            text: "this vibestd is older and does not list agent definitions".to_string(),
-            fix: Some("vibest update".to_string()),
-        }];
-    }
+pub fn agent_definition_findings(listing: Option<&AgentListResponse>) -> Vec<Finding> {
     let Some(definitions) = listing else {
         return vec![Finding {
             mark: FindingMark::Note,

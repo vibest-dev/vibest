@@ -3,7 +3,7 @@ use std::thread;
 
 use serde_json::{Map, Value};
 use vibest_api::types::{
-    MachineAddRequest, MachineAddResponse, MachineAddResponseNotesItem, capabilities, endpoints,
+    MachineAddRequest, MachineAddResponse, MachineAddResponseNotesItem, endpoints,
 };
 use vibest_api::{ApiError, Method, encode_uri_component, socket_path_in, vibest_home};
 use vibest_sock::Response as SockResponse;
@@ -11,11 +11,10 @@ use vibest_sock::Response as SockResponse;
 use crate::caller::{CallerContext, require_user};
 use crate::commands::{build_query, strip_null_fields};
 use crate::rpc::{
-    api_error_line, block_on, ensure_server_async, execute_json, ping_has_capability, request_at,
-    run_vibest, socket_request, write_json_line, write_stderr_line, write_stdout_line,
+    api_error_line, block_on, ensure_server_async, execute_json, request_at, run_vibest,
+    socket_request, write_json_line, write_stderr_line, write_stdout_line,
 };
 
-const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest server restart";
 const MACHINE_INFO_OPTIONAL_FIELDS: [&str; 7] = [
     "reason",
     "vibestd",
@@ -105,22 +104,8 @@ fn fetch_machine_load(caller: &CallerContext, name: &str) -> LoadResult {
 
 fn enrich_machines(
     caller: &CallerContext,
-    reads_load: bool,
     machines: Vec<Map<String, Value>>,
 ) -> Result<Value, String> {
-    if !reads_load {
-        let out = machines
-            .into_iter()
-            .map(|mut machine| {
-                machine.insert(
-                    "loadError".to_string(),
-                    Value::String(NO_LOAD_HERE.to_string()),
-                );
-                Value::Object(machine)
-            })
-            .collect();
-        return Ok(Value::Array(out));
-    }
     let Some(names): Option<Vec<&str>> = machines
         .iter()
         .map(|machine| machine.get("name").and_then(Value::as_str))
@@ -160,7 +145,7 @@ fn enrich_machines(
 
 fn list_machines(caller: &CallerContext) -> Result<Value, String> {
     let socket = socket_path_in(&vibest_home());
-    let ping = block_on(ensure_server_async(&socket, false)).map_err(|error| error.0)?;
+    block_on(ensure_server_async(&socket, false)).map_err(|error| error.0)?;
     let body = request_at(caller, Method::GET, "/api/machine")?;
     let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(&body) else {
         return Err("InvalidResponse: malformed machine list".to_string());
@@ -170,11 +155,7 @@ fn list_machines(caller: &CallerContext) -> Result<Value, String> {
         .map(transform_machine_info)
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| "InvalidResponse: unexpected machine payload".to_string())?;
-    enrich_machines(
-        caller,
-        ping_has_capability(&ping, capabilities::LOAD),
-        machines,
-    )
+    enrich_machines(caller, machines)
 }
 
 fn run_ls() -> ExitCode {

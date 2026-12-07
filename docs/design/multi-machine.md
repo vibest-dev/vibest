@@ -77,8 +77,10 @@ Exposure:
 
 ## Machines: A dials B
 
-`vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the protocol must be
-this one, else `MachineIncompatible` "<name> runs vibest <v> (protocol <n>); run vibest update on <name>"), then
+`vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
+this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
+naming the older side: `run vibest machine update <name>`, `update this machine`, or `install one release on both
+machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
 own id ("<name> is this vibestd") or an id another row already has (`AlreadyAdded`: "this is the vibestd already
@@ -172,7 +174,7 @@ origin has that remote and that project; any other session is `NoSuchSession`.
 `vibest project clone <url> [--machine <B>] [--dir <folder>]` (`Project.Clone`, the user or a session; a remote for its
 own machine only) clones a repository and records it as a project, and is the only way vibest clones: `vibest run`
 never clones, fetches or pulls. Without `--machine` it runs in this vibestd; with it, A forwards the call to B over
-the machine's connection (a B without the `projectClone` capability is refused, "run vibest update on <B>"). The
+the machine's connection (a B whose `remote` list lacks `project.clone` is refused with the advice above). The
 machine that clones picks the folder: `--dir` (relative to its clone base, or absolute; the CLI makes a local one
 absolute against its own directory), otherwise the repository name (the last path segment of the URL without `.git`)
 under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
@@ -274,7 +276,7 @@ Errors follow hc. An error from B reaches A's caller unchanged, with B's type an
 (`NoSuchSession`, `AmbiguousSession` and the rest the method declares).
 A adds only its own line errors: `UnknownMachine` (`unknown machine "x"; machines: mb`), `MachineUnavailable` (`mb
 is unreachable: <why>`, `still connecting to mb`, or `lost the line to mb during the call (…); it may have happened
-there; check, then retry`) and `MachineIncompatible` (B speaks another protocol; run vibest update on <name>). A call to
+there; check, then retry`) and `MachineIncompatible` (B is of another generation, or its release lacks the operation; the reason names the side to update). A call to
 a machine that is not connected fails at once; nothing is queued. Only `remote.sessionSync` is sent again: A pushes
 its sessions at the next connect.
 

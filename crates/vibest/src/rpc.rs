@@ -145,6 +145,8 @@ fn incompatible_server_from_body(socket: &Path, body: Option<&Map<String, Value>
         .and_then(|v| u32::try_from(v).ok());
     let ping = probe_ping_result(socket).unwrap_or(PingResult {
         capabilities: None,
+        generation: None,
+        remote: None,
         command: None,
         instance: None,
         machine_kind: None,

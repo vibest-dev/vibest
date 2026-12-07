@@ -50,11 +50,15 @@ B for a refused run, and A handles the refusal as in M17. A reads the folder at 
 names that would collide on B's file system are refused. A single-repository project runs as in M1, at A's commit
 even when B keeps that checkout inside a project folder.
 
-## M12. A B on an older protocol
+## M12. A B on another release
 
-A `vibest run --machine` to a B whose vibest speaks an older protocol answers with the session id and a note naming
-`run vibest update on <B>`; `vibest ls` on A shows the session `waiting for machine`, and B starts nothing until A
-connects to it again with an equal protocol.
+Machines connect when their vibest has the same generation, whatever their releases. A B of another generation is
+`incompatible` in `vibest machine ls`, with a reason naming B's release and the side to update: `run vibest machine
+update <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
+releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
+keeps the others. A `vibest run --machine` to an incompatible B answers with the session id and that note; `vibest ls`
+on A shows the session `waiting for machine`, and B starts nothing. A keeps trying an incompatible B, and once B runs
+a release of the same generation A connects again by itself and the waiting session starts there.
 
 ## M13. Choosing B's project
 

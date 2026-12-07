@@ -102,11 +102,16 @@ const make = Effect.gen(function* () {
 
   const view = <R extends SessionInfo>(name: string, rows: ReadonlyArray<R>) => machines.viewSessions(name, rows)
 
-  const call = <A, E>(machine: string, project: string, by: string, f: (client: PipeClient) => Effect.Effect<A, E>) =>
-    machines.ask(machine, f, { project, by })
+  const call = <A, E>(
+    machine: string,
+    project: string,
+    by: string,
+    op: string,
+    f: (client: PipeClient) => Effect.Effect<A, E>,
+  ) => machines.ask(machine, op, f, { project, by })
 
-  const relay = Effect.fn("Remote.relay")(<A, E>(at: At, project: string, by: string, f: Forwarded<A, E>) =>
-    call(at.machine, project, by, (client) => f(client, at)),
+  const relay = Effect.fn("Remote.relay")(<A, E>(at: At, project: string, by: string, op: string, f: Forwarded<A, E>) =>
+    call(at.machine, project, by, op, (client) => f(client, at)),
   )
 
   const pin = Effect.fn("Remote.pin")(
@@ -202,7 +207,7 @@ const make = Effect.gen(function* () {
         ...(extra.archived === true && { archived: true }),
       }
 
-      return yield* call(machine, row.projectId, row.parentId ?? REMOTE_BY_USER, (client) =>
+      return yield* call(machine, row.projectId, row.parentId ?? REMOTE_BY_USER, "remote.sessionSync", (client) =>
         client["server.remote"]["remote.sessionSync"]({ payload }),
       ).pipe(
         Effect.catchTags({
@@ -284,14 +289,14 @@ const make = Effect.gen(function* () {
           yield* pushNow(machine, id).pipe(
             Effect.flatMap((answer) => settle(machine, id, answer)),
             Effect.catchTag("MachineFailed", (e) =>
-              Effect.logWarning(`${machine} refused session ${id}: ${e.message}`).pipe(
-                Effect.andThen(refuse(machine, id, e.message)),
+              Effect.logWarning(
+                `${machine} did not take session ${id}; it is sent again on the next connection: ${e.message}`,
               ),
             ),
           )
         }
 
-        yield* machines.ask(machine, (client) =>
+        yield* machines.ask(machine, "remote.sessionReconcile", (client) =>
           client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
         )
         yield* sendHeld(machine)
@@ -339,7 +344,7 @@ const make = Effect.gen(function* () {
         const session = yield* sessionStore.getSession(held.recipient)
 
         const sent = yield* Effect.result(
-          call(machine, session?.projectId ?? "", REMOTE_BY_USER, (client) =>
+          call(machine, session?.projectId ?? "", REMOTE_BY_USER, "session.send", (client) =>
             client["server.session"]["session.send"]({
               params: { id: held.recipient },
               payload: { message: held.content, request: held.id, ...(held.from !== null && { from: held.from }) },
@@ -433,7 +438,7 @@ const make = Effect.gen(function* () {
   )
 
   const edgesTo = (method: "remote.link" | "remote.unlink") => (machine: string, edges: ReadonlyArray<RemoteEdge>) =>
-    machines.ask(machine, (client) => client["server.remote"][method]({ payload: { edges } }))
+    machines.ask(machine, method, (client) => client["server.remote"][method]({ payload: { edges } }))
 
   return {
     relay,
@@ -443,8 +448,10 @@ const make = Effect.gen(function* () {
         at: At,
         project: string,
         by: string,
+        op: string,
         f: Forwarded<A, E>,
-      ) => Effect.map(relay(at, project, by, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
+      ) =>
+        Effect.map(relay(at, project, by, op, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
     ),
 
     send: Effect.fn("Remote.send")((at: At, project: string, by: string, message: HeldMessage) =>
@@ -465,7 +472,7 @@ const make = Effect.gen(function* () {
           if ((yield* remoteStore.heldFor(machine.remoteId)).some((held) => held.recipient === at.id))
             return yield* holdNow(at, machine.remoteId, message, `an earlier message to ${at.id} is still held`)
 
-          return yield* relay(at, project, by, (client, { id }) =>
+          return yield* relay(at, project, by, "session.send", (client, { id }) =>
             client["server.session"]["session.send"]({
               params: { id },
               payload: {
@@ -500,7 +507,7 @@ const make = Effect.gen(function* () {
     unlink: Effect.fn("Remote.unlink")(edgesTo("remote.unlink")),
 
     harnesses: Effect.fn("Remote.harnesses")((machine: string, provider: string | undefined) =>
-      machines.ask(machine, (client) =>
+      machines.ask(machine, "harness.list", (client) =>
         client["server.harness"]["harness.list"]({ query: provider === undefined ? {} : { provider } }),
       ),
     ),
@@ -509,10 +516,7 @@ const make = Effect.gen(function* () {
       Stream.unwrap(
         Effect.gen(function* () {
           if (machine !== undefined) {
-            const link = yield* machines.capable(machine, {
-              capability: "projectClone",
-              message: `${machine} runs a vibest that does not clone projects; run vibest update on ${machine}`,
-            })
+            const link = yield* machines.usable(machine, "project.clone")
 
             return link.stream(
               Stream.unwrap(
@@ -557,23 +561,11 @@ const make = Effect.gen(function* () {
       ),
 
     agents: Effect.fn("Remote.agents")((machine: string) =>
-      machines.ask(machine, (client) => client["server.agent"]["agent.list"]({ query: {} }), {
-        needs: {
-          capability: "agents",
-          message: `${machine} runs a vibest that does not list agents; run vibest update there`,
-        },
-      }),
+      machines.ask(machine, "agent.list", (client) => client["server.agent"]["agent.list"]({ query: {} })),
     ),
     worktrees: Effect.fn("Remote.worktrees")((machine: string, project: string | undefined) =>
-      machines.ask(
-        machine,
-        (client) => client["server.worktree"]["worktree.list"]({ query: project === undefined ? {} : { project } }),
-        {
-          needs: {
-            capability: "worktrees",
-            message: `${machine} runs a vibest that does not list worktrees; run vibest update there`,
-          },
-        },
+      machines.ask(machine, "worktree.list", (client) =>
+        client["server.worktree"]["worktree.list"]({ query: project === undefined ? {} : { project } }),
       ),
     ),
 
@@ -588,6 +580,7 @@ const make = Effect.gen(function* () {
             : machines
                 .askLink(
                   link,
+                  "session.list",
                   (client) =>
                     client["server.session"]["session.list"]({ query: stopped === undefined ? {} : { stopped } }),
                   scope.id,
@@ -612,7 +605,7 @@ const make = Effect.gen(function* () {
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {
       return (yield* machines
-        .ask(machine, (client) => client["server.session"]["session.list"]({ query: {} }), {
+        .ask(machine, "session.list", (client) => client["server.session"]["session.list"]({ query: {} }), {
           project,
           by: REMOTE_BY_USER,
         })
@@ -620,7 +613,7 @@ const make = Effect.gen(function* () {
     }),
 
     get: Effect.fn("Remote.get")((at: At, project: string, by: string) =>
-      relay(at, project, by, (c, { id }) => c["server.session"]["session.get"]({ params: { id } })).pipe(
+      relay(at, project, by, "session.get", (c, { id }) => c["server.session"]["session.get"]({ params: { id } })).pipe(
         Effect.flatMap((row) => Effect.map(view(at.machine, [row]), (rows) => rows[0]!)),
       ),
     ),
@@ -631,14 +624,14 @@ const make = Effect.gen(function* () {
       by: string,
       p: { readonly lines?: number | undefined },
     ) {
-      const { text } = yield* relay(at, project, by, (c, { id }) =>
+      const { text } = yield* relay(at, project, by, "session.peek", (c, { id }) =>
         c["server.session"]["session.peek"]({
           params: { id },
           query: p.lines !== undefined ? { lines: p.lines } : {},
         }),
       )
 
-      const row = yield* relay(at, project, by, (c, { id }) =>
+      const row = yield* relay(at, project, by, "session.get", (c, { id }) =>
         c["server.session"]["session.get"]({ params: { id } }),
       ).pipe(
         Effect.flatMap((row) => view(at.machine, [row])),

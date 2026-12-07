@@ -9,7 +9,7 @@ use std::process::{Command as ProcessCommand, ExitCode};
 use vibest_api::types::{
     PingResult, SessionAttachRequest, SessionAttachResponse, SessionAttachResponsePlace,
     SessionAttachResponseRunning, SessionClaimRequest, SessionClaimResponse, SessionLaunchRequest,
-    SessionLaunchResponse, capabilities, endpoints,
+    SessionLaunchResponse, endpoints,
 };
 use vibest_api::{ApiError, Client};
 use vibest_update::update_notice_message;
@@ -177,19 +177,6 @@ pub async fn run_default_with(
     }
 
     let agent_named = cmd.agent.is_some();
-
-    if agent_named
-        && ping
-            .capabilities
-            .as_ref()
-            .and_then(|caps| caps.get(capabilities::AGENTS))
-            .copied()
-            != Some(true)
-    {
-        return Err(launch_failed(
-            "this vibestd does not take --agent; run vibest update",
-        ));
-    }
 
     let (placed, onboarded) =
         match send_attach(client, cmd, &ctx.caller_env, cmd.runtime.clone()).await {
