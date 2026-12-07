@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::PermissionsExt;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct TempDir(pub PathBuf);
@@ -40,8 +40,23 @@ pub fn write_executable(path: &Path, content: &str) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("create parent dirs");
     }
-    fs::write(path, content).expect("write script");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod script");
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("spawn script writer");
+    writer
+        .stdin
+        .take()
+        .expect("script writer stdin")
+        .write_all(content.as_bytes())
+        .expect("write script");
+    assert!(
+        writer.wait().expect("wait script writer").success(),
+        "write script {}",
+        path.display()
+    );
 }
 
 pub fn kill_pid(pid: i32) {

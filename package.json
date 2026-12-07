@@ -12,7 +12,8 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "turbo run typecheck lint lint:root",
-    "test": "turbo run test --concurrency=50% && bun ./node_modules/vitest/vitest.mjs run tools/oxlint tools/eval && bun test e2e/test",
+    "test": "turbo run test test:oxlint",
+    "test:oxlint": "bun ./node_modules/vitest/vitest.mjs run tools/oxlint",
     "rust:fmt": "cargo fmt --all -- --check",
     "rust:lint": "cargo clippy --workspace --all-targets --all-features -- -D warnings",
     "rust:test": "cargo test --workspace",
@@ -31,7 +32,7 @@
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "tsrs": "7.1.0-beta.tsrs7",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.14",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

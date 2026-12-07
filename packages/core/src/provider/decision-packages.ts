@@ -1,4 +1,4 @@
-import { DecisionModelSchema, type DecisionModel } from "@opencode/ai/effect"
+import type { DecisionModel } from "@opencode/ai/effect"
 import { Predicate, Schema } from "effect"
 
 export * as DecisionPackages from "./decision-packages.ts"
@@ -42,9 +42,12 @@ export const loaders: ReadonlyMap<string, () => Promise<PackageModule>> = new Ma
   ],
 )
 
-const isDecisionModel = Schema.is(DecisionModelSchema)
-
-export const construct = (module: PackageModule, modelID: string, settings: Settings): DecisionModel | undefined => {
+export const construct = (
+  module: PackageModule,
+  modelID: string,
+  settings: Settings,
+  isDecisionModel: (built: unknown) => built is DecisionModel,
+): DecisionModel | undefined => {
   if (!Predicate.isFunction(module.model)) return undefined
   const built: object = module.model(modelID, settings)
 

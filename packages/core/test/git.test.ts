@@ -32,7 +32,7 @@ const ownGitHome = Layer.effect(
         ChildProcess.isStandardCommand(command)
           ? ChildProcess.make(command.command, command.args, {
               ...command.options,
-              env: { ...command.options.env, ...env },
+              env: { ...command.options.env, ...env, VIBEST_REAP_FILE: undefined },
               extendEnv: true,
             })
           : command,
