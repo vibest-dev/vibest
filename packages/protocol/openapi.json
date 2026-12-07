@@ -15,7 +15,8 @@
     "mcp": true,
     "codemode": true,
     "automation": true,
-    "harnessSetup": true
+    "harnessSetup": true,
+    "harnessInfo": true
   },
   "access": {
     "daemon.ping": [
@@ -19071,6 +19072,17 @@
                                 },
                                 "harness": {
                                   "$ref": "#/components/schemas/Harness.Info"
+                                },
+                                "machine": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [

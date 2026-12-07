@@ -28,6 +28,7 @@ pub mod capabilities {
     pub const AUTOMATION: &str = "automation";
     pub const CODEMODE: &str = "codemode";
     pub const EVENTS: &str = "events";
+    pub const HARNESS_INFO: &str = "harnessInfo";
     pub const HARNESS_SETUP: &str = "harnessSetup";
     pub const HTTP: &str = "http";
     pub const LOAD: &str = "load";
@@ -6341,6 +6342,8 @@ pub enum WatchSubscribeEvent {
     },
     Harness {
         harness: HarnessInfo,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
     },
 }
 

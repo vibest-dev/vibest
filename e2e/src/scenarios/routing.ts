@@ -15,6 +15,7 @@ type Entry = {
   provider: string | null
   model: string | null
   projectId: string
+  createdAt: number
   terminal: { runtime: string; target: { pane?: string } } | null
   routing?: { decidedBy: Record<string, string> }
 }
@@ -500,7 +501,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
   {
     id: "H23",
     title:
-      "a harness whose model listing hangs holds up nothing else: right after vibestd starts, `vibest harness ls` answers at once, `vibest run pi` starts without waiting on it, and `vibest harness models grok` then names the failure",
+      "a harness whose model listing hangs holds up nothing else: right after vibestd starts `vibest harness ls` answers while grok's listing is pending, `vibest run pi` is admitted before that listing ends, and `vibest harness models grok` then names the failure",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "hang")
@@ -517,20 +518,12 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
         await w.freshServer({ env: serverEnv })
+        const listing = async () => (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
+        const grok = await listing()
+        expect(usable(grok) && grok?.listing.type === "pending", `harness ls: ${JSON.stringify(grok)}`)
+
         await w.entry({ processEnv: serverEnv })
-
-        const listStarted = Date.now()
-        const grok = (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
-        const listTook = Date.now() - listStarted
-        expect(
-          usable(grok) && grok?.listing.type === "pending" && listTook < 5_000,
-          `harness ls took ${listTook} ms: ${JSON.stringify(grok)}`,
-        )
-
-        const runStarted = Date.now()
         const id = await runId(w, ["pi", "--", ask("unheld")])
-        const runTook = Date.now() - runStarted
-        expect(runTook < 10_000, `vibest run pi took ${runTook} ms while grok's model listing hangs`)
         await resultOf(w, id, "unheld")
 
         const refused = await w.vibest(["harness", "models", "grok"], { timeoutMs: 60_000 })
@@ -541,13 +534,16 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
             refused.stderr.includes("did not list its models within 15 seconds"),
           `harness models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
-        const failed = (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
+        const failed = await listing()
+        const admitted = (await sessions(w)).find((s) => s.id === id)?.createdAt
         expect(
           failed?.listing.type === "failed" &&
             failed.listing.reason === "timeout" &&
+            admitted !== undefined &&
+            admitted < failed.listing.listedAt &&
             failed.listing.retryAt > failed.listing.listedAt &&
             failed.listing.message.includes("did not list its models"),
-          `harness ls after the failure: ${JSON.stringify(failed)}`,
+          `pi admitted at ${admitted}, grok's listing after the failure: ${JSON.stringify(failed)}`,
         )
       } finally {
         model.stop()

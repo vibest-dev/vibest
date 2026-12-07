@@ -209,7 +209,7 @@ export const WatchEvent = Schema.Union([
   }),
   Schema.TaggedStruct("Machine", { machine: ListedMachine }),
   Schema.TaggedStruct("MachineRemoved", { name: MachineName }),
-  Schema.TaggedStruct("Harness", { harness: HarnessInfo }),
+  Schema.TaggedStruct("Harness", { harness: HarnessInfo, machine: Schema.optional(MachineName) }),
 ])
 
 export type WatchEvent = typeof WatchEvent.Type

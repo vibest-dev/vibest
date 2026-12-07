@@ -8,7 +8,7 @@ counts as working.
 `vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
-reason). A harness whose CLI is missing says so. A change of either is pushed to watchers as a `Harness` event. `--machine <name>` lists another machine's harnesses (see
+reason). A harness whose CLI is missing says so. A change of either is pushed to watchers as a `Harness` event; another machine's rows come the same way, tagged with `machine`: read once when it connects or reconnects, then each change. While it is away nothing comes (its `Machine` row says so); a machine on a release without harness rows is `MachineIncompatible` for `--machine` and sends none. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's and never waits on a harness listing its models (H23).
 
 ## H2. Listing models
