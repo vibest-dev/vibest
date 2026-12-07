@@ -3,6 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, claudeEnv, fakeAnthropic, fakePi } from "../fake-model.ts"
+import { type HarnessInfo, usable } from "../harness-info.ts"
 import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
@@ -17,8 +18,6 @@ type Entry = {
   terminal: { runtime: string; target: { pane?: string } } | null
   routing?: { decidedBy: Record<string, string> }
 }
-
-type Listed = { harness: string; binary: string; available: boolean }
 
 const writePlugin = async (w: World, id: string, effect: string) => {
   const file = path.join(w.vibestHome, "plugins", `${id}.ts`)
@@ -170,7 +169,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
+          (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.id === "pi")
 
         const file = await writePlugin(
           w,
@@ -179,7 +178,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await until("harness ls shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
-        expect((await piBinary())?.available === true, `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
+        expect(usable(await piBinary()), `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
         const id = await runId(w, ["pi", "--", ask("wrapped")])
         await resultOf(w, id, "wrapped")
         expect(await Bun.file(marker).exists(), "the run did not start pi-wrapped")
@@ -315,8 +314,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
-              (h) => h.harness === "claude" && !h.available,
+            (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
+              (h) => h.id === "claude" && !usable(h),
             ),
           30_000,
         )
@@ -521,9 +520,12 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await w.entry({ processEnv: serverEnv })
 
         const listStarted = Date.now()
-        const grok = (await w.json<Array<Listed>>(["harness", "ls"])).find((h) => h.harness === "grok")
+        const grok = (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
         const listTook = Date.now() - listStarted
-        expect(grok?.available === true && listTook < 5_000, `harness ls took ${listTook} ms: ${JSON.stringify(grok)}`)
+        expect(
+          usable(grok) && grok?.listing.type === "pending" && listTook < 5_000,
+          `harness ls took ${listTook} ms: ${JSON.stringify(grok)}`,
+        )
 
         const runStarted = Date.now()
         const id = await runId(w, ["pi", "--", ask("unheld")])
@@ -531,14 +533,18 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         expect(runTook < 10_000, `vibest run pi took ${runTook} ms while grok's model listing hangs`)
         await resultOf(w, id, "unheld")
 
-        const listed = await w.json<{
-          models: Array<unknown>
-          harnesses: Array<{ harness: string; problem: string | null }>
-        }>(["harness", "models", "grok"], { timeoutMs: 60_000 })
-
+        const refused = await w.vibest(["harness", "models", "grok"], { timeoutMs: 60_000 })
         expect(
-          listed.models.length === 0 && listed.harnesses[0]?.problem?.includes("did not list its models") === true,
-          `harness models grok: ${JSON.stringify(listed)}`,
+          refused.code !== 0 &&
+            refused.stdout.trim() === "" &&
+            refused.stderr.includes("HarnessListingFailed") &&
+            refused.stderr.includes("did not list its models"),
+          `harness models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
+        )
+        const failed = (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
+        expect(
+          failed?.listing.type === "failed" && failed.listing.message.includes("did not list its models"),
+          `harness ls after the failure: ${JSON.stringify(failed)}`,
         )
       } finally {
         model.stop()

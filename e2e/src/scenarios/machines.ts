@@ -4,6 +4,7 @@ import path from "node:path"
 import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
+import { type HarnessInfo } from "../harness-info.ts"
 import { alive, binary, dbAt, expect, fail, needs, row, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 
@@ -800,18 +801,13 @@ const checks: ReadonlyArray<Check> = [
         s = await setup(w, { aWithoutGrok: true })
         await s.okA(["machine", "add", "mb", "b-host"])
 
-        type Entry = {
-          harness: string
-          binary: string
-          available: boolean
-          error: string | null
-        }
+        type Entry = HarnessInfo
 
-        const names = (list: Array<Entry>) => list.map((e) => e.harness)
+        const names = (list: Array<Entry>) => list.map((e) => e.id)
         const local = JSON.parse(await s.okA(["harness", "ls"])) as Array<Entry>
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
         const remote = JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as Array<Entry>
-        const grok = remote.find((e) => e.harness === "grok")
+        const grok = remote.find((e) => e.id === "grok")
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,

@@ -2,18 +2,12 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { expect, type World } from "../world.ts"
 
 const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
-type Listed = { harness: string; binary: string; available: boolean; error: string | null }
-
-type Models = {
-  models: Array<{ harness: string; model: string }>
-  harnesses: Array<{ harness: string; listedAt: number | null; problem: string | null }>
-}
-
-const listed = (w: World) => w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 120_000 })
+const listed = (w: World) => w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -23,7 +17,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const all = await listed(w)
       expect(
-        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.harness === h)),
+        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.id === h)),
         `entries: ${JSON.stringify(all)}`,
       )
       await w.stopServer()
@@ -40,12 +34,12 @@ const checks: ReadonlyArray<Check> = [
           ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
-        const missing = await w.json<Array<Listed>>(["harness", "ls"], { env, timeoutMs: 120_000 })
+        const missing = await w.json<Array<HarnessInfo>>(["harness", "ls"], { env, timeoutMs: 120_000 })
 
         for (const id of ["agy", "grok", "opencode"]) {
-          const entry = missing.find((e) => e.harness === id)
+          const entry = missing.find((e) => e.id === id)
           expect(
-            entry !== undefined && !entry.available && !!entry.error?.includes("not on PATH"),
+            entry?.status.type === "missing" && !!whyNot(entry)?.includes("not on PATH"),
             `${id}: ${JSON.stringify(entry)}`,
           )
         }
@@ -62,30 +56,34 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const all = await listed(w)
       expect(
-        HARNESSES.every((h) => all.some((e) => e.harness === h)) && all.length === HARNESSES.length,
+        HARNESSES.every((h) => all.some((e) => e.id === h)) && all.length === HARNESSES.length,
         `entries: ${JSON.stringify(all)}`,
       )
 
       for (const e of all) {
         const onPath = Bun.which(e.binary) !== null
-        expect(!e.available || onPath, `${e.harness}: available but not on PATH`)
-        expect(e.available === (e.error === null), `${e.harness}: available ${e.available}, error ${e.error}`)
+        expect(!usable(e) || onPath, `${e.id}: available but not on PATH`)
 
-        if (!onPath) expect(!!e.error?.includes("not on PATH"), `${e.harness}: missing without saying why`)
+        if (!onPath)
+          expect(
+            e.status.type === "missing" && !!whyNot(e)?.includes("not on PATH"),
+            `${e.id}: missing without saying why`,
+          )
       }
 
-      const installed = all.filter((e) => e.available).map((e) => e.harness)
+      const installed = all.filter(usable).map((e) => e.id)
       expect(installed.length > 0, "H2: no harness CLI on PATH")
 
       for (const h of installed) {
-        const r = await w.json<Models>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
+        const r = await w.json<Array<HarnessModel>>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
+        const info = (await listed(w)).find((e) => e.id === h)
         expect(
-          r.models.length > 0 &&
-            r.models.every((m) => m.harness === h) &&
-            r.harnesses.length === 1 &&
-            r.harnesses[0]!.problem === null &&
-            r.harnesses[0]!.listedAt! > 0,
-          `${h}: ${r.models.length} models, ${JSON.stringify(r.harnesses)}`,
+          r.length > 0 && r.every((m) => m.id !== "" && !("harness" in m)),
+          `${h}: ${JSON.stringify(r).slice(0, 300)}`,
+        )
+        expect(
+          info?.listing.type === "listed" && info.listing.listedAt > 0,
+          `${h}: listing ${JSON.stringify(info?.listing)}`,
         )
       }
 

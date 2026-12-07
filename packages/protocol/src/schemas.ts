@@ -4,7 +4,7 @@ import { ListedMachine, MachineKind } from "@vibest/schema/machine"
 import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { ProjectActivity } from "@vibest/schema/project"
-import { AgentStatus, ExecutionState } from "@vibest/schema/session"
+import { AgentStatus, ExecutionState, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
 
@@ -209,6 +209,7 @@ export const WatchEvent = Schema.Union([
   }),
   Schema.TaggedStruct("Machine", { machine: ListedMachine }),
   Schema.TaggedStruct("MachineRemoved", { name: MachineName }),
+  Schema.TaggedStruct("Harness", { harness: HarnessInfo }),
 ])
 
 export type WatchEvent = typeof WatchEvent.Type

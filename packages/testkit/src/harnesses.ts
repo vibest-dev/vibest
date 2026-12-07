@@ -239,6 +239,12 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
               listedAt: 0,
             },
       ),
+    listing: (id) =>
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { type: "failed", listedAt: 0, message: "Not logged in" }
+          : { type: "listed", listedAt: 0 },
+      ),
   })
 
 export const subscriptionsLayer = Subscriptions.testLayer.pipe(Layer.provide(harnessLayer()))

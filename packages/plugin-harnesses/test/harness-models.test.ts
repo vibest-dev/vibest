@@ -5,6 +5,7 @@ import { VibestCommand } from "@vibest/schema/layout"
 import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Duration, Effect, Fiber, FileSystem, Layer, Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
@@ -31,6 +32,7 @@ const lister = (delay: (spawn: number) => Duration.Input) => {
   }
 
   const layer = Harness.layer.pipe(
+    Layer.provide(memoryBus),
     Layer.provide(harnessesLayer([definition])),
     Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
     Layer.provide(Platform.services),
@@ -101,6 +103,7 @@ describe("Harness.models keeps a model list per harness, provider and environmen
         const available = Effect.flatMap(Harness.Service, (harness) => harness.available("pi")).pipe(
           Effect.provide(
             Harness.layer.pipe(
+              Layer.provide(memoryBus),
               Layer.provide(harnessesLayer([pi])),
               Layer.provide(Platform.services),
               Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),

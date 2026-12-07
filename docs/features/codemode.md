@@ -42,7 +42,7 @@ thrown error, timeout, policy violation, or cancellation rolls back without emit
 Enabled MCP servers (`codemode !== false`, not disabled) are exposed lazily as `tools.<server>.<tool>(args)`. Built-in
 read-only `vibest` queries are derived directly from `OpenApi.fromApi(VibestApi)` under `tools.vibest.<operation>`
 (default allowlist: `project.info`, `project.search`, `session.list`, `session.get`, `session.peek`, `agent.list`,
-`harness.list`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `mcp.skills`, `mcp.read`; configurable via
+`harness.list`, `harness.get`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `mcp.skills`, `mcp.read`; configurable via
 `codemode.vibest` in `~/.vibest/vibest.json`) and dispatched through the unified `VibestApi` HTTP pipeline with the
 caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP.
 

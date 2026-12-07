@@ -362,13 +362,18 @@ const make = Effect.gen(function* () {
       machines.ask(machine, (client) => client["server.harness"]["harness.list"]({ query: {} })),
     ),
 
-    harnessModels: Effect.fn("Remote.harnessModels")((machine: string, harness: string, provider: string | undefined) =>
-      machines.ask(machine, (client) =>
-        client["server.harness"]["harness.models"]({
-          params: { harness },
-          query: provider === undefined ? {} : { provider },
-        }),
-      ),
+    harness: Effect.fn("Remote.harness")((machine: string, harnessID: string) =>
+      machines.ask(machine, (client) => client["server.harness"]["harness.get"]({ params: { harnessID }, query: {} })),
+    ),
+
+    harnessModels: Effect.fn("Remote.harnessModels")(
+      (machine: string, harnessID: string, provider: string | undefined) =>
+        machines.ask(machine, (client) =>
+          client["server.harness"]["harness.models"]({
+            params: { harnessID },
+            query: provider === undefined ? {} : { provider },
+          }),
+        ),
     ),
 
     clone: (machine: string | undefined, input: { readonly url: string; readonly directory?: string | undefined }) =>

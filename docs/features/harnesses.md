@@ -5,15 +5,18 @@ counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode) with its binary and whether it can start.
-A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
+`status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
+`listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
+reason). A harness whose CLI is missing says so. A change of either is pushed to watchers as a `Harness` event. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's and never waits on a harness listing its models (H23).
 
 ## H2. Listing models
 
-`vibest harness models <harness>` and `vibest harness models` list a non-empty set of models for each installed harness,
-and for each harness when vibest listed them (`listedAt`) or why it could not (`problem`); a harness that cannot start is named
-with its problem and no models. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
+`vibest harness models <harness>` lists a non-empty set of models for an installed harness (`id`, `name`, `default` and
+`provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed` and the reason, the same
+reason its `listing` shows; one that cannot start is refused with `HarnessUnavailable`. `vibest harness models` asks every
+available harness at once and prints one entry per harness: its models, or the error that refused them. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
 
 ## H3. Doctor

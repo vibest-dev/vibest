@@ -121,6 +121,7 @@ const make = Effect.gen(function* () {
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,
+        Harness: () => Effect.void,
       }),
     )
 

@@ -100,6 +100,10 @@
       "open",
       "remote"
     ],
+    "harness.get": [
+      "open",
+      "remote"
+    ],
     "harness.models": [
       "open",
       "remote"
@@ -8833,67 +8837,19 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "harness": {
-                          "type": "string"
-                        },
-                        "binary": {
-                          "type": "string"
-                        },
-                        "problem": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "version": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "minVersion": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "update": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Harness.Info"
                         }
-                      },
-                      "required": [
-                        "harness",
-                        "binary",
-                        "problem"
-                      ],
-                      "additionalProperties": false
-                    }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
                   }
                 }
               }
@@ -8956,10 +8912,124 @@
               }
             }
           },
-          "summary": "List harnesses and whether each can start"
+          "summary": "List harnesses: whether each can start and the state of its model list"
         }
       },
-      "/api/harness/{harness}/models": {
+      "/api/harness/{harnessID}": {
+        "get": {
+          "tags": [
+            "harness"
+          ],
+          "operationId": "harness.get",
+          "parameters": [
+            {
+              "name": "harnessID",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "machine",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              },
+              "required": false
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/Harness.Info"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "HarnessNotFound | UnknownMachine",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HarnessNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Get one harness"
+        }
+      },
+      "/api/harness/{harnessID}/model": {
         "get": {
           "tags": [
             "harness"
@@ -8967,7 +9037,7 @@
           "operationId": "harness.models",
           "parameters": [
             {
-              "name": "harness",
+              "name": "harnessID",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -9001,74 +9071,15 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "harness": {
-                        "type": "string"
-                      },
-                      "models": {
+                      "data": {
                         "type": "array",
                         "items": {
-                          "type": "object",
-                          "properties": {
-                            "provider": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "model": {
-                              "type": "string"
-                            },
-                            "name": {
-                              "type": "string"
-                            },
-                            "default": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "provider",
-                            "model",
-                            "name",
-                            "default"
-                          ],
-                          "additionalProperties": false
+                          "$ref": "#/components/schemas/Harness.Model"
                         }
-                      },
-                      "problem": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "listedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          }
-                        ]
                       }
                     },
                     "required": [
-                      "harness",
-                      "models",
-                      "problem",
-                      "listedAt"
+                      "data"
                     ],
                     "additionalProperties": false
                   }
@@ -9096,11 +9107,18 @@
               }
             },
             "404": {
-              "description": "UnknownMachine",
+              "description": "HarnessNotFound | UnknownMachine",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownMachineEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HarnessNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9118,6 +9136,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "502": {
+              "description": "HarnessListingFailed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HarnessListingFailedEncoded"
                   }
                 }
               }
@@ -9140,7 +9168,7 @@
               }
             }
           },
-          "summary": "List one harness's models, with when they were listed"
+          "summary": "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds"
         }
       },
       "/api/harness/setup": {
@@ -19018,6 +19046,25 @@
                                 "name"
                               ],
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "_tag": {
+                                  "type": "string",
+                                  "enum": [
+                                    "Harness"
+                                  ]
+                                },
+                                "harness": {
+                                  "$ref": "#/components/schemas/Harness.Info"
+                                }
+                              },
+                              "required": [
+                                "_tag",
+                                "harness"
+                              ],
+                              "additionalProperties": false
                             }
                           ]
                         }
@@ -19372,6 +19419,202 @@
             "message"
           ],
           "additionalProperties": false
+        },
+        "Harness.Info": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "binary": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "minVersion": {
+              "type": "string"
+            },
+            "status": {
+              "$ref": "#/components/schemas/Harness.Status"
+            },
+            "listing": {
+              "$ref": "#/components/schemas/Harness.Listing"
+            }
+          },
+          "required": [
+            "id",
+            "binary",
+            "status",
+            "listing"
+          ],
+          "additionalProperties": false
+        },
+        "Harness.Listing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "listed"
+                  ]
+                },
+                "listedAt": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "type",
+                "listedAt"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "failed"
+                  ]
+                },
+                "listedAt": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "listedAt",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "Harness.Status": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "available"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "missing"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "outdated"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "update": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "setup"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "plugin"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "SessionState": {
           "type": "string",
@@ -24648,6 +24891,81 @@
             "_tag",
             "harness",
             "message"
+          ],
+          "additionalProperties": false
+        },
+        "HarnessListingFailedEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HarnessListingFailed"
+              ]
+            },
+            "harness": {
+              "type": "string"
+            },
+            "listedAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "harness",
+            "listedAt",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "HarnessNotFoundEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HarnessNotFound"
+              ]
+            },
+            "harness": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "harness",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Harness.Model": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "default"
           ],
           "additionalProperties": false
         },

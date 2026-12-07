@@ -7,10 +7,12 @@ import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
 import { harnessesLayer } from "@vibest/testkit/harnesses"
-import { ConfigProvider, Effect, Fiber, Layer } from "effect"
+import { memoryBus } from "@vibest/testkit/unit-helpers"
+import { ConfigProvider, Effect, Fiber, Layer, PubSub } from "effect"
 import { TestClock } from "effect/testing"
 
-import { FAILED_MODELS_TTL, Harness, harnessAvailability } from "../src/harness.ts"
+import { Bus, HarnessChanged } from "../src/bus.ts"
+import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList } from "../src/harness.ts"
 import { MODELS_TIMEOUT } from "../src/harness/models.ts"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
@@ -49,6 +51,7 @@ const world = () => {
   install("old", "echo old 1.0.0")
 
   const layer = Harness.layer.pipe(
+    Layer.provideMerge(memoryBus),
     Layer.provideMerge(harnessesLayer([fake("quick"), fake("hang"), { ...fake("old"), version: { min: "2.0.0" } }])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(BunServices.layer),
@@ -81,20 +84,28 @@ describe("harness availability and models", () => {
     const w = world()
 
     return Effect.gen(function* () {
+      const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
       const hanging = yield* Effect.forkChild(models("hang"))
       yield* w.started("hang")
-      const rows = yield* harnessAvailability
+      const rows = yield* harnessList
 
       assert.deepStrictEqual(
-        rows.filter((r) => ["quick", "hang", "old"].includes(r.harness)).map((r) => [r.harness, r.problem === null]),
+        rows.filter((r) => ["quick", "hang", "old"].includes(r.id)).map((r) => [r.id, r.status.type, r.listing.type]),
         [
-          ["quick", true],
-          ["hang", true],
-          ["old", false],
+          ["quick", "available", "pending"],
+          ["hang", "available", "pending"],
+          ["old", "outdated", "pending"],
         ],
       )
       yield* TestClock.adjust(MODELS_TIMEOUT)
       assert.include((yield* Fiber.join(hanging)).problem, "hang did not list its models")
+      const listing = (yield* harnessGet("hang")).listing
+      assert.strictEqual(listing.type, "failed")
+      assert.include(listing.type === "failed" ? listing.message : "", "hang did not list its models")
+      assert.deepStrictEqual(
+        (yield* PubSub.takeAll(changes)).map((event) => event.data),
+        [{ harness: "hang" }],
+      )
     }).pipe(Effect.provide(w.layer))
   })
 
@@ -156,10 +167,11 @@ describe("harness availability and models", () => {
     const w = world()
 
     return Effect.gen(function* () {
-      const old = (yield* harnessAvailability).find((r) => r.harness === "old")
+      const old = (yield* harnessList).find((r) => r.id === "old")
 
       assert.strictEqual(old?.version, "1.0.0")
-      assert.include(old?.problem, "old 1.0.0 is too old")
+      assert.strictEqual(old?.status.type, "outdated")
+      assert.include(old?.status.type === "outdated" ? old.status.message : "", "old 1.0.0 is too old")
       assert.strictEqual(w.probes("old"), 1)
     }).pipe(Effect.provide(w.layer))
   })

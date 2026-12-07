@@ -441,11 +441,11 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
         ),
         ("GET", "/api/harness") => (
             "200 OK",
-            r#"[{"harness":"claude","binary":"claude","problem":null},{"harness":"pi","binary":"pi","problem":"pi model discovery failed: pi gave no model list: Error: offline","version":"0.1.0","minVersion":"0.2.0","update":["pi","update"]}]"#.to_string(),
+            r#"{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","listedAt":1,"message":"grok gave no model list: Error: offline"}}]}"#.to_string(),
         ),
-        ("GET", "/api/harness/claude/models") => (
+        ("GET", "/api/harness/claude/model") => (
             "200 OK",
-            r#"{"harness":"claude","models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":true}],"problem":null,"listedAt":1}"#.to_string(),
+            r#"{"data":[{"id":"sonnet","name":"Sonnet","default":true}]}"#.to_string(),
         ),
         ("POST", "/api/runtime/doctor") => (
             "200 OK",
@@ -496,7 +496,8 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
     )));
     assert!(stdout.contains(&format!("  ✓ running {VERSION} (pid 7777)")));
     assert!(stdout.contains("  ✓ claude  1 models, default sonnet"));
-    assert!(stdout.contains("  ✗ pi      Error: offline"));
+    assert!(stdout.contains("  ✗ grok    Error: offline"));
+    assert!(stdout.contains("  ✗ pi      pi 0.1.0 is too old (requires >= 0.2.0). Run pi update"));
     assert!(stdout.contains("      fix: pi update"));
     assert!(stdout.contains("Runtime: herdr-core 0.1.22 (where agents run)\n  ✓ online"));
     assert!(stdout.contains("Concurrency (vibest.json)\n  ✓ at most 3 live harness processes on this machine\n  · rules with harness or agent are not supported yet"));
@@ -504,7 +505,7 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
     assert!(stdout.contains("Plugins\n  ✓ active: vibest.claude"));
     assert!(stdout.contains("CodeMode (vibest.json)\n  ✗ codemode.vibest lists \"generate.decisions\", which CodeMode does not offer\n"), "{stdout}");
     assert!(stdout.contains("Requests since vibestd started (most frequent)\n  ·    1200  POST /api/inbox/take 204\n  ·       3  GET /api/session/:id 404"));
-    assert!(stdout.ends_with("\n\n3 problems; run the fix lines above.\n"));
+    assert!(stdout.ends_with("\n\n4 problems; run the fix lines above.\n"));
     assert_eq!(
         stderr,
         format!("vibest 99.0.0 is available (current: {VERSION}); update with: vibest update\n")

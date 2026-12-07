@@ -283,31 +283,65 @@ export const describeRun = (s: {
 }
 
 export const HarnessModel = Schema.Struct({
-  provider: Schema.NullOr(Schema.String),
-  model: Schema.String,
+  id: Schema.String,
   name: Schema.String,
   default: Schema.Boolean,
-})
+  provider: Schema.optionalKey(Schema.String),
+}).annotate({ identifier: "Harness.Model" })
 
-export const HarnessAvailability = Schema.Struct({
-  harness: Schema.String,
+export type HarnessModel = typeof HarnessModel.Type
+
+export const HarnessStatus = Schema.Union([
+  Schema.Struct({ type: Schema.tag("available") }),
+  Schema.Struct({ type: Schema.tag("missing"), message: Schema.String }),
+  Schema.Struct({
+    type: Schema.tag("outdated"),
+    message: Schema.String,
+    update: Schema.optionalKey(Schema.Array(Schema.String)),
+  }),
+  Schema.Struct({ type: Schema.tag("setup"), message: Schema.String }),
+  Schema.Struct({ type: Schema.tag("plugin"), message: Schema.String }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.Status" }))
+
+export type HarnessStatus = typeof HarnessStatus.Type
+
+export const HarnessListing = Schema.Union([
+  Schema.Struct({ type: Schema.tag("pending") }),
+  Schema.Struct({ type: Schema.tag("listed"), listedAt: Schema.Int }),
+  Schema.Struct({ type: Schema.tag("failed"), listedAt: Schema.Int, message: Schema.String }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.Listing" }))
+
+export type HarnessListing = typeof HarnessListing.Type
+
+export const HarnessInfo = Schema.Struct({
+  id: Schema.String,
   binary: Schema.String,
-  problem: Schema.NullOr(Schema.String),
-  version: Schema.optional(Schema.String),
-  minVersion: Schema.optional(Schema.String),
-  update: Schema.optional(Schema.Array(Schema.String)),
-})
+  version: Schema.optionalKey(Schema.String),
+  minVersion: Schema.optionalKey(Schema.String),
+  status: HarnessStatus,
+  listing: HarnessListing,
+}).annotate({ identifier: "Harness.Info" })
 
-export type HarnessAvailability = typeof HarnessAvailability.Type
+export type HarnessInfo = typeof HarnessInfo.Type
 
-export const HarnessModels = Schema.Struct({
-  harness: Schema.String,
-  models: Schema.Array(HarnessModel),
-  problem: Schema.NullOr(Schema.String),
-  listedAt: Schema.Number,
-})
+export class HarnessNotFound extends Schema.TaggedError<HarnessNotFound>()(
+  "HarnessNotFound",
+  {
+    harness: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 404 },
+) {}
 
-export type HarnessModels = typeof HarnessModels.Type
+export class HarnessListingFailed extends Schema.TaggedError<HarnessListingFailed>()(
+  "HarnessListingFailed",
+  {
+    harness: Schema.String,
+    listedAt: Schema.Int,
+    message: Schema.String,
+  },
+  { httpApiStatus: 502 },
+) {}
 
 export const HarnessSetup = Schema.Struct({
   harness: Schema.String,

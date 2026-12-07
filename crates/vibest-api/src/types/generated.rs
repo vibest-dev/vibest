@@ -241,10 +241,16 @@ pub mod endpoints {
         path: "/api/harness/setup",
         sse: false,
     };
+    pub const HARNESS_GET: Endpoint = Endpoint {
+        id: "harness.get",
+        method: HttpMethod::Get,
+        path: "/api/harness/{harnessID}",
+        sse: false,
+    };
     pub const HARNESS_MODELS: Endpoint = Endpoint {
         id: "harness.models",
         method: HttpMethod::Get,
-        path: "/api/harness/{harness}/models",
+        path: "/api/harness/{harnessID}/model",
         sse: false,
     };
     pub const HOOK_READY: Endpoint = Endpoint {
@@ -733,6 +739,7 @@ pub mod endpoints {
         HARNESS_LIST,
         HARNESS_SETUP,
         HARNESS_INSTALL,
+        HARNESS_GET,
         HARNESS_MODELS,
         HOOK_READY,
         HOOK_EXECUTION_END,
@@ -1995,6 +2002,83 @@ pub struct HandoffRefusedEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessInfo {
+    pub id: String,
+    pub binary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(rename = "minVersion")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_version: Option<String>,
+    pub status: HarnessStatus,
+    pub listing: HarnessListing,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum HarnessListing {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "listed")]
+    Listed {
+        #[serde(rename = "listedAt")]
+        listed_at: i64,
+    },
+    #[serde(rename = "failed")]
+    Failed {
+        #[serde(rename = "listedAt")]
+        listed_at: i64,
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessModel {
+    pub id: String,
+    pub name: String,
+    pub default: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum HarnessStatus {
+    #[serde(rename = "available")]
+    Available,
+    #[serde(rename = "missing")]
+    Missing { message: String },
+    #[serde(rename = "outdated")]
+    Outdated {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        update: Option<Vec<String>>,
+    },
+    #[serde(rename = "setup")]
+    Setup { message: String },
+    #[serde(rename = "plugin")]
+    Plugin { message: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessListingFailedEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub harness: String,
+    #[serde(rename = "listedAt")]
+    pub listed_at: i64,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessNotFoundEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub harness: String,
     pub message: String,
 }
 
@@ -3582,21 +3666,9 @@ pub struct HarnessListQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HarnessListResponseItem {
-    pub harness: String,
-    pub binary: String,
-    #[serde(default)]
-    pub problem: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
-    #[serde(rename = "minVersion")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_version: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub update: Option<Vec<String>>,
+pub struct HarnessListResponse {
+    pub data: Vec<HarnessInfo>,
 }
-
-pub type HarnessListResponse = Vec<HarnessListResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessSetupQuery {
@@ -3624,6 +3696,17 @@ pub struct HarnessInstallRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessGetQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessGetResponse {
+    pub data: HarnessInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessModelsQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -3632,22 +3715,8 @@ pub struct HarnessModelsQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HarnessModelsResponseModelsItem {
-    #[serde(default)]
-    pub provider: Option<String>,
-    pub model: String,
-    pub name: String,
-    pub default: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessModelsResponse {
-    pub harness: String,
-    pub models: Vec<HarnessModelsResponseModelsItem>,
-    #[serde(default)]
-    pub problem: Option<String>,
-    #[serde(rename = "listedAt")]
-    pub listed_at: f64,
+    pub data: Vec<HarnessModel>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6249,6 +6318,9 @@ pub enum WatchSubscribeEvent {
     },
     MachineRemoved {
         name: String,
+    },
+    Harness {
+        harness: HarnessInfo,
     },
 }
 
