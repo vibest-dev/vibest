@@ -101,6 +101,33 @@ const nodeImportStyle = {
   },
 }
 
+const coreNoNode = {
+  create(context) {
+    const file = context.filename.replaceAll("\\", "/")
+
+    if (!file.includes("/packages/core/src/")) return {}
+
+    const check = (node) => {
+      const source = node.source?.value
+
+      if (Predicate.isString(source) && source.startsWith("node:")) {
+        context.report({
+          node,
+          message:
+            "Core reaches the platform only through Effect services. A node import belongs in the platform layer.",
+        })
+      }
+    }
+
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+    }
+  },
+}
+
 export default {
   meta: { name: "vibest" },
   rules: {
@@ -111,5 +138,6 @@ export default {
     "no-module-let": noModuleLet,
     "no-src-tests": noSrcTests,
     "package-imports": packageImports,
+    "core-no-node": coreNoNode,
   },
 }

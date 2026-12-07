@@ -195,6 +195,15 @@ describe("import policy", () => {
   const refused = ["1 eslint(no-restricted-imports)"]
   const outside = ["1 vibest(package-imports)"]
 
+  it("core source refuses a node import; the platform layer and other packages may use one", () => {
+    const node = `import fs from "node:fs"\nexport const v = fs\n`
+    const banned = ["1 vibest(core-no-node)"]
+    expect(scopedFindings(node, "packages/core/src/a.ts")).toEqual(banned)
+    expect(scopedFindings(node, "packages/core/src/platform/fs.ts")).toEqual(banned)
+    expect(scopedFindings(node, "packages/platform-bun/src/helper.ts")).toEqual([])
+    expect(scopedFindings(node, "packages/server/src/a.ts")).toEqual([])
+  })
+
   it("neutral packages refuse herdr and Bun; bun.ts, *.bun.ts and platform/ accept Bun but not herdr", () => {
     for (const file of ["a.ts", "bun.ts", "a.bun.ts", "platform/a.ts"]) {
       const path = `packages/core/src/${file}`
