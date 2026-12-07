@@ -1,6 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
-import { Runtimes } from "@vibest/core/runtime/registry"
+import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
@@ -47,10 +47,11 @@ describe.concurrent("an exited session", () => {
       const w = yield* runWorking(yield* makeRepository)
       const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
       const exits = yield* Exits.make
-      const screen = Array.from({ length: 12 }, (_, i) => `line${i}`).join("\n")
+      const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
       yield* exits.settle({ ...runtime, read: () => Effect.succeed(screen) }, w.id, w.row.process!.id)
       const [notice] = yield* sqlNotices(w.id)
-      assert.include(notice, `Its terminal shows:\n\n${screen.split("\n").slice(2).join("\n")}`)
+      assert.include(notice, `Its terminal shows:\n\n${shownTail(screen)}`)
+      assert.notInclude(notice, "x".repeat(201))
     }),
   )
 })
