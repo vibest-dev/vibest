@@ -19,6 +19,8 @@ export type Model = typeof Model.Type
 
 export type RawModel = PluginHarness.RawModel
 
+export const MODELS_TIMEOUT = "15 seconds"
+
 export const normalizeModels = (
   harness: string,
   provider: string | null,
@@ -75,7 +77,7 @@ export const listModels = Effect.fn("listModels")(function* (
       lister.request === undefined ? (s) => s : Stream.takeUntil((seen) => lister.answer(seen) !== undefined),
       Stream.runLast,
       Effect.map(Option.getOrElse((): ReadonlyArray<string> => [])),
-      Effect.timeout("30 seconds"),
+      Effect.timeout(MODELS_TIMEOUT),
       Effect.mapError((e) => unavailable(`${binary} did not list its models: ${e.message}`)),
     )
 
