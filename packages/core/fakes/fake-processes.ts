@@ -1,5 +1,6 @@
-import { type Liveness, Processes } from "@vibest/core/runtime/processes"
 import { Context, Deferred, type Duration, Effect, HashMap, Layer, Option, Ref } from "effect"
+
+import { type Liveness, Processes } from "../src/runtime/processes.ts"
 
 export class FakeProcesses extends Context.Service<
   FakeProcesses,

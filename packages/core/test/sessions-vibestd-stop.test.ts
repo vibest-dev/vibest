@@ -3,16 +3,16 @@ import { terminalOf } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
-import { AGY, CLAUDE, PI } from "@vibest/testkit/harnesses"
-import { until, processEnds, settled } from "@vibest/testkit/observe"
+import { FakeRuntime, type HoldMethod } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { projectOf } from "../fakes/directory.ts"
+import { AGY, CLAUDE, PI } from "../fakes/harnesses.ts"
+import { until, processEnds, settled } from "../fakes/observe.ts"
 
 const nextVibestd = (done: Effect.Effect<boolean, never, TestServices>) =>
   Effect.gen(function* () {
