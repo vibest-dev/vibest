@@ -97,8 +97,8 @@ jobs:
           retention-days: 1
 
   # pnpm e2e on this build, with real herdr, herdr-core and harnesses and only the model faked, one job per suite of
-  # areas (the suites of release.yml, e2e/test/suites.test.ts). --strict fails a skip: every gate check runs, except
-  # those E2E_ELSEWHERE names.
+  # areas (the suites of release.yml, e2e/test/suites.test.ts), one check at a time as there. --strict fails a skip:
+  # every gate check runs, except those E2E_ELSEWHERE names.
   e2e:
     name: e2e · ${{ matrix.suite.name }}
     needs: e2e-build
@@ -128,7 +128,7 @@ jobs:
           name: cli-build
       - run: tar -xf cli-build.tar && rm cli-build.tar
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm e2e --strict --elsewhere "$E2E_ELSEWHERE" ${{ matrix.suite.areas }}
+      - run: pnpm e2e --strict --jobs 1 --elsewhere "$E2E_ELSEWHERE" ${{ matrix.suite.areas }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -164,7 +164,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: pnpm run build
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm e2e --strict rex H19-rex
+      - run: pnpm e2e --strict --jobs 1 rex H19-rex
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
