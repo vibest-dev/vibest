@@ -76,6 +76,8 @@ const SIGNALS: ReadonlyArray<readonly [NodeJS.Signals, number]> = [
   ["SIGTERM", 15],
 ]
 
+const JIT_POLICY = 100
+
 const EXEC_ARGV = ["--smol", "--use-system-ca", "--no-warnings", "--"]
 
 export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) => {
@@ -242,6 +244,7 @@ export const buildBinaries = async (
   options: {
     readonly entry?: string
     readonly noBytecode?: boolean
+    readonly noOrder?: boolean
     readonly harnessesDir?: string
     readonly prebuiltHarnesses?: boolean
   } = {},
@@ -250,13 +253,14 @@ export const buildBinaries = async (
   const { archivePath } = prepared
 
   try {
-    if (options.noBytecode) {
+    if (options.noBytecode || options.noOrder) {
       for (const job of jobs) {
         const code = await compileBinary({
           entry: options.entry,
           out: path.resolve(cliDir, job.outfile),
           archivePath,
-          bytecode: false,
+          bytecode: !options.noBytecode,
+          jitPolicy: options.noBytecode ? undefined : JIT_POLICY,
           target: job.target,
         })
 
@@ -384,7 +388,7 @@ export const buildBinaries = async (
           archivePath,
           bytecode: true,
           bytecodeOrder: orderFiles,
-          jitPolicy: 100,
+          jitPolicy: JIT_POLICY,
           target: job.target,
         })
 

@@ -12,7 +12,6 @@ export interface Sample {
   readonly label: string
   readonly natural: number
   readonly naturalHeap: number
-  readonly functions: string | undefined
   readonly footprint: number
   readonly rss: number
   readonly heap: number
@@ -26,7 +25,6 @@ type Probed = {
   readonly footprint: number
   readonly rss: number
   readonly natural: { readonly footprint: number; readonly heap: number }
-  readonly functions?: string
   readonly stats: { readonly heapSize: number; readonly extraMemorySize: number; readonly objectCount: number }
 }
 
@@ -35,6 +33,7 @@ export const buildProbed = async (out: string) => {
     entry: path.join(import.meta.dirname, "probed-vibestd.ts"),
     harnessesDir: path.join(checkout, "packages/cli/harnesses"),
     prebuiltHarnesses: true,
+    noOrder: true,
   })
 
   expect(code === 0, `building the probed vibestd exited ${code}`)
@@ -66,10 +65,7 @@ export class Meter {
     return new Meter(w, dir, { VIBEST_SERVER_EXEC: binary, VIBEST_MEMORY_PROBE: dir })
   }
 
-  async sample(
-    label: string,
-    ask: { snapshot?: string | undefined; profile?: "start" | "stop" } = {},
-  ): Promise<Sample> {
+  async sample(label: string, ask: { snapshot?: string | undefined } = {}): Promise<Sample> {
     const pid = await this.w.serverPid()
     expect(pid !== undefined, "vibestd is not running")
     expect(this.pid === undefined || this.pid === pid, `vibestd ${this.pid} was replaced by ${pid}`)
@@ -97,7 +93,6 @@ export class Meter {
       label,
       natural: probed!.natural.footprint,
       naturalHeap: probed!.natural.heap,
-      functions: probed!.functions,
       footprint: probed!.footprint,
       rss: probed!.rss,
       heap: probed!.stats.heapSize,
@@ -179,12 +174,13 @@ export const treePeak = async <A>(root: number, during: Promise<A>) => {
   return { value: await result, peak }
 }
 
-export const slope = (ys: ReadonlyArray<number>) => {
-  const mx = (ys.length - 1) / 2
-  const my = ys.reduce((a, b) => a + b, 0) / ys.length
-  const den = ys.reduce((a, _, x) => a + (x - mx) ** 2, 0)
+export const growth = (ys: ReadonlyArray<number>) => {
+  const steps = ys
+    .slice(1)
+    .map((y, i) => y - ys[i]!)
+    .sort((a, b) => a - b)
 
-  return den === 0 ? 0 : ys.reduce((a, y, x) => a + (x - mx) * (y - my), 0) / den
+  return steps.length === 0 ? 0 : steps[Math.floor((steps.length - 1) / 2)]!
 }
 
 export const workload = async (w: World, meter: Meter) => {

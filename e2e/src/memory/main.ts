@@ -5,7 +5,7 @@ import util from "node:util"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
 import { World } from "../world.ts"
 import { capture } from "../world/user-env.ts"
-import { buildProbed, mb, Meter, settle, slope, treePeak, watcher, workload } from "./measure.ts"
+import { buildProbed, growth, mb, Meter, settle, treePeak, watcher, workload } from "./measure.ts"
 
 const { values } = util.parseArgs({
   args: process.argv.slice(2),
@@ -94,7 +94,7 @@ try {
   for (const x of watchers) x.close()
   console.log(`Watch events seen: ${watchers.map((x) => x.events()).join(", ")}`)
   console.log(
-    `cycle ends (footprint MB): ${ends.map(mb).join(" ")}; slope after the first: ${mb(slope(ends.slice(1)))} MB per cycle; natural readings (no forced collection): ${meter.samples.map((s) => mb(s.natural)).join(" ")}`,
+    `cycle ends (footprint MB): ${ends.map(mb).join(" ")}; median growth after the first: ${mb(growth(ends.slice(1)))} MB per cycle; natural readings (no forced collection): ${meter.samples.map((s) => mb(s.natural)).join(" ")}`,
   )
 
   if (process.platform === "darwin")
