@@ -7,7 +7,7 @@ import { Predicate } from "effect"
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { buildProbed, mb, Meter, type Sample, settle, slope, workload } from "../memory/measure.ts"
+import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
 import { alive, compiledCli, expect, needs, until, type World } from "../world.ts"
 
 const MEMORY_BUDGET = 110 * 1024 * 1024
@@ -296,7 +296,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd keeps to its memory budget: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, vibestd's footprint after a full collection stays under 110 MB, its footprint as read without a collection under 160 MB, and from the second cycle on its live objects and JavaScript heap do not grow",
+      "D15 vibestd keeps to its memory budget: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, vibestd's footprint after a full collection stays under 110 MB, its footprint as read without a collection under 160 MB, and from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle)",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")
@@ -320,8 +320,8 @@ const checks: ReadonlyArray<Check> = [
 
         await fs.writeFile(path.join(evidence, "D15-memory.json"), JSON.stringify(meter.samples, null, 1))
         const steady = ends.slice(1)
-        const objects = slope(steady.map((s) => s.objects))
-        const heap = slope(steady.map((s) => s.heap))
+        const objects = growth(steady.map((s) => s.objects))
+        const heap = growth(steady.map((s) => s.heap))
         const last = ends.at(-1)!
 
         const shown = meter.samples.map(
