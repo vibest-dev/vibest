@@ -7,25 +7,13 @@ import { agentPlugin } from "../../plugin-builtins/src/agent.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 import { Agents } from "../src/agent/registry.ts"
 import { makePlugins } from "../src/plugin.ts"
-import type { StartInput } from "../src/plugin/service.ts"
 
-const event = (patch: Partial<StartInput> = {}): StartInput => ({
+const facts = (patch: { readonly agent?: string; readonly parentSessionId?: string } = {}) => ({
   project: "/r",
-  agent: undefined,
-  parentSessionId: undefined,
+  parentSessionId: patch.parentSessionId,
   prompt: "",
-  harness: undefined,
-  provider: undefined,
-  model: undefined,
-  machine: { id: "local" },
-  runtime: undefined,
-  parentRuntime: undefined,
-  machines: [],
-  harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: true },
-  ],
-  ...patch,
+  files: [],
+  agent: patch.agent,
 })
 
 const agentCandidate = { source: "builtin:vibest.agent", revision: "1", options: {}, plugin: agentPlugin }
@@ -37,23 +25,53 @@ const harnessCandidate = {
   plugin: harnessDefaultPlugin(),
 }
 
-const started = (input: StartInput, replaceCoordinator = false, agentLast = false) =>
-  makePlugins(agentLast ? [harnessCandidate, agentCandidate] : [agentCandidate, harnessCandidate]).pipe(
+const started = (
+  input: ReturnType<typeof facts>,
+  options: {
+    readonly replaceCoordinator?: boolean
+    readonly agentLast?: boolean
+    readonly withoutAgent?: boolean
+  } = {},
+) =>
+  makePlugins(
+    options.withoutAgent === true
+      ? [harnessCandidate]
+      : options.agentLast === true
+        ? [harnessCandidate, agentCandidate]
+        : [agentCandidate, harnessCandidate],
+  ).pipe(
     Effect.tap(() =>
-      replaceCoordinator
+      options.replaceCoordinator === true
         ? Effect.flatMap(Agents.Service, (agents) =>
             agents.transformFor("files")((editor) =>
-              editor.add({
-                id: "coordinator",
-                description: "replaced",
-                system: "replaced",
-                harness: "pi",
-              }),
+              editor.add({ id: "coordinator", description: "replaced", system: "replaced", harness: "pi" }),
             ),
           )
         : Effect.void,
     ),
-    Effect.flatMap((plugins) => plugins.start(input)),
+    Effect.flatMap((plugins) =>
+      Effect.gen(function* () {
+        const agent = yield* plugins.agent(input)
+
+        const decision = yield* plugins.start({
+          ...input,
+          agent,
+          harness: undefined,
+          provider: undefined,
+          model: undefined,
+          machine: { id: "local" },
+          runtime: undefined,
+          parentRuntime: undefined,
+          machines: [],
+          harnesses: [
+            { harness: "pi", available: true },
+            { harness: "claude", available: true },
+          ],
+        })
+
+        return { agent, ...decision }
+      }),
+    ),
     Effect.provide(subscriptionsLayer),
     Effect.provide(harnessesLayer()),
     Effect.provide(runtimesLayer),
@@ -62,32 +80,41 @@ const started = (input: StartInput, replaceCoordinator = false, agentLast = fals
     Effect.scoped,
   )
 
-describe("vibest.agent default", () => {
+describe("session.agent", () => {
   it.effect("an entry with no agent named is coordinator, and a spawned session is general", () =>
     Effect.gen(function* () {
-      const entry = yield* started(event())
-      const spawned = yield* started(event({ parentSessionId: "ses_parent", prompt: "do the work" }))
-      const named = yield* started(event({ agent: "general" }))
+      const entry = yield* started(facts())
+      const spawned = yield* started(facts({ parentSessionId: "ses_parent" }))
+      const named = yield* started(facts({ agent: "general" }))
 
       assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
-      assert.strictEqual(entry.decidedBy.agent, undefined)
       assert.strictEqual(entry.decidedBy.harness, "vibest.harness-default")
       assert.strictEqual(spawned.agent, "general")
       assert.strictEqual(named.agent, "general")
     }),
   )
 
-  it.effect("a file that replaces the default agent chooses its harness whichever plugin runs first", () =>
-    Effect.gen(function* () {
-      for (const agentLast of [false, true]) {
-        const decision = yield* started(event(), true, agentLast)
+  it.effect(
+    "the chosen agent's definition sets the harness before session.start.before, whichever plugin loads first",
+    () =>
+      Effect.gen(function* () {
+        for (const agentLast of [false, true]) {
+          const decision = yield* started(facts(), { replaceCoordinator: true, agentLast })
 
-        assert.strictEqual(decision.agent, "coordinator")
-        assert.strictEqual(decision.harness, "pi")
-        assert.strictEqual(decision.decidedBy.harness, "agent:coordinator")
-        assert.strictEqual(decision.decidedBy.agent, undefined)
-      }
+          assert.strictEqual(decision.agent, "coordinator")
+          assert.strictEqual(decision.harness, "pi")
+          assert.strictEqual(decision.decidedBy.harness, "agent:coordinator")
+        }
+      }),
+  )
+
+  it.effect("no plugin choosing an agent refuses the start with one plain reason", () =>
+    Effect.gen(function* () {
+      const refused = yield* Effect.flip(started(facts(), { withoutAgent: true }))
+
+      assert.strictEqual(refused._tag, "SessionRefused")
+      assert.strictEqual("reason" in refused && refused.reason, "no plugin chose an agent; name one with --agent")
     }),
   )
 })

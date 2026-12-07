@@ -159,11 +159,12 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
   }) =>
     Effect.gen(function* () {
-      return yield* plugins.start({
-        project: input.root,
-        agent: input.agent,
-        parentSessionId: undefined,
-        prompt: "",
+      const facts = { project: input.root, parentSessionId: undefined, prompt: "", files: [] }
+      const agent = input.current?.agent ?? (yield* plugins.agent({ ...facts, agent: input.agent }))
+
+      const decision = yield* plugins.start({
+        ...facts,
+        agent,
         harness: input.harness ?? (input.current === undefined ? undefined : harnessIdOf(input.current)),
         provider: input.provider,
         model: input.model,
@@ -173,6 +174,8 @@ const make = Effect.gen(function* () {
         parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
         machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),
       })
+
+      return { ...decision, agent }
     })
 
   const runningOf = (session: SessionRow | undefined, terminal: TerminalTarget | undefined) =>

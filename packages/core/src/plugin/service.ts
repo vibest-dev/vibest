@@ -18,7 +18,6 @@ export type StartInput = Omit<VibestPlugin.SessionStartBefore, "subscriptions" |
 
 export interface RunDecision extends Routing {
   readonly prompt: string
-  readonly agent: string
   readonly harness: string | undefined
   readonly provider: string | undefined
   readonly model: string | undefined
@@ -27,6 +26,7 @@ export interface RunDecision extends Routing {
 }
 
 export interface Interface {
+  readonly agent: (input: VibestPlugin.SessionAgent) => Effect.Effect<string, SessionRefused | PluginsNotActive>
   readonly start: (
     input: StartInput,
     inherit?: LaunchChoice,

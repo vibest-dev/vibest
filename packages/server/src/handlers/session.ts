@@ -36,10 +36,7 @@ import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
 
-const rootAgent = (id: string | undefined, named: boolean | undefined) => ({
-  id,
-  named: named === true && id !== undefined,
-})
+const rootAgent = (id: string | undefined, named: boolean | undefined) => ({ id, named: named === true })
 
 type ResolvedEndpoint =
   | { readonly local: true; readonly id: string; readonly remoteId: string }
@@ -410,7 +407,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 ),
               )
 
-            return yield* runOn(input.machine, input, c.sessionId, project.id, {
+            return yield* runOn(input.machine, input, c.sessionId, project.id, project.directory, {
               from: yield* Effect.forEach(input.from ?? [], resolve),
               to: yield* Effect.forEach(input.to ?? [], resolve),
               with: yield* Effect.forEach(input.with ?? [], resolve),

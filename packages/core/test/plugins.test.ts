@@ -225,7 +225,6 @@ describe("plugins: start hook", () => {
       assert.deepStrictEqual(
         s.trace.map((t) => [t.plugin, t.outcome]),
         [
-          ["vibest.agent", "ok"],
           ["vibest.runtime-choice", "ok"],
           ["current", "ok"],
         ],
@@ -245,7 +244,7 @@ describe("plugins: start hook", () => {
           ["current", "active"],
         ],
       )
-      const supported = "session.start.before, session.tool.execute.before"
+      const supported = "session.agent, session.start.before, session.tool.execute.before"
       assert.include(listed[3]!.error, `unsupported hook "session.session.launch"; supported: ${supported}`)
       assert.include(listed[4]!.error, `unsupported hook "session.worker.launch"`)
       assert.include(listed[5]!.error, `unsupported hook "session.session.start"`)

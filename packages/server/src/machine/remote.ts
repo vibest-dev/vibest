@@ -283,7 +283,7 @@ const make = Effect.gen(function* () {
   const place = Effect.fn("Remote.place")(function* (
     machine: string,
     input: RunPayload,
-    from: { readonly project: string; readonly session: string },
+    from: { readonly project: string; readonly root: string; readonly session: string },
     links: Links,
   ) {
     yield* machines.link(machine)
@@ -306,6 +306,7 @@ const make = Effect.gen(function* () {
       remote: machineRow.remoteId,
       start,
       projectId: from.project,
+      root: from.root,
       name: input.name ?? defaultSessionName(input.prompt),
       prompt: input.prompt,
       agent: input.agent,
@@ -516,7 +517,7 @@ const make = Effect.gen(function* () {
     run: Effect.fn("Remote.run")(function* (
       machine: string,
       input: RunPayload,
-      from: { readonly project: string; readonly session: string },
+      from: { readonly project: string; readonly root: string; readonly session: string },
       links: Links,
     ) {
       const refused = refusedOnAnotherMachine(input)

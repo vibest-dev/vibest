@@ -224,7 +224,7 @@ describe("vibest run --machine and remote sessions", () => {
 
         const ran = yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "do it there", callerEnv: {} },
+            payload: { machine: "mb", prompt: "do it there", callerEnv: {} },
           }),
         )
 
@@ -233,6 +233,8 @@ describe("vibest run --machine and remote sessions", () => {
         assert.strictEqual((yield* a.db.session.getSession(ran.id))?.choice.machine, "mb", "A's row is on mb")
         assert.isDefined(yield* b.db.session.getSession(ran.id), "B's replica has the same id")
         assert.strictEqual(b.runs[0]!.commit, COMMIT)
+        assert.strictEqual(b.runs[0]!.agent, "general", "A chose the agent and sent its name")
+        assert.strictEqual((yield* a.db.session.getSession(ran.id))?.agent, "general", "A's row has its agent")
         yield* finish(b.db, onB(ran.id), "General Agent completed")
         const [notice] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
         assert.strictEqual(notice!.senderType, "vibest")

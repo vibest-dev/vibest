@@ -197,7 +197,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M7",
     title:
-      "herdr terminals on another machine: an agent run --machine starts opens in herdr's default session on B; a run with an agent B does not know is refused by B (exit 0, a note, refused in A's ls) and starts nothing there; machine add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --machine row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --machine, whose notice arrives through the same saved machine; machine rm removes it",
+      "herdr terminals on another machine: an agent run --machine starts opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know is refused by B (exit 0, a note, refused in A's ls) and starts nothing there; machine add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --machine row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --machine, whose notice arrives through the same saved machine; machine rm removes it",
     run: async (w, evidence) => {
       let s: Setup | undefined
 
@@ -236,6 +236,12 @@ const checks: ReadonlyArray<Check> = [
 
         expect(bRow?.runtime === "herdr", `B's row: ${JSON.stringify(bRow)}`)
         expect(bRow?.agent === "general", `B's row ran as ${bRow?.agent}, not the default general`)
+
+        const aRow = (JSON.parse(await s.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
+          (r) => r.id === printed,
+        )
+
+        expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
         const unknown = JSON.parse(
           await w.okViaEntry(["run", "--machine", "mb", "--agent", "nosuch", "pi", "--", ask("hnone")], {

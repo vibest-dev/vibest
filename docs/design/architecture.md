@@ -781,7 +781,7 @@ transform.
 | Domain         | Members              | Edits                                                               |
 | -------------- | -------------------- | ------------------------------------------------------------------- |
 | `options`      | the plugin's options | —                                                                   |
-| `agent`        | `hook`               | `start.before`, `tool.execute.before`                               |
+| `agent`        | `hook`               | `agent`, `start.before`, `tool.execute.before`                      |
 | `runtime`      | `transform`          | `RuntimeDefinition`s by `id`, each with its optional `caller` (§10) |
 | `harness`      | `transform`          | `HarnessDefinition`s by `id` (§8)                                   |
 | `subscription` | `report`             | one `(harness, provider)` row's limits                              |
@@ -802,14 +802,18 @@ and facts committed between that and the next revision's subscription are not de
 its own copy of a fact. A plugin runs its consumer in its own scope (`Effect.forkScoped`); the 5 s setup bound covers
 starting it, not its life.
 
-**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("start.before" | "tool.execute.before", ...)`):
+**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("agent" | "start.before" | "tool.execute.before", ...)`):
 
 | Hook                          | Changes / Refusal                                                                                    | Runs                                                    |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `session.agent`               | `agent`; refuses with `SessionRefused`                                                               | once per new session, on the machine that starts it     |
 | `session.start.before`        | any of `prompt`, `harness`, `provider`, `model`, `machine`, `runtime`; refuses with `SessionRefused` | before every Agent starts, the entry session included   |
 | `session.tool.execute.before` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                          | before a harness runs a tool call (`Integration.guard`) |
 
-Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
+`session.agent` carries only what every machine knows when it starts a session: `project`, `parentSessionId`, `prompt`,
+`files` and `issues`. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
+--agent". The chosen agent's definition then sets the harness, provider and model the caller did not name, and
+`session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
 nothing and changes the event by assigning to its fields (OpenCode's shared mutated event). Each callback gets its own
 copy of the event as decided so far and core copies the changed fields back only when the callback succeeded within
 its deadline, so a callback that times out, fails or writes after its deadline leaves no partial or late write. Callbacks

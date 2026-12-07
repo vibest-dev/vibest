@@ -219,8 +219,8 @@ const makeRouting = Effect.gen(function* () {
         ),
     },
 
-    runOn: (machine: string, input: RunPayload, session: string, project: string, links: Links) =>
-      remote.run(machine, input, { project, session }, links),
+    runOn: (machine: string, input: RunPayload, session: string, project: string, root: string, links: Links) =>
+      remote.run(machine, input, { project, root, session }, links),
   }
 })
 

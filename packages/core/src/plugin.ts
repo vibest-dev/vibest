@@ -20,7 +20,7 @@ import {
   Stream,
 } from "effect"
 
-import { definitionLaunch, LAUNCH_FIELDS, type LaunchChoice } from "./agent/launch.ts"
+import { definitionLaunch, type LaunchChoice } from "./agent/launch.ts"
 import { Agents, unknownAgent } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
 import { Admission } from "./dispatch/admission.ts"
@@ -115,7 +115,7 @@ const info = (slot: Slot): PluginInfo => {
   }
 }
 
-const ROUTE = ["prompt", "harness", "provider", "model", "machine", "runtime", "agent"] as const
+const ROUTE = ["prompt", "harness", "provider", "model", "machine", "runtime"] as const
 const REQUIRED: ReadonlyArray<(typeof ROUTE)[number]> = ["prompt", "machine"]
 
 const routed = (before: VibestPlugin.SessionStartBefore, after: VibestPlugin.SessionStartBefore) =>
@@ -422,10 +422,34 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return yield* f(trace)
       })
 
-    const start = Effect.fn("Plugins.start")(function* (input: StartInput, inherit?: LaunchChoice) {
-      if (input.agent !== undefined && agents.find(input.agent) === undefined)
-        return yield* unknownAgent(input.agent, agents)
+    const agent = Effect.fn("Plugins.agent")(function* (input: VibestPlugin.SessionAgent) {
+      const entries = yield* admit("session.agent")
+      const event = { ...input }
 
+      const choose = (draft: VibestPlugin.SessionAgent, plugin: string) => {
+        const changes = draft.agent === event.agent ? [] : [decide("agent", event.agent, draft.agent, plugin, {})]
+        event.agent = draft.agent
+
+        return changes
+      }
+
+      const stopped = yield* Hooks.dispatch("session.agent", entries, event, choose, [], root, timeout)
+
+      if (stopped !== undefined) return yield* refusal(stopped)
+
+      if (event.agent === undefined)
+        return yield* new SessionRefused({
+          plugin: "vibest",
+          reason: "no plugin chose an agent; name one with --agent",
+        })
+
+      return event.agent
+    })
+
+    const start = Effect.fn("Plugins.start")(function* (input: StartInput, inherit?: LaunchChoice) {
+      const definition = agents.find(input.agent)
+
+      if (definition === undefined) return yield* unknownAgent(input.agent, agents)
       const trace: Array<TraceEntry> = []
       const entries = yield* admit("session.start.before")
 
@@ -440,42 +464,17 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           subscriptions: current,
         }
 
+        const launch = definitionLaunch(definition, input)
         const decidedBy: Record<string, string> = {}
+        Object.assign(decidedBy, launch?.decidedBy)
 
-        const applyAgent = () => {
-          const definition = event.agent === undefined ? undefined : agents.find(event.agent)
-          const launch = definition === undefined ? undefined : definitionLaunch(definition, input)
-
-          if (launch === undefined) return false
-
-          for (const field of LAUNCH_FIELDS) {
-            event[field] = launch.choice[field]
-
-            if (launch.decidedBy[field] === undefined) delete decidedBy[field]
-            else decidedBy[field] = launch.decidedBy[field]
-          }
-
-          return true
-        }
-
-        if (!applyAgent() && event.harness === undefined && inherit !== undefined)
-          Object.assign(event, {
-            harness: inherit.harness,
-            provider: event.provider ?? inherit.provider,
-            model: event.model ?? inherit.model,
-          })
+        Object.assign(event, launch?.choice ?? inherit)
 
         const route = (draft: VibestPlugin.SessionStartBefore, plugin: string) => {
           const fields = routed(event, draft)
           const values = Object.fromEntries(fields.map((field) => [field, structuredClone(draft[field])]))
-
-          const changes = fields.map((field) =>
-            decide(field, event[field], values[field], plugin, field === "agent" ? {} : decidedBy),
-          )
-
+          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decidedBy))
           Object.assign(event, values)
-
-          if (fields.includes("agent")) applyAgent()
 
           return changes
         }
@@ -484,17 +483,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
         if (stopped !== undefined) return yield* refusal(stopped)
 
-        if (event.agent === undefined)
-          return yield* new SessionRefused({
-            plugin: "vibest",
-            reason: "no plugin chose an agent; name one with --agent",
-          })
-
-        if (agents.find(event.agent) === undefined) return yield* unknownAgent(event.agent, agents)
-
         return {
           prompt: event.prompt,
-          agent: event.agent,
           harness: event.harness,
           provider: event.provider,
           model: event.model,
@@ -573,7 +563,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const list = Effect.sync(() => slots.map(info))
     const importing = (sources: ReadonlyArray<string>) => Effect.sync(() => void (loading = sources))
 
-    return { service: Service.of({ start, guard, list, settled, machine }), activate, holdNow, importing }
+    return { service: Service.of({ agent, start, guard, list, settled, machine }), activate, holdNow, importing }
   })
 
 export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>

@@ -16,7 +16,6 @@ import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
-import { Agents, unknownAgent } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -103,6 +102,7 @@ export interface AwayInput {
   readonly remote: string
   readonly start: SessionStart
   readonly projectId: string
+  readonly root: string
   readonly name: string
   readonly prompt: string
   readonly agent?: string | undefined
@@ -134,7 +134,6 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
-  const agents = yield* Agents.Service
   const plugins = yield* Plugins.Service
   const drain = yield* Drain.Service
   const fs = yield* FileSystem.FileSystem
@@ -305,8 +304,8 @@ export const make = Effect.gen(function* () {
         input.harness === undefined && parent !== undefined
           ? {
               harness: harnessIdOf(parent),
-              provider: parent.process?.provider ?? undefined,
-              model: parent.process?.model ?? undefined,
+              provider: input.provider ?? parent.process?.provider ?? undefined,
+              model: input.model ?? parent.process?.model ?? undefined,
             }
           : undefined
 
@@ -335,13 +334,16 @@ export const make = Effect.gen(function* () {
       const id = input.id ?? (yield* sessionStore.newSessionId)
       const { files, owned: attachmentsOwned } = yield* attach(input.projectId, id, input.files ?? [])
 
+      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
+      const prompt = secrets.redact(input.prompt)
+      const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
+
+      const agent = input.origin === undefined ? yield* plugins.agent({ ...facts, agent: input.agent }) : input.agent!
+
       const decision = yield* plugins.start(
         {
-          project: root,
-          agent: input.agent,
-          parentSessionId: input.parentSessionId,
-          prompt: secrets.redact(input.prompt),
-          files,
+          ...facts,
+          agent,
           harness: input.harness,
           provider: input.provider,
           model: input.model,
@@ -353,12 +355,11 @@ export const make = Effect.gen(function* () {
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
-          ...(boundIssue !== undefined && { issues: [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }] }),
         },
         inherit,
       )
 
-      const { agent, provider, model } = decision
+      const { provider, model } = decision
 
       const runnableHere = harnessCatalog.pipe(
         Effect.provideService(Harness.Service, harness),
@@ -560,29 +561,15 @@ export const make = Effect.gen(function* () {
 
       if (retried !== undefined) return retried.id
 
-      const named = input.agent
-
-      const agent =
-        named ??
-        (yield* plugins.start({
-          project: input.projectId,
-          agent: undefined,
-          parentSessionId: input.parentSessionId,
-          prompt: input.prompt,
-          harness: input.harness,
-          provider: input.provider,
-          model: input.model,
-          harnesses: [],
-          machine: { id: "local" },
-          runtime: input.runtime,
-          parentRuntime: undefined,
-          machines: [],
-        })).agent
-
-      if (agent === undefined) return yield* unknownAgent("", agents)
-
       const id = yield* sessionStore.newSessionId
-      const { owned } = yield* attach(input.projectId, id, input.files ?? [])
+      const { files, owned } = yield* attach(input.projectId, id, input.files ?? [])
+
+      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
+      const prompt = secrets.redact(input.prompt)
+      const { root, parentSessionId } = input
+
+      const agent = yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues, agent: input.agent })
+
       const now = yield* Clock.currentTimeMillis
 
       const draft: Omit<NewSession, "projectId"> = {
@@ -670,7 +657,6 @@ export const node = LayerNode.make({
     Bus.node,
     Admission.node,
     Secret.node,
-    Agents.node,
     SessionStore.node,
     InboxStore.node,
     Inbox.node,
