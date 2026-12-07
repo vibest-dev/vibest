@@ -145,8 +145,9 @@ export const sessionListing = (deps: {
           if (info.machine === undefined || info.state === "archived") return info
 
           const away = yield* sessionStore.away(row.id)
+          const held = yield* remoteStore.heldTo(row.id)
 
-          return awayInfo(info, shown.get(row.id), away?.refused === true)
+          return { ...awayInfo(info, shown.get(row.id), away?.refused === true), ...(held > 0 && { held }) }
         }),
       )
     })

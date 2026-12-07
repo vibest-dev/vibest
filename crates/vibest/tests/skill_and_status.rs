@@ -185,7 +185,7 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
     let server = spawn_one_shot_server(
         &env.sock,
         "200 OK",
-        r#"{"protocol":24,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+        r#"{"protocol":25,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
     let out = env
@@ -215,7 +215,7 @@ fn status_empty_suppression_env_vars_do_not_suppress_update_notice() {
     let server = spawn_one_shot_server(
         &env.sock,
         "200 OK",
-        r#"{"protocol":24,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+        r#"{"protocol":25,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
     let out = env

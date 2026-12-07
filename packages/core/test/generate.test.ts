@@ -40,8 +40,12 @@ const http = HttpClient.make((sent) => {
   )
 })
 
-const layer = Layer.effect(Generate.Service, Generate.make).pipe(
-  Layer.provide(AI.layerWith(RequestExecutor.layer).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, http)))),
+const layer = Layer.effect(
+  Generate.Service,
+  Generate.make(() =>
+    AI.layerWith(RequestExecutor.layer).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, http))),
+  ),
+).pipe(
   Layer.provide(
     Layer.succeed(
       Provider.Service,

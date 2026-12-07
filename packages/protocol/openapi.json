@@ -1,5 +1,5 @@
 {
-  "protocol": 24,
+  "protocol": 25,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -178,7 +178,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "24"
+      "version": "25"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -1468,7 +1468,7 @@
                       "notes": {
                         "type": "string"
                       },
-                      "memories": {
+                      "memory": {
                         "type": "string"
                       },
                       "artifacts": {
@@ -1479,7 +1479,7 @@
                       "directory",
                       "preferences",
                       "notes",
-                      "memories",
+                      "memory",
                       "artifacts"
                     ],
                     "additionalProperties": false
@@ -1569,7 +1569,7 @@
               "schema": {
                 "type": "string",
                 "enum": [
-                  "memories",
+                  "memory",
                   "artifacts"
                 ]
               },
@@ -2584,6 +2584,24 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "held": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Infinity",
+                                    "-Infinity",
+                                    "NaN"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -3241,6 +3259,24 @@
                         "anyOf": [
                           {
                             "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "held": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
                           },
                           {
                             "type": "null"
@@ -5388,6 +5424,48 @@
                           {
                             "type": "string",
                             "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "notes": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "plugin": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "fix": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            }
                           },
                           {
                             "type": "null"
@@ -17867,6 +17945,24 @@
                                           }
                                         ]
                                       },
+                                      "held": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "Infinity",
+                                              "-Infinity",
+                                              "NaN"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "parentId": {
                                         "anyOf": [
                                           {
@@ -18638,6 +18734,24 @@
                                       "anyOf": [
                                         {
                                           "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "held": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "Infinity",
+                                            "-Infinity",
+                                            "NaN"
+                                          ]
                                         },
                                         {
                                           "type": "null"
@@ -20276,6 +20390,24 @@
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
                       },
                       {
                         "type": "null"

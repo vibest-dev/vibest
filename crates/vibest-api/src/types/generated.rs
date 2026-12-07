@@ -2414,6 +2414,8 @@ pub struct IssueDetailSessionsItem {
     pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4164,7 +4166,7 @@ pub struct ProjectInfoResponse {
     pub directory: String,
     pub preferences: String,
     pub notes: String,
-    pub memories: String,
+    pub memory: String,
     pub artifacts: String,
 }
 
@@ -4227,8 +4229,8 @@ pub struct ProjectOpenResponse {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProjectSearchQueryKind {
-    #[serde(rename = "memories")]
-    Memories,
+    #[serde(rename = "memory")]
+    Memory,
     #[serde(rename = "artifacts")]
     Artifacts,
 }
@@ -4796,6 +4798,8 @@ pub struct SessionListResponseSessionsItem {
     pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5475,6 +5479,8 @@ pub struct SessionGetResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<SessionGetResponseReply>,
 }
 
@@ -5630,10 +5636,21 @@ pub struct SessionSendRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSendResponseNotesItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionSendResponse {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<SessionSendResponseNotesItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5899,6 +5916,8 @@ pub struct WatchSubscribeEventSnapshotSessionsItem {
     pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<f64>,
     #[serde(rename = "parentId")]
     #[serde(default)]
     pub parent_id: Option<String>,
@@ -6171,6 +6190,8 @@ pub struct WatchSubscribeEventSessionSession {
     pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<f64>,
     #[serde(rename = "parentId")]
     #[serde(default)]
     pub parent_id: Option<String>,

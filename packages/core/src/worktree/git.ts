@@ -260,22 +260,21 @@ export const layer = Layer.effect(
       state: Effect.fn("Git.state")(function* (worktree) {
         if ((yield* gitDirectory(worktree)) === undefined) return undefined
 
-        const [rawBranch, rawStatus] = yield* Effect.all(
-          [
-            tryGit(worktree, "branch", "--show-current"),
-            tryGit(worktree, "status", "--porcelain", "--untracked-files=all"),
-          ],
-          { concurrency: 2 },
-        )
+        const lines = (
+          (yield* tryGit(worktree, "status", "--porcelain=v2", "--branch", "--untracked-files=all")) ?? ""
+        ).split("\n")
 
-        const branch = rawBranch ?? ""
-        const dirty = !!rawStatus
+        const header = (key: string) =>
+          lines.find((line) => line.startsWith(`# branch.${key} `))?.slice(`# branch.${key} `.length)
+
+        const head = header("head")
+        const branch = head === undefined || head === "(detached)" ? "" : head
+        const dirty = lines.some((line) => line !== "" && !line.startsWith("#"))
 
         const contained =
           !!branch || !!(yield* tryGit(worktree, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/remotes"))
 
-        const upstream = branch ? yield* tryGit(worktree, "rev-parse", "--abbrev-ref", "@{upstream}") : undefined
-        const pushed = !!upstream && (yield* tryGit(worktree, "rev-list", "--count", "@{upstream}..HEAD")) === "0"
+        const pushed = header("ab")?.startsWith("+0 ") === true
         const why = dirty ? "uncommitted changes" : !contained ? "commits not on any branch" : ""
 
         return { branch, pushed, saved: !why, why } satisfies GitState

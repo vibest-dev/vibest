@@ -17,7 +17,7 @@ import {
   type Scope,
   Stream,
 } from "effect"
-import type { FileSystem } from "effect"
+import { FileSystem, Path } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import type { HerdrPool } from "./pool.ts"
@@ -151,6 +151,21 @@ const HERDR_METADATA_MAX_LENGTH = 80
 const cut = (value: string | undefined): string | undefined =>
   value === undefined || value === "" ? undefined : value.slice(0, HERDR_METADATA_MAX_LENGTH)
 
+const onPath = (name: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const dirs = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":")
+
+    for (const dir of dirs) {
+      const info = yield* Effect.option(fs.stat(path.join(dir, name)))
+
+      if (Option.isSome(info) && info.value.type === "File" && (info.value.mode & 0o111) !== 0) return true
+    }
+
+    return false
+  }).pipe(Effect.orDie, Effect.provide(NodeFileSystem.layer), Effect.provide(NodePath.layer))
+
 export interface PoolDeps {
   readonly pool: HerdrPool["Service"]
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
@@ -266,9 +281,10 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
     )
 
     const status: Runtime["status"] = () =>
-      spawner.string(ChildProcess.make("herdr", ["--version"])).pipe(
-        Effect.as({ status: "online" as const }),
-        Effect.catch(() => Effect.succeed({ status: "blocked" as const, reason: "herdr is not on PATH" })),
+      onPath("herdr").pipe(
+        Effect.map((found) =>
+          found ? { status: "online" as const } : { status: "blocked" as const, reason: "herdr is not on PATH" },
+        ),
       )
 
     const doctor: NonNullable<Runtime["doctor"]> = (harnesses) => {

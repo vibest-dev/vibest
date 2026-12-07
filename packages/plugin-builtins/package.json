@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-builtins"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-builtins",
+    "lint": "cd ../.. && oxlint packages/plugin-builtins"
   },
   "dependencies": {
     "@vibest/plugin": "workspace:*",

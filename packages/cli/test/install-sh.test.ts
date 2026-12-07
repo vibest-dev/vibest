@@ -1,4 +1,5 @@
 import childProcess from "node:child_process"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -8,6 +9,22 @@ import { assert, it } from "@effect/vitest"
 const script = path.join(import.meta.dirname, "..", "install.sh")
 
 const target = `${process.platform}-${process.arch}`
+
+const publishSums = (release: string) =>
+  fs.writeFileSync(
+    path.join(release, "SHA256SUMS"),
+    fs
+      .readdirSync(release)
+      .filter((f) => f.endsWith(".tar.gz"))
+      .map(
+        (f) =>
+          `${crypto
+            .createHash("sha256")
+            .update(fs.readFileSync(path.join(release, f)))
+            .digest("hex")}  ${f}\n`,
+      )
+      .join(""),
+  )
 
 it("install.sh keeps the new version, the one before it, and a version directory a running process uses", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
@@ -26,6 +43,7 @@ it("install.sh keeps the new version, the one before it, and a version directory
     releaseArchiveReporting999,
     "bin",
   ])
+  publishSums(release)
 
   for (const v of ["1.0.0", "2.0.0", "3.0.0"]) fs.mkdirSync(path.join(share, "versions", v, "bin"), { recursive: true })
   fs.writeFileSync(path.join(share, "current"), "3.0.0\n")
@@ -73,6 +91,7 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
     const download = path.join(releases, "download", `v${v}`)
     fs.mkdirSync(download, { recursive: true })
     childProcess.spawnSync("tar", ["-czf", path.join(download, `vibest-${target}.tar.gz`), "-C", pkg, "bin"])
+    publishSums(download)
   }
 
   return (args: ReadonlyArray<string>) => {
@@ -125,7 +144,7 @@ it("install.sh refuses to install a beta when there is no stable release, naming
   }
 })
 
-const installOver = (prepare: (share: string) => void) => {
+const installOver = (prepare: (share: string) => void, publish: (release: string) => void = publishSums) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
   const share = path.join(root, "share")
   const bin = path.join(root, "bin")
@@ -135,6 +154,7 @@ const installOver = (prepare: (share: string) => void) => {
   fs.writeFileSync(path.join(pkg, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", { mode: 0o755 })
   fs.mkdirSync(release)
   childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin"])
+  publish(release)
   const old = path.join(share, "versions", "1.0.0", "bin", "vibest")
   fs.mkdirSync(path.dirname(old), { recursive: true })
   fs.writeFileSync(old, "#!/bin/sh\necho 'vibest v1.0.0'\n", { mode: 0o755 })
@@ -170,6 +190,31 @@ it("install.sh refuses an existing version directory that differs from the downl
   assert.strictEqual(r.status, 1)
   assert.include(r.stderr, "differs from the 9.9.9 download")
   assert.deepInclude(r, { runs: "vibest v1.0.0", current: "1.0.0\n" })
+})
+
+it("install.sh installs nothing from a release whose SHA256SUMS is missing, has no line for the archive, or lists another SHA-256", () => {
+  const archive = `vibest-${target}.tar.gz`
+
+  const cases = [
+    [() => {}, "SHA256SUMS could not be read"],
+    [
+      (release: string) => fs.writeFileSync(path.join(release, "SHA256SUMS"), `${"1".repeat(64)}  other.tar.gz\n`),
+      `lists no SHA-256 for ${archive}`,
+    ],
+    [
+      (release: string) => fs.writeFileSync(path.join(release, "SHA256SUMS"), `${"0".repeat(64)}  ${archive}\n`),
+      `checksum mismatch for ${archive}`,
+    ],
+  ] as const
+
+  for (const [publish, said] of cases) {
+    const r = installOver(() => {}, publish)
+
+    assert.strictEqual(r.status, 1, r.stderr)
+    assert.include(r.stderr, said)
+    assert.include(r.stderr, "nothing was installed")
+    assert.deepInclude(r, { runs: "vibest v1.0.0", current: "1.0.0\n" })
+  }
 })
 
 it("install.sh that cannot write its link leaves the old install running and recorded", () => {
@@ -214,6 +259,7 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
   )
   fs.mkdirSync(release)
   childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin", "libexec"])
+  publishSums(release)
 
   try {
     const out = childProcess.spawnSync("sh", [script], {

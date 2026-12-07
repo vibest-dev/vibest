@@ -25,7 +25,7 @@ const ISSUE = Issue.ID.make("iss_000000000001CCCCCCCCCCCCCC")
 const ATTENTION = Attention.ID.make("att_000000000001DDDDDDDDDDDDDD")
 const AUTOMATION = "aut_000000000001EEEEEEEEEEEEEE"
 const PROJECT_ID = /^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$/
-const FOLDER_FILES = ["preferences.md", "notes.md", "memories/a.md", "artifacts/b.md"]
+const FOLDER_FILES = ["preferences.md", "notes.md", "memory/a.md", "artifacts/b.md"]
 
 const seedOldLedger = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
