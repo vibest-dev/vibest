@@ -6,10 +6,7 @@ import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { entryPending, projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { AGY, FIRST_IN_ARGV, PI } from "@vibest/testkit/harnesses"
-import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   harnessArgv,
@@ -25,6 +22,9 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { entryPending, projectOf } from "../fakes/directory.ts"
+import { AGY, FIRST_IN_ARGV, PI } from "../fakes/harnesses.ts"
+import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "../fakes/observe.ts"
 
 const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   ...FIRST_IN_ARGV,

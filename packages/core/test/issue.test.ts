@@ -7,10 +7,11 @@ import { Projectors } from "@vibest/core/reactor"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { memorySqlite } from "@vibest/testkit/bun"
-import { projectOf } from "@vibest/testkit/directory"
 import { session } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { projectOf } from "../fakes/directory.ts"
 
 const WORKER = "ses_ffffffffffff0aaaaaaaaaaaaa"
 const ELSEWHERE = "ses_ffffffffffff0bbbbbbbbbbbbb"

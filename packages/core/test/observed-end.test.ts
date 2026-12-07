@@ -4,13 +4,14 @@ import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Inbox } from "@vibest/core/inbox"
 import { executionEndFrom } from "@vibest/core/session/replies"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { PULLING_CLAUDE } from "@vibest/testkit/harnesses"
-import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Effect, Fiber, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { PULLING_CLAUDE } from "../fakes/harnesses.ts"
+import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "../fakes/observe.ts"
 
 const observedEnd = (harness: string, payload: Schema.JsonObject) =>
   Effect.gen(function* () {

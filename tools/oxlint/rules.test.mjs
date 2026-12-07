@@ -472,6 +472,29 @@ export { f } from "@vibest/server/server"
     ])
       expect(oxlintFindings(tk, file)).toEqual([])
   })
+
+  it("forbids a package's fakes/ in every packages/*/src/** and allows them in tests, testkit and other fakes", () => {
+    const named = `import { fakeGitLayer } from "@vibest/core/fakes/fake-git"\nexport const v = fakeGitLayer\n`
+    const relative = `import { fakeGitLayer } from "../fakes/fake-git.ts"\nexport const v = fakeGitLayer\n`
+
+    expect(oxlintFindings(named, "packages/server/src/a.ts")).toEqual(["1 vibest(package-imports)"])
+    expect(oxlintFindings(relative, "packages/core/src/a.ts")).toEqual(["1 vibest(package-imports)"])
+
+    for (const file of ["packages/server/test/a.test.ts", "packages/testkit/src/a.ts", "packages/server/fakes/a.ts"])
+      expect(oxlintFindings(named, file)).toEqual([])
+
+    expect(oxlintFindings(relative, "packages/core/test/a.test.ts")).toEqual([])
+  })
+
+  it("holds a package's fakes/ to the packages its src may import", () => {
+    const server = `import { serve } from "@vibest/server/serve"\nexport const v = serve\n`
+    const utilFake = `import { fakeHandle } from "@vibest/util/fakes/fake-handle"\nexport const v = fakeHandle\n`
+    const testkit = `import { memoryBus } from "@vibest/testkit/bun"\nexport const v = memoryBus\n`
+
+    expect(oxlintFindings(server, "packages/core/fakes/a.ts")).toEqual(["1 vibest(package-imports)"])
+    expect(oxlintFindings(testkit, "packages/core/fakes/a.ts")).toEqual(["1 vibest(package-imports)"])
+    expect(oxlintFindings(utilFake, "packages/core/fakes/a.ts")).toEqual([])
+  })
 })
 
 describe("no-src-tests", () => {
