@@ -76,8 +76,8 @@ fn posts_headers_and_echoes_200_body() {
     let output = run_hook_bin(
         home.path(),
         &[
-            "/api/hook/cursor/guard",
-            "vibest-harness: cursor",
+            "/api/hook/grok/guard",
+            "vibest-harness: grok",
             "vibest-plugin-version: 0.0.2-beta.11",
             "content-type: application/json",
         ],
@@ -99,10 +99,7 @@ fn posts_headers_and_echoes_200_body() {
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     assert!(!home.join("vibestd.log").exists());
 
-    assert_eq!(
-        captured.request_line,
-        "POST /api/hook/cursor/guard HTTP/1.1"
-    );
+    assert_eq!(captured.request_line, "POST /api/hook/grok/guard HTTP/1.1");
     assert_eq!(
         captured.headers.get("vibest-protocol").map(String::as_str),
         Some("24")
@@ -131,7 +128,7 @@ fn posts_headers_and_echoes_200_body() {
     );
     assert_eq!(
         captured.headers.get("vibest-harness").map(String::as_str),
-        Some("cursor")
+        Some("grok")
     );
     assert_eq!(
         captured
@@ -325,7 +322,7 @@ fn status_409_does_not_retry() {
 
     let output = run_hook_bin(
         home.path(),
-        &["/api/hook/cursor/guard", "vibest-harness: cursor"],
+        &["/api/hook/grok/guard", "vibest-harness: grok"],
         &[("VIBEST_SESSION_ID", "ses_409")],
         "{}",
     );
@@ -342,7 +339,7 @@ fn status_409_does_not_retry() {
     let log = fs::read_to_string(home.join("vibestd.log")).expect("read vibestd.log");
     assert!(
         log.contains(
-            "message=\"did not reach vibestd\" harness=cursor route=/api/hook/cursor/guard session.id=ses_409 detail=\"http=409: protocol mismatch\""
+            "message=\"did not reach vibestd\" harness=grok route=/api/hook/grok/guard session.id=ses_409 detail=\"http=409: protocol mismatch\""
         ),
         "unexpected log: {log}"
     );

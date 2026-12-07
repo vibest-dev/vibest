@@ -4,10 +4,10 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
-import { terminalControls } from "./cursor.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 import { entryInRex, rexServer } from "./rex.ts"
+import { terminalControls } from "./terminal.ts"
 
 type Runtime = "hc" | "rex"
 

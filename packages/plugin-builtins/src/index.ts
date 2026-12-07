@@ -1,4 +1,4 @@
-import { agyPlugin, claudePlugin, cursorPlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
+import { agyPlugin, claudePlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/effect"
@@ -46,12 +46,15 @@ const savedHarness = (home: string, parseJsonc: (text: string) => Schema.Json) =
     )
   })
 
-export const pre = (home: string, parseJsonc: (text: string) => Schema.Json) =>
+export const pre = (
+  home: string,
+  parseJsonc: (text: string) => Schema.Json,
+  readTranscript: (file: string) => string,
+) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
-    const cursor = yield* cursorPlugin
-    const agy = yield* agyPlugin
+    const agy = yield* agyPlugin(readTranscript)
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
     const agentFiles = yield* agentFilesPlugin(home)
@@ -62,7 +65,6 @@ export const pre = (home: string, parseJsonc: (text: string) => Schema.Json) =>
       builtin(guardPlugin),
       builtin(pi),
       builtin(claude),
-      builtin(cursor),
       builtin(agy),
       builtin(grok),
       builtin(opencode),

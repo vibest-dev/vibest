@@ -1,11 +1,11 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
+The coding agents (harnesses) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy, grok and opencode) with its binary, whether it can start, and its
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode) with its binary, whether it can start, and its
 default model. A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's; the default model is the harness's global default, which a repository's
 own harness settings may change in its project, and vibest does not read them.
@@ -22,11 +22,6 @@ problem under it, and ends with a verdict: one line per harness, and a herdr lin
 runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
 a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is
 `Ready.`; with none online, each is a problem.
-
-## H4. Cursor probes on a home without a login keychain
-
-On macOS, vibest never starts Cursor to discover models or read its usage when the home has no login keychain, and it
-does not carry SSH session settings into a home it switches to.
 
 ## H5. A run inherits the caller's harness
 
@@ -55,9 +50,9 @@ harness to inherit.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, Cursor, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
+Claude, Pi, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
 each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
-`PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-cursor"` (or another
+`PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-agy"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
 
 ## H9. Antigravity (agy)
@@ -72,7 +67,12 @@ named `agy`.
 ## H10. An agy session runs on its reports
 
 `vibest run agy -- <task>` starts agy with the task after the system prompt; the session records agy's conversation id from
-its `SessionStart`, and the execution completes at agy's `Stop` (no reply text: `vibest peek` shows the answer). A
+its `SessionStart`, and the execution completes at agy's `Stop` with the reply from the transcript that `Stop` names
+(`transcriptPath`): after the last `USER_INPUT`, each `MODEL` `PLANNER_RESPONSE` sets the reply to its `content` only when
+that step is `DONE`, has no `tool_calls`, and `content` is a string, and clears it otherwise. vibestd reads that file while
+handling the hook, on the machine where agy wrote it. The reply is empty, and the execution still ends, when the path is
+missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
+text). `vibest peek` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
 with `agy --conversation`.
 

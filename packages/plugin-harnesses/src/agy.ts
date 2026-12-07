@@ -26,7 +26,55 @@ export const agyModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.R
 export const agyConversation = (event: Schema.JsonObject): string | undefined =>
   Predicate.isString(event.conversationId) && event.conversationId !== "" ? event.conversationId : undefined
 
-export const agyExecutionEnd = (event: Schema.JsonObject) => {
+const lineStep = (line: string): Schema.JsonObject | undefined => {
+  try {
+    return record(JSON.parse(line))
+  } catch {
+    return undefined
+  }
+}
+
+export const replyAfterLastUserInput = (transcript: string): string => {
+  let seenUser = false
+  let reply = ""
+
+  for (const line of transcript.split("\n")) {
+    if (line.trim() === "") continue
+    const step = lineStep(line)
+
+    if (step === undefined) return ""
+
+    if (step.type === "USER_INPUT") {
+      seenUser = true
+      reply = ""
+      continue
+    }
+
+    if (seenUser && step.source === "MODEL" && step.type === "PLANNER_RESPONSE") {
+      const calls = step.tool_calls
+      reply =
+        step.status === "DONE" && !(Array.isArray(calls) && calls.length > 0) && Predicate.isString(step.content)
+          ? step.content
+          : ""
+    }
+  }
+
+  return seenUser ? reply : ""
+}
+
+const transcriptOf = (event: Schema.JsonObject, readTranscript: (file: string) => string) => {
+  const named = event.transcriptPath
+
+  if (!Predicate.isString(named) || !named.startsWith("/")) return ""
+
+  try {
+    return readTranscript(named)
+  } catch {
+    return ""
+  }
+}
+
+const agyExecutionEnd = (event: Schema.JsonObject) => {
   if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
   const error = Predicate.isString(event.error) ? event.error : ""
   const conversation = agyConversation(event)
@@ -106,7 +154,7 @@ export const agySetup: Harness.Setup = {
   },
 }
 
-export const agy: Harness.HarnessDefinition = {
+const agyDefinition: Harness.HarnessDefinition = {
   id: "agy",
   binary: "agy",
   delivery: "typed",
@@ -134,3 +182,14 @@ export const agy: Harness.HarnessDefinition = {
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }
+
+export const agy = (readTranscript: (file: string) => string): Harness.HarnessDefinition => ({
+  ...agyDefinition,
+  executionEnd: (event) => {
+    const end = agyExecutionEnd(event)
+
+    return end === undefined
+      ? undefined
+      : { ...end, reply: replyAfterLastUserInput(transcriptOf(event, readTranscript)) }
+  },
+})

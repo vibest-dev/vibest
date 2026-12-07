@@ -29,7 +29,7 @@ export const event = {
   harnesses: [
     { harness: "pi", available: true },
     { harness: "claude", available: true },
-    { harness: "cursor", available: true },
+    { harness: "agy", available: true },
   ],
 }
 

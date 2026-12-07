@@ -13,7 +13,7 @@ import { ServerHandlers } from "@vibest/server/handlers/server"
 import {
   authed,
   CLAUDE,
-  CURSOR,
+  AGY,
   FakeRuntime,
   PI,
   FakeProcesses,
@@ -384,7 +384,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       yield* leave
       assert.lengthOf((yield* inbox.take(sessionId, undefined))!.ids, 1)
     }),
-    { harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, CURSOR] },
+    { harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, AGY] },
   )
 
   test(

@@ -162,7 +162,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   after the process is recorded and before it starts, so a report the harness sends at once finds it. If that start fails (the terminal does not open, or the in-place start fails), the execution it opened is closed
   `not_started` unless the harness already ended it, so a later message resumes the session again. vibestd then
   waits for the harness's report to accept it, answering the definition's startup dialogs meanwhile; no report within
-  the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and Cursor take `--` (Claude's
+  the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`. A start never waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest update`
   stops a process on an outdated integration, it queues the continue notice as an input; Dispatch resumes the same
@@ -186,9 +186,9 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   a retype). A harness definition's `clearKeys` are sent in one case only: right after `interruptKeys`, once the
   interrupt took, when vibest typed that execution's input itself (vibestd remembers, in memory, the execution it
   opened with a launch prompt or typed a message or retype into; the harness echoing that text as a submitted prompt
-  does not change it), because the harness may draw the cancelled prompt back into the box (Cursor does when the
+  does not change it), because the harness may draw the cancelled prompt back into the box (grok does when the
   interrupt lands before it starts working). That text is vibest's own; from then on any text in the box is the
-  person's. Cursor's `clearKeys` is `ctrl+u`.
+  person's. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
@@ -205,21 +205,6 @@ kinds and restores the prior state when a dialog closes. Vibest writes no Pi sta
 Pi UI widget kinds describe how a prompt is drawn, not why it blocks, so vibest never maps them to permission,
 question or auth; an unknown blocked reason would omit kind, and native reports are left unchanged.
 
-Cursor writes no terminal status. Its hooks run detached from the terminal (no `/dev/tty`), so its plugin reports to
-vibestd over RPC instead: `sessionStart` is `Session.Ready` (a starting Cursor takes its first message in its launch argv), `afterAgentThought` and `postToolUse` (and `beforeSubmitPrompt` when the user or project
-also hooks it) are an execution start, which vibestd shows as working, and `afterAgentResponse` is the execution end, shown as
-idle. Cursor 2026.11.13 does not run a `--plugin-dir` plugin's `stop` hook, and runs its `beforeSubmitPrompt` hook only
-when user or project hooks also have one. It reports no permission/question/auth waits, so vibestd never shows it
-blocked on herdr-core. What follows from that on herdr-core, which has no state of its own for Cursor:
-
-- An execution Cursor ends without a response (an error, Ctrl+C) stays open until the next response or
-  `vibest interrupt`; on herdr the runtime's idle makes it `lost` after 10 s.
-- A prompt a person typed in a Cursor pane opens an execution at its first thought or tool report (a report with no
-  prompt text, `userPrompt` giving `{ text: "" }`, opens an execution with no input when none is open, on any runtime),
-  so a message sent meanwhile waits for that execution's end, which the next response closes. A message sent in the
-  short gap between the submit and that first report is still typed into the pane while Cursor works on the prompt; a prompt the person stopped with Ctrl+C gives no end, so the message waits
-  until the next response or `vibest interrupt`. A report that does not reach vibestd fails the hook and appends its error to `vibestd.log`.
-
 Antigravity (`agy`) loads vibest's plugin from `~/.vibest/harnesses/agy`, registered once in
 `~/.gemini/config/plugins.json` by `vibest harness setup agy` with the user's consent (agy has no launch flag that loads
 a plugin's hooks, and an `--add-dir` folder reorders agy's workspace); `~/.vibest/harnesses` is a versionless link
@@ -227,8 +212,13 @@ vibestd points at the install's `harnesses`, so an update does not break the ent
 `hook.sh` with the plugin root as working directory: `SessionStart` (agy runs it after the first input, with the
 `conversationId`) and `PreInvocation` (before each model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`, which records
 the conversation and opens or accepts the execution as working; `Stop` posts to `POST /api/hook/agy/execution-end`, the
-execution end, `failed` when agy names an `error`, with no reply text (agy's `Stop` carries none; `vibest peek` shows the
-answer). Hooks carry no marker for agy's own subagents, which run their own conversations in the same process: `hook.sh`
+execution end, `failed` when agy names an `error`. The reply is not in the `Stop` payload: vibestd reads the `transcriptPath`
+that this `Stop` names, on the machine that received the hook (a session on another machine keeps its transcript there, and
+the hook is posted to that machine's `vibest.sock`). The reply is reset on each `MODEL` `PLANNER_RESPONSE` after the last `USER_INPUT`: the step's `content` when it
+is `DONE`, has no `tool_calls`, and `content` is a string, and empty otherwise. It is empty, and the execution still ends,
+when that path is missing, relative, unreadable, or the file is not in that shape, so an agy format change shows as no
+reply rather than the wrong text. `vibest peek` still shows the terminal. Hooks carry no marker for agy's own
+subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
 `$TMPDIR/vibest-agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
 becomes `lost` after 10 s of idle, on herdr-core it stays open until the next `Stop` or `vibest interrupt`. vibest writes
@@ -255,8 +245,7 @@ vibest's, and no E2E check asserts them. `pnpm e2e G7` runs a real Pi subagent t
 its own herdr-core (HOME, HC_SESSION, HC_SOCKET and XDG directories under the test root) and checks only that the
 subagent starts there and its result arrives. The fixture is not a shipped runtime adapter.
 
-Caller detection is the environment keys in §4. Do not forge a herdr identity in E2E. Still open: remove Cursor's
-coordinator exclusion from terminal status reporting; terminal status must not inherit the coordinator exclusion used
+Caller detection is the environment keys in §4. Do not forge a herdr identity in E2E. Terminal status must not inherit the coordinator exclusion used
 for result reporting.
 
 ## 6. Machines

@@ -26,7 +26,7 @@ describe("vibest CLI without vibestd", () => {
         assert.match(r.stderr, /^ServerUnavailable: vibestd is unreachable on .*; ask the user to check it/)
         assert.isFalse(yield* fs.exists(vibestHome))
 
-        for (const dir of [".claude", ".cursor", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
+        for (const dir of [".claude", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )

@@ -189,7 +189,7 @@ export const setup = async (
   w: World,
   options: {
     readonly bSession?: boolean
-    readonly aWithoutCursor?: boolean
+    readonly aWithoutGrok?: boolean
     readonly aProject?: string
     readonly bBinary?: string
     readonly aServerBinary?: string
@@ -243,7 +243,7 @@ export const setup = async (
     return r.stdout
   }
 
-  if (options.aWithoutCursor) await configurePlugins(w, (plugins) => [...plugins, "-vibest.harness-cursor"])
+  if (options.aWithoutGrok) await configurePlugins(w, (plugins) => [...plugins, "-vibest.harness-grok"])
   await okB(["project", "add"])
 
   const aEnv = {
@@ -792,12 +792,12 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --machine: A removes the builtin Cursor plugin and B keeps it; A's harness ls has no cursor, --machine mb lists cursor with the same shape, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
-        s = await setup(w, { aWithoutCursor: true })
+        s = await setup(w, { aWithoutGrok: true })
         await s.okA(["machine", "add", "mb", "b-host"])
 
         type Entry = {
@@ -810,11 +810,11 @@ const checks: ReadonlyArray<Check> = [
 
         const names = (list: Array<Entry>) => list.map((e) => e.harness)
         const local = JSON.parse(await s.okA(["harness", "ls"])) as Array<Entry>
-        expect(!names(local).includes("cursor"), `A lists cursor: ${names(local)}`)
+        expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
         const remote = JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as Array<Entry>
-        const cursor = remote.find((e) => e.harness === "cursor")
+        const grok = remote.find((e) => e.harness === "grok")
         expect(
-          cursor !== undefined && Object.keys(cursor).sort().join() === Object.keys(local[0]!).sort().join(),
+          grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,
         )
 

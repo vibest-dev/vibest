@@ -10,8 +10,6 @@ packages/harness-claude/.cache/
 packages/harness-claude/hooks/register.mjs
 packages/harness-claude/.claude-plugin/
 e2e/evidence/
-packages/harness-cursor/.cursor-plugin/
-packages/harness-cursor/hooks/
 packages/harness-agy/vibest/
 packages/harness-grok/plugin.json
 packages/harness-grok/hooks/

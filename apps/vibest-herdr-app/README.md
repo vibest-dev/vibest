@@ -1,0 +1,114 @@
+# vibest-herdr-app
+
+Vibest's own interface for [herdr-app](https://herdr.dev) **0.1.18**: a layout, two themes and the mods the layout
+places. A Projects sidebar lists vibest projects merged across machines, with their sessions; a top bar holds the
+project's tabs; the middle shows the shown tab's terminals; a right panel holds Agents, Issues, Notes, Changes and
+Files.
+
+Private: not published, not part of a release.
+
+## Files
+
+Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.config/herdr-app`, or
+`$HERDR_APP_HOME`). `pnpm build` writes that home, ready to copy, into `dist/`, which is gitignored and never committed.
+
+| Path                                                          | What it is                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------ |
+| `src/layouts/vibest.json`, `src/layouts/vibest.svg`           | the layout and its preview                                   |
+| `src/themes/vibest-light.json`, `src/themes/vibest-dark.json` | optional light and dark themes (see Look)                    |
+| `src/keys.json`                                               | key bindings merged into the home's `keys.json` on install   |
+| `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests |
+| `src/shared/`                                                 | code two or more mods use, with its tests                    |
+| `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged  |
+| `build.ts`, `install.ts`                                      | the build (`src/` to `dist/`) and the install                |
+
+## Look
+
+Like the shipped `main` layout, `vibest` has no look of its own: the person's `settings.json` (and Settings) decides
+fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick them in Settings, or set them in
+`settings.json`:
+
+```json
+"theme": {"light": "vibest-light", "dark": "vibest-dark"}
+```
+
+## Layout
+
+```
+root (row, padding 0 4)
+├─ sidebar (column, 256 px, 208 to 480 px)
+│  ├─ sidebar-header   vibest-sidebar-header: the sidebar toggle beside the traffic lights
+│  ├─ sidebar-lists (column)
+│  │  ├─ projects     vibest-projects: projects merged by repository, then machines, then sessions
+│  │  └─ spaces       vibest-spaces: herdr spaces, for quick terminals
+│  └─ sidebar-footer   vibest-sidebar-footer: settings
+└─ workspace (row)
+   ├─ workspace-main (column, at least 320 px)
+   │  ├─ topbar        vibest-topbar: the project's tabs, the new-tab menu, panel toggles
+   │  └─ main (stack)  terminals, each card headed by vibest-pane | start (vibest-start)
+   └─ right-panel (column, 480 px, 364 to 900 px)
+      ├─ right-tabs    vibest-panel-tabs
+      └─ right-stack   changes (shipped) | files (vibest-files) | agents (vibest-agents)
+```
+
+The root and `workspace` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges are
+draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
+padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
+`layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
+`vibest-new-menu` and `vibest-panel-menu` are overlays the other mods open.
+
+## Mods
+
+- `src/mods/<name>/index.ts` is the mod's entry and builds to `dist/mods/<name>/main.js`; nothing else is an entry.
+- A mod imports only from its own folder and `src/shared/`; `src/shared/` imports nothing from `src/mods/`; there are
+  no cycles. `mod-folders.test.ts` checks these rules, and that every mod folder has an `index.ts` and a `mod.json`.
+- In a mod, `index.ts` reads herdr or vibest and keeps the view's state, the data modules turn what was read into
+  plain values and import nothing from gpui (their tests sit beside them), and `view.ts` draws.
+- `src/mods/vibest-spaces/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
+  linted; porting it to TypeScript is open work.
+
+Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
+`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. Wire types of vibestd's `Watch` come from
+`@vibest/protocol/schemas` as type-only imports.
+
+The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
+another mod's folder, so `build.ts` empties `dist/`, bundles each `src/mods/*/index.ts` it finds on its own into
+`dist/mods/<name>/main.js`, inlining what it uses from `src/shared/`, with `gpui-kit`, `gpui-base` and `herdr` left
+external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
+
+## vibest data
+
+All live state comes from one connection to vibestd's `Watch` stream, owned by the top bar
+(`src/shared/vibest-source.ts`), which publishes it as the herdr shared value `vibest.state`; the other mods read
+that value. It carries projects, sessions and machines, including other machines' projects and sessions, which vibestd
+mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
+`~/.vibest`.
+
+The Agents panel reads the shown project's issues and attention items with `vibest issue ls` and `vibest attention ls`
+in the project's directory, when the shown project changes or a `Project` event for it arrives (issue and attention
+changes produce one). vibestd's interface server does not serve `issue.list`, `attention.list`, `attention.resolve`
+or `project.info` yet, which is why these go through the CLI, and why Notes and artifact links say they are not
+available.
+
+Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
+stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
+own (`machine:directory`). This machine comes first and is where a click on the project goes.
+
+## Build, test, install
+
+```sh
+pnpm --filter vibest-herdr-app build   # src/ to dist/
+pnpm --filter vibest-herdr-app test    # the tests beside the code, and the mod folder rules
+pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ folder
+```
+
+Install builds, copies `dist/` into the herdr-app home and merges `src/keys.json` into its `keys.json` (new
+sections and keys only; a key the person already bound stays theirs and is reported):
+
+```sh
+pnpm --filter vibest-herdr-app setup
+herdr-app do layout.switch --name vibest
+```
+
+In the vibest layout, `ctrl-tab` switches between the two most recently opened projects. `ctrl-shift-l` switches back
+to another layout; deleting the copied files removes it.

@@ -57,6 +57,42 @@ const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: R
 
 const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
 
+const remoteSession = (id: string, projectId: string, name: string) => ({
+  id,
+  name,
+  agent: "general",
+  issues: [],
+  state: "idle" as const,
+  harness: "pi",
+  provider: null,
+  model: null,
+  status: "idle" as const,
+  startedAt: 1000,
+  exitedAt: null,
+  executionState: "completed" as const,
+  projectId,
+  runtime: "herdr",
+  terminal: { runtime: "herdr", target: { id: `r/${name}` } },
+  worktree: `/remote/${name}`,
+  repositoryRoot: `/remote/${name}`,
+  git: null,
+  createdAt: 1000,
+  lastActive: 1000,
+  task: null,
+  latest: null,
+  parentId: null,
+  finished: null,
+  to: [],
+})
+
+const remoteProject = (id: string) => ({
+  id,
+  directory: `/remote/${id}`,
+  activity: "idle" as const,
+  repositories: [],
+  openAttentionCount: 0,
+})
+
 const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup)
 
 const fakeRemoteSocket = (options: {
@@ -329,34 +365,6 @@ describe("Watch with remote machines", () => {
         const s2 = newSessionId()
         let watchAttempts = 0
 
-        const makeSession = (id: string, projectId: string, name: string) => ({
-          id,
-          name,
-          agent: "general",
-          issues: [],
-          state: "idle" as const,
-          harness: "pi",
-          provider: null,
-          model: null,
-          status: "idle" as const,
-          startedAt: 1000,
-          exitedAt: null,
-          executionState: "completed" as const,
-          projectId,
-          runtime: "herdr",
-          terminal: { runtime: "herdr", target: { id: `r/${name}` } },
-          worktree: `/remote/${name}`,
-          repositoryRoot: `/remote/${name}`,
-          git: null,
-          createdAt: 1000,
-          lastActive: 1000,
-          task: null,
-          latest: null,
-          parentId: null,
-          finished: null,
-          to: [],
-        })
-
         const remote = yield* fakeRemoteSocket({
           protocol: PROTOCOL,
           version: "0.0.2-dev",
@@ -371,7 +379,7 @@ describe("Watch with remote machines", () => {
                     projects: [
                       { id: p1, directory: "/remote/p1", activity: "idle", repositories: [], openAttentionCount: 0 },
                     ],
-                    sessions: [makeSession(s1, p1, "sess-1")],
+                    sessions: [remoteSession(s1, p1, "sess-1")],
                     machines: [],
                   }),
                 ),
@@ -384,7 +392,7 @@ describe("Watch with remote machines", () => {
                   projects: [
                     { id: p2, directory: "/remote/p2", activity: "idle", repositories: [], openAttentionCount: 0 },
                   ],
-                  sessions: [makeSession(s2, p2, "sess-2")],
+                  sessions: [remoteSession(s2, p2, "sess-2")],
                   machines: [],
                 }),
               ),
@@ -416,6 +424,118 @@ describe("Watch with remote machines", () => {
         )
 
         assert.isAtLeast(watchAttempts, 2)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "ProjectRemoved follows SessionEnded for every mirrored project of a remote that reconnects without it, is lost, or is removed",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* makeStack(net)
+        const p1 = "prj_000000000011RemoteProject1"
+        const p2 = "prj_000000000012RemoteProject2"
+        const p3 = "prj_000000000013RemoteProject3"
+        const s1 = newSessionId()
+        const s2 = newSessionId()
+        const s3 = newSessionId()
+        let watchAttempts = 0
+
+        const flaky = yield* fakeRemoteSocket({
+          protocol: PROTOCOL,
+          version: "0.0.2-dev",
+          remoteWatch: true,
+          watch: () => {
+            watchAttempts++
+
+            return watchAttempts === 1
+              ? Stream.concat(
+                  Stream.make(
+                    Listing.WatchEvents.Snapshot({
+                      projects: [remoteProject(p1), remoteProject(p2)],
+                      sessions: [remoteSession(s1, p1, "sess-1")],
+                      machines: [],
+                    }),
+                  ),
+                  Stream.fail(new WatchLagged({ message: "simulated lag on remote" })),
+                )
+              : Stream.concat(
+                  Stream.make(
+                    Listing.WatchEvents.Snapshot({
+                      projects: [remoteProject(p2)],
+                      sessions: [remoteSession(s2, p2, "sess-2")],
+                      machines: [],
+                    }),
+                  ),
+                  Stream.never,
+                )
+          },
+        })
+
+        const gone = yield* fakeRemoteSocket({
+          protocol: PROTOCOL,
+          version: "0.0.2-dev",
+          remoteWatch: true,
+          watch: () =>
+            Stream.concat(
+              Stream.make(
+                Listing.WatchEvents.Snapshot({
+                  projects: [remoteProject(p3)],
+                  sessions: [remoteSession(s3, p3, "sess-3")],
+                  machines: [],
+                }),
+              ),
+              Stream.never,
+            ),
+        })
+
+        net.route("flaky-host", flaky.socket)
+        net.route("gone-host", gone.socket)
+
+        const seen: Array<WatchEvent> = []
+        yield* a.cli(a.raw["server.watch"]["watch.subscribe"]({})).pipe(
+          Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+          Effect.forkScoped,
+        )
+
+        const removals = (machine: string) =>
+          Effect.sync(() =>
+            seen.flatMap((e) =>
+              (Predicate.isTagged(e, "SessionEnded") || Predicate.isTagged(e, "ProjectRemoved")) &&
+              e.machine === machine
+                ? [`${e._tag} ${e.id}`]
+                : Predicate.isTagged(e, "MachineRemoved") && e.name === machine
+                  ? ["MachineRemoved"]
+                  : [],
+            ),
+          )
+
+        const sessionSeen = (id: string) =>
+          Effect.sync(() => seen.some((e) => Predicate.isTagged(e, "Session") && e.session.id === id))
+
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: "flaky-host" } }))
+        yield* untilVirtual(sessionSeen(s2), (ok) => ok)
+        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded ${s1}`, `ProjectRemoved ${p1}`])
+
+        net.fail("flaky-host", 255, "ssh: connect to host flaky-host port 22: Connection refused")
+        yield* net.cutAll("flaky-host")
+        yield* untilVirtual(removals("flaky-box"), (r) => r.length === 4)
+        assert.deepStrictEqual(yield* removals("flaky-box"), [
+          `SessionEnded ${s1}`,
+          `ProjectRemoved ${p1}`,
+          `SessionEnded ${s2}`,
+          `ProjectRemoved ${p2}`,
+        ])
+
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
+        yield* untilVirtual(sessionSeen(s3), (ok) => ok)
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "gone-box" } }))
+        yield* untilVirtual(removals("gone-box"), (r) => r.includes("MachineRemoved"))
+        assert.deepStrictEqual(yield* removals("gone-box"), [
+          `SessionEnded ${s3}`,
+          `ProjectRemoved ${p3}`,
+          "MachineRemoved",
+        ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

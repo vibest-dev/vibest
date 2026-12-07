@@ -1,20 +1,10 @@
-import http from "node:http"
-
 import { assert, describe, it } from "@effect/vitest"
 import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
-import { Project } from "@vibest/core/project"
-import { SessionStore } from "@vibest/core/session/store"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
 import { Plugin, ToolRefused } from "@vibest/plugin/effect"
-import { sessionHeaders } from "@vibest/protocol/protocol"
-import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { HARNESSES, makeRepository, testLayer } from "@vibest/testkit/fakes"
-import { runWorking } from "@vibest/testkit/sessions-helpers"
-import { ConfigProvider, Effect, Exit, Layer } from "effect"
-
-import * as Platform from "#platform"
+import { testLayer } from "@vibest/testkit/fakes"
+import { ConfigProvider, Effect, Exit } from "effect"
 
 import { shellRefusal, splitCommand } from "../../plugin-builtins/src/guard.ts"
 
@@ -96,7 +86,7 @@ describe("vibest.guard shell rules", () => {
   it("refuses socket and HTTP tools targeting vibest.sock, however they are wrapped", () => {
     for (const command of [
       'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready',
-      "curl --unix-socket=vibest.sock http://vibest/api/hook/cursor/guard",
+      "curl --unix-socket=vibest.sock http://vibest/api/hook/grok/guard",
       "curl --unix-socket=/tmp/vibest.sock http://vibest/api/hook/ready",
       "nc -U ~/.vibest/vibest.sock",
       "ncat -U vibest.sock",
@@ -115,7 +105,7 @@ describe("vibest.guard shell rules", () => {
   it("refuses vibest harness hook, however it is wrapped or spelled", () => {
     for (const command of [
       "echo {} | vibest harness hook /api/hook/agy/guard",
-      'printf x | "$VIBEST_CLI" harness hook /api/hook/cursor/prompt "vibest-harness: cursor"',
+      'printf x | "$VIBEST_CLI" harness hook /api/hook/grok/prompt "vibest-harness: grok"',
       'printf x | "${VIBEST_CLI:-vibest}" harness hook /api/hook/ready',
       "sh -c 'vibest harness hook /api/hook/agy/execution-end'",
       "nohup /usr/local/bin/vibest harness hook /api/hook/ready",
@@ -268,82 +258,5 @@ describe("Guard.check and tool.execute.before hooks", () => {
         Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/tmp" }))),
       )
     },
-  )
-})
-
-describe("HTTP guard through vibestd", () => {
-  const cursorAnswer = (reason: string | undefined) =>
-    reason ? { permission: "deny", user_message: reason, agent_message: reason } : { permission: "allow" }
-
-  const served = Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-    Layer.provideMerge(Project.layer),
-    Layer.provideMerge(
-      testLayer({
-        harnesses: HARNESSES.map((definition) =>
-          definition.id === "cursor" ? { ...definition, guardAnswer: cursorAnswer } : definition,
-        ),
-      }),
-    ),
-  )
-
-  it.live(
-    "/api/hook/cursor/guard returns Cursor's deny shape for a refused call and its allow shape otherwise",
-    () =>
-      Effect.gen(function* () {
-        const layout = yield* Layout
-        const repo = yield* makeRepository
-        const { id } = yield* runWorking(repo, "cursor")
-        const identity = (yield* (yield* SessionStore.Service).sessionIdentity(id))!
-
-        const guard = (command: string) =>
-          Effect.promise(
-            () =>
-              new Promise<{ readonly status: number; readonly body: unknown }>((resolve, reject) => {
-                const req = http.request(
-                  {
-                    socketPath: layout.socket,
-                    method: "POST",
-                    path: "/api/hook/cursor/guard",
-                    headers: {
-                      "content-type": "text/plain",
-                      ...sessionHeaders({
-                        sessionId: id,
-                        projectId: String(identity.projectId),
-                        harness: "cursor",
-                      }),
-                    },
-                  },
-                  (res) => {
-                    let out = ""
-                    res.setEncoding("utf8")
-                    res.on("data", (chunk: string) => {
-                      out += chunk
-                    })
-                    res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(out) }))
-                  },
-                )
-
-                req.on("error", reject)
-                req.write(JSON.stringify({ tool_name: "Shell", tool_input: { command }, cwd: repo }))
-                req.end()
-              }),
-          )
-
-        const refused = yield* guard('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready')
-        assert.strictEqual(refused.status, 200)
-
-        const reason = "vibest.sock is vibestd's socket, not for agent commands."
-
-        assert.deepStrictEqual(refused.body, {
-          permission: "deny",
-          user_message: reason,
-          agent_message: reason,
-        })
-        const allowed = yield* guard("herdr pane list")
-        assert.strictEqual(allowed.status, 200)
-        assert.deepStrictEqual(allowed.body, { permission: "allow" })
-      }).pipe(Effect.scoped, Effect.provide(served)),
-    30_000,
   )
 })

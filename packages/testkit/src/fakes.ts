@@ -20,7 +20,7 @@ import { entryPending, projectOf, tempDirectory } from "./directory.ts"
 import { FakeGit } from "./fake-git.ts"
 import { FakeProcesses } from "./fake-processes.ts"
 import { FakeRuntime } from "./fake-runtime.ts"
-import { CLAUDE, CURSOR, HARNESSES, PI, harnessesLayer, runtimesLayer, subscriptionsLayer } from "./harnesses.ts"
+import { AGY, CLAUDE, GROK, HARNESSES, PI, harnessesLayer, runtimesLayer, subscriptionsLayer } from "./harnesses.ts"
 
 export const VERSION = "0.0.0-local"
 
@@ -28,8 +28,9 @@ export const newSessionId = () => `ses_${Identifier.make().descending()}`
 
 export {
   agentsLayer,
+  AGY,
   CLAUDE,
-  CURSOR,
+  GROK,
   FakeGit,
   FakeProcesses,
   FakeRuntime,

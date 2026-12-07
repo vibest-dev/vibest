@@ -105,60 +105,83 @@ export const CLAUDE: HarnessDefinition = {
   },
 }
 
-export const CURSOR: HarnessDefinition = {
+export const AGY: HarnessDefinition = {
   delivery: "typed",
-  id: "cursor",
-  binary: "cursor-agent",
+  id: "agy",
+  binary: "agy",
   ownSessionId: false,
   systemPromptInPrompt: true,
+  interruptKeys: ["esc"],
+  ready: "runtime",
+  promptArgs: ["--prompt-interactive"],
+  clearKeys: ["ctrl+e", "ctrl+u"],
+  checkProvider: noProvider("agy"),
+  launchArgs: (i) => [...(i.resume && i.sessionId ? ["--conversation", i.sessionId] : []), ...opt("--model", i.model)],
+  models: { args: () => [], answer: () => undefined },
+  guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
+  conversationOf: (event) =>
+    Predicate.isString(event.conversationId) && event.conversationId !== "" ? event.conversationId : undefined,
+  executionEnd: (event) => {
+    if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
+    const error = Predicate.isString(event.error) ? event.error : ""
+    const conversation = Predicate.isString(event.conversationId) ? event.conversationId : undefined
+
+    return {
+      reply: "",
+      ...(conversation !== undefined && conversation !== "" && { conversation }),
+      ...(error !== "" && { failure: error }),
+    }
+  },
+  userPrompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+}
+
+export const GROK: HarnessDefinition = {
+  delivery: "typed",
+  id: "grok",
+  binary: "grok",
+  ownSessionId: true,
+  systemPromptInPrompt: true,
   interruptKeys: ["ctrl+c"],
+  clearKeys: ["ctrl+a", "ctrl+k"],
   ready: "runtime",
   promptArgs: ["--"],
-  clearKeys: ["ctrl+u"],
-  checkProvider: noProvider("cursor"),
+  checkProvider: noProvider("grok"),
   launchArgs: (i) => [
-    ...(i.resume && i.sessionId ? [`--resume=${i.sessionId}`] : []),
-    "--plugin-dir",
-    i.pluginDir,
+    ...(i.sessionId === null ? [] : i.resume ? ["-r", i.sessionId] : ["-s", i.sessionId]),
     ...opt("--model", i.model),
   ],
   models: { args: () => [], answer: () => undefined },
-  guardAnswer: (reason) =>
-    reason ? { permission: "deny", user_message: reason, agent_message: reason } : { permission: "allow" },
-  conversationOf: (event) => (Predicate.isString(event.conversation_id) ? event.conversation_id : undefined),
+  guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
+  conversationOf: (event) =>
+    Predicate.isString(event.sessionId) && event.sessionId !== "" ? event.sessionId : undefined,
   executionEnd: (event) => {
-    if (event.hook_event_name !== "afterAgentResponse") return undefined
-    const conversation = Predicate.isString(event.conversation_id) ? event.conversation_id : undefined
+    if (event.hook_event_name !== "Stop" || event.reason !== "end_turn") return undefined
+    const conversation = Predicate.isString(event.sessionId) ? event.sessionId : undefined
     const error = Predicate.isString(event.error) ? event.error : ""
 
     return {
-      reply: Predicate.isString(event.text) ? event.text : "",
+      reply: Predicate.isString(event.lastAssistantMessage) ? event.lastAssistantMessage : "",
       ...(error !== "" && { failure: error }),
-      ...(conversation !== undefined && { conversation }),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
+      ...(conversation !== undefined && conversation !== "" && { conversation }),
     }
   },
-  userPrompt: (event) => {
-    if (event.hook_event_name === "afterAgentThought" || event.hook_event_name === "postToolUse")
-      return { activity: true }
-
-    return event.hook_event_name === "beforeSubmitPrompt" && Predicate.isString(event.prompt) && event.prompt.trim()
+  userPrompt: (event) =>
+    event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }
-      : undefined
-  },
+      : undefined,
 }
 
 export const PULLING_PI: HarnessDefinition = { ...PI, id: "pulling-pi", delivery: "pull" }
 export const PULLING_CLAUDE: HarnessDefinition = { ...CLAUDE, id: "pulling-claude", delivery: "pull" }
 
 export const FIRST_IN_ARGV: HarnessDefinition = {
-  ...CURSOR,
+  ...AGY,
   id: "first",
   binary: "first",
   promptArgs: ["--first"],
 }
 
-export const HARNESSES: ReadonlyArray<HarnessDefinition> = [PI, CLAUDE, CURSOR]
+export const HARNESSES: ReadonlyArray<HarnessDefinition> = [PI, CLAUDE, AGY, GROK]
 
 export const harnessesFrom = (
   definitions: ReadonlyArray<HarnessDefinition> = HARNESSES,

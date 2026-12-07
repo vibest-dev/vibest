@@ -1,0 +1,98 @@
+import type { Program } from "herdr"
+import { describe, expect, it } from "vitest"
+
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import {
+  type KnownAgent,
+  menuHarnessRows,
+  menuHeight,
+  nextMenuHover,
+  spaceAgentRows,
+  spaceMenuHeight,
+} from "./menu-data.ts"
+
+const known: Program[] = [
+  {
+    key: "claude",
+    name: "Claude Code",
+    icon: "icons/claude.svg",
+    tint: false,
+    tile: null,
+    color: null,
+    shell: false,
+    agent: true,
+  },
+]
+
+describe("menu-data", () => {
+  it("resolves harness visuals from knownAgents first, then static presets, then fallback", () => {
+    expect(harnessVisual("claude", known)).toEqual({
+      icon: "icons/claude.svg",
+      tint: false,
+      label: "Claude Code",
+    })
+    expect(harnessVisual("agy", known)).toEqual({
+      icon: "icons/antigravity.svg",
+      tint: false,
+      label: "Antigravity",
+    })
+    expect(harnessVisual("custom-bot", known)).toEqual({
+      icon: "icons/agent.svg",
+      tint: true,
+      label: "custom-bot",
+    })
+  })
+
+  it("assigns 1..9 shortcuts only to usable harnesses and shows problem text on unavailable ones", () => {
+    const rows = menuHarnessRows(
+      [
+        { harness: "claude", problem: null },
+        { harness: "codex", problem: "not installed" },
+        { harness: "pi", problem: null },
+      ],
+      known,
+    )
+
+    expect(rows.map((r) => ({ harness: r.harness, enabled: r.enabled, hint: r.hint }))).toEqual([
+      { harness: "claude", enabled: true, hint: "1" },
+      { harness: "codex", enabled: false, hint: "not installed" },
+      { harness: "pi", enabled: true, hint: "2" },
+    ])
+  })
+
+  it("calculates exact height for all harnesses without scrolling and caps cleanly within 540px", () => {
+    expect(menuHeight(3, false)).toBe(166)
+    expect(menuHeight(6, true)).toBe(304)
+    expect(menuHeight(20, true)).toBe(540)
+    expect(spaceMenuHeight(3)).toBe(270)
+    expect(spaceMenuHeight(20)).toBe(540)
+  })
+
+  it("builds space agent rows with installed shortcuts and up to two uninstalled entries", () => {
+    const agents: KnownAgent[] = [
+      { ...known[0]!, run: ["claude"], installed: true },
+      { ...known[0]!, key: "codex", name: "Codex", icon: null, run: ["codex"], installed: false },
+      { ...known[0]!, key: "pi", name: "Pi", run: ["pi"], installed: false },
+      { ...known[0]!, key: "agy", name: "Antigravity", run: ["agy"], installed: false },
+    ]
+
+    expect(
+      spaceAgentRows(agents, false).map((r) => ({ key: r.key, enabled: r.enabled, hint: r.hint, icon: r.icon })),
+    ).toEqual([
+      { key: "claude", enabled: true, hint: "1", icon: "icons/claude.svg" },
+      { key: "codex", enabled: false, hint: "not installed", icon: "icons/agent.svg" },
+      { key: "pi", enabled: false, hint: "not installed", icon: "icons/claude.svg" },
+    ])
+    expect(spaceAgentRows(agents, true).map((r) => r.key)).toEqual(["claude"])
+  })
+
+  it("cycles keyboard menu hover from null or an active item", () => {
+    const ids = ["a", "b", "c"]
+
+    expect(nextMenuHover(ids, null, "down")).toBe("a")
+    expect(nextMenuHover(ids, null, "up")).toBe("c")
+    expect(nextMenuHover(ids, "a", "down")).toBe("b")
+    expect(nextMenuHover(ids, "a", "up")).toBe("c")
+    expect(nextMenuHover([], null, "down")).toBeNull()
+  })
+})

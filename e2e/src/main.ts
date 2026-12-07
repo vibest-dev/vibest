@@ -13,7 +13,6 @@ import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
 import gaps from "./scenarios/coverage.ts"
-import cursor from "./scenarios/cursor.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
 import exits from "./scenarios/exits.ts"
@@ -66,7 +65,7 @@ const areas = {
   project: [...project, ...issueAttention],
   plugins,
   harness: [...harness, ...gaps.harness],
-  integration: [...integration, ...cursor],
+  integration,
   update: [...update, ...gaps.update],
   start,
   inbox,
