@@ -49,9 +49,6 @@ export const listModels = Effect.fn("listModels")(function* (
   if (providerError) return yield* unavailable(providerError)
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const cwd = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
-  const problem = yield* adapter.check?.(cwd) ?? Effect.succeed(undefined)
-
-  if (problem) return yield* unavailable(problem)
 
   const stdin =
     lister.request === undefined

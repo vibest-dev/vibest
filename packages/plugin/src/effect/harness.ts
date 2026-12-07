@@ -78,7 +78,6 @@ export interface HarnessDefinition {
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly models: ModelLister
-  readonly check?: (home: string) => Effect.Effect<string | undefined>
   readonly setup?: Setup
   readonly version?: HarnessVersion
   readonly subscription?: (home: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>

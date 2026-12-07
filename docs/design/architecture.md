@@ -959,16 +959,16 @@ works on day one.
 
 **Launch side:**
 
-| Capability     | Adapter provides                                                                                                                         | Fallback                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Launch         | arguments for model, autonomy level, and initial prompt; startup dialogs to answer (trust prompts)                                       | definition `arguments` as given     |
-| Instructions   | the native channel (system prompt flag, instruction file, skill or extension)                                                            | sent as the first prompt            |
-| Command access | how `vibest` commands run without an approval prompt (`run`, `send`, … for the entry session; `report` for subagents)                    | the user approves once              |
-| Resume         | arguments to resume a conversation from herdr's `agent_session` reference                                                                | start fresh with a handoff summary  |
-| Usage          | reads this CLI's usage windows into its Subscription                                                                                     | none: plugins see only exits        |
-| Availability   | the CLI on PATH, its plugin folder, its environment check; `preflight` adds its model list (a success cached 5 minutes, a failure never) | none                                |
-| Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                         | the instruction "do not edit files" |
-| Interrupt      | keys that stop the agent's current work                                                                                                  | `Escape`                            |
+| Capability     | Adapter provides                                                                                                      | Fallback                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Launch         | arguments for model, autonomy level, and initial prompt; startup dialogs to answer (trust prompts)                    | definition `arguments` as given     |
+| Instructions   | the native channel (system prompt flag, instruction file, skill or extension)                                         | sent as the first prompt            |
+| Command access | how `vibest` commands run without an approval prompt (`run`, `send`, … for the entry session; `report` for subagents) | the user approves once              |
+| Resume         | arguments to resume a conversation from herdr's `agent_session` reference                                             | start fresh with a handoff summary  |
+| Usage          | reads this CLI's usage windows into its Subscription                                                                  | none: plugins see only exits        |
+| Availability   | the CLI on PATH and its plugin folder; `preflight` adds its model list (a success cached 5 minutes, a failure never)  | none                                |
+| Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                      | the instruction "do not edit files" |
+| Interrupt      | keys that stop the agent's current work                                                                               | `Escape`                            |
 
 **Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
@@ -1162,7 +1162,7 @@ session never declares itself entry session), and `Admission` on methods that ch
 [drain admission](server.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
 `Harnesses.List` (each harness with `problem`, null when vibestd can start it, else why not, and the models it lists;
 the same preflight `Run` routes by, so the catalog and a run never disagree; `vibest harness models` and `vibest harness ls`
-print it. `Project.StartEntry` routes by availability alone (binary on PATH, plugin folder, environment check) and lists
+print it. `Project.StartEntry` routes by availability alone (binary on PATH and plugin folder) and lists
 no models, so entering a project waits on no harness CLI), `Runtimes.Doctor`, `Subscriptions`, `Republish` (put terminal labels back after the runtime started or restarted;
 answers how many), the hooks' `ExecutionEnd` and `Prompt` (verbatim harness JSON read with the adapter's `executionEnd` /
 `userPrompt`; unknown ids, another harness than the session's, and events the adapter ignores change nothing; a
