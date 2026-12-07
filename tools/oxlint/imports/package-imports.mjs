@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import { Predicate } from "effect"
+import { specifierOf } from "./shared.mjs"
 
 const allowed = {
   util: [],
@@ -62,14 +62,6 @@ const isTestFile = (file) =>
 
 const permits = (entry, source) =>
   entry.startsWith("=") ? source === entry.slice(1) : source === entry || source.startsWith(`${entry}/`)
-
-export const specifierOf = (source) => {
-  if (Predicate.isString(source?.value)) return source.value
-
-  if (source?.type === "TemplateLiteral" && source.expressions.length === 0) return source.quasis[0].value.cooked
-
-  return undefined
-}
 
 export const packageImports = {
   create(context) {
