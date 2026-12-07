@@ -92,9 +92,11 @@ jobs:
           echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
       - name: login shell
         run: |
-          printf 'export PATH=%q\n' "$PATH" > ~/.zshenv
+          printf 'export PATH=%q:$PATH\n' "$HOME/.local/bin:$HOME/.local/npm/bin:$HOME/.grok/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v bun)")" > ~/.zshenv
           zsh -c 'autoload -U compaudit && compaudit' | xargs -r sudo chmod g-w,o-w
           zsh -l -i -c 'command -v herdr hc pi claude opencode grok node bun'
+      - name: Claude started once
+        run: printf '%s\n' '{"type":"control_request","request_id":"first-run","request":{"subtype":"initialize"}}' | ANTHROPIC_API_KEY=sk-ant-e2e-fake ANTHROPIC_BASE_URL=http://127.0.0.1:9 claude -p --no-session-persistence --input-format stream-json --output-format stream-json --verbose > /dev/null
       - run: pnpm e2e ${{ matrix.areas }}
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -103,14 +105,53 @@ jobs:
           path: e2e/evidence
           retention-days: 7
 
-  rex-probe:
+  e2e-macos:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
-      - run: |
-          brew install --cask rex-app || echo "rex install failed"
-          ls /Applications | grep -i rex || true
-          B="/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
-          ls -la "$B" || true
-          "$B" version || true
-          sw_vers; sysctl -n hw.ncpu
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-e2e-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-${{ runner.os }}-
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm run build
+      - name: tools
+        run: |
+          mkdir -p ~/.local/bin ~/.local/npm
+          npm install -g --prefix ~/.local/npm @earendil-works/pi-coding-agent@1.8.0 @opencode/cli@2.4.5
+          curl -fsSL -o ~/.local/bin/herdr https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-aarch64
+          chmod +x ~/.local/bin/herdr
+          curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION=0.1.23 sh
+          curl -fsSL -o /tmp/rex.dmg https://blob.superlogical.com/download/rex-app/stable/latest.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/rexdmg /tmp/rex.dmg
+          cp -R /tmp/rexdmg/Rex.app /Applications/
+          hdiutil detach /tmp/rexdmg
+          "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" version
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/npm/bin" >> "$GITHUB_PATH"
+      - name: login shell
+        run: |
+          printf 'export PATH=%q:$PATH\n' "$HOME/.local/bin:$HOME/.local/npm/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v bun)")" > ~/.zshenv
+          zsh -l -i -c 'command -v herdr hc pi opencode node bun'
+      - run: pnpm e2e rex H19-rex
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-evidence-macos
+          path: e2e/evidence
+          retention-days: 7
