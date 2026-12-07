@@ -11,7 +11,7 @@ import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
 import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
-import { Effect, FileSystem, Layer, Option, Predicate, type Schema, Stream } from "effect"
+import { Effect, FileSystem, Layer, Option, Predicate, Schedule, type Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { commandOf, note } from "../../../tools/reap.ts"
@@ -208,16 +208,14 @@ export {
 } from "./observe.ts"
 
 export const pingOf = (socket: string) =>
-  Effect.gen(function* () {
-    for (let attempt = 0; attempt < 160; attempt++) {
-      const ping = yield* readPing(socket)
-
-      if (Option.isSome(ping)) return ping.value
-      yield* Effect.sleep("250 millis")
-    }
-
-    return yield* Effect.die(new Error(`no Ping answer on ${socket}`))
-  })
+  readPing(socket).pipe(
+    Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced("250 millis") }),
+    Effect.map(Option.getOrThrow),
+    Effect.timeoutOrElse({
+      duration: "40 seconds",
+      orElse: () => Effect.die(new Error(`no Ping answer on ${socket}`)),
+    }),
+  )
 
 export const recordedInfo = (serverInfo: string, instance: string | undefined) =>
   Effect.gen(function* () {
