@@ -101,7 +101,7 @@ instance.
 
 ## A harness plugin
 
-A harness is a coding-agent CLI. The builtin ones (`pi`, `claude`, `cursor`) are plugins too, so a plugin may add a
+A harness is a coding-agent CLI. The builtin ones (`pi`, `claude`, `agy`, `grok`) are plugins too, so a plugin may add a
 harness or change one:
 
 ```ts

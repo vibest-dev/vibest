@@ -12,7 +12,7 @@ import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldT
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
-import { claudeShadow, cursorShadow, piShadow, type Profile } from "./world/shadow.ts"
+import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
   stopHcSocketsUnder,
@@ -148,7 +148,7 @@ export const expect = (ok: boolean, message: string) => {
 export class World {
   readonly home = os.homedir()
   readonly vibestHome: string
-  readonly config: { readonly pi: string; readonly claude: string; readonly cursor: string }
+  readonly config: { readonly pi: string; readonly claude: string }
   readonly repository: string
   readonly origin: string
   readonly log: Array<{ readonly argv: ReadonlyArray<string>; readonly cwd: string; readonly result: Ran }> = []
@@ -175,7 +175,6 @@ export class World {
     this.config = {
       pi: path.join(root, "pi-agent"),
       claude: path.join(root, "claude"),
-      cursor: path.join(root, "cursor"),
     }
     this.repository = path.join(root, "shop")
     this.origin = path.join(root, "shop-origin.git")
@@ -199,7 +198,6 @@ export class World {
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
-    await cursorShadow(w.config.cursor, profile)
     await zshKeepingHistoryInTheWorld(w.shellDir)
     await w.sh(root, ["git", "init", "-q", "-b", "main", "--bare", w.origin])
     await w.sh(root, ["git", "init", "-q", "-b", "main", w.repository])
@@ -223,7 +221,6 @@ export class World {
         VIBEST_HOME: this.vibestHome,
         PI_CODING_AGENT_DIR: this.config.pi,
         CLAUDE_CONFIG_DIR: this.config.claude,
-        CURSOR_CONFIG_DIR: this.config.cursor,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
         GROK_DISABLE_AUTOUPDATER: "1",
         PATH: [path.dirname(binary), this.login.PATH].join(":"),
@@ -242,9 +239,6 @@ export class World {
       extra,
     )
 
-    if (env.HOME !== this.home)
-      for (const name of ["SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "SSH2_CLIENT", "SSH2_TTY"]) delete env[name]
-
     return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined))
   }
 
@@ -254,15 +248,6 @@ export class World {
     options: { env?: Record<string, string | undefined>; stdin?: string; timeoutMs?: number; unlogged?: boolean } = {},
   ): Promise<Ran> {
     const env = this.env(options.env)
-
-    if (process.platform === "darwin" && ["cursor-agent", "agent"].includes(path.basename(argv[0]!)))
-      expect(
-        !!env.HOME &&
-          fs
-            .statSync(path.join(env.HOME, "Library", "Keychains", "login.keychain-db"), { throwIfNoEntry: false })
-            ?.isFile() === true,
-        "Refusing to start Cursor: HOME lacks Library/Keychains/login.keychain-db; use the macOS login home",
-      )
 
     const p = Bun.spawn([...argv], {
       cwd,

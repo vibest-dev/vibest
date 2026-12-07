@@ -13,7 +13,6 @@ const STATIC_HARNESS_ICONS = new Map<string, HarnessVisual>([
   ["codex", { icon: "icons/codex.svg", tint: true, label: "Codex" }],
   ["pi", { icon: "icons/pi.svg", tint: true, label: "Pi" }],
   ["opencode", { icon: "icons/opencode.svg", tint: true, label: "OpenCode" }],
-  ["cursor", { icon: "icons/cursor.svg", tint: true, label: "Cursor" }],
   ["gemini", { icon: "icons/gemini.svg", tint: false, label: "Gemini" }],
   ["amp", { icon: "icons/amp.svg", tint: false, label: "Amp" }],
   ["goose", { icon: "icons/goose.svg", tint: true, label: "Goose" }],

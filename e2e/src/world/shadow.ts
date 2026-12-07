@@ -15,8 +15,6 @@ export const userPaths = (home: string) => ({
   claudeState: path.join(home, ".claude.json"),
   piSettings: path.join(home, ".pi", "agent", "settings.json"),
   piTrust: path.join(home, ".pi", "agent", "trust.json"),
-  cursorConfig: path.join(home, ".cursor", "cli-config.json"),
-  cursorHooks: path.join(home, ".cursor", "hooks.json"),
 })
 
 type UserPaths = ReturnType<typeof userPaths>
@@ -44,15 +42,11 @@ const PI_SETTINGS = [
   "theme",
 ]
 
-const CURSOR_BEHAVIOUR = ["version", "approvalMode", "sandbox", "permissions", "network"]
-
 export const userFilesRead: ReadonlyArray<{ readonly file: string; readonly keys?: ReadonlyArray<string> }> = [
   { file: user.claudeSettings, keys: CLAUDE_SETTINGS },
   { file: user.claudeState, keys: CLAUDE_STATE },
   { file: user.piSettings, keys: PI_SETTINGS },
   { file: user.piTrust },
-  { file: user.cursorConfig, keys: CURSOR_BEHAVIOUR },
-  { file: user.cursorHooks },
 ]
 
 const isJsonObject = Schema.is(Schema.JsonObject)
@@ -133,36 +127,9 @@ const strings = (...values: ReadonlyArray<Schema.Json | undefined>): Array<strin
   )
 
 export const userPrivateValues = async (from: UserPaths = user) => {
-  const [claude, pi, cursor] = await Promise.all([
-    readJson(from.claudeSettings),
-    readJson(from.piSettings),
-    readJson(from.cursorConfig),
-  ])
+  const [claude, pi] = await Promise.all([readJson(from.claudeSettings), readJson(from.piSettings)])
 
-  const field = (o: Schema.Json | undefined, key: string) => (isJsonObject(o) ? o[key] : undefined)
-
-  const cursorModel = field(cursor, "model")
-
-  return [
-    ...new Set(
-      strings(
-        claude.model,
-        pi.defaultProvider,
-        pi.defaultModel,
-        field(cursorModel, "modelId"),
-        field(cursorModel, "displayModelId"),
-        field(cursorModel, "displayName"),
-        field(cursorModel, "displayNameShort"),
-        field(field(cursor, "selectedModel"), "modelId"),
-        cursor.modelSelectionHistory,
-        cursor.exploreSubagentModel,
-        field(cursor.authInfo, "email"),
-        field(cursor.authInfo, "authId"),
-        field(cursor.authInfo, "displayName"),
-        field(cursor.authInfo, "userId"),
-      ).filter((v) => v.length >= 3),
-    ),
-  ]
+  return [...new Set(strings(claude.model, pi.defaultProvider, pi.defaultModel).filter((v) => v.length >= 3))]
 }
 
 export const piShadow = async (
@@ -194,17 +161,6 @@ export const piShadow = async (
     })
 
   if (profile === "user") await fs.copyFile(user.piTrust, path.join(dir, "trust.json")).catch(() => undefined)
-
-  return dir
-}
-
-export const cursorShadow = async (dir: string, profile: Profile, from: UserPaths = user) => {
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
-  const own = profile === "user" ? pick(await readJson(from.cursorConfig), CURSOR_BEHAVIOUR) : {}
-  await writeJson(
-    path.join(dir, "cli-config.json"),
-    Object.keys(own).length > 0 ? own : { version: 1, permissions: { allow: [], deny: [] } },
-  )
 
   return dir
 }

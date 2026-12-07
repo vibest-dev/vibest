@@ -256,7 +256,7 @@ mod tests {
         };
         let overrides = vec![
             "Content-Type: application/json".to_string(),
-            "vibest-harness: cursor".to_string(),
+            "vibest-harness: grok".to_string(),
             "vibest-plugin-version: 0.0.2".to_string(),
         ];
 
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_123"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_456"));
         assert_eq!(header_value(&headers, "vibest-process"), Some("proc_789"));
-        assert_eq!(header_value(&headers, "vibest-harness"), Some("cursor"));
+        assert_eq!(header_value(&headers, "vibest-harness"), Some("grok"));
         assert_eq!(
             header_value(&headers, "vibest-plugin-version"),
             Some("0.0.2")

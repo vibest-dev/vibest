@@ -1,14 +1,14 @@
 name: E2E tools
-description: The pinned herdr, hc, Pi, Claude Code and cursor-agent, on PATH and in the login shell (versions from the job's env)
+description: The pinned herdr, hc, Pi and Claude Code, on PATH and in the login shell (versions from the job's env)
 runs:
   using: composite
   steps:
     - uses: actions/cache@v6
       with:
         path: ~/.cache/vibest-e2e-tools
-        key: e2e-tools-2-${{ runner.os }}-${{ env.HERDR_VERSION }}-${{ env.HC_VERSION }}-${{ env.PI_VERSION }}-${{ env.CLAUDE_VERSION }}-${{ env.CURSOR_VERSION }}
+        key: e2e-tools-3-${{ runner.os }}-${{ env.HERDR_VERSION }}-${{ env.HC_VERSION }}-${{ env.PI_VERSION }}-${{ env.CLAUDE_VERSION }}
     # Into ~/.local/bin, which the login shell puts on PATH: E2E runs the harnesses with the login environment.
-    - name: Install herdr, hc, pi, claude and cursor-agent
+    - name: Install herdr, hc, pi and claude
       shell: bash
       run: |
         tools="$HOME/.cache/vibest-e2e-tools"
@@ -24,11 +24,6 @@ runs:
           echo "$HC_SHA256  $tools/hc.tar.gz" | sha256sum -c -
           mkdir -p "$tools/hc" && tar -xzf "$tools/hc.tar.gz" -C "$tools/hc" && rm "$tools/hc.tar.gz"
         fi
-        if [ ! -x "$tools/cursor/cursor-agent" ]; then
-          mkdir -p "$tools/cursor"
-          curl -fsSL "https://downloads.cursor.com/lab/$CURSOR_VERSION/linux/x64/agent-cli-package.tar.gz" \
-            | tar --strip-components=1 -xzf - -C "$tools/cursor"
-        fi
         # Claude's platform package holds the native binary itself (the wrapper package needs its install script).
         claude="$tools/npm/node_modules/@anthropic-ai/claude-code-linux-x64/claude"
         if [ ! -x "$claude" ]; then
@@ -39,7 +34,6 @@ runs:
         ln -sf "$tools/herdr" "$bin/herdr"
         ln -sf "$tools/hc/herdr-core" "$bin/hc"
         ln -sf "$tools/hc/herdr-core" "$bin/herdr-core"
-        ln -sf "$tools/cursor/cursor-agent" "$bin/cursor-agent"
         ln -sf "$tools/npm/node_modules/.bin/pi" "$bin/pi"
         ln -sf "$claude" "$bin/claude"
         ln -sf "$(command -v node)" "$bin/node"
@@ -59,4 +53,4 @@ runs:
         done
         echo 'PATH="$HOME/.local/bin:$PATH"' >> "$profile"
         env -i HOME="$HOME" PATH=/usr/bin:/bin bash -l -i -c \
-          'for b in herdr hc pi claude cursor-agent node; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'
+          'for b in herdr hc pi claude node; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'

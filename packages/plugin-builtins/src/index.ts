@@ -1,4 +1,4 @@
-import { agyPlugin, claudePlugin, cursorPlugin, grokPlugin, piPlugin } from "@vibest/plugin-harnesses"
+import { agyPlugin, claudePlugin, grokPlugin, piPlugin } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/effect"
@@ -54,7 +54,6 @@ export const pre = (
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
-    const cursor = yield* cursorPlugin
     const agy = yield* agyPlugin(readTranscript)
     const grok = yield* grokPlugin
     const agentFiles = yield* agentFilesPlugin(home)
@@ -65,7 +64,6 @@ export const pre = (
       builtin(guardPlugin),
       builtin(pi),
       builtin(claude),
-      builtin(cursor),
       builtin(agy),
       builtin(grok),
       builtin(runtimeHerdrCore),

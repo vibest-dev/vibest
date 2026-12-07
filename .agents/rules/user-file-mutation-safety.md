@@ -1,6 +1,6 @@
 # User File Mutation Safety
 
-Any operation, command, or integration that writes to or modifies user files outside `~/.vibest` (or `$VIBEST_HOME`) — for example `~/.pi/agent/settings.json`, `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.cursor/cli-config.json`, or shell configuration files — must:
+Any operation, command, or integration that writes to or modifies user files outside `~/.vibest` (or `$VIBEST_HOME`) — for example `~/.pi/agent/settings.json`, `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.gemini/config/plugins.json`, or shell configuration files — must:
 
 1. Display the absolute path of the target file.
 2. Display a unified before/after diff showing exactly which lines are added, modified, or removed.
@@ -10,4 +10,4 @@ Any operation, command, or integration that writes to or modifies user files out
 
 Files inside `~/.vibest` (or `$VIBEST_HOME`) are internal runtime state owned by vibest and are exempt from this confirmation.
 
-Status: applies from the start. Claude, Pi and Cursor load vibest's plugin at launch and are never installed. agy has no launch flag that loads a plugin's hooks, so its harness definition declares a `setup` (`HarnessDefinition.setup`): `vibest harness setup` and `vibest onboard` show the file (`~/.gemini/config/plugins.json`) and the diff, ask `[y/N]`, and vibestd writes it atomically only when the file still holds what the user reviewed (the verified rollback is the untouched original). Until then the harness reports unavailable, naming `vibest harness setup <harness>`; vibestd never writes the file on its own.
+Status: applies from the start. Claude, Pi and Grok Build load vibest's plugin at launch and are never installed. agy has no launch flag that loads a plugin's hooks, so its harness definition declares a `setup` (`HarnessDefinition.setup`): `vibest harness setup` and `vibest onboard` show the file (`~/.gemini/config/plugins.json`) and the diff, ask `[y/N]`, and vibestd writes it atomically only when the file still holds what the user reviewed (the verified rollback is the untouched original). Until then the harness reports unavailable, naming `vibest harness setup <harness>`; vibestd never writes the file on its own.
