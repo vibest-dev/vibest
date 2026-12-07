@@ -4,7 +4,7 @@ import { NoHarnessChosen, NoSuchSession, HandoffRefused, LaunchFailed, SessionBu
 import { Cause, Effect, Predicate, Ref } from "effect"
 
 import { type SessionRow, archived, exitedAt, terminalOf } from "../database/rows.ts"
-import { harnessOptions, Harness, preflight } from "../harness.ts"
+import { Harness, preflight, startableOptions } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { IssueStore } from "../issue/store.ts"
@@ -158,7 +158,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           harness: input.harness ?? from.harness,
           provider,
           model,
-          harnesses: yield* harnessOptions.pipe(
+          harnesses: yield* startableOptions.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),

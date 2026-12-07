@@ -1,5 +1,4 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/effect"
-import type { HarnessChoice } from "@vibest/schema/session"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Config, Effect, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -119,20 +118,3 @@ export const listModels = Effect.fn("listModels")(function* (
 
   return models
 })
-
-export const forProvider = (
-  choices: ReadonlyArray<HarnessChoice>,
-  definitions: { readonly find: (id: string) => Pick<HarnessDefinition, "checkProvider"> | undefined },
-  provider: string,
-): ReadonlyArray<HarnessChoice> =>
-  choices.map((c) => {
-    if (c.problem !== null) return c
-    const refused = definitions.find(c.harness)?.checkProvider?.(provider)
-
-    if (refused !== undefined) return { ...c, problem: refused, models: [] }
-    const models = c.models.filter((m) => m.provider === provider)
-
-    return models.length === 0
-      ? { ...c, problem: `${c.binary} lists no models for provider "${provider}"`, models: [] }
-      : { ...c, models }
-  })

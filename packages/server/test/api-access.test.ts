@@ -294,6 +294,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         "server.concurrency",
         "server.requests",
         "harness.list",
+        "harness.models",
         "agent.list",
         "worktree.list",
         "runtime.doctor",

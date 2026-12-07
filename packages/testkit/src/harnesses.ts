@@ -227,14 +227,18 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     install: () => Effect.void,
     version: () => Effect.succeed(undefined),
     models: (id, provider) =>
-      options.unusable?.includes(id)
-        ? Effect.fail(new HarnessUnavailable({ harness: id, message: "Not logged in" }))
-        : Effect.succeed(
-            normalizeModels(id, provider, [
-              { model: "fake-model", default: true },
-              ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
-            ]),
-          ),
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { models: [], problem: "Not logged in", listedAt: 0 }
+          : {
+              models: normalizeModels(id, provider, [
+                { model: "fake-model", default: true },
+                ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
+              ]),
+              problem: null,
+              listedAt: 0,
+            },
+      ),
   })
 
 export const subscriptionsLayer = Subscriptions.testLayer.pipe(Layer.provide(harnessLayer()))

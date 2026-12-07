@@ -358,9 +358,16 @@ const make = Effect.gen(function* () {
 
     unlink: Effect.fn("Remote.unlink")(edgesTo("remote.unlink")),
 
-    harnesses: Effect.fn("Remote.harnesses")((machine: string, provider: string | undefined) =>
+    harnesses: Effect.fn("Remote.harnesses")((machine: string) =>
+      machines.ask(machine, (client) => client["server.harness"]["harness.list"]({ query: {} })),
+    ),
+
+    harnessModels: Effect.fn("Remote.harnessModels")((machine: string, harness: string, provider: string | undefined) =>
       machines.ask(machine, (client) =>
-        client["server.harness"]["harness.list"]({ query: provider === undefined ? {} : { provider } }),
+        client["server.harness"]["harness.models"]({
+          params: { harness },
+          query: provider === undefined ? {} : { provider },
+        }),
       ),
     ),
 

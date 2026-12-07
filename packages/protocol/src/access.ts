@@ -43,6 +43,7 @@ export const FORWARDED_CALLS: ReadonlySet<string> = new Set(
     (method) =>
       method !== "daemon.ping" &&
       method !== "harness.list" &&
+      method !== "harness.models" &&
       method !== "agent.list" &&
       method !== "machine.load" &&
       method !== "worktree.list" &&

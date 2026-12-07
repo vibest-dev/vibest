@@ -289,17 +289,25 @@ export const HarnessModel = Schema.Struct({
   default: Schema.Boolean,
 })
 
-export const HarnessChoice = Schema.Struct({
+export const HarnessAvailability = Schema.Struct({
   harness: Schema.String,
   binary: Schema.String,
   problem: Schema.NullOr(Schema.String),
-  models: Schema.Array(HarnessModel),
   version: Schema.optional(Schema.String),
   minVersion: Schema.optional(Schema.String),
   update: Schema.optional(Schema.Array(Schema.String)),
 })
 
-export type HarnessChoice = typeof HarnessChoice.Type
+export type HarnessAvailability = typeof HarnessAvailability.Type
+
+export const HarnessModels = Schema.Struct({
+  harness: Schema.String,
+  models: Schema.Array(HarnessModel),
+  problem: Schema.NullOr(Schema.String),
+  listedAt: Schema.Number,
+})
+
+export type HarnessModels = typeof HarnessModels.Type
 
 export const HarnessSetup = Schema.Struct({
   harness: Schema.String,

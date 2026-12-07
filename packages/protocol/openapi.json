@@ -1,5 +1,5 @@
 {
-  "protocol": 24,
+  "protocol": 25,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -100,6 +100,10 @@
       "open",
       "remote"
     ],
+    "harness.models": [
+      "open",
+      "remote"
+    ],
     "harness.setup": "user",
     "harness.install": "user",
     "runtime.doctor": "open",
@@ -176,7 +180,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "24"
+      "version": "25"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -8813,14 +8817,6 @@
           "operationId": "harness.list",
           "parameters": [
             {
-              "name": "provider",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
-            {
               "name": "machine",
               "in": "query",
               "schema": {
@@ -8856,40 +8852,6 @@
                               "type": "null"
                             }
                           ]
-                        },
-                        "models": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "provider": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "default": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "provider",
-                              "model",
-                              "name",
-                              "default"
-                            ],
-                            "additionalProperties": false
-                          }
                         },
                         "version": {
                           "anyOf": [
@@ -8928,8 +8890,7 @@
                       "required": [
                         "harness",
                         "binary",
-                        "problem",
-                        "models"
+                        "problem"
                       ],
                       "additionalProperties": false
                     }
@@ -8995,7 +8956,191 @@
               }
             }
           },
-          "summary": "List harnesses"
+          "summary": "List harnesses and whether each can start"
+        }
+      },
+      "/api/harness/{harness}/models": {
+        "get": {
+          "tags": [
+            "harness"
+          ],
+          "operationId": "harness.models",
+          "parameters": [
+            {
+              "name": "harness",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "provider",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "machine",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              },
+              "required": false
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "harness": {
+                        "type": "string"
+                      },
+                      "models": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "model",
+                            "name",
+                            "default"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "problem": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "listedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "harness",
+                      "models",
+                      "problem",
+                      "listedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "UnknownMachine",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownMachineEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "HarnessUnavailable | MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "summary": "List one harness's models, with when they were listed"
         }
       },
       "/api/harness/setup": {
