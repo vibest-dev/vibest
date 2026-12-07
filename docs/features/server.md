@@ -74,7 +74,7 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 
 `vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
 
-## D15. Heap snapshot
+## D16. Heap snapshot
 
 `vibest server heap-dump [file]` has the running vibestd write its JavaScript heap snapshot (Bun's JSON format) and prints
 the file's absolute path. Without a file it goes to `heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a folder

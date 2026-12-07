@@ -298,9 +298,9 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "D15",
+    id: "D16",
     title:
-      "D15 server heap-dump writes a valid owner-only heap snapshot to the heap folder or to a path relative to the caller, never overwrites a file, and refuses an agent",
+      "D16 server heap-dump writes a valid owner-only heap snapshot to the heap folder or to a path relative to the caller, never overwrites a file, and refuses an agent",
     run: async (w) => {
       await w.ok(["server", "start"])
       const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
