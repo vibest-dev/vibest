@@ -241,6 +241,12 @@ pub mod endpoints {
         path: "/api/harness/setup",
         sse: false,
     };
+    pub const HARNESS_MODELS: Endpoint = Endpoint {
+        id: "harness.models",
+        method: HttpMethod::Get,
+        path: "/api/harness/{harness}/models",
+        sse: false,
+    };
     pub const HOOK_READY: Endpoint = Endpoint {
         id: "hook.ready",
         method: HttpMethod::Post,
@@ -727,6 +733,7 @@ pub mod endpoints {
         HARNESS_LIST,
         HARNESS_SETUP,
         HARNESS_INSTALL,
+        HARNESS_MODELS,
         HOOK_READY,
         HOOK_EXECUTION_END,
         HOOK_GUARD,
@@ -3571,18 +3578,7 @@ pub type ExperimentalGenerateDecisionsResponse = GenerateDecisionsResponse;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HarnessListResponseItemModelsItem {
-    #[serde(default)]
-    pub provider: Option<String>,
-    pub model: String,
-    pub name: String,
-    pub default: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3591,7 +3587,6 @@ pub struct HarnessListResponseItem {
     pub binary: String,
     #[serde(default)]
     pub problem: Option<String>,
-    pub models: Vec<HarnessListResponseItemModelsItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(rename = "minVersion")]
@@ -3626,6 +3621,33 @@ pub struct HarnessInstallRequest {
     pub harness: String,
     #[serde(default)]
     pub reviewed: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessModelsQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessModelsResponseModelsItem {
+    #[serde(default)]
+    pub provider: Option<String>,
+    pub model: String,
+    pub name: String,
+    pub default: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HarnessModelsResponse {
+    pub harness: String,
+    pub models: Vec<HarnessModelsResponseModelsItem>,
+    #[serde(default)]
+    pub problem: Option<String>,
+    #[serde(rename = "listedAt")]
+    pub listed_at: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

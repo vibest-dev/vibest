@@ -167,7 +167,7 @@ enum Shell {
 #[derive(Subcommand)]
 enum HarnessCommand {
     #[command(
-        about = "Each harness: its binary, whether vibest can start it, the model it runs by default (null: the harness chooses) and, when it cannot start, why. --machine lists another machine's. This is the whole machine. A repository's own harness settings can change the default model in that project; vibest does not read them"
+        about = "Each harness: its binary, whether vibest can start it and, when it cannot, why. Answers at once and never waits on model listing; vibest harness models lists the models. --machine lists another machine's. This is the whole machine"
     )]
     Ls {
         #[arg(
@@ -178,7 +178,7 @@ enum HarnessCommand {
         machine: Option<String>,
     },
     #[command(
-        about = "The models each harness accepts, as the harness reports them. Start a session with one entry's harness, provider (null: leave it out) and model"
+        about = "The models each harness accepts, as the harness reports them, and per harness when vibest listed them (listedAt, ms since the epoch) or why it could not. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session with one entry's harness, provider (null: leave it out) and model"
     )]
     Models {
         #[arg(help = "Only this harness")]

@@ -1,15 +1,17 @@
 use std::process::ExitCode;
 
+use futures_util::future::join_all;
 use serde::Serialize;
-use vibest_api::types::{HarnessListQuery, HarnessListResponse, endpoints};
+use vibest_api::types::{
+    HarnessListResponse, HarnessModelsQuery, HarnessModelsResponse, endpoints,
+};
+use vibest_api::{ApiError, Client, encode_uri_component};
 
 use crate::caller::CallerContext;
 use crate::rpc::{
     block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_serialized_json,
     write_stderr_line,
 };
-
-const ADD_PLUGIN_HINT: &str = "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogCommand {
@@ -29,63 +31,70 @@ struct ListedModel<'a> {
 }
 
 #[derive(Serialize)]
-struct ModelsOutput<'a> {
-    models: Vec<ListedModel<'a>>,
-    errors: Vec<String>,
+struct Listed<'a> {
+    harness: &'a str,
+    #[serde(rename = "listedAt")]
+    listed_at: Option<f64>,
+    problem: Option<String>,
 }
 
-fn build_models_output<'a>(
-    all: &'a HarnessListResponse,
-    harness: Option<&str>,
+#[derive(Serialize)]
+struct ModelsOutput<'a> {
+    models: Vec<ListedModel<'a>>,
+    harnesses: Vec<Listed<'a>>,
+}
+
+enum Answer {
+    Listed(HarnessModelsResponse),
+    Refused(String),
+}
+
+pub(crate) async fn models_of(
+    client: &Client,
+    harness: &str,
     provider: Option<&str>,
-) -> Result<ModelsOutput<'a>, String> {
-    let choices: Vec<_> = match harness {
-        Some(target) => all.iter().filter(|item| item.harness == target).collect(),
-        None => all.iter().collect(),
+) -> Result<HarnessModelsResponse, ApiError> {
+    let path = endpoints::HARNESS_MODELS
+        .path
+        .replace("{harness}", &encode_uri_component(harness));
+    let query = HarnessModelsQuery {
+        provider: provider.map(str::to_owned),
+        machine: None,
     };
+    client.get_json_query(&path, &query).await
+}
 
-    if let Some(target) = harness
-        && choices.is_empty()
-    {
-        let loaded = all
-            .iter()
-            .map(|item| item.harness.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let loaded_list = if loaded.is_empty() { "none" } else { &loaded };
-        return Err(format!(
-            "HarnessUnavailable: no plugin provides harness {target}; loaded: {loaded_list}; {ADD_PLUGIN_HINT}"
-        ));
-    }
-
+fn build_models_output<'a>(answers: &'a [(String, Answer)]) -> ModelsOutput<'a> {
     let mut models = Vec::new();
-    let mut errors = Vec::new();
-    let provider_label = provider.unwrap_or("null");
+    let mut harnesses = Vec::new();
 
-    for choice in choices {
-        if let Some(ref problem) = choice.problem {
-            errors.push(format!("{}: {problem}", choice.harness));
-            continue;
-        }
-        if choice.models.is_empty() {
-            errors.push(format!(
-                "{}: {} lists no models for provider \"{provider_label}\"",
-                choice.harness, choice.binary
-            ));
-            continue;
-        }
-        for model in &choice.models {
-            models.push(ListedModel {
-                harness: &choice.harness,
-                provider: model.provider.as_deref(),
-                model: &model.model,
-                name: &model.name,
-                default: model.default,
-            });
+    for (harness, answer) in answers {
+        match answer {
+            Answer::Refused(problem) => harnesses.push(Listed {
+                harness,
+                listed_at: None,
+                problem: Some(problem.clone()),
+            }),
+            Answer::Listed(listed) => {
+                harnesses.push(Listed {
+                    harness,
+                    listed_at: Some(listed.listed_at),
+                    problem: listed.problem.clone(),
+                });
+                for model in &listed.models {
+                    models.push(ListedModel {
+                        harness,
+                        provider: model.provider.as_deref(),
+                        model: &model.model,
+                        name: &model.name,
+                        default: model.default,
+                    });
+                }
+            }
         }
     }
 
-    Ok(ModelsOutput { models, errors })
+    ModelsOutput { models, harnesses }
 }
 
 async fn run_harness_models_async(
@@ -98,25 +107,35 @@ async fn run_harness_models_async(
         Err(error) => return dispatch_connect_error(error),
     };
 
-    let query = HarnessListQuery {
-        provider: provider.map(str::to_owned),
-        machine: None,
-    };
-    let all: HarnessListResponse = match client
-        .get_json_query(endpoints::HARNESS_LIST.path, &query)
-        .await
-    {
-        Ok(all) => all,
-        Err(error) => return dispatch_api_error(error),
+    let answers = match harness {
+        Some(target) => match models_of(&client, target, provider).await {
+            Ok(listed) => vec![(target.to_owned(), Answer::Listed(listed))],
+            Err(error) => return dispatch_api_error(error),
+        },
+        None => {
+            let rows: HarnessListResponse =
+                match client.get_json(endpoints::HARNESS_LIST.path).await {
+                    Ok(rows) => rows,
+                    Err(error) => return dispatch_api_error(error),
+                };
+            join_all(rows.into_iter().map(|row| {
+                let client = &client;
+                async move {
+                    let answer = match row.problem {
+                        Some(problem) => Answer::Refused(problem),
+                        None => match models_of(client, &row.harness, provider).await {
+                            Ok(listed) => Answer::Listed(listed),
+                            Err(error) => Answer::Refused(error.to_string()),
+                        },
+                    };
+                    (row.harness, answer)
+                }
+            }))
+            .await
+        }
     };
 
-    match build_models_output(&all, harness, provider) {
-        Ok(output) => write_serialized_json(&output),
-        Err(message) => {
-            write_stderr_line(&message);
-            ExitCode::FAILURE
-        }
-    }
+    write_serialized_json(&build_models_output(&answers))
 }
 
 pub fn run(command: &CatalogCommand) -> ExitCode {

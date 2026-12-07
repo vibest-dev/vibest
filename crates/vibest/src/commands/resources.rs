@@ -41,31 +41,13 @@ fn transform_harness_list(value: Value) -> Option<Value> {
             return None;
         }
         let available = Value::Bool(problem.is_null());
-        let Value::Array(models) = obj.shift_remove("models")? else {
-            return None;
-        };
-        let mut default_model = Value::Null;
-        for model in models {
-            let Value::Object(mut entry) = model else {
-                return None;
-            };
-            let is_default = entry.get("default")?.as_bool()?;
-            let model_name = entry.shift_remove("model")?;
-            if !model_name.is_string() {
-                return None;
-            }
-            if is_default && default_model.is_null() {
-                default_model = model_name;
-            }
-        }
         let version = take_optional_str(&mut obj, "version")?;
         let min_version = take_optional_str(&mut obj, "minVersion")?;
 
-        let mut row = Map::with_capacity(7);
+        let mut row = Map::with_capacity(6);
         row.insert("harness".to_string(), harness);
         row.insert("binary".to_string(), binary);
         row.insert("available".to_string(), available);
-        row.insert("defaultModel".to_string(), default_model);
         row.insert("error".to_string(), problem);
         row.insert("version".to_string(), version);
         row.insert("minVersion".to_string(), min_version);
@@ -128,15 +110,15 @@ mod tests {
     fn transform_harness_and_agent_lists_match_typescript_json() {
         let raw_harnesses: Value = serde_json::from_str(
             r#"[
-                {"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":false},{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.1.0","minVersion":"2.0.0","update":["claude","update"]},
-                {"harness":"pi","binary":"pi","problem":"not found","models":[]}
+                {"harness":"claude","binary":"claude","problem":null,"version":"2.1.0","minVersion":"2.0.0","update":["claude","update"]},
+                {"harness":"pi","binary":"pi","problem":"not found"}
             ]"#,
         )
         .expect("parse harnesses");
         let transformed = transform_harness_list(raw_harnesses).expect("transform harnesses");
         assert_eq!(
             serde_json::to_string(&transformed).expect("serialize"),
-            r#"[{"harness":"claude","binary":"claude","available":true,"defaultModel":"opus","error":null,"version":"2.1.0","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","available":false,"defaultModel":null,"error":"not found","version":null,"minVersion":null}]"#
+            r#"[{"harness":"claude","binary":"claude","available":true,"error":null,"version":"2.1.0","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","available":false,"error":"not found","version":null,"minVersion":null}]"#
         );
 
         let raw_agents: Value = serde_json::from_str(

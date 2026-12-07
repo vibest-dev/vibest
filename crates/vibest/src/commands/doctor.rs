@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use futures_util::future::join_all;
 use vibest_api::types::{
     AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
     HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
@@ -20,6 +21,7 @@ pub use self::format::{
     runtime_sections,
 };
 use crate::VERSION;
+use crate::commands::catalog::models_of;
 use crate::commands::server::{block_on, ping_pid, ping_protocol};
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
@@ -208,25 +210,41 @@ async fn check_harnesses(
             .filter(|row| row.problem.is_none())
             .map(|row| row.harness.clone())
             .collect();
-        rows.iter()
-            .map(|row| match row.problem.as_deref() {
-                None => {
-                    let default_model = row
-                        .models
-                        .iter()
-                        .find(|model| model.default)
-                        .map(|model| model.model.as_str())
-                        .unwrap_or("chosen by the harness");
-                    Finding {
-                        mark: FindingMark::Ok,
+        join_all(rows.iter().map(|row| async move {
+            match row.problem.as_deref() {
+                None => match models_of(client, &row.harness, None).await {
+                    Ok(listed) if listed.problem.is_none() => {
+                        let default_model = listed
+                            .models
+                            .iter()
+                            .find(|model| model.default)
+                            .map(|model| model.model.as_str())
+                            .unwrap_or("chosen by the harness");
+                        Finding {
+                            mark: FindingMark::Ok,
+                            text: format!(
+                                "{:<width$}  {} models, default {default_model}",
+                                row.harness,
+                                listed.models.len()
+                            ),
+                            fix: None,
+                        }
+                    }
+                    Ok(listed) => Finding {
+                        mark: FindingMark::Problem,
                         text: format!(
-                            "{:<width$}  {} models, default {default_model}",
+                            "{:<width$}  {}",
                             row.harness,
-                            row.models.len()
+                            listed.problem.unwrap_or_default()
                         ),
                         fix: None,
-                    }
-                }
+                    },
+                    Err(error) => Finding {
+                        mark: FindingMark::Problem,
+                        text: format!("{:<width$}  {error}", row.harness),
+                        fix: None,
+                    },
+                },
                 Some(problem) => Finding {
                     mark: FindingMark::Problem,
                     text: format!(
@@ -240,8 +258,9 @@ async fn check_harnesses(
                         .filter(|_| is_outdated(row.version.as_deref(), row.min_version.as_deref()))
                         .map(|argv| argv.join(" ")),
                 },
-            })
-            .collect()
+            }
+        }))
+        .await
     } else {
         vec![harness_note("did not answer")]
     };

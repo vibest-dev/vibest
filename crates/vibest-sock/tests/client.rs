@@ -73,7 +73,7 @@ fn get_and_post_over_unix_listener() {
     assert_eq!(get_req.headers.get("content-length"), None);
     assert_eq!(
         get_req.headers.get("vibest-protocol").map(String::as_str),
-        Some("24")
+        Some("25")
     );
     assert_eq!(
         get_req.headers.get("vibest-caller").map(String::as_str),
