@@ -1,14 +1,12 @@
-import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { migrateProjectMemory } from "@vibest/core/project/memory-folder"
+import { services } from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Path, PlatformError } from "effect"
 
-import { removeEmptyDirectory } from "../../platform-bun/src/empty-directory.ts"
-
 const write = (root: string, rel: string, content: string) =>
   Effect.gen(function* () {
-    const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+    const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const file = path.join(root, rel)
     yield* fs.makeDirectory(path.dirname(file), { recursive: true })
@@ -17,14 +15,14 @@ const write = (root: string, rel: string, content: string) =>
 
 const gone = (dir: string) =>
   Effect.gen(function* () {
-    const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+    const fs = yield* FileSystem.FileSystem
 
     assert.isFalse(yield* fs.exists(dir))
   })
 
 const keptBeside = (dir: string, prefix: string) =>
   Effect.gen(function* () {
-    const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+    const fs = yield* FileSystem.FileSystem
     const names = yield* fs.readDirectory(dir)
 
     return names.find((name) => name.startsWith(prefix))
@@ -56,7 +54,7 @@ const denied = (method: string) => {
 describe("memory folder", () => {
   it.effect("renames memories/ when memory/ is absent, including a nested file", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-rename-"), "prj")
       yield* write(projectDir, "memories/nested/a.md", "kept\n")
@@ -65,12 +63,12 @@ describe("memory folder", () => {
 
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/nested/a.md")), "kept\n")
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("moves disjoint files into memory/ and drops an identical file", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-fold-"), "prj")
       yield* write(projectDir, "memories/only-old.md", "from memories\n")
@@ -85,12 +83,12 @@ describe("memory folder", () => {
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/same.md")), "same bytes\n")
       assert.isUndefined(yield* keptBeside(path.join(projectDir, "memory"), "same.from-memories-"))
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("keeps a differing file beside the existing one and names where it came from", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-differ-"), "prj")
       yield* write(projectDir, "memory/note.md", "current\n")
@@ -112,12 +110,12 @@ describe("memory folder", () => {
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", note!)), "older\n")
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", deep!)), "nested older\n")
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("does nothing when memories/ is absent", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-noop-"), "prj")
       yield* write(projectDir, "memory/kept.md", "kept\n")
@@ -127,12 +125,12 @@ describe("memory folder", () => {
 
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/kept.md")), "kept\n")
       assert.isFalse(yield* fs.exists(path.join(projectDir, "memories")))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("two concurrent runs leave one memory/ and the files", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-race-"), "prj")
       yield* write(projectDir, "memories/a.md", "a\n")
@@ -147,12 +145,12 @@ describe("memory folder", () => {
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/nested/b.md")), "b\n")
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/c.md")), "c\n")
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a file written after an empty listing is not deleted", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-rmdir-"), "prj")
       const memories = path.join(projectDir, "memories")
@@ -179,12 +177,12 @@ describe("memory folder", () => {
 
       assert.strictEqual(yield* fs.readFileString(sneak), "sneak\n")
       assert.isTrue(yield* fs.exists(memories))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a file created at the destination before the link is not overwritten", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-link-"), "prj")
       const dest = path.join(projectDir, "memory/note.md")
@@ -204,12 +202,12 @@ describe("memory folder", () => {
       assert.ok(kept)
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept!)), "older\n")
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("an append that lands during the identical-file check is kept", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-append-"), "prj")
       const src = path.join(projectDir, "memories/same.md")
@@ -238,12 +236,12 @@ describe("memory folder", () => {
       assert.ok(kept)
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept!)), "same bytes\nplus\n")
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a directory in memories/ whose path in memory/ is a file is kept beside it, once", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-dirfile-"), "prj")
       yield* write(projectDir, "memory/x", "a file\n")
@@ -258,12 +256,12 @@ describe("memory folder", () => {
       assert.strictEqual(kept.length, 1)
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept[0]!, "a.md")), "inside\n")
       yield* gone(path.join(projectDir, "memories"))
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a file system without hard links renames the file into memory/", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
 
       for (const code of ["EPERM", "ENOTSUP"] as const) {
@@ -289,12 +287,12 @@ describe("memory folder", () => {
         yield* gone(path.join(projectDir, "memories"))
         assert.strictEqual(links, 1)
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.effect("a file that can neither be linked nor renamed is left in place after one attempt", () =>
     Effect.gen(function* () {
-      const fs = removeEmptyDirectory(yield* FileSystem.FileSystem)
+      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const projectDir = path.join(yield* tempDirectory("vibest-memory-stuck-"), "prj")
       const src = path.join(projectDir, "memories/note.md")
@@ -328,6 +326,6 @@ describe("memory folder", () => {
       assert.isFalse(yield* fs.exists(path.join(projectDir, "memory/note.md")))
       assert.strictEqual(links, 1)
       assert.strictEqual(renames, 1)
-    }).pipe(Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(services)),
   )
 })
