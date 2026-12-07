@@ -86,7 +86,18 @@ export interface TuiContext {
       readonly off: (event: "keypress" | "paste", listener: () => void) => void
     }
   }
-  readonly keymap: { readonly dispatch: (command: "prompt.submit") => void }
+  readonly keymap: {
+    readonly dispatch: (command: "prompt.submit") => void
+    readonly layer: (
+      factory: () => {
+        readonly mode: "global"
+        readonly commands: ReadonlyArray<{ readonly bind: string; readonly run: () => void }>
+      },
+    ) => void
+  }
+  readonly client: {
+    readonly session: { readonly interrupt: (input: { readonly sessionID: string }) => Promise<object> }
+  }
   readonly data: {
     readonly location: {
       readonly sync: (location: Location) => Promise<void>

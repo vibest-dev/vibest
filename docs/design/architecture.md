@@ -1050,8 +1050,10 @@ with the same flag; `--standalone --auto` keeps the process out of OpenCode's ba
 prompts. The plugin reports ready and its pid, maps the `prompt` hook to accepted or typed input, reports
 `session.execution.succeeded`, `failed` (naming the error) and `interrupted` with the last reply, judges each tool call
 in `execute.before` (fail-closed, a refusal throws so the tool does not run), and takes delivered messages from the
-inbox with `ctx.session.prompt` (pull delivery). Prompts of a child session (OpenCode's subagents) are ignored. `Esc Esc`
-interrupts. The plugin's TUI part (`tui.mjs`, same folder) submits the launch's `--prompt` itself: OpenCode 2.4.5's
+inbox with `ctx.session.prompt` (pull delivery). Prompts of a child session (OpenCode's subagents) are ignored. `vibest
+interrupt` presses `Ctrl+Y`, which the TUI part binds to OpenCode's plain session interrupt for the shown session: OpenCode's
+own `Esc Esc` takes a prompt not yet answered back into the input box with a revert that deletes it, and anything queued after
+it, from the session, racing the next delivered message. The plugin's TUI part (`tui.mjs`, same folder) submits the launch's `--prompt` itself: OpenCode 2.4.5's
 TUI can leave a resumed session's `--prompt` in the input box unsent. It dispatches `prompt.submit` only while the shown
 route is the launch's session, the focused editor is OpenCode's prompt holding exactly that text, and the location's agents
 and models are loaded; a key or paste from the person, or any other text in the box, ends it. These checks read OpenCode

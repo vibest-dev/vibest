@@ -87,13 +87,27 @@ const submitLaunchPrompt = (ctx: TuiContext, session: string, text: string) => {
   return stop
 }
 
+const INTERRUPT_KEY = "ctrl+y"
+
+const interruptShownSession = (ctx: TuiContext) => {
+  const route = ctx.ui.router.current()
+
+  if (route.type === "session" && route.sessionID !== undefined)
+    void ctx.client.session.interrupt({ sessionID: route.sessionID }).catch(() => undefined)
+}
+
 export default {
   id: "vibest",
   setup: (ctx: TuiContext) => {
+    if (!process.env.VIBEST_SESSION_ID) return undefined
+    ctx.keymap.layer(() => ({
+      mode: "global",
+      commands: [{ bind: INTERRUPT_KEY, run: () => interruptShownSession(ctx) }],
+    }))
     const session = flag(process.argv, "--session")
     const text = flag(process.argv, "--prompt")
 
-    if (!process.env.VIBEST_SESSION_ID || session === undefined || text === undefined || text === "") return undefined
+    if (session === undefined || text === undefined || text === "") return undefined
     const stop = submitLaunchPrompt(ctx, session, text)
 
     return async () => stop()
