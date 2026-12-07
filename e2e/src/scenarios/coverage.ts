@@ -7,7 +7,7 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
-import { alive, buildVersion, expect, needs, replyOf, row, runId, Skip, until, type World } from "../world.ts"
+import { alive, buildVersion, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
 import { piProject } from "./exits.ts"
@@ -426,11 +426,8 @@ const codemode: ReadonlyArray<Check> = [
       expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
       const listedTypes = await w.ok(["mcp", "ls", "--types"])
       expect(listedTypes.includes("harness_list"), `mcp ls --types: ${listedTypes.slice(0, 300)}`)
-      const own = await executed(w, "return await tools.vibest.harness_list()")
-      expect(
-        own.parsed?.ok === true && Array.isArray(own.parsed.value) && own.parsed.value.length > 0,
-        `tools.vibest: ${own.text}`,
-      )
+      const own = await executed(w, "return (await tools.vibest.harness_list()).length")
+      expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
       const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
       expect(
         onlyBox.parsed?.ok === true && (onlyBox.parsed.value as { text?: string } | undefined)?.text === "hi",
@@ -572,11 +569,13 @@ const harness: ReadonlyArray<Check> = [
     title:
       "grok starts with --no-leader, --trust and vibest's plugin dir, and the only write under ~/.grok is trusted_folders.toml",
     run: async (w) => {
-      needs("grok", "herdr", "pi")
+      needs("grok", "herdr")
       const home = path.join(os.homedir(), ".grok")
       const before = await grokTree(home)
-      await w.entry()
-      const ran = { id: await runId(w, ["grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 }) }
+
+      const ran = JSON.parse(await w.ok(["run", "grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 })) as {
+        id: string
+      }
 
       const pid = row<{ pid: number | null }>(w, "SELECT pid FROM session WHERE id = ?", ran.id)?.pid
       expect(pid !== undefined && pid !== null, `no pid for ${ran.id}`)
