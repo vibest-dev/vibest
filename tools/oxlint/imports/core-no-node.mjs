@@ -1,8 +1,9 @@
+import { normalized } from "../shared.mjs"
 import { isBuiltin, specifierOf } from "./shared.mjs"
 
 export const coreNoNode = {
   create(context) {
-    const file = context.filename.replaceAll("\\", "/")
+    const file = normalized(context)
 
     if (!file.includes("/packages/core/src/")) return {}
 

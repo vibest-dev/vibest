@@ -43,14 +43,21 @@ export const cpus = os.cpus()
     },
   )
 
-  it.each(["event-reads", "no-payload-sql", "projector-writes", "no-background-loop", "sql-boundary"])(
-    "refuses disabling vibest/%s",
-    (rule) => {
-      expect(oxlintFindings(`// oxlint-disable-next-line vibest/${rule}\nexport const one = 1\n`)).toContain(
-        "1 vibest(no-restricted-disable)",
-      )
-    },
-  )
+  it.each([
+    "event-reads",
+    "no-payload-sql",
+    "projector-writes",
+    "no-background-loop",
+    "sql-boundary",
+    "core-no-node",
+    "no-comments",
+    "no-module-let",
+    "no-src-tests",
+  ])("refuses disabling vibest/%s", (rule) => {
+    expect(oxlintFindings(`// oxlint-disable-next-line vibest/${rule}\nexport const one = 1\n`)).toContain(
+      "1 vibest(no-restricted-disable)",
+    )
+  })
 
   it("refuses a blanket disable", () => {
     expect(oxlintFindings(`// eslint-disable\nexport const one = 1\n`)).toEqual(["1 vibest(no-restricted-disable)"])
