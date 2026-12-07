@@ -245,8 +245,8 @@ AgentDefinition    Harness    Subscription    Machine
   keeps the earlier ones (their harness session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
 - **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `notes.md`
-  (the single living status brief of the Project, not added to the system prompt), `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
-  `memories/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memories/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memories/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memories/<name>.md` and its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
+  (the single living status brief of the Project, not added to the system prompt), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
+  `memory/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memory/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memory/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memory/<name>.md` and its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 - **Issues and attention** live in the database as project facts, not in the folder. An issue (`vibest issue`, I-1, I-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: a session has at most one open item, the user's answer (`vibest attention reply`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its issue closes or when its session is archived. So the four places split: issues say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
 - **Project scratchpad** (`VIBEST_SCRATCHPAD_DIR`, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring `VIBEST_PROJECT_DIR`) and granted in harness directory permissions alongside `VIBEST_PROJECT_DIR`. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files, plus the files vibestd writes for the project's sessions: inbox backlogs and oversized tool output (MCP results, CodeMode values and logs, binary media; an automation writes to the project of the session that created it, and a call with no session to `~/.vibest/tool-output`), both kept 7 days. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
 - **Naming: session and harness session.** "Session" means only the vibest session (`ses_`), the one people and
@@ -1308,9 +1308,11 @@ npm in its prefix. Its own entries:
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
-  projects/<project id>/     the project folder: preferences.md, notes.md, memories/, artifacts/
+  projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
+
+A leftover `memories/` is renamed to `memory/` once when vibestd starts. If both are present, startup fails and neither is merged or deleted.
 
 The system prompt each harness gets is not kept here. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and written to
@@ -1322,7 +1324,7 @@ nothing can be swapped between two checks. Archive removes the session's directo
 The session facts carry a snapshot of the project board: the open issues the session is linked to (`Issue: I-<n>`,
 with `VIBEST_ISSUE_ID` set to the first one's id), the active issues (todo, in_progress, blocked, in_review; at most
 15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
-of the prompt without that board, preferences and memories, which change on their own. Claude and Pi read the
+of the prompt without that board, preferences and memory, which change on their own. Claude and Pi read the
 rewritten file on every resume. A harness that takes its system prompt in its first message (agy, grok) does not:
 when it resumes a conversation and the revision differs from the one written at its previous start (after
 `vibest update` or an agent definition change), or no revision was written (a session started before revisions

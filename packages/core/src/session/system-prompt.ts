@@ -96,7 +96,7 @@ const capMemoryIndex = (raw: string) => {
 
   const cutLines = totalLines - kept.length
   const cutBytes = totalBytes - keptBytes
-  const warning = `> WARNING: memories/MEMORY.md is ${totalLines} ${linesWord(totalLines)} and ${totalBytes} bytes (limit: ${MEMORY_LINE_LIMIT} lines / ${MEMORY_BYTE_LIMIT} bytes). Loaded ${kept.length} of ${totalLines} ${linesWord(totalLines)} (${keptBytes} bytes); ${cutLines} ${linesWord(cutLines)} (${cutBytes} bytes) cut off. Compact memories/MEMORY.md to under ${MEMORY_BOOTSTRAP_LINES} lines (${MEMORY_BOOTSTRAP_BYTES} bytes) and keep detail in topic files under memories/.`
+  const warning = `> WARNING: memory/MEMORY.md is ${totalLines} ${linesWord(totalLines)} and ${totalBytes} bytes (limit: ${MEMORY_LINE_LIMIT} lines / ${MEMORY_BYTE_LIMIT} bytes). Loaded ${kept.length} of ${totalLines} ${linesWord(totalLines)} (${keptBytes} bytes); ${cutLines} ${linesWord(cutLines)} (${cutBytes} bytes) cut off. Compact memory/MEMORY.md to under ${MEMORY_BOOTSTRAP_LINES} lines (${MEMORY_BOOTSTRAP_BYTES} bytes) and keep detail in topic files under memory/.`
 
   return kept.length === 0 ? warning : `${kept.join("\n")}\n\n${warning}`
 }
@@ -110,12 +110,12 @@ const readMemoryIndex = (fs: FileSystem.FileSystem, indexFile: string) =>
     Effect.orElseSucceed((): IndexRead => ({ present: true, text: "" })),
   )
 
-const bootstrapMemoryIndex = Effect.fn("bootstrapMemoryIndex")(function* (memoriesDir: string, indexFile: string) {
+const bootstrapMemoryIndex = Effect.fn("bootstrapMemoryIndex")(function* (memoryDir: string, indexFile: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
   const names = yield* fs
-    .readDirectory(memoriesDir, { recursive: true })
+    .readDirectory(memoryDir, { recursive: true })
     .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
 
   const candidates: Array<{ readonly file: string; readonly rel: string; readonly mtime: number }> = []
@@ -125,7 +125,7 @@ const bootstrapMemoryIndex = Effect.fn("bootstrapMemoryIndex")(function* (memori
     const rel = file.split(path.sep).join("/")
 
     if (rel === MEMORY_FILE) continue
-    const info = yield* fs.stat(path.join(memoriesDir, file)).pipe(Effect.orElseSucceed(() => undefined))
+    const info = yield* fs.stat(path.join(memoryDir, file)).pipe(Effect.orElseSucceed(() => undefined))
 
     if (info === undefined || info.type !== "File") continue
     const mtime = Option.match(info.mtime, { onNone: () => 0, onSome: (date) => date.getTime() })
@@ -143,12 +143,12 @@ const bootstrapMemoryIndex = Effect.fn("bootstrapMemoryIndex")(function* (memori
     if (lines.length >= MEMORY_BOOTSTRAP_LINES) break
 
     const body = yield* fs
-      .readFileString(path.join(memoriesDir, candidate.file))
+      .readFileString(path.join(memoryDir, candidate.file))
       .pipe(Effect.orElseSucceed(() => undefined))
 
     if (body === undefined) continue
     const summary = memorySummary(body)
-    const raw = summary === "" ? `- memories/${candidate.rel}` : `- memories/${candidate.rel} — ${summary}`
+    const raw = summary === "" ? `- memory/${candidate.rel}` : `- memory/${candidate.rel} — ${summary}`
     const line = clip(raw).trimEnd()
     const nextBytes = usedBytes + (lines.length > 0 ? 1 : 0) + utf8Bytes(line)
 
@@ -187,17 +187,15 @@ export const projectText = Effect.fn("projectText")(function* (projectDir: strin
     Effect.orElseSucceed(() => ""),
   )
 
-  const memoriesDir = path.join(projectDir, "memories")
-  const indexFile = path.join(memoriesDir, MEMORY_FILE)
+  const memoryDir = path.join(projectDir, "memory")
+  const indexFile = path.join(memoryDir, MEMORY_FILE)
   const existing = yield* readMemoryIndex(fs, indexFile)
 
-  const memories = existing.present
-    ? capMemoryIndex(existing.text)
-    : yield* bootstrapMemoryIndex(memoriesDir, indexFile)
+  const memory = existing.present ? capMemoryIndex(existing.text) : yield* bootstrapMemoryIndex(memoryDir, indexFile)
 
   return {
     preferences: truncate(preferences, "preferences"),
-    memories,
+    memory,
   }
 })
 
@@ -234,7 +232,7 @@ export interface SystemPromptInput {
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly preferences: string
-  readonly memories: string
+  readonly memory: string
   readonly checkout?: boolean | undefined
   readonly earlier?: string | undefined
   readonly creator?: { readonly id: string; readonly label: string; readonly linked?: boolean | undefined } | undefined
@@ -361,12 +359,12 @@ const facts = (r: SystemPromptInput) =>
     .join("\n")
 
 export const promptRevision = (r: SystemPromptInput) =>
-  String(Hash.string(systemPrompt({ ...r, board: undefined, preferences: "", memories: "" })))
+  String(Hash.string(systemPrompt({ ...r, board: undefined, preferences: "", memory: "" })))
 
 export function systemPrompt(r: SystemPromptInput) {
   return `${r.system}
 ## Session facts
 
 ${facts(r)}
-${r.preferences ? `\n# User preferences\n\nThis is a snapshot from when your process started; preferences.md in the project folder is the current version.\n\n${r.preferences}\n` : ""}${r.memories ? `\n# Project memories\n\nThis index (memories/MEMORY.md) is a snapshot from when your process started; topic files in memories/ are read and searched on demand with your file tools.\n\n${r.memories}\n` : ""}`
+${r.preferences ? `\n# User preferences\n\nThis is a snapshot from when your process started; preferences.md in the project folder is the current version.\n\n${r.preferences}\n` : ""}${r.memory ? `\n# Project memory\n\nThis index (memory/MEMORY.md) is a snapshot from when your process started; topic files in memory/ are read and searched on demand with your file tools.\n\n${r.memory}\n` : ""}`
 }
