@@ -136,7 +136,8 @@ describe("memory folder", () => {
       yield* fs.makeDirectory(memories, { recursive: true })
 
       yield* migrateProjectMemory(fs, projectDir, {
-        afterListing: (dir) => (dir === memories ? fs.writeFileString(sneak, "sneak\n") : Effect.void),
+        afterListing: (dir) =>
+          (dir === memories ? fs.writeFileString(sneak, "sneak\n") : Effect.void).pipe(Effect.ignore),
       })
 
       assert.strictEqual(yield* fs.readFileString(sneak), "sneak\n")
@@ -154,7 +155,7 @@ describe("memory folder", () => {
       yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
 
       yield* migrateProjectMemory(fs, projectDir, {
-        beforeLink: (from, to) => (to === dest ? fs.writeFileString(dest, "raced\n") : Effect.void),
+        beforeLink: (from, to) => (to === dest ? fs.writeFileString(dest, "raced\n") : Effect.void).pipe(Effect.ignore),
       })
 
       assert.strictEqual(yield* fs.readFileString(dest), "raced\n")
@@ -175,7 +176,8 @@ describe("memory folder", () => {
       yield* write(projectDir, "memory/same.md", "same bytes\n")
 
       yield* migrateProjectMemory(fs, projectDir, {
-        afterCompare: (file) => (file === src ? fs.writeFileString(src, "same bytes\nplus\n") : Effect.void),
+        afterCompare: (file) =>
+          (file === src ? fs.writeFileString(src, "same bytes\nplus\n") : Effect.void).pipe(Effect.ignore),
       })
 
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/same.md")), "same bytes\n")
