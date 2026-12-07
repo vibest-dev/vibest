@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
+import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { FakeRuntime, until } from "@vibest/testkit/fakes"
+import { FakeRuntime, until, untilVirtual } from "@vibest/testkit/fakes"
 import { inboxOf, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Predicate, Stream } from "effect"
@@ -44,6 +45,14 @@ const threeMachinesLinked = Effect.gen(function* () {
 
   return { net, a, b, c, rbId, rcId }
 })
+
+const heldOn = (machine: string) =>
+  Effect.gen(function* () {
+    const store = yield* RemoteStore.Service
+    const row = yield* store.machineNamed(machine)
+
+    return row === undefined ? [] : yield* store.heldFor(row.remoteId)
+  })
 
 describe("cross-machine directed session graph", () => {
   it.effect("Session.Link/Unlink across local<->remote enforces directed sends and updates WatchSession.to", () =>
@@ -315,24 +324,67 @@ describe("cross-machine directed session graph", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("an initiator relay to a target machine that is unreachable is queued in the outbox", () =>
+  const relayHeldOnA = Effect.gen(function* () {
+    const linked = yield* threeMachinesLinked
+    const { net, a, b, rbId, rcId } = linked
+
+    net.fail("c-host", 255, "connection refused")
+    yield* net.cutAll("c-host")
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({})),
+      (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
+    )
+
+    yield* asSession(
+      rbId,
+      b.project,
+      b.directory,
+    )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "queued while mc down" } }))
+
+    const held = yield* until(a.run(heldOn("mc")), (rows) => rows.length === 1)
+    assert.strictEqual(held[0]!.recipient, rcId)
+    assert.lengthOf(yield* until(b.run(outboxRows), (rows) => rows.length === 0), 0)
+
+    return linked
+  })
+
+  it.effect(
+    "a relay to a known machine that is down is held on the initiator and reaches it once after it reconnects",
+    () =>
+      Effect.gen(function* () {
+        const { net, a, c, rcId } = yield* relayHeldOnA
+
+        net.route("c-host", c.layout.socket)
+        yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
+          rows.every((r) => r.state === "connected"),
+        )
+
+        const delivered = yield* until(c.run(inboxOf(rcId)), (rows) =>
+          rows.some((r) => r.content.includes("queued while mc down")),
+        )
+
+        assert.lengthOf(
+          delivered.filter((r) => r.content.includes("queued while mc down")),
+          1,
+        )
+        assert.lengthOf(yield* until(a.run(heldOn("mc")), (rows) => rows.length === 0), 0)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("removing the machine a relay is held for tells the sender on its own machine, once", () =>
     Effect.gen(function* () {
-      const { net, a, b, rbId, rcId } = yield* threeMachinesLinked
+      const { a, b, rbId, rcId } = yield* relayHeldOnA
 
-      net.fail("c-host", 255, "connection refused")
-      yield* net.cutAll("c-host")
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
+      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } }))
+
+      const told = yield* until(b.run(inboxOf(rbId)), (rows) =>
+        rows.some((r) => r.content.includes(`A message to ${rcId} on mc was not delivered`)),
       )
 
-      const asRb = asSession(rbId, b.project, b.directory)
-      yield* asRb(
-        b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "queued while mc down" } }),
+      assert.lengthOf(
+        told.filter((r) => r.content.includes("not delivered") && r.content.includes("queued while mc down")),
+        1,
       )
-
-      const pending = yield* until(b.run(outboxRows), (rows) => rows.length === 1)
-      assert.lengthOf(pending, 1)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
