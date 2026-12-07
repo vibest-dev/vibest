@@ -9,3 +9,5 @@ Every build, typecheck and test runs through Turborepo. The tasks are declared i
 - Concurrency: keep the scripts' setting. Never pass a higher `--concurrency`, and never start a second turbo run in the same worktree while one runs.
 - A new recurring workflow becomes a turbo task with declared inputs, outputs and `dependsOn`, never a wrapper script.
 - `pnpm e2e` and `pnpm verify` have their own runners until they move into the graph.
+
+Status: in force.
