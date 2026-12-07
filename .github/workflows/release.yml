@@ -76,15 +76,8 @@ defaults:
   run:
     shell: bash
 
-# What pnpm verify's E2E checks drive, pinned. The runners are fresh, so build installs them each run (cached by these
-# versions). E2E answers every harness with a fake model: no login.
+# What pnpm verify's E2E checks drive is pinned in .github/actions/e2e-tools.
 env:
-  HERDR_VERSION: 0.9.5
-  HERDR_SHA256: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d # herdr-linux-x86_64
-  HC_VERSION: 0.1.22
-  HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df # herdr-core-linux-x86_64.tar.gz
-  PI_VERSION: 1.5.0 # @earendil-works/pi-coding-agent
-  CLAUDE_VERSION: 2.1.322 # @anthropic-ai/claude-code
   # Every workspace package moves together: workspace:* resolves to it, and the binary and plugins embed it. A run sets
   # the release version in each, in its own checkout.
   VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json

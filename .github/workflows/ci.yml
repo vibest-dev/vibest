@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# What the Linux E2E jobs leave out, and why. The list is what still runs elsewhere:
-#   RX1 RX2 RX5 H19-rex: Rex is a macOS app; the e2e-macos job runs them.
-#   U18-npm U18-npm-prefix U18-pnpm U18-bun U20: they need the npm tarballs pnpm verify packs; pnpm verify runs them locally.
-# Agent-tier checks (a real model, the agy and grok sign-ins) run only locally, with pnpm e2e --tier agent.
+# The gate checks the Linux e2e jobs leave to another place, and why:
+#   RX1 RX2 RX5 H19-rex: they need Rex, a macOS app; e2e · rex runs them on macOS.
+#   U18-npm U18-npm-prefix U18-pnpm U18-bun U20: they install the npm tarballs pnpm verify packs; pnpm verify runs them.
+# Agent-tier checks (a real model, the agy and grok sign-ins) are not run in CI: pnpm e2e --tier agent, locally.
 env:
   E2E_ELSEWHERE: RX1,RX2,RX5,H19-rex,U18-npm,U18-npm-prefix,U18-pnpm,U18-bun,U20
 
@@ -80,23 +80,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.13.0
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: actions/cache@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm run build
       - run: tar -cf cli-build.tar packages/cli/dist packages/cli/harnesses
       - uses: actions/upload-artifact@v7
@@ -105,53 +96,52 @@ jobs:
           path: cli-build.tar
           retention-days: 1
 
+  # pnpm e2e on this build, with real herdr, herdr-core and harnesses and only the model faked, one job per suite of
+  # areas (the suites of release.yml, e2e/test/suites.test.ts). --strict fails a skip: every gate check runs, except
+  # those E2E_ELSEWHERE names.
   e2e:
-    # The gate checks of pnpm e2e on GitHub-hosted Linux, one job per group of areas, with real herdr, herdr-core and
-    # harnesses and only the model faked. --strict fails a skip: every check not in E2E_ELSEWHERE runs.
+    name: e2e · ${{ matrix.suite.name }}
     needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        areas:
-          - machines
-          - update automation
-          - delivery project codemode
-          - restart inbox
-          - hc plugins
-          - integration routing entry
-          - sessions agents secrets
-          - exits server opencode start harness providers auth terminal-status
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+        suite:
+          - { name: sessions, areas: start entry sessions }
+          - { name: delivery-inbox, areas: delivery inbox }
+          - { name: exits-hc, areas: exits hc rex terminal-status }
+          - { name: machines, areas: machines }
+          - { name: agents-plugins, areas: agents plugins }
+          - { name: providers, areas: providers codemode automation }
+          - { name: secrets, areas: auth secrets }
+          - { name: harnesses, areas: harness integration routing agy opencode }
+          - { name: update-restart, areas: update restart }
+          - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.13.0
-          cache: pnpm
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-      - run: pnpm install --frozen-lockfile --prefer-offline
+      - uses: ./.github/actions/setup
       - uses: actions/download-artifact@v8
         with:
           name: cli-build
       - run: tar -xf cli-build.tar && rm cli-build.tar
-      - uses: ./.github/actions/e2e-env
-      - run: pnpm e2e --strict --elsewhere "$E2E_ELSEWHERE" ${{ matrix.areas }}
-      - if: failure()
-        uses: actions/upload-artifact@v7
+      - uses: ./.github/actions/e2e-tools
+      - run: pnpm e2e --strict --elsewhere "$E2E_ELSEWHERE" ${{ matrix.suite.areas }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
-          name: e2e-evidence-${{ strategy.job-index }}
-          path: e2e/evidence
+          name: e2e-evidence-${{ matrix.suite.name }}
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
           retention-days: 7
 
+  # The checks that need Rex, a macOS app.
   e2e-macos:
-    # The checks that need Rex, which is a macOS app.
+    name: e2e · rex
     if: >-
       github.event_name == 'push' ||
       (
@@ -164,31 +154,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.13.0
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: actions/cache@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm run build
-      - uses: ./.github/actions/e2e-env
+      - uses: ./.github/actions/e2e-tools
       - run: pnpm e2e --strict rex H19-rex
-      - if: failure()
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
-          name: e2e-evidence-macos
-          path: e2e/evidence
+          name: e2e-evidence-rex
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
           retention-days: 7
 
   rust:
