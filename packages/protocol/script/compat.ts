@@ -219,6 +219,18 @@ const compareFields = (walk: Walk, old: Schema, next: Schema, direction: Directi
   }
 }
 
+const comparePattern = (walk: Walk, old: Schema, next: Schema, direction: Direction, where: string) =>
+  direction === "output"
+    ? note(walk, where, "format of an opaque id changed")
+    : next.pattern === undefined
+      ? note(walk, where, "pattern removed")
+      : note(
+          walk,
+          where,
+          `pattern changed to ${next.pattern}`,
+          `input narrowed: ${REFUSED} with a value accepted before`,
+        )
+
 const extra = (schema: Schema) =>
   Predicate.isBoolean(schema.additionalProperties) ? undefined : schema.additionalProperties
 
@@ -243,7 +255,7 @@ const compareOne = (walk: Walk, old: Schema, next: Schema, direction: Direction,
 
   if (direction === "input") compareBounds(walk, old, next, where)
 
-  if (old.pattern !== next.pattern) note(walk, where, "format of an opaque id changed")
+  if (old.pattern !== next.pattern) comparePattern(walk, old, next, direction, where)
 
   if (old.properties !== undefined || next.properties !== undefined) compareFields(walk, old, next, direction, where)
   const oldExtra = extra(old)
@@ -397,7 +409,8 @@ const compareResponses = (walk: Walk, old: Operation, next: Operation) => {
   for (const [tag, schema] of before) {
     const now = after.get(tag)
 
-    if (now === undefined) note(walk, `error ${tag}`, "no longer returned")
+    if (now === undefined)
+      note(walk, `error ${tag}`, "no longer returned", "a caller that handles this tag no longer sees it")
     else compareSchema(walk, schema, now, "output", `error ${tag}`)
   }
 

@@ -119,12 +119,11 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     assert.deepStrictEqual(additive(base, next), ["capabilities steer: new capability"])
   })
 
-  it("6: a new error tag, and an error tag no longer returned", () => {
+  it("6: a new error tag is additive", () => {
     const next = contract({ errors: ["Busy", "Stopping"] })
 
     assert.deepStrictEqual(breaking(base, next), [])
     assert.deepStrictEqual(additive(base, next), ["session.run error Stopping: new error"])
-    assert.deepStrictEqual(breaking(next, base), [])
   })
 
   it("7: description and property order are no difference; an opaque id format is additive", () => {
@@ -142,6 +141,14 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     assert.deepStrictEqual(check(reworded, reordered).findings, [])
     assert.deepStrictEqual(breaking(old, next), [])
     assert.deepStrictEqual(additive(old, next), ["session.run output.id: format of an opaque id changed"])
+  })
+
+  it("7: an input pattern removed is additive", () => {
+    const old = contract({ input: object({ id: { type: "string", pattern: "^tsk_" } }) })
+    const next = contract({ input: object({ id: text }) })
+
+    assert.deepStrictEqual(breaking(old, next), [])
+    assert.deepStrictEqual(additive(old, next), ["session.run input.id: pattern removed"])
   })
 })
 
@@ -246,6 +253,26 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
       check(contract({ id: "daemon.stop" }), contract({ id: "daemon.stop", errors: ["Busy", "Gone"], protocol: 2 }))
         .fails,
     )
+  })
+})
+
+describe("contract diff: breaking beyond Appendix A's list (as implemented)", () => {
+  it("an error tag no longer returned, or renamed, is breaking", () => {
+    assert.deepStrictEqual(breaking(contract({ errors: ["Busy", "Stopping"] }), base), [
+      "session.run error Stopping: no longer returned",
+    ])
+    assert.deepStrictEqual(breaking(base, contract({ errors: ["ServerBusy"] })), [
+      "session.run error Busy: no longer returned",
+    ])
+  })
+
+  it("an input pattern added or changed is breaking", () => {
+    const loose = contract({ input: object({ id: text }) })
+    const old = contract({ input: object({ id: { type: "string", pattern: "^tsk_" } }) })
+    const next = contract({ input: object({ id: { type: "string", pattern: "^iss_" } }) })
+
+    assert.deepStrictEqual(breaking(old, next), ["session.run input.id: pattern changed to ^iss_"])
+    assert.deepStrictEqual(breaking(loose, old), ["session.run input.id: pattern changed to ^tsk_"])
   })
 })
 
