@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import HarnessMark from "./HarnessMark.vue"
-import type { Harness } from "./scene"
+import { harnessName, type Harness } from "./scene"
 
 interface Agent {
   readonly name: string
@@ -84,8 +83,8 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
               :style="{ '--depth': agent.depth }"
             >
               <span v-if="agent.depth > 0" class="app-guide" />
-              <HarnessMark :harness="agent.harness" />
               <span class="app-name">{{ agent.name }}</span>
+              <span class="app-harness">{{ harnessName[agent.harness] }}</span>
               <span class="app-ring" :class="{ working: agent.working }" />
             </li>
           </ul>
@@ -94,7 +93,7 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
         <div class="app-main">
           <div class="app-tabs"><span class="on">tidepool</span><span>push-build-wmab</span><span>docs-q81t</span></div>
           <div class="screen claude-screen">
-            <p class="banner"><span class="claude-logo">▐▛███▜▌</span> <strong>Claude Code</strong></p>
+            <p class="banner"><span class="claude-logo">▐▛███▛█</span> <strong>Claude Code</strong></p>
             <p v-for="(line, index) in transcript" :key="index" :class="line.kind">{{ line.text }}</p>
             <p class="prompt-box">❯</p>
             <p class="dim">⏸ manual mode on · ? for shortcuts</p>
@@ -150,7 +149,6 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
           <p class="rex-machine">This Mac</p>
           <p class="rex-session">tidepool</p>
           <p v-for="item in windows" :key="item.title" class="rex-window" :class="{ on: item.active }">
-            <HarnessMark :harness="item.harness" />
             {{ item.title }}
           </p>
         </div>

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue"
 
-const command = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
+const props = defineProps<{ command: string }>()
 const copied = ref(false)
 
 const copy = async () => {
-  await navigator.clipboard.writeText(command)
+  await navigator.clipboard.writeText(props.command)
   copied.value = true
 }
 </script>

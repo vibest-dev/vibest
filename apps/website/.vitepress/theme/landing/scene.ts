@@ -339,12 +339,12 @@ export const cameras: Record<"wide" | "narrow", readonly Box[]> = {
   narrow: [
     { x: 910, y: 20, w: 580, h: 740 },
     { x: 910, y: 20, w: 580, h: 740 },
-    { x: 560, y: 0, w: 1560, h: 1460 },
+    { x: 700, y: 0, w: 1200, h: 1520 },
   ],
 }
 
 export const banners: Record<Harness, readonly string[]> = {
-  claude: [" ▐▛███▜▌   Claude Code"],
+  claude: [" ▐▛███▛█   Claude Code", "▝▜██████▀", " ▝▝   ▝▝   ~/src/tidepool"],
   pi: [" ▀▀█  pi", " █▀ █ escape interrupt · / commands"],
   opencode: [],
   grok: [],

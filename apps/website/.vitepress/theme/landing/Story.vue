@@ -42,7 +42,7 @@ const camera = computed(() => {
   const area = narrow.value
     ? { x: 0, y: 0, w: view.width, h: view.height * 0.54 }
     : beat.value === 2
-      ? { x: 0, y: 0, w: view.width, h: view.height * 0.8 }
+      ? { x: 0, y: 0, w: view.width, h: view.height * 0.74 }
       : { x: view.width * 0.38, y: 0, w: view.width * 0.62, h: view.height }
 
   const scale = Math.min(area.w / target.w, area.h / target.h, 1.25)
@@ -59,6 +59,12 @@ const place = (pane: Pane) => {
 }
 
 const visiblePanes = computed(() => panes.filter(shown))
+
+const visibleFloors = computed(() => {
+  const target = cameras[narrow.value ? "narrow" : "wide"][beat.value]!
+
+  return floors.filter((floor) => shown(floor) && floor.x > target.x + 150 && floor.x < target.x + target.w - 150)
+})
 
 const visibleEdges = computed(() => edges.filter(shown))
 
@@ -164,7 +170,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="story" :class="{ narrow }">
-    <div ref="stage" class="stage" :data-beat="beat">
+    <div ref="stage" class="stage" :class="{ far: beat === 2 }" :data-beat="beat">
       <div class="world" :style="camera" aria-hidden="true">
         <div
           class="machine"
@@ -221,7 +227,7 @@ onBeforeUnmount(() => {
           </circle>
         </svg>
         <p
-          v-for="floor in floors.filter(shown)"
+          v-for="floor in visibleFloors"
           :key="floor.name"
           class="floor"
           :style="{ transform: `translate(${floor.x}px, ${floor.y}px)` }"
@@ -246,7 +252,7 @@ onBeforeUnmount(() => {
             each in its own terminal of the runtime you already use, and they report back.
           </p>
           <div class="actions">
-            <Install />
+            <Install command="npm i -g @vibest/cli" />
             <a class="docs-link" href="/features/entry">Read the docs</a>
           </div>
         </div>

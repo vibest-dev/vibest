@@ -173,6 +173,12 @@
   top: 0;
   left: 0;
   translate: -50% 0;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--studio) 88%, transparent);
+  transition:
+    font-size 1.6s cubic-bezier(0.65, 0, 0.35, 1),
+    translate 1.6s cubic-bezier(0.65, 0, 0.35, 1);
   font: 500 18px/1.2 var(--sans);
   color: var(--mute);
   white-space: nowrap;
@@ -196,6 +202,32 @@
 
 .machine.on {
   opacity: 1;
+}
+
+.far .floor {
+  font-size: 40px;
+  translate: -50% -8px;
+}
+
+.narrow .far .floor {
+  font-size: 56px;
+}
+
+.far .term-bar {
+  font-size: 22px;
+  padding: 10px 14px;
+}
+
+.far .term-harness {
+  display: none;
+}
+
+.far .slot:not(.lead) .term-screen {
+  visibility: hidden;
+}
+
+.far .machine p {
+  font-size: 34px;
 }
 
 .machine p {
@@ -451,10 +483,10 @@
 }
 
 .install code {
-  overflow-x: auto;
-  white-space: nowrap;
-  scrollbar-width: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 14px;
+  line-height: 1.5;
   color: var(--text);
 }
 
@@ -668,6 +700,11 @@
   text-overflow: ellipsis;
 }
 
+.app-harness {
+  font-size: 11.5px;
+  color: var(--term-mute);
+}
+
 .app-ring {
   width: 9px;
   height: 9px;
@@ -713,32 +750,6 @@
 
 .app-main .screen {
   flex: 1;
-}
-
-.mark {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  fill: currentcolor;
-  stroke: none;
-}
-
-.mark .line {
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.6;
-}
-
-.mark .cut {
-  fill: #171b22;
-}
-
-.mark-claude {
-  color: #d97757;
-}
-
-.mark-agy {
-  color: #8ab4f8;
 }
 
 .tui {
@@ -954,12 +965,20 @@
   max-width: 52ch;
 }
 
-.film figure {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-  gap: 32px 56px;
-  align-items: end;
-  margin: 0;
+.film-link {
+  position: relative;
+  display: block;
+}
+
+.film-label {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--thread);
+  color: #fff;
+  font: 650 16px/1 var(--sans);
 }
 
 .film img {
@@ -969,12 +988,6 @@
   border-radius: 14px;
   border: 1px solid var(--edge);
   box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.6);
-}
-
-.film p {
-  margin-top: 16px;
-  font-size: 18px;
-  color: var(--mute);
 }
 
 .claims {
@@ -1027,8 +1040,9 @@
   border: 1px solid var(--term-edge);
   border-radius: 12px;
   color: var(--term-text);
-  font-size: 13px;
+  font-size: clamp(10px, 2.8vw, 13px);
   line-height: 1.25;
+  white-space: pre;
   overflow: hidden;
 }
 
@@ -1051,16 +1065,6 @@
   margin-top: 16px;
   font: 700 1.3rem/1.2 var(--display);
   font-stretch: 78%;
-}
-
-.harness-name .mark-pi,
-.harness-name .mark-grok,
-.harness-name .mark-opencode {
-  color: var(--text);
-}
-
-.harness-name .mark .cut {
-  fill: var(--studio);
 }
 
 .harness-note {
@@ -1200,7 +1204,6 @@
   .band-head,
   .claims div,
   .before,
-  .film figure,
   .runtimes,
   .teams {
     grid-template-columns: minmax(0, 1fr);

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import poster from "./film-poster.jpg"
-import HarnessMark from "./HarnessMark.vue"
 import Install from "./Install.vue"
 
 import "./landing.css"
@@ -9,14 +8,18 @@ import type { Harness } from "./scene"
 import Story from "./Story.vue"
 import Teams from "./Teams.vue"
 
+const curl = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
+
+const film = ""
+
 const harnesses: readonly { id: Harness; name: string; banner: readonly string[]; note: string }[] = [
   {
     id: "claude",
     name: "Claude Code",
-    banner: [" ▐▛███▜▌", "▝▜█████▛▘", "  ▘▘ ▝▝"],
+    banner: [" ▐▛███▛█", "▝▜██████▀", " ▝▝   ▝▝"],
     note: "Supported.",
   },
-  { id: "pi", name: "Pi", banner: [" ▀▀█", " █▀ █", ""], note: "Supported." },
+  { id: "pi", name: "Pi", banner: [" ▀▀█", " █▀ █"], note: "Supported." },
   {
     id: "opencode",
     name: "OpenCode",
@@ -26,13 +29,13 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
   {
     id: "grok",
     name: "Grok Build",
-    banner: ["╭───────────╮", "│ ❯         │", "╰───────────╯"],
+    banner: ["╭──────────────────╮", "│ ❯                │", "╰─ always-approve ─╯"],
     note: "Needs Grok Build 2.0 or newer.",
   },
   {
     id: "agy",
     name: "Antigravity",
-    banner: ["   ▄▀▀▄", "  ▀▀▀▀▀▀", " ▄▀▀  ▀▀▄"],
+    banner: ["    ▄▀▀▄", "   ▀▀▀▀▀▀", "  ▀▀▀▀▀▀▀▀", " ▄▀▀    ▀▀▄", "▄▀▀      ▀▀▄"],
     note: "Needs a one-time setup step and your own Google sign-in.",
   },
 ]
@@ -65,23 +68,17 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
       <Teams />
     </section>
 
-    <section class="band film">
-      <figure>
+    <section v-if="film" class="band film">
+      <a :href="film" class="film-link">
         <img
           :src="poster"
           width="960"
           height="540"
-          alt="The end card of the launch film over its graph of agents: vibest, one agent builds teams of agents on different harnesses; the agents decide who talks to whom."
+          alt="The end card of the launch film over its graph of agents."
           decoding="async"
         />
-        <figcaption>
-          <h2>Watch the film</h2>
-          <p>
-            One sentence, seven teams, five harnesses and three runtimes, in two minutes. A new cut is being finished
-            and plays here when it is out.
-          </p>
-        </figcaption>
-      </figure>
+        <span class="film-label">Watch the film</span>
+      </a>
     </section>
 
     <section class="band">
@@ -120,7 +117,7 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
       <ul class="harnesses">
         <li v-for="harness in harnesses" :key="harness.id" :class="`h-${harness.id}`">
           <pre class="harness-screen" aria-hidden="true">{{ harness.banner.join("\n") }}</pre>
-          <p class="harness-name"><HarnessMark :harness="harness.id" /> {{ harness.name }}</p>
+          <p class="harness-name">{{ harness.name }}</p>
           <p class="harness-note">{{ harness.note }}</p>
         </li>
       </ul>
@@ -138,7 +135,7 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
 
     <section class="finale">
       <h2>Install it, then type one word.</h2>
-      <Install />
+      <Install :command="curl" />
       <p class="finale-npm">Or with npm: <code>npm i -g @vibest/cli</code></p>
       <p class="finale-command"><span class="prompt">~/your-repo %</span> vibest<span class="caret" /></p>
     </section>
