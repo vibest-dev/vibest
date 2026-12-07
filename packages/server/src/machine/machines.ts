@@ -194,7 +194,7 @@ export class MachineRejected extends Data.TaggedError("MachineRejected")<{
   readonly defect: boolean
 }> {}
 
-const unrejected = <E>(e: E | MachineRejected): E | MachineUnavailable =>
+export const unrejected = <E>(e: E | MachineRejected): E | MachineUnavailable =>
   e instanceof MachineRejected ? new MachineUnavailable({ machine: e.machine, message: e.message }) : e
 
 const isLineError = (e: unknown): e is LineError =>
