@@ -17,7 +17,8 @@
     },
     "@vibest/cli#build": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["VIBEST_RUST_BINS_DIR", "CARGO_TARGET_DIR"],
+      "env": ["VIBEST_RUST_BINS_DIR"],
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.cargo/config.toml",
@@ -35,7 +36,7 @@
       "outputs": ["dist/**", "harnesses/**"]
     },
     "vibest-herdr-app#build": { "outputs": ["dist/**"] },
-    "@vibest/harness-claude#build": { "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
+    "@vibest/harness-claude#build": { "dependsOn": ["^build"], "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
     "@vibest/harness-agy#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["vibest/**"]
@@ -44,8 +45,8 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["plugin.json", "hooks/**"]
     },
-    "@vibest/harness-pi#build": { "outputs": ["dist/**"] },
-    "@vibest/harness-opencode#build": { "outputs": ["dist/**"] },
+    "@vibest/harness-pi#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@vibest/harness-opencode#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
