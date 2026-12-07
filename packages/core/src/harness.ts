@@ -499,7 +499,7 @@ export const startableOptions = Effect.map(harnessAvailability, (rows) =>
   ),
 )
 
-const warmUp = Effect.gen(function* () {
+export const warmUp = Effect.gen(function* () {
   const harness = yield* Service
   const rows = yield* harnessAvailability
 
@@ -512,19 +512,6 @@ const warmUp = Effect.gen(function* () {
 
 export const node = LayerNode.make({
   service: Service,
-  layer: Layer.effect(
-    Service,
-    Effect.gen(function* () {
-      const service = yield* make
-      const harnesses = yield* Harnesses.Service
-
-      yield* Effect.forkIn(
-        warmUp.pipe(Effect.provideService(Service, service), Effect.provideService(Harnesses.Service, harnesses)),
-        yield* Effect.scope,
-      )
-
-      return service
-    }),
-  ),
+  layer,
   deps: [Harnesses.node, PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path],
 })
