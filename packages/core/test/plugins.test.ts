@@ -13,18 +13,18 @@ import {
   type SessionToolExecuteBefore,
   type Registration,
 } from "@vibest/plugin/effect"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/harnesses"
-import { until, yieldToIo } from "@vibest/testkit/observe"
 import * as Platform from "@vibest/testkit/platform"
 import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
 import { Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
+import { projectOf } from "../fakes/directory.ts"
+import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "../fakes/harnesses.ts"
+import { until, yieldToIo } from "../fakes/observe.ts"
 import { event, supervise } from "./plugin-host.ts"
 
 const runInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>

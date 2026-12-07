@@ -31,7 +31,7 @@ export const encodeArchive = (entries: ReadonlyArray<ArchiveEntry>): Uint8Array 
     const meta = Buffer.alloc(2 + name.length + 8)
     meta.writeUInt16BE(name.length, 0)
     name.copy(meta, 2)
-    meta.writeUInt32BE(entry.mode & 0o777, 2 + name.length)
+    meta.writeUInt32BE(entry.mode & 0o111 ? 0o755 : 0o644, 2 + name.length)
     meta.writeUInt32BE(entry.data.byteLength, 2 + name.length + 4)
     parts.push(meta, Buffer.from(entry.data))
   }
@@ -65,37 +65,8 @@ export const decodeArchive = (compressed: Uint8Array): ReadonlyArray<ArchiveEntr
   return entries
 }
 
-const collectEntries = (prefix: string, root: string, current: string, out: Array<ArchiveEntry>) => {
-  const names = fs.readdirSync(current).sort()
-
-  for (const name of names) {
-    const full = path.join(current, name)
-    const stat = fs.statSync(full)
-
-    if (stat.isDirectory()) {
-      collectEntries(prefix, root, full, out)
-      continue
-    }
-
-    if (!stat.isFile()) continue
-    const rel = path.relative(root, full).split(path.sep).join("/")
-    out.push({
-      path: `${prefix}/${rel}`,
-      mode: stat.mode & 0o777,
-      data: fs.readFileSync(full),
-    })
-  }
-}
-
-export const packDirectoryArchive = (
-  roots: ReadonlyArray<{ readonly prefix: string; readonly dir: string }>,
-): Uint8Array => {
-  const entries: Array<ArchiveEntry> = []
-
-  for (const { prefix, dir } of roots) collectEntries(prefix, dir, dir, entries)
-
-  return encodeArchive(entries)
-}
+export const packFiles = (files: ReadonlyArray<{ readonly path: string; readonly file: string }>): Uint8Array =>
+  encodeArchive(files.map(({ path, file }) => ({ path, mode: fs.statSync(file).mode, data: fs.readFileSync(file) })))
 
 export const materializeAssets = (home: string, version: string, archive: Uint8Array): MaterializedAssets => {
   const hash = crypto.createHash("sha256").update(archive).digest("hex").slice(0, 16)

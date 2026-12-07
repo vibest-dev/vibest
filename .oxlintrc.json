@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "jsPlugins": [
-    "./tools/oxlint/node-import-style.mjs",
+    "./tools/oxlint/index.mjs",
     {
       "name": "anti-slop",
       "specifier": "./tools/oxlint/anti-slop/index.ts"
@@ -167,7 +167,7 @@
       }
     },
     {
-      "files": ["**/test/**", "**/*.test.ts", "packages/testkit/src/**", "e2e/**"],
+      "files": ["**/test/**", "**/*.test.ts", "packages/testkit/src/**", "packages/*/fakes/**", "e2e/**"],
       "rules": {
         "typescript/consistent-type-assertions": "off"
       }
