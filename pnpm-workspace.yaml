@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - crates
   - docs
   - packages/*
   - tools/tsconfig

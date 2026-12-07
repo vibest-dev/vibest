@@ -37,7 +37,9 @@
       ],
       "outputs": ["dist/**", "harnesses/**"]
     },
-    "vibest-herdr-app#build": { "outputs": ["dist/**"] },
+    "vibest-herdr-app#build": {
+      "outputs": ["dist/**"]
+    },
     "@vibest/website#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"],
       "outputs": ["dist/**"]
@@ -46,7 +48,10 @@
       "persistent": true,
       "cache": false
     },
-    "@vibest/harness-claude#build": { "dependsOn": ["^build"], "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
+    "@vibest/harness-claude#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".claude-plugin/**", "hooks/register.mjs"]
+    },
     "@vibest/harness-agy#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["vibest/**"]
@@ -55,8 +60,14 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["plugin.json", "hooks/**"]
     },
-    "@vibest/harness-pi#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
-    "@vibest/harness-opencode#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@vibest/harness-pi#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "@vibest/harness-opencode#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
     "lint": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
       "outputs": []
@@ -105,6 +116,42 @@
       "inputs": ["e2e/src/**"],
       "outputs": [],
       "cache": true
+    },
+    "@vibest/rust#test": {
+      "dependsOn": [],
+      "env": ["VIBEST_PROTOCOL", "VIBEST_VERSION"],
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/rust-toolchain.toml",
+        "$TURBO_ROOT$/.cargo/config.toml",
+        "$TURBO_ROOT$/packages/schema/src/version.ts",
+        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/protocol/openapi.json",
+        "$TURBO_ROOT$/skills/**"
+      ],
+      "outputs": []
+    },
+    "@vibest/rust#lint": {
+      "dependsOn": [],
+      "env": ["VIBEST_PROTOCOL", "VIBEST_VERSION"],
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/rust-toolchain.toml",
+        "$TURBO_ROOT$/.cargo/config.toml",
+        "$TURBO_ROOT$/packages/schema/src/version.ts",
+        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/protocol/openapi.json",
+        "$TURBO_ROOT$/skills/**"
+      ],
+      "outputs": []
     }
   }
 }

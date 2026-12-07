@@ -44,6 +44,7 @@
     "@vibest/plugin": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",
+    "@vibest/rust": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/testkit": "workspace:*",
