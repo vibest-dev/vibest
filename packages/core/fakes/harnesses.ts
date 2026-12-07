@@ -1,11 +1,12 @@
-import { Harness } from "@vibest/core/harness"
-import { normalizeModels } from "@vibest/core/harness/models"
-import { Harnesses } from "@vibest/core/harness/registry"
-import { Subscriptions } from "@vibest/core/harness/subscriptions"
-import type { HarnessDefinition, HarnessesDomain } from "@vibest/core/plugin/domains"
-import { Runtimes } from "@vibest/core/runtime/registry"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
+
+import { Harness } from "../src/harness.ts"
+import { normalizeModels } from "../src/harness/models.ts"
+import { Harnesses } from "../src/harness/registry.ts"
+import { Subscriptions } from "../src/harness/subscriptions.ts"
+import type { HarnessDefinition, HarnessesDomain } from "../src/plugin/domains.ts"
+import { Runtimes } from "../src/runtime/registry.ts"
 
 const opt = (flag: string, value: string | null) => (value ? [flag, value] : [])
 

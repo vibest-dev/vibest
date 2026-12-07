@@ -1,7 +1,8 @@
-import { parseRemote } from "@vibest/core/project/repository-url"
-import { Git, GitError, type GitState } from "@vibest/core/worktree/git"
 import { NotInRepository } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, PlatformError, Stream } from "effect"
+
+import { parseRemote } from "../src/project/repository-url.ts"
+import { Git, GitError, type GitState } from "../src/worktree/git.ts"
 
 export interface RepositoryFacts {
   readonly branch?: string

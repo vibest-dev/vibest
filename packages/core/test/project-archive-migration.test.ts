@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { projectArchiveMigration } from "@vibest/core/database/migration/20261130000001-project-archive"
-import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { memorySqlite } from "../fakes/bun.ts"
 
 describe("project archive migration", () => {
   it.effect("adds archived_at to an older project table once, and keeps its rows", () =>

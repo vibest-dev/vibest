@@ -10,10 +10,11 @@ import { Issue } from "@vibest/schema/issue"
 import { Layout } from "@vibest/schema/layout"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite } from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Layer, Path } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { memorySqlite } from "../fakes/bun.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 

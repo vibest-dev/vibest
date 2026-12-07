@@ -7,9 +7,9 @@ import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
-import { harnessesLayer } from "@vibest/testkit/harnesses"
 import { ConfigProvider, Effect, Layer } from "effect"
 
+import { harnessesLayer } from "../fakes/harnesses.ts"
 import { Harness, startable } from "../src/harness.ts"
 
 describe("compareVersions", () => {
