@@ -191,6 +191,21 @@ const childrenOf = (w: World, parent: string) =>
     (r) => r.id,
   )
 
+const glmPi = async (w: World, fakeUrl?: string) => {
+  const baseUrl = process.env.VIBEST_E2E_GLM_URL
+
+  if (!process.env.FX_TCPA_KEY || !baseUrl)
+    throw new Skip(
+      "the user's Pi names no default provider and model, and FX_TCPA_KEY or VIBEST_E2E_GLM_URL is not set",
+    )
+
+  const glm = { baseUrl, api: "anthropic-messages", apiKey: "$FX_TCPA_KEY", models: ["glm-5.4"] }
+  const providers = fakeUrl === undefined ? { glm } : { glm, fake: { baseUrl: fakeUrl } }
+  const dir = await piShadow(path.join(w.root, "pi-real"), w.profile, providers, { provider: "glm", model: "glm-5.4" })
+
+  return { dir, flags: ["--provider", "glm", "--model", "glm-5.4"] }
+}
+
 export const realPi = async (w: World, fakeUrl?: string) => {
   const agent = path.join(w.home, ".pi", "agent")
 
@@ -201,8 +216,7 @@ export const realPi = async (w: World, fakeUrl?: string) => {
   const provider = settings.defaultProvider
   const model = settings.defaultModel
 
-  if (!Predicate.isString(provider) || !Predicate.isString(model))
-    throw new Skip("the user's Pi names no default provider and model")
+  if (!Predicate.isString(provider) || !Predicate.isString(model)) return glmPi(w, fakeUrl)
 
   const dir = await piShadow(
     path.join(w.root, "pi-real"),
