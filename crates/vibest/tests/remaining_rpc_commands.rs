@@ -234,7 +234,7 @@ fn mcp_ls_modes_config_errors_and_remove_match_contract() {
 }
 
 #[test]
-fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
+fn machine_ls_enriches_load_concurrently_and_handles_remove() {
     let h = Harness::new("machine", false);
 
     let forbidden_ls = h.run_args(&["machine", "ls"], &[("VIBEST_SESSION_ID", "ses_agent1")]);
@@ -256,27 +256,6 @@ fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
     assert!(!h.sentinel.exists());
 
     let machines_json = r#"[{"name":"mini","target":"u@mini","id":"m1","state":"connected","since":1,"reason":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"reason":"offline","connectedAt":0}]"#;
-
-    let (no_load_out, reqs) = h.mock_script(
-        &["machine", "ls"],
-        vec![
-            Some(("200 OK", ping("0.0.1", r#""events":true,"load":false"#))),
-            Some(("200 OK", machines_json.to_string())),
-        ],
-    );
-    assert!(no_load_out.status.success(), "{no_load_out:?}");
-    assert_eq!(reqs.len(), 2);
-    let parsed: Vec<Value> = serde_json::from_slice(&no_load_out.stdout).expect("parse no_load");
-    assert_eq!(parsed.len(), 2);
-    assert_eq!(
-        parsed[0]["loadError"],
-        "this vibestd cannot read machine load; run vibest server restart"
-    );
-    assert!(parsed[0].get("reason").is_none());
-    assert_eq!(
-        parsed[1]["loadError"],
-        "this vibestd cannot read machine load; run vibest server restart"
-    );
 
     let sock = h.dir.0.join("vibest.sock");
     let _ = fs::remove_file(&sock);

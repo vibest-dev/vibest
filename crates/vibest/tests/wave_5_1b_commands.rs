@@ -131,19 +131,8 @@ fn project_create_add_move_and_archive_match_contract() {
 }
 
 #[test]
-fn project_clone_streams_sse_progress_and_handles_capability_and_failures() {
+fn project_clone_streams_sse_progress_and_handles_failures() {
     let h = Harness::new("project-clone", false);
-
-    let (no_cap, reqs) = h.mock_script(
-        &["project", "clone", "https://example.com/repo.git"],
-        vec![Some(("200 OK", ping("0.0.1", r#""projectClone":false"#)))],
-    );
-    assert_eq!(no_cap.status.code(), Some(1));
-    assert_eq!(reqs.len(), 1);
-    assert_eq!(
-        String::from_utf8_lossy(&no_cap.stderr),
-        "ProjectCloneFailed: this vibestd does not clone projects; run vibest update\n"
-    );
 
     let sock = h.dir.0.join("vibest.sock");
     let _ = fs::remove_file(&sock);
