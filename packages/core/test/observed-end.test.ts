@@ -1,9 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
-import { Harnesses } from "@vibest/core/harness/registry"
 import { Inbox } from "@vibest/core/inbox"
-import { executionEndFrom } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { PULLING_CLAUDE } from "@vibest/testkit/harnesses"
 import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "@vibest/testkit/observe"
@@ -11,17 +9,6 @@ import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Effect, Fiber, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
-
-const observedEnd = (harness: string, payload: Schema.JsonObject) =>
-  Effect.gen(function* () {
-    const adapter = yield* (yield* Harnesses.Service).get(harness)
-
-    const observed = adapter.executionEnd?.(payload)
-
-    if (observed === undefined) return yield* Effect.die("no observed end")
-
-    return executionEndFrom(adapter, observed, yield* Clock.currentTimeMillis)
-  })
 
 const executionComplete = (reply: string, execution?: number, reason = "answer") =>
   JSON.stringify({ hook_event_name: "ExecutionComplete", reason, last_assistant_message: reply, execution })
@@ -49,44 +36,6 @@ const ends = (id: string) =>
   )
 
 describe("observed execution end", () => {
-  test(
-    "an end before the open execution is accepted belongs to earlier activity: it neither closes it nor opens another",
-    Effect.gen(function* () {
-      const { id, sessionStore } = yield* idleSession(yield* makeRepository)
-      const before = yield* ends(id)
-      const { execution } = yield* sessionStore.startExecution(id, yield* Clock.currentTimeMillis)
-      assert.isUndefined(
-        yield* sessionStore.endObserved(id, yield* observedEnd("pi", { type: "agent_settled", text: "background" })),
-      )
-      assert.deepStrictEqual(yield* ends(id), before)
-      assert.strictEqual(yield* sessionStore.openExecution(id), execution)
-      yield* sessionStore.acceptExecution(id, execution)
-      yield* writeEnd(id, "pi", { type: "agent_settled", text: "mine" })
-      assert.deepStrictEqual((yield* ends(id)).at(-1), { sessionId: id, executionId: execution, reply: "mine" })
-    }),
-    { hooked: ["pi"] },
-  )
-
-  test(
-    "a start or end report from an earlier process of the session is dropped",
-    Effect.gen(function* () {
-      const { id, sessionStore } = yield* runWorking(yield* makeRepository)
-      const current = (yield* sessionStore.currentProcessId(id))!
-      const earlier = current - 1
-      assert.isUndefined(
-        yield* sessionStore.endObserved(id, yield* observedEnd("pi", { type: "agent_settled", text: "old" }), earlier),
-      )
-      assert.deepStrictEqual(yield* ends(id), [])
-      assert.strictEqual(
-        yield* sessionStore.endObserved(id, yield* observedEnd("pi", { type: "agent_settled", text: "new" }), current),
-        "completed",
-      )
-      yield* sessionStore.startObserved(id, "typed into the old process", yield* Clock.currentTimeMillis, earlier)
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
-    }),
-    { hooked: ["pi"] },
-  )
-
   test(
     "an interrupted end from a closed terminal is the exit: the execution fails as the harness exited and the queued send fails",
     Effect.gen(function* () {

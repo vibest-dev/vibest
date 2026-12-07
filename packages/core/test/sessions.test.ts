@@ -141,7 +141,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "an entry session whose harness the runtime no longer shows is ended by its check, which drops the messages waiting on it; while it moves, a check leaves it",
+    "an entry session whose harness the runtime no longer shows is ended by its check, which keeps the messages waiting on it pending; while it moves, a check leaves it",
     Effect.gen(function* () {
       const sessions = yield* Session.Service
       const sessionStore = yield* SessionStore.Service
