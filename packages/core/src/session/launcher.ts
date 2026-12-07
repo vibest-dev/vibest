@@ -195,7 +195,11 @@ export const make = Effect.gen(function* () {
   const promptChangedNotice = (promptFile: string) =>
     `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
-  const launchOf = Effect.fn("Launcher.launchOf")(function* (session: SessionRow, first?: string) {
+  const launchOf = Effect.fn("Launcher.launchOf")(function* (
+    session: SessionRow,
+    first?: string,
+    caller?: Readonly<Record<string, string>>,
+  ) {
     const input = yield* promptInputOf(session)
     const system = secrets.redact(systemPrompt(input))
     const adapter = yield* harnesses.get(harnessIdOf(session))
@@ -222,28 +226,26 @@ export const make = Effect.gen(function* () {
     if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)
       yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
+    const launchInput = {
+      worktree,
+      projectDir: layout.project(session.projectId),
+      scratchpadDir,
+      systemPromptFile,
+      provider: session.process?.provider ?? null,
+      model: session.process?.model ?? null,
+      sessionId: id,
+      resume: resumeThis,
+      pluginDir,
+      vibest,
+      env,
+    }
+
     const launch = {
       harness: adapter.id,
-      argv: PluginHarness.harnessArgv(
-        adapter,
-        {
-          worktree,
-          projectDir: layout.project(session.projectId),
-          scratchpadDir,
-          systemPromptFile,
-          provider: session.process?.provider ?? null,
-          model: session.process?.model ?? null,
-          sessionId: id,
-          resume: resumeThis,
-          pluginDir,
-          vibest,
-          env,
-        },
-        first,
-      ),
+      argv: PluginHarness.harnessArgv(adapter, launchInput, first),
       ...(first !== undefined && { prompt: first }),
       system,
-      env,
+      env: PluginHarness.harnessEnv(adapter, launchInput, caller),
     } satisfies Launch
 
     return { launch, conversation: id }
@@ -270,8 +272,12 @@ export const make = Effect.gen(function* () {
       return { failure: limitFailure(error, seen.resetAt), about: seen }
     })
 
-  const launching = Effect.fn("Launcher.launching")(function* (session: SessionRow, first?: FirstInput) {
-    const { launch: base, conversation } = yield* launchOf(session, first?.text)
+  const launching = Effect.fn("Launcher.launching")(function* (
+    session: SessionRow,
+    first?: FirstInput,
+    caller?: Readonly<Record<string, string>>,
+  ) {
+    const { launch: base, conversation } = yield* launchOf(session, first?.text, caller)
     const execution = yield* Ref.make<number | undefined>(undefined)
     let openedId: number | undefined
     const launch = (process: number | undefined) => withExecution(withProcess(base, process), openedId)
@@ -428,7 +434,6 @@ export const make = Effect.gen(function* () {
       readonly launch: (process: number | undefined) => Launch
       readonly near?: Terminal | undefined
       readonly split?: boolean | undefined
-      readonly env?: Readonly<Record<string, string>> | undefined
       readonly beforeStart?: Effect.Effect<void>
       readonly reuse?: boolean
       readonly candidate?: number
@@ -447,8 +452,7 @@ export const make = Effect.gen(function* () {
 
     if (input.beforeStart !== undefined) yield* input.beforeStart
     const started = input.candidate ?? (yield* sessionStore.currentProcessId(session.id))
-    const own = input.launch(started)
-    const launch = { ...own, env: { ...input.env, ...own.env } }
+    const launch = input.launch(started)
 
     const opening = h.open({
       project: input.project,
@@ -518,7 +522,7 @@ export const make = Effect.gen(function* () {
       const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
       const near = beside === undefined ? undefined : terminalOf(beside)?.target
       yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
-      const plan = yield* launching(session, first)
+      const plan = yield* launching(session, first, now.env)
 
       const terminal = yield* plan.starting(
         undoOnFailure(
@@ -527,7 +531,6 @@ export const make = Effect.gen(function* () {
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
-            env: now.env,
             ...(near !== undefined && { near }),
             ...(beside !== undefined && { split: true }),
             reuse: true,

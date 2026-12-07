@@ -412,7 +412,7 @@ jobs:
           - { name: agents-plugins, areas: agents plugins }
           - { name: providers, areas: providers codemode automation }
           - { name: secrets, areas: auth secrets }
-          - { name: harnesses, areas: harness integration routing agy }
+          - { name: harnesses, areas: harness integration routing agy opencode }
           - { name: update-restart, areas: update restart }
           - { name: server-project, areas: server project }
     steps:

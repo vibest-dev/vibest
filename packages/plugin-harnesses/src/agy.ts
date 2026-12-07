@@ -160,7 +160,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   delivery: "typed",
   ownSessionId: false,
   systemPromptInPrompt: true,
-  interruptKey: "esc",
+  interruptKeys: ["esc"],
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,

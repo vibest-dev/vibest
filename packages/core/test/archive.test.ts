@@ -352,7 +352,7 @@ describe.concurrent("vibest archive: process proof", () => {
       assert.deepInclude(out, { processes: "exited", pane: "closed" })
       assert.include(
         out.reasons.join("\n"),
-        "it did not stop within 10s of the interrupt key; its terminal closed anyway",
+        "it did not stop within 10s of the interrupt keys; its terminal closed anyway",
       )
       assert.isFalse(HashMap.has(yield* herdr.panes, pane))
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))

@@ -4,7 +4,7 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { expect, type World } from "../world.ts"
 
-const HARNESSES = ["claude", "pi", "agy", "grok"] as const
+const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
 type Listed = { harness: string; binary: string; available: boolean; error: string | null }
 
@@ -16,11 +16,11 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H8",
     title:
-      "agy and grok are loaded by default: with no plugin configured, `harness ls` lists agy and grok; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
+      "agy, grok and opencode are loaded by default: with no plugin configured, `harness ls` lists agy, grok and opencode; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
     run: async (w) => {
       const all = await listed(w)
       expect(
-        ["agy", "grok"].every((h) => all.some((e) => e.harness === h)),
+        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.harness === h)),
         `entries: ${JSON.stringify(all)}`,
       )
       await w.stopServer()
@@ -34,12 +34,12 @@ const checks: ReadonlyArray<Check> = [
       try {
         const plugins = await w.activePlugins({ env })
         expect(
-          ["vibest.harness-agy", "vibest.harness-grok"].every((id) => plugins.includes(id)),
+          ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
         const missing = await w.json<Array<Listed>>(["harness", "ls"], { env, timeoutMs: 120_000 })
 
-        for (const id of ["agy", "grok"]) {
+        for (const id of ["agy", "grok", "opencode"]) {
           const entry = missing.find((e) => e.harness === id)
           expect(
             entry !== undefined && !entry.available && !!entry.error?.includes("not on PATH"),
