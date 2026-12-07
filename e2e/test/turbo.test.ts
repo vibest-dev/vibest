@@ -64,3 +64,41 @@ test("the agy and grok build keys hold the shared harness file writer", () => {
   expect(Object.keys(task("@vibest/harness-agy#build").inputs)).toContain("../../tools/harness-files.ts")
   expect(Object.keys(task("@vibest/harness-grok#build").inputs)).toContain("../../tools/harness-files.ts")
 })
+
+const lintedDirectories = () => {
+  const lintText = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "lint", "--dry=json"], {
+    cwd: root,
+  }).stdout.toString()
+
+  const lint: { tasks: ReadonlyArray<{ package: string; directory: string; command: string }> } = JSON.parse(
+    lintText.slice(lintText.indexOf("{")),
+  )
+
+  return lint.tasks
+    .filter((each) => each.package !== "//" && each.command !== "<NONEXISTENT>")
+    .map((each) => `${each.directory}/`)
+}
+
+const skippedByLintRoot = () => {
+  const scripts: Record<string, string> = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts
+
+  return [...scripts["lint:root"]!.matchAll(/--ignore-pattern '([^']+)\/\*\*'/g)].map((match) => `${match[1]!}/`)
+}
+
+test("every file lint:root skips is linted by its workspace package's lint task", () => {
+  const linted = lintedDirectories()
+  const skipped = skippedByLintRoot()
+
+  expect(skipped.length).toBeGreaterThan(0)
+
+  const files = Bun.spawnSync(["git", "ls-files", "*.[jt]s", "*.[cm][jt]s", "*.[jt]sx"], { cwd: root })
+    .stdout.toString()
+    .trim()
+    .split("\n")
+
+  expect(
+    files.filter(
+      (file) => skipped.some((prefix) => file.startsWith(prefix)) && !linted.some((prefix) => file.startsWith(prefix)),
+    ),
+  ).toEqual([])
+})
