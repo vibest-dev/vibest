@@ -24,7 +24,6 @@ import { Harness, startableOptions } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
-import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
@@ -83,7 +82,6 @@ const firstStart = new LaunchFailed({
 
 const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
-  const projectStore = yield* ProjectStore.Service
   const bus = yield* Bus.Service
   const runtimes = yield* Runtimes.Service
   const plugins = yield* Plugins.Service
@@ -401,8 +399,6 @@ const make = Effect.gen(function* () {
                   Effect.uninterruptible,
                 )
 
-              yield* projectStore.setArchived(id, false)
-
               yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
               return { ...claimed, runtime: runtimeEnv(rt.id, pane) }
@@ -528,8 +524,6 @@ const make = Effect.gen(function* () {
                 ),
               )
 
-              yield* projectStore.setArchived(projectId, false)
-
               claimed = { ...saved, runtime: runtimeEnv(rt.id, terminal) }
 
               return claimed
@@ -587,7 +581,6 @@ export const node = LayerNode.make({
     Agents.node,
     Bus.node,
     SessionStore.node,
-    ProjectStore.node,
     Harness.node,
     Harnesses.node,
     Launcher.node,

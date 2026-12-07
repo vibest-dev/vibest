@@ -144,7 +144,6 @@ export const make = Effect.gen(function* () {
   const admission = yield* Admission.Service
   const handoffPort = yield* HandoffPort.Service
   const issueStore = yield* IssueStore.Service
-  const projectStore = yield* ProjectStore.Service
   const { transaction } = yield* Bus.Service
   const remoteStore = yield* RemoteStore.Service
   const secrets = yield* Secret.Service
@@ -483,8 +482,6 @@ export const make = Effect.gen(function* () {
                         links: { from: fromLinks, to: toLinks, with: withLinks },
                       })
 
-                      if (inserted === true) yield* projectStore.setArchived(input.projectId, false)
-
                       if (inserted === true && boundIssue !== undefined)
                         yield* issueStore
                           .update(
@@ -603,8 +600,6 @@ export const make = Effect.gen(function* () {
             links: { from: fromLinks, to: toLinks, with: withLinks },
             away: { machine: input.machine, remote: input.remote, start: input.start },
           })
-
-          if (inserted === true) yield* projectStore.setArchived(input.projectId, false)
 
           if (inserted === true && boundIssue !== undefined)
             yield* issueStore

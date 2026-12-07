@@ -1,7 +1,17 @@
+import { ProjectEvent } from "@vibest/schema/project-event"
 import { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
+import type { Bus } from "../bus.ts"
 import type { RepositoryRow } from "../database/rows.ts"
+
+export const unarchive = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], projectId: string) =>
+  Effect.gen(function* () {
+    const [row] = yield* sql<{ archivedAt: number | null }>`SELECT archived_at FROM project WHERE id = ${projectId}`
+
+    if (row === undefined || row.archivedAt === null) return
+    yield* publish(ProjectEvent.Unarchived, { projectId })
+  })
 
 export const repositoriesOf = (repositories: ReadonlyArray<RepositoryRow>) =>
   repositories.map((r) => ({ path: r.path, ...(r.remote && { remote: r.remote }) }))

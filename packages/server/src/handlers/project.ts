@@ -97,6 +97,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
             return yield* new Forbidden({ method: "project.open", message: "project.open needs directory" })
 
           const opened = yield* resolveProject(projectStore, yield* atProject(target))
+          yield* projectStore.setArchived(opened.id, false)
 
           return { projectId: opened.id, directory: opened.directory }
         }),

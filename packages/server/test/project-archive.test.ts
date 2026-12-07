@@ -25,7 +25,7 @@ const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Ex
 
 describe("project archive", () => {
   test(
-    "archiving hides the project but keeps its folder; opening it again does not bring it back",
+    "archiving hides the project but keeps its folder; opening it again brings it back",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const layout = yield* Layout
@@ -46,8 +46,7 @@ describe("project archive", () => {
       assert.strictEqual(yield* fs.readFileString(`${folder}/notes.md`), "kept\n")
 
       assert.strictEqual((yield* cli["server.project"]["project.open"]({ payload: {} })).projectId, projectId)
-      assert.deepStrictEqual(yield* listed(cli, false), [])
-      assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
+      assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
       yield* cli["server.project"]["project.archive"]({ payload: { project: projectId.slice(0, 12) } })
       assert.deepStrictEqual(yield* listed(cli, false), [])

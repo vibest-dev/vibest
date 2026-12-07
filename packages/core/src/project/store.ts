@@ -7,7 +7,7 @@ import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { type RepositoryRow } from "../database/rows.ts"
 import { Projectors } from "../reactor.ts"
-import { projectSql, repositoriesOf } from "./sql.ts"
+import { projectSql, repositoriesOf, unarchive } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
 
@@ -101,14 +101,16 @@ export const make = Effect.gen(function* () {
 
     setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>
       tx(
-        Effect.gen(function* () {
-          const [row] = yield* sql<{
-            archivedAt: number | null
-          }>`SELECT archived_at FROM project WHERE id = ${projectId}`
+        archived
+          ? Effect.gen(function* () {
+              const [row] = yield* sql<{
+                archivedAt: number | null
+              }>`SELECT archived_at FROM project WHERE id = ${projectId}`
 
-          if (row === undefined || (row.archivedAt !== null) === archived) return
-          yield* publish(archived ? ProjectEvent.Archived : ProjectEvent.Unarchived, { projectId })
-        }),
+              if (row === undefined || row.archivedAt !== null) return
+              yield* publish(ProjectEvent.Archived, { projectId })
+            })
+          : unarchive(sql, publish, projectId),
       ).pipe(Effect.orDie),
     ),
 
