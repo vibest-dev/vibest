@@ -4,8 +4,8 @@
   --edge: #d5dbe4;
   --text: #121720;
   --mute: #566173;
-  --thread: #d2601a;
-  --thread-soft: rgba(210, 96, 26, 0.12);
+  --thread: #b4500f;
+  --thread-soft: rgba(180, 80, 15, 0.1);
   --sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
 }
@@ -39,4 +39,19 @@
   --vp-c-brand-soft: var(--thread-soft);
   --vp-code-block-bg: var(--glass);
   --vp-home-hero-name-color: var(--text);
+}
+
+::selection {
+  background: var(--thread);
+  color: var(--studio);
+}
+
+html {
+  caret-color: var(--thread);
+  scrollbar-color: var(--edge) var(--studio);
+}
+
+:focus-visible {
+  outline: 2px solid var(--thread);
+  outline-offset: 3px;
 }

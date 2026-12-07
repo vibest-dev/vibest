@@ -35,6 +35,7 @@ export default defineConfig({
   srcExclude: excluded.map((folder) => `${folder}/**`),
   outDir: "dist",
   cleanUrls: true,
+  appearance: "dark",
   lastUpdated: false,
   head: [["meta", { name: "theme-color", content: "#0E1218" }]],
   markdown: {
