@@ -289,8 +289,10 @@ const fullIntegration = (runtime: Runtime): Check => ({
       await wait("the failed execution", 5, 180_000)
       const failed = o.executions(id)[4]!
       expect(failed.outcome === "failed" && (failed.failure ?? "") !== "", `failure: ${shown(o, id)}`)
+
       const failedRequest =
         o.model.requests.findLast((m) => text(m[0]).includes("OpenCode") && lastUser(m).includes("oc-fail")) ?? []
+
       expect(
         failedRequest.some((m) => m.role === "user" && text(m).includes("oc-hold")),
         `the interrupted message left OpenCode's history: ${JSON.stringify(failedRequest.map(text))}`,
