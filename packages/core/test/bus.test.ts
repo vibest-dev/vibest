@@ -10,6 +10,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Exit, Fiber, Layer, PubSub, Stream } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 const P = "11111111-1111-4111-8111-111111111111"
 const OTHER_PROJECT = "22222222-2222-4222-8222-222222222222"
@@ -875,6 +876,46 @@ describe("bus", () => {
       const started = (yield* published).find((event) => event.type === "process.started")!
       assert.strictEqual(JSON.stringify((started as DurableEventOf<"process.started">).data.routing), stored)
       assert.strictEqual(yield* replayDifference(sql), undefined)
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect(
+    "events stamped by the clock are strictly later than the one before, even when the clock stands or steps back",
+    () =>
+      Effect.gen(function* () {
+        const { bus, sql } = yield* ledger
+        yield* TestClock.setTime(1000)
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        yield* TestClock.setTime(900)
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        yield* TestClock.setTime(2000)
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" }, { at: 50 })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        assert.deepStrictEqual(
+          (yield* rowsOf<{ created: number }>(sql, "SELECT created FROM event ORDER BY position")).map(
+            (row) => row.created,
+          ),
+          [1000, 1001, 1002, 2000, 50, 2001],
+        )
+      }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("a restarted bus stamps after the last event in the ledger", () =>
+    Effect.gen(function* () {
+      const { bus, sql } = yield* ledger
+      yield* TestClock.setTime(5000)
+      yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+      yield* TestClock.setTime(4000)
+      const restarted = yield* Bus.Service.pipe(Effect.provide(Layer.fresh(Projectors.replay)))
+      yield* restarted.publish(MachineEvent.Connected, { name: "mb" })
+      assert.deepStrictEqual(
+        (yield* rowsOf<{ created: number }>(sql, "SELECT created FROM event ORDER BY position")).map(
+          (row) => row.created,
+        ),
+        [5000, 5001],
+      )
     }).pipe(Effect.provide(memory())),
   )
 
