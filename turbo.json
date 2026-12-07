@@ -3,6 +3,7 @@
   "cacheMaxAge": "5d",
   "cacheMaxSize": "20GB",
   "concurrency": "2",
+  "remoteCache": { "signature": true },
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
