@@ -10,7 +10,7 @@
     "lint": "oxlint .",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "turbo run typecheck && pnpm run lint",
+    "typecheck": "turbo run typecheck && pnpm run lint && bun packages/protocol/script/compat.ts",
     "test": "turbo run test --concurrency=50% && bun ./node_modules/vitest/vitest.mjs run tools/oxlint tools/eval && bun test e2e/test",
     "rust:fmt": "cargo fmt --all -- --check",
     "rust:lint": "cargo clippy --workspace --all-targets --all-features -- -D warnings",
