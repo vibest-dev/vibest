@@ -1,6 +1,12 @@
 import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
-import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import type {
+  ProjectSnapshot,
+  VibestAttention,
+  VibestIssue,
+  VibestIssueStatus,
+  VibestProjectInfo,
+} from "../../shared/vibest-source.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
@@ -12,6 +18,8 @@ export interface ProjectBundle {
   readonly issues: readonly VibestIssue[]
   readonly issuesNote: string
   readonly attention: readonly VibestAttention[]
+  readonly info: VibestProjectInfo | null
+  readonly notes: string | null
   readonly loadedAt: number
 }
 
@@ -20,6 +28,8 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   loading: false,
   issues: snap.issues,
   attention: snap.attention,
+  info: snap.info,
+  notes: snap.notes,
   issuesNote: "",
   loadedAt: now,
 })

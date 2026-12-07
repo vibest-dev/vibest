@@ -84,11 +84,13 @@ that value. It carries projects, sessions and machines, including other machines
 mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
-The Agents panel reads the shown project's issues and attention items with `vibest issue ls` and `vibest attention ls`
-in the project's directory, when the shown project changes or a `Project` event for it arrives (issue and attention
-changes produce one). vibestd's interface server does not serve `issue.list`, `attention.list`, `attention.resolve`
-or `project.info` yet, which is why these go through the CLI, and why Notes and artifact links say they are not
-available.
+The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
+`project.info`) from vibestd's interface server, naming the project by its directory, when the shown project changes,
+its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go
+through `attention.reply` and `attention.resolve` the same way. Notes renders the project's `notes.md`, and an
+issue's artifact opens in the Files panel. A project on another machine has no directory here, so these panels say they
+are not available for it. Archived projects never reach the interface (`Watch` leaves them out), so these calls,
+which would un-archive a project named by directory, are never sent for one.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its

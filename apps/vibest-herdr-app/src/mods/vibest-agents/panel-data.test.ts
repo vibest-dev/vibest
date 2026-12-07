@@ -170,23 +170,26 @@ describe("reloading a project's issues", () => {
     issues: [],
     issuesNote: "",
     attention: [],
+    info: null,
+    notes: null,
     loadedAt: 0,
   }
 
   it("keeps the shown attention when a reply fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [item] }, 5)
+    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
     const failed = failedBundle(shown, "attention a1 is already resolved")
 
     expect([failed.attention, failed.issuesNote]).toEqual([[item], "attention a1 is already resolved"])
   })
 
-  it("keeps the shown issues and attention when a reload or a Dismiss fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [issue], attention: [item] }, 5)
+  it("keeps the shown issues, attention and notes when a reload or a Dismiss fails, and says why", () => {
+    const shown = loadedBundle(empty, { issues: [issue], attention: [item], info: null, notes: "# Notes" }, 5)
     const failed = failedBundle({ ...shown, loading: true }, "vibest: timed out")
 
-    expect([failed.issues, failed.attention, failed.issuesNote, failed.loading]).toEqual([
+    expect([failed.issues, failed.attention, failed.notes, failed.issuesNote, failed.loading]).toEqual([
       [issue],
       [item],
+      "# Notes",
       "vibest: timed out",
       false,
     ])

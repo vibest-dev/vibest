@@ -1,6 +1,7 @@
 import { h_flex, Input, type InputState, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, image, type KeyEvent, svg } from "gpui-kit"
 
+import { markdownView } from "../../shared/file-editor.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
 import { COMPACT_ROW, PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
@@ -46,7 +47,13 @@ export interface InspectorUi {
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
   dismissAttention(id: string, cx: Context): void
+  openArtifact(path: string): void
 }
+
+const ELSEWHERE = "Issues, attention and notes are not available for a project on another machine."
+
+const paneText = (t: Theme, text: string): Element =>
+  div().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(TEXT()).text_color(t.muted).child(text)
 
 export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | null): Selected | null => {
   const [first] = groups
@@ -297,7 +304,13 @@ const attentionCard = (
     )
 }
 
-const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined): Element => {
+const issueRow = (
+  t: Theme,
+  issue: VibestIssue,
+  group: ProjectGroup | undefined,
+  artifacts: string | null,
+  ui: InspectorUi,
+): Element => {
   const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
 
   return v_flex()
@@ -342,9 +355,17 @@ const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined)
             }),
           )
           .children(
-            issue.artifacts.map((ref, idx) =>
-              chipButton(t, `issue-art-${issue.id}-${idx}`, artifactRelPath(ref) ?? ref, "file-text", null),
-            ),
+            issue.artifacts.map((ref, idx) => {
+              const rel = artifactRelPath(ref)
+
+              return chipButton(
+                t,
+                `issue-art-${issue.id}-${idx}`,
+                rel ?? ref,
+                "file-text",
+                rel === null || artifacts === null ? null : () => ui.openArtifact(`${artifacts}/${rel}`),
+              )
+            }),
           ),
       ),
     )
@@ -387,7 +408,13 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     )
 }
 
-const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
+const issueSection = (
+  t: Theme,
+  g: IssueGroup,
+  group: ProjectGroup | undefined,
+  artifacts: string | null,
+  ui: InspectorUi,
+): Element => {
   const open = isClosedIssue(g.status) === ui.flipped.has(g.status)
 
   return v_flex()
@@ -418,7 +445,7 @@ const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, 
         )
         .child(String(g.issues.length)),
     )
-    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group))))
+    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group, artifacts, ui))))
 }
 
 const issuesBody = (
@@ -428,14 +455,9 @@ const issuesBody = (
   bundle: ProjectBundle | null,
   ui: InspectorUi,
 ): Element => {
-  if (!group || !member) {
-    return div()
-      .px(PANE_TEXT_X)
-      .py(PANE_TEXT_Y)
-      .text_size(TEXT())
-      .text_color(t.muted)
-      .child("No vibest project selected.")
-  }
+  if (!group || !member) return paneText(t, "No vibest project selected.")
+
+  if (member.machine !== LOCAL) return paneText(t, ELSEWHERE)
 
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
@@ -480,16 +502,20 @@ const issuesBody = (
     .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
       el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
     )
-    .children(groups.map((g) => issueSection(t, g, group, ui)))
+    .children(groups.map((g) => issueSection(t, g, group, bundle?.info?.artifacts ?? null, ui)))
 }
 
-const notesBody = (t: Theme): Element =>
-  div()
-    .px(PANE_TEXT_X)
-    .py(PANE_TEXT_Y)
-    .text_size(TEXT())
-    .text_color(t.muted)
-    .child("Project notes are not available in this panel yet.")
+const notesBody = (t: Theme, member: MachineMember | null, bundle: ProjectBundle | null): Element => {
+  if (!member) return paneText(t, "No vibest project selected.")
+
+  if (member.machine !== LOCAL) return paneText(t, ELSEWHERE)
+
+  if (bundle?.notes) return markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground)
+
+  if (!bundle || bundle.loadedAt === 0) return paneText(t, bundle?.issuesNote || "Loading…")
+
+  return paneText(t, "No notes yet.")
+}
 
 const inspectorBody = (
   t: Theme,
@@ -506,7 +532,7 @@ const inspectorBody = (
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "notes":
-      return notesBody(t)
+      return notesBody(t, member, bundle)
   }
 }
 
