@@ -84,9 +84,10 @@ const build = async (commit: string, version: string, into: string) => {
   const env = buildEnv()
 
   try {
+    await fs.mkdir(source)
     await ensureCommit(commit)
-    await run(checkout, ["git", "clone", "--quiet", "--shared", "--no-checkout", checkout, source], env)
-    await run(source, ["git", "checkout", "--quiet", "--detach", commit], env)
+    await run(checkout, ["sh", "-c", 'git archive "$1" | tar -x -C "$2"', "sh", commit, source], env)
+    await run(source, ["sh", "-c", "git init --quiet && git add --all"], env)
     await run(source, ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], env)
     await setVersion(source, version)
     await run(source, ["pnpm", "run", "build"], env)
