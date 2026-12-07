@@ -1,0 +1,102 @@
+export interface TurnReply {
+  readonly id: string
+  readonly created: number
+  readonly reply: string
+}
+
+const TURN_ENDED = new Set([
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+  "session.execution.unresolved",
+])
+
+export interface SessionEvent {
+  readonly id?: string
+  readonly type?: string
+  readonly created?: number
+  readonly data?: { readonly reply?: string | null } | null
+}
+
+export const turnReplyOf = (event: SessionEvent | null): TurnReply | null => {
+  const reply = event?.data?.reply ?? ""
+
+  if (!TURN_ENDED.has(event?.type ?? "") || reply.trim() === "") return null
+
+  return { id: event?.id ?? "", created: event?.created ?? 0, reply }
+}
+
+export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
+  replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)
+
+const READ_KEEP = 400
+
+export const markRead = (read: readonly string[], ids: readonly string[]): string[] =>
+  [...new Set([...read, ...ids])].slice(-READ_KEEP)
+
+export type FeedRow =
+  | { readonly kind: "reply"; readonly reply: TurnReply; readonly read: boolean }
+  | { readonly kind: "read"; readonly key: string; readonly replies: readonly TurnReply[]; readonly open: boolean }
+
+export const searchReplies = (replies: readonly TurnReply[], query: string): TurnReply[] => {
+  const wanted = query.trim().toLowerCase()
+
+  return wanted === "" ? [...replies] : replies.filter((reply) => reply.reply.toLowerCase().includes(wanted))
+}
+
+export const replyLine = (reply: string, query: string): string => {
+  const wanted = query.trim().toLowerCase()
+  const lines = reply.split("\n").filter((line) => line.trim() !== "")
+  const line = (wanted === "" ? undefined : lines.find((each) => each.toLowerCase().includes(wanted))) ?? lines[0] ?? ""
+
+  return line.replaceAll(/[*`#>_]/g, "").trim()
+}
+
+const DAY = 24 * 60 * 60_000
+const two = (value: number): string => String(value).padStart(2, "0")
+
+export const replyTime = (created: number, now: number): string => {
+  const minutes = Math.floor(Math.max(0, now - created) / 60_000)
+
+  if (now - created >= DAY) {
+    const at = new Date(created)
+    const year = at.getFullYear() === new Date(now).getFullYear() ? "" : `${at.getFullYear()}-`
+
+    return `${year}${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`
+  }
+
+  if (minutes < 1) return "now"
+
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h`
+}
+
+export const feedRows = (
+  replies: readonly TurnReply[],
+  read: ReadonlySet<string>,
+  openRuns: ReadonlySet<string>,
+): FeedRow[] => {
+  const rows: FeedRow[] = []
+  let run: TurnReply[] = []
+
+  const flush = (): void => {
+    const [first] = run
+
+    if (first !== undefined && run.length === 1) rows.push({ kind: "reply", reply: first, read: true })
+    else if (first !== undefined) rows.push({ kind: "read", key: first.id, replies: run, open: openRuns.has(first.id) })
+
+    run = []
+  }
+
+  for (const reply of replies) {
+    if (read.has(reply.id)) {
+      run.push(reply)
+    } else {
+      flush()
+      rows.push({ kind: "reply", reply, read: false })
+    }
+  }
+
+  flush()
+
+  return rows
+}

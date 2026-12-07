@@ -5,12 +5,21 @@ import { checking, nextCommand, panes } from "herdr"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { closeActivePanelTab, inspectorTab, publishBadges } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
-import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
+import { focusedProjectTarget } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
-import { activeProjectMember, failedBundle, type InspectorTab, loadedBundle, type ProjectBundle } from "./panel-data.ts"
-import { type InspectorUi, inspectorBadges, inspectorView, shownGroup } from "./view.ts"
+import { viewState } from "../../shared/view-state.ts"
+import type { InspectorUi } from "./inspector-types.ts"
+import {
+  activeProjectMember,
+  failedBundle,
+  type InspectorTab,
+  type IssuesView,
+  loadedBundle,
+  type ProjectBundle,
+} from "./panel-data.ts"
+import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
 
@@ -33,6 +42,7 @@ export default class Agents extends View {
   cx: AsyncContext
   tab: InspectorTab
   flipped: Set<string>
+  issuesView: IssuesView
   replyingId: string | null
   replySending: boolean
   replyInput: InputState
@@ -52,6 +62,7 @@ export default class Agents extends View {
     this.inputFocused = false
     this.tab = inspectorTab()
     this.flipped = new Set()
+    this.issuesView = viewState.issuesView.get()
     this.replyingId = null
     this.replySending = false
     this.bundles = new Map()
@@ -197,7 +208,7 @@ export default class Agents extends View {
 
   followTabs(member: MachineMember | null): void {
     const tab = inspectorTab()
-    const opened = tab !== this.tab && tab !== "agents"
+    const opened = tab !== this.tab
 
     this.tab = tab
 
@@ -208,13 +219,8 @@ export default class Agents extends View {
     const state = this.feed.state
     const groups = projectGroups(state)
     const chosen = shownGroup(groups, selected(groups))
-    const focusedTarget = checking() ? null : focusedProjectTarget(readProjectTabs(), groups, state.sessions, panes())
-
-    const fallbackMachine = focusedTarget
-      ? focusedTarget.kind === "session"
-        ? focusedTarget.session.machine
-        : focusedTarget.entry.machine
-      : null
+    const focusedTarget = checking() ? null : focusedProjectTarget(groups, state.sessions, panes())
+    const fallbackMachine = focusedTarget ? focusedTarget.session.machine : null
 
     const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallbackMachine)
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
@@ -247,7 +253,14 @@ export default class Agents extends View {
 
     const ui: InspectorUi = {
       tab: this.tab,
+      now: this.now,
       flipped: this.flipped,
+      issuesView: this.issuesView,
+      toggleIssuesView: (cx) => {
+        this.issuesView = this.issuesView === "board" ? "list" : "board"
+        viewState.issuesView.set(this.issuesView)
+        cx.notify()
+      },
       replyingId: this.replyingId,
       replySending: this.replySending,
       replyInput: this.replyInput,

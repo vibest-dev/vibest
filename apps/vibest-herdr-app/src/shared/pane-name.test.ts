@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { shortFolder } from "./header.ts"
+import { shortFolder } from "./pane-name.ts"
 
 describe("shortFolder", () => {
   it("writes the home folder as ~", () => {

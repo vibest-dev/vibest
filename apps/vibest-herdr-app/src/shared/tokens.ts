@@ -1,0 +1,41 @@
+import type { Color, div } from "gpui-kit"
+
+import type { Theme } from "./theme-colors.ts"
+
+type Box = ReturnType<typeof div>
+
+export const RADIUS = 8
+export const RADIUS_SMALL = 4
+export const CLEAR = "#00000000"
+
+export const PANEL_INSET = 8
+export const CARD_INSET_X = 12
+export const CARD_INSET_Y = 6
+export const CARD_INSET_ACTION = 4
+export const CONTROL_INSET_X = 8
+export const TAG_INSET_X = 6
+
+export const SECTION_GAP = 8
+export const CARD_STACK_GAP = 4
+export const CARD_PART_GAP = 4
+export const INLINE_GAP = 8
+export const INLINE_GAP_TIGHT = 4
+
+export const ROW_HEIGHT = 24
+export const HEADING_HEIGHT = 28
+export const CARD_ROW_HEIGHT = 36
+export const TAG_HEIGHT = 20
+export const COLUMN_WIDTH = 280
+
+export const hoverFill = (t: Theme): Color => `${t.border}80`
+
+export const raisedSurface = (t: Theme, el: Box): Box =>
+  el.rounded(RADIUS).border(1).border_color(t.border).bg(t.selected)
+
+export const quietSurface = (t: Theme, el: Box): Box =>
+  el
+    .rounded(RADIUS)
+    .border(1)
+    .border_color(CLEAR)
+    .bg(t.hover)
+    .hover((s) => s.bg(hoverFill(t)).border_color(t.border))

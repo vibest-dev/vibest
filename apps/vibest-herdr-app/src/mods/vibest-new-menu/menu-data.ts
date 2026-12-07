@@ -42,7 +42,7 @@ export const menuHarnessRows = (choices: readonly HarnessChoice[], known: readon
       icon: visual.icon,
       tint: visual.tint,
       enabled,
-      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : choice.problem || "unavailable",
+      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : "unavailable",
     }
   })
 }
@@ -88,7 +88,7 @@ export const nextMenuHover = (
 export const MENU_MAX_HEIGHT = 540
 
 export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
-  const base = 14 + 31 + 28 + (hasMachinePicker ? 45 : 0)
+  const base = 14 + 24 + (hasMachinePicker ? 45 : 0)
   const list = Math.max(1, rowCount) * 31
 
   return Math.min(MENU_MAX_HEIGHT, base + list)

@@ -5,6 +5,7 @@ import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
 import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
+import { addTurnReply, type SessionEvent, type TurnReply, turnReplyOf } from "./turn-replies.ts"
 import { LOCAL, type VibestState } from "./vibest-model.ts"
 import { applyFrame, emptyState } from "./watch-state.ts"
 
@@ -68,7 +69,17 @@ interface ArchiveProjectParams {
   readonly force?: boolean
 }
 
-type CallBody = LaunchParams | SeenParams | ReplyAttentionParams | ResolveAttentionParams | ArchiveProjectParams
+interface SendParams {
+  readonly message: string
+}
+
+type CallBody =
+  | LaunchParams
+  | SeenParams
+  | ReplyAttentionParams
+  | ResolveAttentionParams
+  | ArchiveProjectParams
+  | SendParams
 
 export type VibestIssueStatus = "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "canceled"
 
@@ -168,6 +179,10 @@ const call = async <T>(
 export const launch = async (params: LaunchParams, machine: string): Promise<string | null> =>
   (await call<Launched>("POST", "/api/session/launch", params, machine))?.sessionId ?? null
 
+export const sendMessage = async (id: string, message: string, machine: string): Promise<void> => {
+  await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, { message }, machine)
+}
+
 export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
 }
@@ -186,6 +201,8 @@ export const archiveProject = async (projectId: string, machine: string, force =
   await call<object>("POST", "/api/project/archive", body, machine)
 }
 
+export const NOT_CONNECTED = "Not connected to vibest"
+
 const VIBEST = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH" exec vibest "$@"'
 
 const cli = async <T>(args: string[], directory: string, machine: string): Promise<T | null> => {
@@ -201,6 +218,13 @@ const cli = async <T>(args: string[], directory: string, machine: string): Promi
 
   return text === "" ? null : JSON.parse(text)
 }
+
+interface AddedProject {
+  readonly projectId: string
+}
+
+export const addProject = async (directory: string): Promise<string | null> =>
+  (await cli<AddedProject>(["project", "add"], directory, LOCAL))?.projectId ?? null
 
 export const replyAttention = async (
   directory: string,
@@ -260,9 +284,7 @@ export class VibestFeed {
 
   follow(cx: AsyncContext): void {
     cx.spawn(async (task) => {
-      await this.watch(task).catch((error: Error) =>
-        this.set(task, { ...this.state, note: `vibestd: ${error.message}` }),
-      )
+      await this.watch(task).catch(() => this.set(task, { ...this.state, note: NOT_CONNECTED }))
       task.timer.after(RETRY_MS, (again) => this.follow(again))
     })
   }
@@ -276,7 +298,7 @@ export class VibestFeed {
   async watch(cx: AsyncContext): Promise<void> {
     const d = await daemon()
 
-    if (!d) return this.set(cx, { ...this.state, note: "vibestd is not running" })
+    if (!d) return this.set(cx, { ...this.state, note: NOT_CONNECTED })
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()
@@ -291,7 +313,7 @@ export class VibestFeed {
         if (bytes === null) {
           if (sse.status !== 200) throw new Error(sse.refusal())
 
-          return this.set(cx, { ...this.state, note: "vibestd ended the watch, reconnecting…" })
+          return this.set(cx, { ...this.state, note: "Reconnecting to vibest…" })
         }
 
         const frames = sse.push(bytes)
@@ -304,6 +326,63 @@ export class VibestFeed {
         }
 
         if (frames.some((frame) => frame.error)) return
+      }
+    } finally {
+      socket.close()
+    }
+  }
+}
+
+export class TurnReplies {
+  replies: readonly TurnReply[] = []
+  following: string | null = null
+
+  follow(sessionId: string | null, cx: AsyncContext): void {
+    if (sessionId === this.following) return
+
+    this.following = sessionId
+    this.replies = []
+
+    if (sessionId !== null) this.start(sessionId, cx)
+  }
+
+  start(sessionId: string, cx: AsyncContext): void {
+    cx.spawn(async (task) => {
+      await this.read(sessionId, task).catch((): undefined => undefined)
+
+      if (this.following === sessionId) task.timer.after(RETRY_MS, (again) => this.start(sessionId, again))
+    })
+  }
+
+  async read(sessionId: string, cx: AsyncContext): Promise<void> {
+    const d = await daemon()
+
+    if (!d) return
+
+    const socket = await net.connect("127.0.0.1", d.port)
+    const sse = new SseResponse()
+    const headers = Object.entries({ ...auth(d), "vibest-caller": "cli" }).map(([k, v]) => `${k}: ${v}\r\n`)
+    const path = `/api/event?session=${encodeURIComponent(sessionId)}&follow=true`
+
+    await socket.write(`GET ${path} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`)
+
+    try {
+      for (;;) {
+        const bytes = await socket.read()
+
+        if (bytes === null || this.following !== sessionId) return
+
+        const found = sse.messages(bytes).flatMap((body): TurnReply[] => {
+          const event: SessionEvent = JSON.parse(body)
+          const reply = turnReplyOf(event)
+
+          return reply === null ? [] : [reply]
+        })
+
+        if (found.length > 0) {
+          this.replies = found.reduce(addTurnReply, this.replies)
+          cx.notify()
+        }
       }
     } finally {
       socket.close()

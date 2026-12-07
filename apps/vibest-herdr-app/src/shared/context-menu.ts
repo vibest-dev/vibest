@@ -31,12 +31,13 @@ import {
 import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
-import { closeCurrentProjectTab, openProjectNewMenu, requestNewTerminal, showTabs } from "./session-ui.ts"
-import type { VibestSession } from "./vibest-model.ts"
+import { closeCurrentProjectTab, openProjectNewMenu, showTabs } from "./session-ui.ts"
+import { LOCAL, type VibestSession } from "./vibest-model.ts"
+import { SIGNAL } from "./view-state-slots.ts"
 
-const CONTEXT_ACTION_KEY = "vibest.context-action"
-const FILES_ACTION_KEY = "vibest.files-action"
-const ARCHIVE_ACTION_KEY = "vibest.project-archive-action"
+const CONTEXT_ACTION_KEY = SIGNAL.contextAction
+const FILES_ACTION_KEY = SIGNAL.filesAction
+const ARCHIVE_ACTION_KEY = SIGNAL.projectArchiveAction
 const MENU_WIDTH = 210
 
 export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
@@ -88,15 +89,7 @@ export const openTopbarTabContextMenu = (
   group: ProjectGroup | null,
   spaceTabCount = 0,
 ): void => {
-  let otherClosableCount = 0
-
-  if (tab.kind === "terminal") {
-    const list = projectTabList(readProjectTabs(), tab.projectKey)
-
-    otherClosableCount = list.entries.filter((entry) => isClosableEntry(entry) && entryTabKey(entry) !== tab.key).length
-  }
-
-  openContextMenu(topbarTabContextItems({ tab, group, otherClosableCount, spaceTabCount }))
+  openContextMenu(topbarTabContextItems({ tab, group, spaceTabCount }))
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
@@ -136,8 +129,9 @@ const queueContextAction = (action: ContextMenuAction): void => {
 
 export const executeContextAction = (action: ContextMenuAction): void => {
   switch (action.kind) {
-    case "new-terminal":
-      requestNewTerminal(action.projectKey, action.label, action.place)
+    case "open-space":
+      showTabs()
+      run("space.new", { folder: action.directory, machine: action.machine === LOCAL ? "" : action.machine })
 
       return
 

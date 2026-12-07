@@ -1,5 +1,5 @@
-import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
+import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
+import { isBusy, type VibestMachine, type VibestSession } from "../../shared/vibest-model.ts"
 import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
@@ -90,6 +90,20 @@ export const groupIssues = (issues: readonly VibestIssue[]): IssueGroup[] =>
     return inStatus.length > 0 ? [{ status, issues: inStatus }] : []
   })
 
+export type { IssuesView } from "../../shared/view-state-slots.ts"
+
+export interface IssueBoard {
+  readonly columns: readonly IssueGroup[]
+  readonly empty: readonly VibestIssueStatus[]
+}
+
+export const issueBoard = (issues: readonly VibestIssue[]): IssueBoard => {
+  const columns = groupIssues(issues)
+  const filled = new Set(columns.map((column) => column.status))
+
+  return { columns, empty: ISSUE_ORDER.filter((status) => !filled.has(status)) }
+}
+
 export const openIssueCount = (issues: readonly VibestIssue[]): number =>
   issues.filter((issue) => !isClosedIssue(issue.status)).length
 
@@ -121,6 +135,119 @@ export const sessionChipInfo = (sessionId: string, sessions: readonly VibestSess
     session: match,
     label: match?.name || sessionId.slice(0, 10),
   }
+}
+
+export interface AgentCard {
+  readonly session: VibestSession
+  readonly role: string | null
+  readonly startedBy: string | null
+  readonly issues: readonly VibestIssue[]
+  readonly asks: readonly VibestAttention[]
+}
+
+export interface AgentCards {
+  readonly active: readonly AgentCard[]
+  readonly finished: readonly AgentCard[]
+}
+
+const urgency = (card: AgentCard): number =>
+  card.asks.length > 0 || card.session.status === "blocked" ? 2 : card.session.status === "working" ? 1 : 0
+
+const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
+  urgency(b) - urgency(a) || (b.session.lastActive ?? 0) - (a.session.lastActive ?? 0)
+
+export const agentCards = (
+  rows: readonly AgentRow[],
+  issues: readonly VibestIssue[],
+  attention: readonly VibestAttention[],
+): AgentCards => {
+  const names = new Map(rows.map((row) => [row.session.id, row.session.name]))
+
+  const cards = rows.map(({ session }): AgentCard => ({
+    session,
+    startedBy: session.parentId === null ? null : (names.get(session.parentId) ?? null),
+    role: session.agent === "" || session.agent.toLowerCase() === session.name.toLowerCase() ? null : session.agent,
+    issues: issues.filter((issue) => issue.sessions.includes(session.id)),
+    asks: attention.filter((item) => item.sessionId === session.id && item.resolvedAt === null),
+  }))
+
+  const active = cards.filter((card) => card.asks.length > 0 || isBusy(card.session.status))
+  const finished = cards.filter((card) => !active.includes(card))
+
+  return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
+}
+
+export interface FocusItem {
+  readonly id: string
+  readonly title: string
+  readonly detail: string
+  readonly session: VibestSession | null
+}
+
+export interface Focus {
+  readonly needsYou: readonly FocusItem[]
+  readonly toReview: readonly FocusItem[]
+  readonly working: readonly FocusItem[]
+  readonly headline: string
+}
+
+const issueRef = (card: AgentCard): string => card.issues.map((issue) => `I-${issue.number}`).join(" ")
+
+const headlineOf = (needsYou: number, toReview: number, working: number): string => {
+  if (needsYou > 0) return `${needsYou} waiting for you`
+
+  if (toReview > 0) return `Nothing is waiting for you. ${toReview} to review`
+
+  return working > 0 ? `Nothing needs you. ${working} working` : "Nothing needs you"
+}
+
+const agentItem = (card: AgentCard, title: string): FocusItem => ({
+  id: card.session.id,
+  title,
+  detail: issueRef(card),
+  session: card.session,
+})
+
+export const focusOf = (
+  cards: AgentCards,
+  issues: readonly VibestIssue[],
+  attention: readonly VibestAttention[],
+): Focus => {
+  const all = [...cards.active, ...cards.finished]
+  const quiet = (card: AgentCard, status: string): boolean => card.session.status === status && card.asks.length === 0
+
+  const asked = attention.flatMap((ask): FocusItem[] => {
+    const session = all.find((card) => card.session.id === ask.sessionId)?.session ?? null
+
+    return ask.resolvedAt === null ? [{ id: ask.id, title: ask.summary, detail: session?.name ?? "", session }] : []
+  })
+
+  const stuck = all.flatMap((card) =>
+    quiet(card, "blocked") ? [agentItem(card, `${card.session.name} is waiting for you`)] : [],
+  )
+
+  const inReview = issues.flatMap((issue): FocusItem[] =>
+    issue.status === "in_review"
+      ? [
+          {
+            id: issue.id,
+            title: `I-${issue.number} ${issue.title}`,
+            detail: "In review",
+            session: all.find((card) => issue.sessions.includes(card.session.id))?.session ?? null,
+          },
+        ]
+      : [],
+  )
+
+  const finished = all.flatMap((card) =>
+    quiet(card, "done") ? [agentItem(card, `${card.session.name} finished`)] : [],
+  )
+
+  const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.name)] : []))
+  const needsYou = [...asked, ...stuck]
+  const toReview = [...inReview, ...finished]
+
+  return { needsYou, toReview, working, headline: headlineOf(needsYou.length, toReview.length, working.length) }
 }
 
 export const projectOfflineMachines = (

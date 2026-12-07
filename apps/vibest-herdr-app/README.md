@@ -2,8 +2,9 @@
 
 Vibest's own interface for [herdr-app](https://herdr.dev) **0.1.18**: a layout, two themes and the mods the layout
 places. A Projects sidebar lists vibest projects merged across machines, with their sessions; a top bar holds the
-project's tabs; the middle shows the shown tab's terminals; a right panel holds Agents, Issues, Notes, Changes and
-Files.
+project's tabs; the middle shows the shown tab's terminals or its reply feed; a right panel holds Overview, Agents,
+Issues, Notes, Changes and Files. A herdr space that holds no project conversation shows its own tabs and terminals
+instead.
 
 Private: not published, not part of a release.
 
@@ -42,17 +43,30 @@ root (row, padding 0 4)
 │  │  ├─ projects     vibest-projects: projects merged by repository, then machines, then sessions
 │  │  └─ spaces       vibest-spaces: herdr spaces, for quick terminals
 │  └─ sidebar-footer   vibest-sidebar-footer: settings
-└─ workspace (row)
-   ├─ workspace-main (column, at least 320 px)
-   │  ├─ topbar        vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  └─ main (stack)  terminals, each card headed by vibest-pane | start (vibest-start)
-   └─ right-panel (column, 480 px, 364 to 900 px)
-      ├─ right-tabs    vibest-panel-tabs
-      └─ right-stack   changes (shipped) | files (vibest-files) | agents (vibest-agents)
+└─ workspace (stack: one view shows)
+   ├─ project-view (row)   a project's conversations
+   │  ├─ workspace-main (column, at least 320 px)
+   │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
+   │  │  └─ main (stack)   terminals, each card headed by vibest-pane | start (vibest-start) | feed (vibest-feed)
+   │  └─ right-panel (column, 480 px, 364 to 900 px)
+   │     ├─ right-tabs     vibest-panel-tabs
+   │     └─ right-stack    changes (shipped) | files (vibest-files) | agents (vibest-agents)
+   └─ space-view (column)  a herdr space
+      ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
+      └─ space-body        space-terminals: the shown tab's terminals, each card headed by vibest-pane
 ```
 
-The root and `workspace` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges are
-draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
+Projects and spaces are two views of the workspace, never mixed: `project-view` has the project's conversations as
+tabs (vibest sessions only: a plain terminal belongs to a space), the start page, the reply feed and the right panel;
+`space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
+pills, pane cards and pane header, `src/shared/pane-header.ts`), and share no top bar code. Which one shows follows
+the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
+start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
+the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
+Projects list also takes the queued project actions.
+
+The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
+are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
 `vibest-new-menu` and `vibest-panel-menu` are overlays the other mods open.

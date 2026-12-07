@@ -9,6 +9,7 @@ import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, type Selected, statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
+import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -18,13 +19,14 @@ export interface ProjectsUi {
   favicon(g: ProjectGroup): string | null
   hover(id: string): (on: boolean, cx: Context) => void
   watchCtrl(held: boolean, cx: Context): void
+  addProject(): void
 }
 
 const ROW = 32
 const HEADER = 32
 const BOTTOM = 16
-const CLEAR = "#00000000"
-const MARK = 16
+const MARK = 20
+const MARK_WIDE = 26
 
 export class ProjectsView {
   constructor(
@@ -41,7 +43,7 @@ export class ProjectsView {
       .px(8)
       .gap(8)
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .flex_none()
       .border(1)
       .border_color(on ? t.border : CLEAR)
@@ -66,18 +68,19 @@ export class ProjectsView {
     const choice = this.ui.marks[g.key]
     const picture = choice ? null : this.ui.favicon(g)
 
-    if (picture !== null) return image(picture).size(MARK).flex_none().rounded(4)
+    if (picture !== null) return image(picture).size(MARK).flex_none().rounded(RADIUS_SMALL)
 
     const mark = chosenMark(g.label, choice)
 
     return h_flex()
-      .size(MARK)
+      .h(MARK)
+      .w(MARK_WIDE)
       .flex_none()
-      .rounded(4)
+      .rounded(RADIUS_SMALL)
       .bg(mark.fill)
       .items_center()
       .justify_center()
-      .text_size(8)
+      .text_size(SMALL())
       .font_bold()
       .text_color(mark.color)
       .child(mark.text)
@@ -159,14 +162,16 @@ export class ProjectsView {
       .child(
         h_flex()
           .h(HEADER)
-          .px(12)
+          .pl(12)
+          .pr(8)
           .flex_none()
           .items_center()
           .text_size(SMALL())
           .text_color(t.dim)
           .gap(8)
           .child(div().flex_none().child("Projects"))
-          .child(div().flex_1().min_w(0).truncate().text_right().child(note)),
+          .child(div().flex_1().min_w(0).truncate().text_right().child(note))
+          .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
       )
       .child(
         v_flex()

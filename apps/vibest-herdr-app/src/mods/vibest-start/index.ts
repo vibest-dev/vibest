@@ -2,11 +2,13 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking } from "herdr"
 
-import { icon } from "../../shared/icon-button.ts"
+import { chevron } from "../../shared/card.ts"
+import { ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseMachine, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { RADIUS } from "../../shared/tokens.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { type HarnessChoice, harnesses } from "../../shared/vibest-source.ts"
 
@@ -36,8 +38,8 @@ export default class Start extends View {
     this.listed = machine
     this.choices = []
     this.cx.spawn(async (task) => {
-      const choices = await harnesses(machine).catch((error: Error): HarnessChoice[] => {
-        if (this.listed === machine) this.note = error.message
+      const choices = await harnesses(machine).catch((): HarnessChoice[] => {
+        if (this.listed === machine) this.note = "Couldn't load harnesses"
 
         return []
       })
@@ -64,8 +66,8 @@ export default class Start extends View {
     this.starting = harness
     this.note = ""
     cx.spawn(async (task) => {
-      await startTop(request, harness).catch((error: Error) => {
-        this.note = error.message
+      await startTop(request, harness).catch(() => {
+        this.note = `Couldn't start ${harness}`
       })
       this.starting = null
       task.notify()
@@ -80,7 +82,7 @@ export default class Start extends View {
       .px(16)
       .gap(8)
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .text_size(TEXT())
       .text_color(open === null ? t.muted : t.foreground)
       .cursor_pointer()
@@ -93,13 +95,7 @@ export default class Start extends View {
       })
       .child(svg(machineIcon(machine)).size(16).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(machineName(machine)))
-      .when(open !== null, (el) =>
-        el.child(
-          svg(icon(open ? "chevron-down" : "chevron-right"))
-            .size(16)
-            .flex_none(),
-        ),
-      )
+      .when(open !== null, (el) => el.child(chevron(open).size(ICON)))
   }
 
   row(t: Theme, choice: HarnessChoice): Element {
@@ -111,7 +107,7 @@ export default class Start extends View {
       .px(16)
       .flex()
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .border(1)
       .border_color(t.border)
       .text_size(TEXT())
@@ -163,7 +159,7 @@ export default class Start extends View {
           .when(machine !== null && (request?.places.length ?? 0) > 1, (el) =>
             el.child(
               v_flex()
-                .rounded(8)
+                .rounded(RADIUS)
                 .border(1)
                 .border_color(t.border)
                 .child(this.machineRow(t, machine ?? "", this.picking))
