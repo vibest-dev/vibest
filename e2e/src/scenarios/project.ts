@@ -17,7 +17,7 @@ import {
 import { needs, replyOf, binary, expect, row, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
-type Info = { directory: string; preferences: string; notes: string; memories: string; artifacts: string }
+type Info = { directory: string; preferences: string; notes: string; memory: string; artifacts: string }
 
 const filesExecution =
   (results: Record<string, Array<string>>, names: { write: string; read: string; path: string; bash: string }) =>
@@ -39,7 +39,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P8",
     title:
-      "a Pi entry session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memories/MEMORY.md without unindexed topic bodies",
+      "a Pi entry session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memory/MEMORY.md without unindexed topic bodies",
     run: async (w) => {
       needs("pi", "herdr", "claude")
       const results: Record<string, Array<string>> = {}
@@ -83,9 +83,9 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.freshServer()
         const info = await w.api<Info>("/api/project/info", repo)
-        await fs.mkdir(info.memories, { recursive: true })
+        await fs.mkdir(info.memory, { recursive: true })
         await fs.writeFile(
-          path.join(info.memories, "legacy.md"),
+          path.join(info.memory, "legacy.md"),
           "---\nname: legacy\ndescription: bootstrapped-summary-p8\n---\nLEGACY_TOPIC_BODY_P8\n",
         )
         await w.startEntry({
@@ -96,13 +96,13 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
         expect(
-          (await fs.readFile(path.join(info.memories, "MEMORY.md"), "utf8")) ===
-            "- memories/legacy.md — bootstrapped-summary-p8\n",
-          "entry launch did not bootstrap memories/MEMORY.md",
+          (await fs.readFile(path.join(info.memory, "MEMORY.md"), "utf8")) ===
+            "- memory/legacy.md — bootstrapped-summary-p8\n",
+          "entry launch did not bootstrap memory/MEMORY.md",
         )
-        await fs.writeFile(path.join(info.memories, "MEMORY.md"), "- memories/curated.md — curated-index-entry-p8\n")
-        await fs.writeFile(path.join(info.memories, "curated.md"), "CURATED_TOPIC_BODY_P8\n")
-        await fs.writeFile(path.join(info.memories, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
+        await fs.writeFile(path.join(info.memory, "MEMORY.md"), "- memory/curated.md — curated-index-entry-p8\n")
+        await fs.writeFile(path.join(info.memory, "curated.md"), "CURATED_TOPIC_BODY_P8\n")
+        await fs.writeFile(path.join(info.memory, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
         const run = async (args: ReadonlyArray<string>) =>
           await runId(w, [...args, "--session", session, "--", "Work in the project folder."], {
@@ -142,16 +142,16 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          (systems.main ?? "").includes("# Project memories") &&
-            (systems.main ?? "").includes("- memories/legacy.md — bootstrapped-summary-p8") &&
+          (systems.main ?? "").includes("# Project memory") &&
+            (systems.main ?? "").includes("- memory/legacy.md — bootstrapped-summary-p8") &&
             !(systems.main ?? "").includes("LEGACY_TOPIC_BODY_P8"),
-          `main system prompt memories: ${systems.main}`,
+          `main system prompt memory: ${systems.main}`,
         )
 
         for (const sub of ["pi", "claude"] as const) {
           const sys = systems[sub] ?? ""
           expect(
-            sys.includes("# Project memories") && sys.includes("- memories/curated.md — curated-index-entry-p8"),
+            sys.includes("# Project memory") && sys.includes("- memory/curated.md — curated-index-entry-p8"),
             `${sub} system prompt missing curated MEMORY.md: ${sys}`,
           )
 
@@ -185,7 +185,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P7",
     title:
-      "a moved checkout: vibest project move <old directory> keeps the project id, its repository path, memories and sessions at the new place, and repairs the worktree vibest run made; an unknown old directory is refused",
+      "a moved checkout: vibest project move <old directory> keeps the project id, its repository path, memory and sessions at the new place, and repairs the worktree vibest run made; an unknown old directory is refused",
     run: async (w) => {
       needs("pi", "herdr")
 
@@ -204,8 +204,8 @@ const checks: ReadonlyArray<Check> = [
       const old = await fs.realpath(before)
       await w.ok(["server", "start"])
       const info = await w.api<Info>("/api/project/info", old)
-      await fs.mkdir(info.memories, { recursive: true })
-      await fs.writeFile(path.join(info.memories, "a.md"), "kept across the move\n")
+      await fs.mkdir(info.memory, { recursive: true })
+      await fs.writeFile(path.join(info.memory, "a.md"), "kept across the move\n")
       const project = row<{ id: string }>(w, "SELECT project_id AS id FROM project_repository WHERE path = ?", old)
       expect(project !== undefined, `no project_repository row for ${old}`)
       const model = heldModel()
@@ -260,8 +260,8 @@ const checks: ReadonlyArray<Check> = [
         listed.some((s) => s.worktree === moved),
         `no session at the new place: ${JSON.stringify(listed)}`,
       )
-      const kept = await fs.readFile(path.join(now.memories, "a.md"), "utf8")
-      expect(kept.includes("kept across the move"), `memories after the move: ${kept}`)
+      const kept = await fs.readFile(path.join(now.memory, "a.md"), "utf8")
+      expect(kept.includes("kept across the move"), `memory after the move: ${kept}`)
       await sh(vibestOwnWorktree, "git", "status", "--short")
     },
   },
@@ -365,8 +365,8 @@ const checks: ReadonlyArray<Check> = [
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
       const info = await w.api<Info>("/api/project/info", repo)
-      await fs.mkdir(info.memories, { recursive: true })
-      await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")
+      await fs.mkdir(info.memory, { recursive: true })
+      await fs.writeFile(path.join(info.memory, "kept.md"), "kept across the archive\n")
       const [project] = (await w.json<Listed>(["project", "ls"])).filter((p) => p.directory === repo)
       expect(project !== undefined, "project ls does not show the new project")
 
@@ -379,7 +379,7 @@ const checks: ReadonlyArray<Check> = [
       const all = (await w.json<Listed>(["project", "ls", "--all"])).find((p) => p.id === project!.id)
       expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
       expect(
-        (await fs.readFile(path.join(info.memories, "kept.md"), "utf8")) === "kept across the archive\n",
+        (await fs.readFile(path.join(info.memory, "kept.md"), "utf8")) === "kept across the archive\n",
         "the project folder changed",
       )
 

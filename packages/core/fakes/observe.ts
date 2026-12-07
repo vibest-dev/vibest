@@ -1,11 +1,12 @@
-import { Harnesses } from "@vibest/core/harness/registry"
-import { Session } from "@vibest/core/session"
-import { executionEndFrom } from "@vibest/core/session/replies"
-import { SessionStore } from "@vibest/core/session/store"
-import { systemPromptRoot } from "@vibest/core/session/system-prompt"
 import { Clock, Duration, Effect, Path, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
+
+import { Harnesses } from "../src/harness/registry.ts"
+import { Session } from "../src/session.ts"
+import { executionEndFrom } from "../src/session/replies.ts"
+import { SessionStore } from "../src/session/store.ts"
+import { systemPromptRoot } from "../src/session/system-prompt.ts"
 
 export class GaveUp extends Schema.TaggedError<GaveUp>()("GaveUp", { helper: Schema.String }) {}
 

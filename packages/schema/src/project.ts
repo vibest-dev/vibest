@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "./machine.ts"
 import { NoSuchSession } from "./session.ts"
 
-export const ProjectKind = Schema.Literals(["memories", "artifacts"])
+export const ProjectKind = Schema.Literals(["memory", "artifacts"])
 
 export type ProjectKind = typeof ProjectKind.Type
 
@@ -11,7 +11,7 @@ export const ProjectInfoResult = Schema.Struct({
   directory: Schema.String,
   preferences: Schema.String,
   notes: Schema.String,
-  memories: Schema.String,
+  memory: Schema.String,
   artifacts: Schema.String,
 })
 

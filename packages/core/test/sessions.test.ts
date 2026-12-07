@@ -7,18 +7,7 @@ import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks, terminalLock } from "@vibest/core/session/locks"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeGit } from "@vibest/testkit/fake-git"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import {
-  atMostEntryTracked,
-  replyOf,
-  settleEntry,
-  settled,
-  until,
-  untilVirtual,
-  writeEnd,
-} from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   entryOfProject,
@@ -34,6 +23,9 @@ import { Effect, Fiber, Ref } from "effect"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { projectOf } from "../fakes/directory.ts"
+import { FakeGit } from "../fakes/fake-git.ts"
+import { atMostEntryTracked, replyOf, settleEntry, settled, until, untilVirtual, writeEnd } from "../fakes/observe.ts"
 
 const entriesAtOneTerminal = Effect.gen(function* () {
   const herdr = yield* FakeRuntime
@@ -346,6 +338,19 @@ describe.concurrent("Session", () => {
       assert.include(error.message, `(inherited from ${parent})`)
       assert.match(error.message, /this machine can run: .*claude/)
       assert.notMatch(error.message, /can run: .*\bpi\b/)
+    }),
+    { missingBinary: ["pi"] },
+  )
+
+  test(
+    "a harness whose model listing failed is refused before launch with the reason",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+
+      const error = yield* Effect.flip((yield* Session.Service).run({ ...(yield* runInput(repo)), harness: "pi" }))
+
+      assert.strictEqual(error._tag, "HarnessUnavailable")
+      assert.include(error.message, "pi model discovery failed: Not logged in")
     }),
     { unusable: ["pi"] },
   )

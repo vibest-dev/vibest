@@ -75,17 +75,6 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
         "AmbiguousSession" => format_ambiguous("session", obj),
         "AmbiguousIssue" => format_ambiguous("issue", obj),
         "AmbiguousAttention" => format_ambiguous("attention", obj),
-        "UnknownMachine" => {
-            let machine = obj.get("machine")?.as_str()?;
-            let machines = string_array(obj, "machines")?;
-            let quoted = serde_json::to_string(machine).ok()?;
-            let known = if machines.is_empty() {
-                "none is added (vibest machine add)".to_string()
-            } else {
-                format!("machines: {}", machines.join(", "))
-            };
-            Some(format!("unknown machine {quoted}; {known}"))
-        }
         "NoSuchIssue" => {
             let issue_ref = obj.get("ref")?.as_str()?;
             Some(format!("no issue {issue_ref} in this project"))

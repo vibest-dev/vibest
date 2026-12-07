@@ -22,6 +22,7 @@ export interface Sample {
 
 type Probed = {
   readonly at: number
+  readonly error?: string
   readonly footprint: number
   readonly rss: number
   readonly natural: { readonly footprint: number; readonly heap: number }
@@ -33,7 +34,6 @@ export const buildProbed = async (out: string) => {
     entry: path.join(import.meta.dirname, "probed-vibestd.ts"),
     harnessesDir: path.join(checkout, "packages/cli/harnesses"),
     prebuiltHarnesses: true,
-    noOrder: true,
   })
 
   expect(code === 0, `building the probed vibestd exited ${code}`)
@@ -88,6 +88,8 @@ export class Meter {
       },
       120_000,
     )
+
+    expect(probed!.error === undefined, `the memory probe of vibestd ${pid} failed: ${probed!.error}`)
 
     const s: Sample = {
       label,

@@ -10,10 +10,11 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { memorySqlite } from "@vibest/testkit/bun"
-import { projectOf } from "@vibest/testkit/directory"
 import { session } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { projectOf } from "../fakes/directory.ts"
 
 const LEAD = "ses_ffffffffffff0aaaaaaaaaaaaa"
 const ASKER = "ses_ffffffffffff0bbbbbbbbbbbbb"

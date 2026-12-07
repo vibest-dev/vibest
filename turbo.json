@@ -2,13 +2,15 @@
   "$schema": "https://turborepo.com/schema.v2.json",
   "cacheMaxAge": "5d",
   "cacheMaxSize": "20GB",
+  "concurrency": "2",
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
     "tools/tsconfig/neutral.json",
     "tools/tsconfig/web-globals.d.ts",
     "packages/testkit/src/**",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "tools/failed-tests.ts"
   ],
   "tasks": {
     "build": {
@@ -36,6 +38,14 @@
       "outputs": ["dist/**", "harnesses/**"]
     },
     "vibest-herdr-app#build": { "outputs": ["dist/**"] },
+    "@vibest/website#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "persistent": true,
+      "cache": false
+    },
     "@vibest/harness-claude#build": { "dependsOn": ["^build"], "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
     "@vibest/harness-agy#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
@@ -82,6 +92,13 @@
     "@vibest/harness-grok#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
+    },
+    "//#test:oxlint": {
+      "inputs": ["tools/oxlint/**", ".oxlintrc.json"],
+      "outputs": []
+    },
+    "@vibest/e2e#test": {
+      "cache": false
     },
     "//#e2e": {
       "dependsOn": ["@vibest/cli#build"],

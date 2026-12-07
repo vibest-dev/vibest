@@ -1,6 +1,8 @@
+import { normalized } from "../shared.mjs"
+
 export const noSrcTests = {
   create(context) {
-    const file = context.filename.replaceAll("\\", "/")
+    const file = normalized(context)
 
     if (!/\/packages\/[^/]+\/src\/.*\.test\.[cm]?[jt]sx?$/.test(file)) return {}
 

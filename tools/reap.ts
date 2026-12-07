@@ -9,7 +9,7 @@ export const reapFile = (pid = process.pid) => path.join(os.tmpdir(), `vibest-re
 export const commandOf = (pid: number) =>
   childProcess.spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" }).stdout ?? ""
 
-const startedAt = (pid: number) =>
+export const startedAt = (pid: number) =>
   childProcess.spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).stdout.trim()
 
 export const alive = (pid: number) => {
@@ -99,6 +99,51 @@ export const noteChildren = (file: string) => {
   }
 }
 
+export const parentPid = (stat: string) => /^\s+\S+\s+(\d+)/.exec(stat.slice(stat.lastIndexOf(")") + 1))?.[1]
+
+const carrying = (file: string) => {
+  const needle = `VIBEST_REAP_FILE=${file}`
+
+  if (process.platform === "linux")
+    return fs.readdirSync("/proc").flatMap((name) => {
+      if (!/^\d+$/.test(name)) return []
+
+      try {
+        const env = fs.readFileSync(`/proc/${name}/environ`, "utf8").split("\0")
+        const ppid = parentPid(fs.readFileSync(`/proc/${name}/stat`, "utf8"))
+
+        return ppid === "1" && env.includes(needle) ? [Number(name)] : []
+      } catch {
+        return []
+      }
+    })
+
+  return childProcess
+    .spawnSync("ps", ["-A", "-E", "-ww", "-o", "pid=,ppid=,command="], {
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    })
+    .stdout.split("\n")
+    .flatMap((line) => {
+      const [, pid, ppid, rest] = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(line) ?? []
+
+      return ppid === "1" && ` ${rest} `.includes(` ${needle} `) ? [Number(pid)] : []
+    })
+}
+
+const noteCarrying = (file: string) => {
+  const known = rows(file)
+
+  for (const pid of carrying(file)) {
+    if (pid === process.pid || known.some((k) => k.pid === pid)) continue
+    const command = commandOf(pid).trim()
+    const started = startedAt(pid)
+
+    if (command !== "" && started !== "" && ![command, started].some((field) => /[\t\n]/.test(field)))
+      fs.appendFileSync(file, `${pid}\t${command}\t\t${started}\t\n`)
+  }
+}
+
 const owned = (file: string, scope?: string) => {
   const seen = new Set<number>()
   const found: Array<{ pid: number; marker: string; started: string; command: string }> = []
@@ -135,6 +180,7 @@ export const endOwned = (pid: number | undefined, marker: string) => {
 
 export const endNoted = async (file: string, scope?: string) => {
   noteChildren(file)
+  noteCarrying(file)
 
   for (const row of owned(file, scope)) {
     if (!stillTheSame(row)) continue

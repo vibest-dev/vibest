@@ -1,5 +1,6 @@
 import { messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
+import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   AllocationFailed,
@@ -19,7 +20,7 @@ import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, 
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { harnessCatalog, harnessOptions, Harness, preflight } from "../harness.ts"
+import { harnessList, Harness, preflight, startableOptions } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
@@ -27,6 +28,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
+import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
@@ -137,6 +139,7 @@ export const make = Effect.gen(function* () {
   const plugins = yield* Plugins.Service
   const drain = yield* Drain.Service
   const fs = yield* FileSystem.FileSystem
+  const layout = yield* Layout
   const scope = yield* Effect.scope
   const locks = yield* SessionLocks.Service
   const launcher = yield* Launcher.Service
@@ -290,6 +293,7 @@ export const make = Effect.gen(function* () {
 
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
+      yield* migrateProjectMemory(fs, layout.project(input.projectId))
       const senderId = input.parentSessionId ?? input.origin?.reportTo
 
       if (senderId === undefined) return yield* new NoCallingSession()
@@ -347,7 +351,7 @@ export const make = Effect.gen(function* () {
           harness: input.harness,
           provider: input.provider,
           model: input.model,
-          harnesses: yield* harnessOptions.pipe(
+          harnesses: yield* startableOptions.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
@@ -361,10 +365,10 @@ export const make = Effect.gen(function* () {
 
       const { provider, model } = decision
 
-      const runnableHere = harnessCatalog.pipe(
+      const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((choices) => choices.filter((choice) => choice.problem === null).map((choice) => choice.harness)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
       )
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })

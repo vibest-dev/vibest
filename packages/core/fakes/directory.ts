@@ -1,9 +1,10 @@
 import os from "node:os"
 
-import { InboxStore } from "@vibest/core/inbox/store"
-import { ProjectStore } from "@vibest/core/project/store"
-import { SessionStore } from "@vibest/core/session/store"
 import { Effect, FileSystem } from "effect"
+
+import { InboxStore } from "../src/inbox/store.ts"
+import { ProjectStore } from "../src/project/store.ts"
+import { SessionStore } from "../src/session/store.ts"
 
 export const projectOf = (directory: string) =>
   Effect.gen(function* () {

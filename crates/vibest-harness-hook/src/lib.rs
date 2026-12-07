@@ -266,7 +266,10 @@ mod tests {
             header_value(&headers, "content-type"),
             Some("application/json")
         );
-        assert_eq!(header_value(&headers, "vibest-protocol"), Some("24"));
+        assert_eq!(
+            header_value(&headers, "vibest-protocol"),
+            Some(vibest_sock::PROTOCOL.to_string().as_str())
+        );
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_123"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_456"));

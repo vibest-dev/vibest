@@ -1,5 +1,6 @@
-import { type Launch, Runtime as R } from "@vibest/plugin/effect"
 import { Context, Deferred, Effect, HashMap, Layer, Option, PubSub, Ref, Schema } from "effect"
+
+import { type Launch, Runtime as R } from "../src/effect/index.ts"
 
 type Runtime = R.RuntimeDefinition
 
@@ -77,7 +78,7 @@ export interface WorkspaceState {
   readonly standalone: boolean
 }
 
-export type HoldMethod = keyof RuntimeCalls
+export type HoldMethod = keyof RuntimeCalls | "seen"
 
 type Hold = {
   readonly target: string | undefined
@@ -583,7 +584,7 @@ export class FakeRuntime extends Context.Service<
           ),
         present: (terminal, info) =>
           call("present", { terminal: terminal.id, info: { ...info } }, terminal.id, Effect.void),
-        seen: (terminal) => markOf(terminal.id),
+        seen: (terminal) => awaitHold("seen", terminal.id).pipe(Effect.andThen(markOf(terminal.id))),
         see: (terminal, finished) =>
           call(
             "see",

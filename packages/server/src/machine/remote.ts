@@ -23,6 +23,7 @@ import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
+import type { AgentFrom } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { ProjectCloneFailed } from "@vibest/schema/project"
@@ -52,6 +53,12 @@ export type Links = {
   readonly from: ReadonlyArray<string>
   readonly to: ReadonlyArray<string>
   readonly with: ReadonlyArray<string>
+}
+
+type HeldMessage = {
+  readonly content: string
+  readonly request: string
+  readonly from?: AgentFrom | undefined
 }
 
 type Forwarded<A, E> = (client: PipeClient, at: At) => Effect.Effect<A, E>
@@ -215,6 +222,7 @@ const make = Effect.gen(function* () {
     })
 
   const sending = yield* KeyedMutex.make<string>()
+  const synced = new Set<string>()
 
   const confirmed = (machine: string, id: string, choice: NonNullable<RemotePort.SyncAnswer["choice"]>) =>
     Effect.gen(function* () {
@@ -246,7 +254,7 @@ const make = Effect.gen(function* () {
 
   const settle = (machine: string, id: string, answer: RemotePort.SyncAnswer) =>
     answer.archived === true
-      ? sessionStore.archive(id)
+      ? Effect.andThen(dropHeldTo(machine, id, `${id} was archived`), sessionStore.archive(id))
       : answer.refused !== undefined
         ? refuse(machine, id, answer.refused)
         : answer.choice === undefined
@@ -255,7 +263,8 @@ const make = Effect.gen(function* () {
 
   const push = (machine: string, id: string, extra?: RemotePort.SyncExtra) =>
     sending.withLock(machine)(
-      pushNow(machine, id, extra).pipe(
+      (extra?.archived === true ? dropHeldTo(machine, id, `${id} was archived`) : Effect.void).pipe(
+        Effect.andThen(pushNow(machine, id, extra)),
         Effect.tap((answer) =>
           extra?.handoff === undefined && extra?.archived !== true ? settle(machine, id, answer) : Effect.void,
         ),
@@ -271,14 +280,100 @@ const make = Effect.gen(function* () {
           const row = yield* sessionStore.away(id)
 
           if (row === undefined || row.refused) continue
-          yield* settle(machine, id, yield* pushNow(machine, id))
+
+          yield* pushNow(machine, id).pipe(
+            Effect.flatMap((answer) => settle(machine, id, answer)),
+            Effect.catchTag("MachineFailed", (e) =>
+              Effect.logWarning(`${machine} refused session ${id}: ${e.message}`).pipe(
+                Effect.andThen(refuse(machine, id, e.message)),
+              ),
+            ),
+          )
         }
 
         yield* machines.ask(machine, (client) =>
           client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
         )
+        yield* sendHeld(machine)
+        synced.add(machine)
       }),
     )
+
+  const tellSender = (from: AgentFrom | null | undefined, message: string) =>
+    from === null || from === undefined
+      ? Effect.logWarning(`${message} (sent by the user)`)
+      : inboxStore.insertNoticeTo(from.session, message)
+
+  const notDelivered = (recipient: string, machine: string, reason: string, content: string) =>
+    `A message to ${recipient} on ${machine} was not delivered: ${reason}\n\n${content}`
+
+  const dropHeldTo = (machine: string, recipient: string | undefined, reason: string) =>
+    Effect.gen(function* () {
+      const row = yield* remoteStore.machineNamed(machine)
+
+      if (row === undefined) return []
+
+      const held = (yield* remoteStore.heldFor(row.remoteId)).filter(
+        (one) => recipient === undefined || one.recipient === recipient,
+      )
+
+      yield* remoteStore.ackOutbox(
+        row.remoteId,
+        held.map((one) => one.id),
+      )
+
+      for (const one of held) yield* tellSender(one.from, notDelivered(one.recipient, machine, reason, one.content))
+
+      return held
+    })
+
+  const sendHeld = (machine: string) =>
+    Effect.gen(function* () {
+      const row = yield* remoteStore.machineNamed(machine)
+
+      if (row === undefined) return
+      const later = new Set<string>()
+
+      for (const held of yield* remoteStore.heldFor(row.remoteId)) {
+        if (later.has(held.recipient)) continue
+        const session = yield* sessionStore.getSession(held.recipient)
+
+        const sent = yield* Effect.result(
+          call(machine, session?.projectId ?? "", REMOTE_BY_USER, (client) =>
+            client["server.session"]["session.send"]({
+              params: { id: held.recipient },
+              payload: { message: held.content, request: held.id, ...(held.from !== null && { from: held.from }) },
+            }),
+          ),
+        )
+
+        if (Result.isSuccess(sent)) {
+          yield* remoteStore.ackOutbox(row.remoteId, [held.id])
+          continue
+        }
+
+        const err = sent.failure
+
+        if (Predicate.isTagged(err, "MachineUnavailable") || Predicate.isTagged(err, "MachineIncompatible")) return
+
+        if (Predicate.isTagged(err, "NoSuchSession") || Predicate.isTagged(err, "Forbidden")) {
+          yield* remoteStore.ackOutbox(row.remoteId, [held.id])
+          yield* Effect.logWarning(`${machine}: dropped a held send for ${held.recipient}: ${err.message}`)
+          yield* tellSender(held.from, notDelivered(held.recipient, machine, err.message, held.content))
+          continue
+        }
+
+        yield* Effect.logWarning(`${machine}: a held send for ${held.recipient} is tried again later: ${err.message}`)
+        later.add(held.recipient)
+      }
+    })
+
+  const holdNow = (at: At, remoteId: string, message: HeldMessage, reason: string) =>
+    Effect.as(remoteStore.holdSend({ remoteId, recipient: at.id, ...message }), {
+      id: at.id,
+      machine: at.machine,
+      notes: [{ message: `held for ${at.machine}: ${reason}; it is sent once ${at.machine} takes it` }],
+    })
 
   const place = Effect.fn("Remote.place")(function* (
     machine: string,
@@ -286,7 +381,7 @@ const make = Effect.gen(function* () {
     from: { readonly project: string; readonly root: string; readonly session: string },
     links: Links,
   ) {
-    yield* machines.link(machine)
+    const machineRow = yield* machines.known(machine)
     const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
     const runtime = input.runtime ?? callerKind(yield* runtimes.callers, input.callerEnv)
     const viewer = runtime === undefined ? undefined : (yield* runtimes.all).find((r) => r.id === runtime)
@@ -295,11 +390,6 @@ const make = Effect.gen(function* () {
       viewer?.locate === undefined || runtime === undefined
         ? undefined
         : yield* machines.ensure(machine, runtime, new Map(), true)
-
-    const machineRow = yield* remoteStore.machineNamed(machine)
-
-    if (machineRow === undefined)
-      return yield* new MachineFailed({ message: `${machine} was removed while the session was being placed` })
 
     const id = yield* dispatch.runAway({
       machine,
@@ -329,13 +419,16 @@ const make = Effect.gen(function* () {
   const watching = yield* machines.watchStates
 
   yield* Stream.concat(Stream.fromIterable(watching.initial), watching.changes).pipe(
-    Stream.runForEach((change) =>
-      "link" in change && change.link !== undefined
-        ? reconcile(change.machine.name).pipe(
-            Effect.catchCause((cause) => Effect.logWarning(`sync with ${change.machine.name}: ${Cause.pretty(cause)}`)),
+    Stream.runForEach((change) => {
+      const name = "machine" in change ? change.machine.name : change.name
+      synced.delete(name)
+
+      return "link" in change && change.link !== undefined
+        ? reconcile(name).pipe(
+            Effect.catchCause((cause) => Effect.logWarning(`sync with ${name}: ${Cause.pretty(cause)}`)),
           )
-        : Effect.void,
-    ),
+        : Effect.void
+    }),
     Effect.forkScoped,
   )
 
@@ -354,14 +447,74 @@ const make = Effect.gen(function* () {
       ) => Effect.map(relay(at, project, by, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
     ),
 
+    send: Effect.fn("Remote.send")((at: At, project: string, by: string, message: HeldMessage) =>
+      sending.withLock(at.machine)(
+        Effect.gen(function* () {
+          const machine = yield* machines.known(at.machine)
+
+          if (!synced.has(at.machine)) {
+            const reason = yield* machines
+              .link(at.machine)
+              .pipe(Effect.match({ onFailure: (e) => e.message, onSuccess: () => `${at.machine} is reconnecting` }))
+
+            return yield* holdNow(at, machine.remoteId, message, reason)
+          }
+
+          yield* sendHeld(at.machine)
+
+          if ((yield* remoteStore.heldFor(machine.remoteId)).some((held) => held.recipient === at.id))
+            return yield* holdNow(at, machine.remoteId, message, `an earlier message to ${at.id} is still held`)
+
+          return yield* relay(at, project, by, (client, { id }) =>
+            client["server.session"]["session.send"]({
+              params: { id },
+              payload: {
+                message: message.content,
+                request: message.request,
+                ...(message.from !== undefined && { from: message.from }),
+              },
+            }),
+          ).pipe(
+            Effect.map((sent) => ({ ...sent, machine: at.machine })),
+            Effect.catchTags({
+              MachineUnavailable: (e) => holdNow(at, machine.remoteId, message, e.message),
+              MachineIncompatible: (e) => holdNow(at, machine.remoteId, message, e.message),
+            }),
+          )
+        }),
+      ),
+    ),
+
+    dropHeld: Effect.fn("Remote.dropHeld")((name: string) =>
+      sending.withLock(name)(
+        Effect.map(dropHeldTo(name, undefined, `${name} was removed`), (held) =>
+          [...Map.groupBy(held, (row) => row.recipient)].map(([recipient, rows]) => ({
+            message: `dropped ${rows.length} held message${rows.length === 1 ? "" : "s"} to ${recipient}`,
+          })),
+        ),
+      ),
+    ),
+
     link: Effect.fn("Remote.link")(edgesTo("remote.link")),
 
     unlink: Effect.fn("Remote.unlink")(edgesTo("remote.unlink")),
 
-    harnesses: Effect.fn("Remote.harnesses")((machine: string, provider: string | undefined) =>
-      machines.ask(machine, (client) =>
-        client["server.harness"]["harness.list"]({ query: provider === undefined ? {} : { provider } }),
-      ),
+    harnesses: Effect.fn("Remote.harnesses")((machine: string) =>
+      machines.ask(machine, (client) => client["server.harness"]["harness.list"]({ query: {} })),
+    ),
+
+    harness: Effect.fn("Remote.harness")((machine: string, harnessID: string) =>
+      machines.ask(machine, (client) => client["server.harness"]["harness.get"]({ params: { harnessID }, query: {} })),
+    ),
+
+    harnessModels: Effect.fn("Remote.harnessModels")(
+      (machine: string, harnessID: string, provider: string | undefined) =>
+        machines.ask(machine, (client) =>
+          client["server.harness"]["harness.models"]({
+            params: { harnessID },
+            query: provider === undefined ? {} : { provider },
+          }),
+        ),
     ),
 
     clone: (machine: string | undefined, input: { readonly url: string; readonly directory?: string | undefined }) =>

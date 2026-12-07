@@ -1,11 +1,12 @@
-import { Harness } from "@vibest/core/harness"
-import { normalizeModels } from "@vibest/core/harness/models"
-import { Harnesses } from "@vibest/core/harness/registry"
-import { Subscriptions } from "@vibest/core/harness/subscriptions"
-import type { HarnessDefinition, HarnessesDomain } from "@vibest/core/plugin/domains"
-import { Runtimes } from "@vibest/core/runtime/registry"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
+
+import { Harness } from "../src/harness.ts"
+import { ListingFailed, normalizeModels } from "../src/harness/models.ts"
+import { Harnesses } from "../src/harness/registry.ts"
+import { Subscriptions } from "../src/harness/subscriptions.ts"
+import type { HarnessDefinition, HarnessesDomain } from "../src/plugin/domains.ts"
+import { Runtimes } from "../src/runtime/registry.ts"
 
 const opt = (flag: string, value: string | null) => (value ? [flag, value] : [])
 
@@ -227,14 +228,24 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     install: () => Effect.void,
     version: () => Effect.succeed(undefined),
     models: (id, provider) =>
-      options.unusable?.includes(id)
-        ? Effect.fail(new HarnessUnavailable({ harness: id, message: "Not logged in" }))
-        : Effect.succeed(
-            normalizeModels(id, provider, [
-              { model: "fake-model", default: true },
-              ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
-            ]),
-          ),
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { models: [], failure: new ListingFailed({ reason: "no-list", message: "Not logged in" }), listedAt: 0 }
+          : {
+              models: normalizeModels(id, provider, [
+                { model: "fake-model", default: true },
+                ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
+              ]),
+              failure: null,
+              listedAt: 0,
+            },
+      ),
+    listing: (id) =>
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { type: "failed", reason: "no-list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
+          : { type: "listed", listedAt: 0 },
+      ),
   })
 
 export const subscriptionsLayer = Subscriptions.testLayer.pipe(Layer.provide(harnessLayer()))
