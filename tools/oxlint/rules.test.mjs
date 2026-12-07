@@ -195,11 +195,40 @@ describe("import policy", () => {
   const refused = ["1 eslint(no-restricted-imports)"]
   const outside = ["1 vibest(package-imports)"]
 
+  it("core source refuses a node or bun import in every form", () => {
+    const banned = ["1 vibest(core-no-node)"]
+    const bare = ["1 unicorn(prefer-node-protocol)", "1 vibest(core-no-node)"]
+
+    const cases = [
+      [`import fs from "node:fs"\nexport const v = fs\n`, "packages/core/src/a.ts", banned],
+      [`import fs from "fs"\nexport const v = fs\n`, "packages/core/src/a.ts", bare],
+      [`import fs from "fs/promises"\nexport const v = fs\n`, "packages/core/src/a.ts", bare],
+      [
+        `declare const require: (id: string) => unknown\nexport const fs = require("node:fs/promises")\n`,
+        "packages/core/src/a.ts",
+        ["2 vibest(core-no-node)"],
+      ],
+      [`export type { Dirent } from "fs"\n`, "packages/core/src/a.ts", bare],
+      ["export const load = () => import(`node:fs`)\n", "packages/core/src/a.ts", banned],
+      [`export type Fs = typeof import("node:fs")\n`, "packages/core/src/a.ts", banned],
+      [`import sqlite from "bun:sqlite"\nexport const v = sqlite\n`, "packages/core/src/x.bun.ts", banned],
+    ]
+
+    for (const [source, file, expected] of cases) expect(scopedFindings(source, file)).toEqual(expected)
+
+    expect(
+      scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/platform-bun/src/helper.ts"),
+    ).toEqual([])
+    expect(scopedFindings(`import fs from "node:fs"\nexport const v = fs\n`, "packages/server/src/a.ts")).toEqual([])
+  })
+
   it("neutral packages refuse herdr and Bun; bun.ts, *.bun.ts and platform/ accept Bun but not herdr", () => {
     for (const file of ["a.ts", "bun.ts", "a.bun.ts", "platform/a.ts"]) {
       const path = `packages/core/src/${file}`
       expect(scopedFindings(herdr, path)).toEqual(outside)
-      expect(scopedFindings(bun, path)).toEqual(file === "a.ts" ? refused : [])
+      expect(scopedFindings(bun, path)).toEqual(
+        file === "a.ts" ? ["1 eslint(no-restricted-imports)", "1 vibest(core-no-node)"] : ["1 vibest(core-no-node)"],
+      )
     }
   })
 
@@ -275,7 +304,9 @@ describe("import policy", () => {
       "@effect/platform-bun",
       "@vibest/util/id",
     ])
-      expect(scopedFindings(importing(blocked), migration)).toEqual(refused)
+      expect(scopedFindings(importing(blocked), migration)).toEqual(
+        blocked === "bun:sqlite" ? ["1 eslint(no-restricted-imports)", "1 vibest(core-no-node)"] : refused,
+      )
   })
 })
 

@@ -1,6 +1,7 @@
 import {
   Bus,
   type BusEvent,
+  HarnessChanged,
   ProjectChanged,
   RuntimeReset,
   SessionChanged,
@@ -19,7 +20,15 @@ export * as WatchFeed from "./watch-feed.ts"
 
 export const WATCH_BACKLOG = 10_000
 
-const watched = [SessionChanged, ProjectChanged, TerminalState, TerminalExited, TerminalSeen, RuntimeReset] as const
+const watched = [
+  SessionChanged,
+  ProjectChanged,
+  HarnessChanged,
+  TerminalState,
+  TerminalExited,
+  TerminalSeen,
+  RuntimeReset,
+] as const
 
 export const watchFanout = () => {
   const watchers = new Set<Queue.Queue<WatchEvent, WatchLagged>>()

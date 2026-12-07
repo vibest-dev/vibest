@@ -100,6 +100,7 @@ const apply: Handlers = {
     machines: [...state.machines.filter((m) => m.name !== event.machine.name), machine(event.machine)],
   }),
   MachineRemoved: (state, event) => ({ ...state, machines: state.machines.filter((m) => m.name !== event.name) }),
+  Harness: (state) => state,
 }
 
 const dispatch = <T extends Tag>(state: VibestState, tag: T, event: EventOf[T], now: number): VibestState =>

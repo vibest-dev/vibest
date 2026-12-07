@@ -130,3 +130,40 @@ export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: str
 
   return reply.data
 }
+
+export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, repo: string) => {
+  const socketPath = path.join(w.vibestHome, "vibest.sock")
+  const protocol = await vibestdProtocol(socketPath)
+
+  const events: Array<{
+    readonly _tag: string
+    readonly machine?: string
+    readonly harness?: { readonly id: string }
+  }> = []
+
+  const req = http.request(
+    {
+      socketPath,
+      method: "GET",
+      path: "/api/watch",
+      headers: { "vibest-protocol": protocol, "vibest-caller": "cli", "vibest-repository": repo },
+    },
+    (res) => {
+      let buf = ""
+      res.on("data", (chunk: Buffer) => {
+        buf += chunk.toString("utf8")
+        const lines = buf.split("\n")
+        buf = lines.pop() ?? ""
+
+        for (const line of lines)
+          if (line.startsWith("data:") && line.slice(5).trim() !== "")
+            events.push(JSON.parse(line.slice(5)) as (typeof events)[number])
+      })
+    },
+  )
+
+  req.on("error", () => undefined)
+  req.end()
+
+  return { events, close: () => req.destroy() }
+}
