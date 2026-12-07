@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { LOCAL, type VibestState } from "./vibest-model.ts"
-import { applyFrame, emptyState, type WatchFrame } from "./watch-state.ts"
+import { harnessesListed, listingHarnesses } from "./harness-list.ts"
+import { LOCAL, type WatchedState } from "./vibest-model.ts"
+import { applyFrame, emptyState, harnessListsOf, published, viewOf, type WatchFrame } from "./watch-state.ts"
 
 const wire = (text: string): WatchFrame => JSON.parse(text)
 
-const step = (state: VibestState, frame: WatchFrame): VibestState => applyFrame(state, frame, 0)
+const step = (state: WatchedState, frame: WatchFrame): WatchedState => applyFrame(state, frame, 0)
 
 const PROJECT = `{"id":"p1","directory":"/r","activity":"working","repositories":[]}`
 
@@ -85,11 +86,67 @@ describe("applyFrame", () => {
     expect(removed.sessions).toHaveLength(1)
   })
 
-  it("tracks machines and reports errors in the note", () => {
+  it("tracks machines and says it is reconnecting when the watch ends with an error", () => {
     const up = step(snap, wire(`{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"connected"}}]}`))
 
     expect(up.machines).toEqual([{ name: "mini", state: "connected", reason: "" }])
     expect(step(up, wire(`{"result":[{"_tag":"MachineRemoved","name":"mini"}]}`)).machines).toEqual([])
-    expect(step(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toContain("Forbidden")
+    expect(step(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toBe("Reconnecting to vibest…")
+  })
+
+  const HARNESS = (type: string, machine = "") =>
+    `{"_tag":"Harness","harness":{"id":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
+
+  const MINI = (state: string) => `{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"${state}"}}]}`
+
+  it("applies a harness event to the listed harnesses of its machine", () => {
+    const listed = harnessesListed(harnessesListed(snap, LOCAL, []), "mini", [])
+    const here = step(listed, wire(`{"result":[${HARNESS("missing")}]}`))
+    const there = step(here, wire(`{"result":[${HARNESS("available", ',"machine":"mini"')}]}`))
+
+    expect(there.harnesses).toEqual([
+      { machine: LOCAL, progress: "listed", harnesses: [{ id: "pi", availability: "missing" }] },
+      { machine: "mini", progress: "listed", harnesses: [{ id: "pi", availability: "available" }] },
+    ])
+  })
+
+  it("forgets every harness list on a new snapshot", () => {
+    const listed = harnessesListed(snap, LOCAL, [])
+
+    expect(
+      step(listed, wire(`{"result":[{"_tag":"Snapshot","projects":[],"sessions":[],"machines":[]}]}`)).harnesses,
+    ).toEqual([])
+  })
+
+  it("forgets a machine's harness list when the machine connects, disconnects or is removed, not when it only reports again", () => {
+    const up = step(snap, wire(MINI("connected")))
+    const listed = harnessesListed(listingHarnesses(up, "mini"), "mini", [])
+
+    expect(step(listed, wire(MINI("connected"))).harnesses).toHaveLength(1)
+    expect(step(listed, wire(MINI("unreachable"))).harnesses).toEqual([])
+    expect(step(listed, wire(`{"result":[{"_tag":"MachineRemoved","name":"mini"}]}`)).harnesses).toEqual([])
+  })
+
+  it("publishes harness lists apart from the rest, so one changing leaves the other's text the same", () => {
+    const before = published(snap)
+    const listed = published(harnessesListed(snap, LOCAL, []))
+
+    const renamed = published(
+      step(snap, wire(`{"result":[{"_tag":"Project","project":${PROJECT.replace("/r", "/q")}}]}`)),
+    )
+
+    expect(listed.view).toBe(before.view)
+    expect(listed.harnesses).not.toBe(before.harnesses)
+    expect(renamed.harnesses).toBe(before.harnesses)
+    expect(renamed.view).not.toBe(before.view)
+  })
+
+  it("reads back what it published, and an empty store as a state with the given note", () => {
+    const state = harnessesListed(snap, LOCAL, [])
+    const { view, harnesses } = published(state)
+
+    expect({ ...viewOf(view, "x"), harnesses: harnessListsOf(harnesses) }).toEqual(state)
+    expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
+    expect(harnessListsOf("")).toEqual([])
   })
 })

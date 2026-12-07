@@ -1,9 +1,11 @@
 import type { ProjectRepository } from "@vibest/protocol/schemas"
 import type { MachineState } from "@vibest/schema/machine"
 import type { ProjectActivity } from "@vibest/schema/project"
-import type { AgentStatus } from "@vibest/schema/session"
+import type { AgentStatus, HarnessStatus } from "@vibest/schema/session"
 
 export const LOCAL = "local"
+
+export const NOT_CONNECTED = "Not connected to vibest"
 
 export type Activity = ProjectActivity
 
@@ -38,11 +40,28 @@ export interface VibestMachine {
   readonly reason: string
 }
 
+export type HarnessAvailability = HarnessStatus["type"]
+
+export interface VibestHarness {
+  readonly id: string
+  readonly availability: HarnessAvailability
+}
+
+export interface HarnessList {
+  readonly machine: string
+  readonly progress: "listing" | "listed" | "failed"
+  readonly harnesses: readonly VibestHarness[]
+}
+
 export interface VibestState {
   readonly projects: readonly VibestProject[]
   readonly sessions: readonly VibestSession[]
   readonly machines: readonly VibestMachine[]
   readonly note: string
+}
+
+export interface WatchedState extends VibestState {
+  readonly harnesses: readonly HarnessList[]
 }
 
 const RANK = { blocked: 4, working: 3, done: 2, idle: 1 } as const satisfies Record<Activity, number>

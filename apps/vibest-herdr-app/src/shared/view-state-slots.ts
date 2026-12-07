@@ -104,7 +104,6 @@ export const VIEW = {
 } as const
 
 export const CACHE = {
-  newMenuHarnesses: "vibest.new-menu.harnesses",
   newMenuAgents: "vibest.new-menu.agents",
 } as const
 

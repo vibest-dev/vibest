@@ -9,13 +9,14 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
+import { harnessesListed, harnessListFailed, listingHarnesses, unlistedMachines } from "./harness-list.ts"
 import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
-import { addTurnReply, type TurnReply, turnReplyOf } from "./turn-replies.ts"
-import { LOCAL, type VibestState } from "./vibest-model.ts"
+import { addTurnReply, repliesPath, type TurnReply, turnReplyOf } from "./turn-replies.ts"
+import { type HarnessList, LOCAL, NOT_CONNECTED, type VibestState, type WatchedState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { applyFrame, emptyState } from "./watch-state.ts"
+import { applyFrame, harnessListsOf, NOTHING_PUBLISHED, published, RECONNECTING, viewOf } from "./watch-state.ts"
 
 const RETRY_MS = 3000
 
@@ -67,12 +68,21 @@ interface ArchiveProjectParams {
   readonly force?: boolean
 }
 
+interface OpenProjectParams {
+  readonly directory: string
+}
+
+interface OpenedProject {
+  readonly projectId: string
+}
+
 type CallBody =
   | LaunchPayload
   | SeenParams
   | ReplyAttentionParams
   | ResolveAttentionParams
   | ArchiveProjectParams
+  | OpenProjectParams
   | SendBody
 
 export type VibestIssueStatus = Issue.Status
@@ -138,8 +148,11 @@ const call = async <T>(method: string, path: string, body?: CallBody, machine = 
   return reply
 }
 
-export const launch = async (params: LaunchPayload, machine: string): Promise<string | null> =>
-  (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine))?.sessionId ?? null
+export const launch = async (params: LaunchPayload, machine: string): Promise<string | null> => {
+  const payload: LaunchPayload = machine === LOCAL ? params : { ...params, machine }
+
+  return (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", payload))?.sessionId ?? null
+}
 
 export const sendMessage = async (id: string, message: string, machine: string): Promise<void> => {
   await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, { message }, machine)
@@ -149,15 +162,11 @@ export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
 }
 
-export interface HarnessChoice {
-  readonly harness: string
-  readonly problem: string | null
-}
+const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> => {
+  const path = machine === LOCAL ? "/api/harness" : `/api/harness?machine=${encodeURIComponent(machine)}`
 
-export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
-  ((await call<{ readonly data: readonly HarnessInfo[] }>("GET", "/api/harness", undefined, machine))?.data ?? []).map(
-    (info) => ({ harness: info.id, problem: info.status.type === "available" ? null : info.status.message }),
-  )
+  return (await call<{ readonly data: readonly HarnessInfo[] }>("GET", path))?.data ?? []
+}
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
   const body: ArchiveProjectParams = force ? { project: projectId, force: true } : { project: projectId }
@@ -165,30 +174,8 @@ export const archiveProject = async (projectId: string, machine: string, force =
   await call<object>("POST", "/api/project/archive", body, machine)
 }
 
-export const NOT_CONNECTED = "Not connected to vibest"
-
-const VIBEST = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH" exec vibest "$@"'
-
-const cli = async <T>(args: string[], directory: string, machine: string): Promise<T | null> => {
-  const ran = await exec("sh", ["-c", VIBEST, "vibest", ...args], {
-    cwd: directory,
-    on: machine === LOCAL ? null : machine,
-    timeout: REMOTE_MS,
-  })
-
-  if (ran.code !== 0) throw new Error(ran.stderr.trim().split("\n").at(-1) || `vibest ${args.join(" ")} failed`)
-
-  const text = ran.stdout.trim()
-
-  return text === "" ? null : JSON.parse(text)
-}
-
-interface AddedProject {
-  readonly projectId: string
-}
-
 export const addProject = async (directory: string): Promise<string | null> =>
-  (await cli<AddedProject>(["project", "add"], directory, LOCAL))?.projectId ?? null
+  (await call<OpenedProject>("POST", "/api/project/open", { directory }))?.projectId ?? null
 
 export const replyAttention = async (directory: string, ref: string, message: string): Promise<void> => {
   await call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message, directory })
@@ -225,21 +212,40 @@ const LEASE = SIGNAL.watchLease
 
 const CONNECTING = "Connecting…"
 
-const sharedState = (raw: string): VibestState => (raw === "" ? emptyState(CONNECTING) : JSON.parse(raw))
+const HARNESSES = "vibest.harnesses"
+
+const sharedWatched = (): WatchedState => ({
+  ...viewOf(String(shared(STATE) ?? ""), CONNECTING),
+  harnesses: harnessListsOf(String(shared(HARNESSES) ?? "")),
+  note: CONNECTING,
+})
 
 export class SharedVibestState {
   raw = ""
-  value: VibestState = emptyState(CONNECTING)
+  value: VibestState = viewOf("", CONNECTING)
+  listsRaw = ""
+  lists: readonly HarnessList[] = []
 
   get state(): VibestState {
     const raw = String(shared(STATE) ?? "")
 
     if (raw !== this.raw) {
       this.raw = raw
-      this.value = sharedState(raw)
+      this.value = viewOf(raw, CONNECTING)
     }
 
     return this.value
+  }
+
+  get harnesses(): readonly HarnessList[] {
+    const raw = String(shared(HARNESSES) ?? "")
+
+    if (raw !== this.listsRaw) {
+      this.listsRaw = raw
+      this.lists = harnessListsOf(raw)
+    }
+
+    return this.lists
   }
 
   get lease(): WatchLease | null {
@@ -248,12 +254,14 @@ export class SharedVibestState {
 }
 
 export class VibestFeed {
-  state: VibestState = { ...sharedState(String(shared(STATE) ?? "")), note: CONNECTING }
+  state: WatchedState = sharedWatched()
+  written = NOTHING_PUBLISHED
   run = 0
 
   start(cx: AsyncContext): void {
     this.run += 1
-    this.state = { ...sharedState(String(shared(STATE) ?? "")), note: CONNECTING }
+    this.state = sharedWatched()
+    this.written = NOTHING_PUBLISHED
     this.set(cx, this.state, this.run)
     this.follow(cx, this.run)
   }
@@ -271,12 +279,37 @@ export class VibestFeed {
     })
   }
 
-  set(cx: AsyncContext, state: VibestState, run: number): void {
+  set(cx: AsyncContext, state: WatchedState, run: number): void {
     if (run !== this.run) return
 
+    const next = published(state)
+
+    if (next.view !== this.written.view) setShared(STATE, next.view)
+
+    if (next.harnesses !== this.written.harnesses) setShared(HARNESSES, next.harnesses)
+
     this.state = state
-    setShared(STATE, JSON.stringify(state))
+    this.written = next
     cx.notify()
+  }
+
+  listHarnesses(cx: AsyncContext, run: number): void {
+    const machines = unlistedMachines(this.state)
+
+    if (machines.length === 0) return
+
+    this.set(cx, machines.reduce(listingHarnesses, this.state), run)
+
+    for (const machine of machines) {
+      cx.spawn(async (task) => {
+        const listed = await harnessInfos(machine).then(
+          (infos) => (state: WatchedState) => harnessesListed(state, machine, infos),
+          () => (state: WatchedState) => harnessListFailed(state, machine),
+        )
+
+        this.set(task, listed(this.state), run)
+      })
+    }
   }
 
   async watch(cx: AsyncContext, run: number): Promise<void> {
@@ -299,7 +332,7 @@ export class VibestFeed {
         if (bytes === null) {
           if (sse.status !== 200) throw new Error(sse.refusal())
 
-          return this.set(cx, { ...this.state, note: "Reconnecting to vibest…" }, run)
+          return this.set(cx, { ...this.state, note: RECONNECTING }, run)
         }
 
         const frames = sse.push(bytes)
@@ -310,6 +343,7 @@ export class VibestFeed {
             frames.reduce((state, frame) => applyFrame(state, frame, Date.now()), this.state),
             run,
           )
+          this.listHarnesses(cx, run)
         }
 
         if (frames.some((frame) => frame.error)) return
@@ -364,12 +398,14 @@ export class WatchOwner {
 export class TurnReplies {
   replies: readonly TurnReply[] = []
   following: string | null = null
+  seq = 0
 
   follow(sessionId: string | null, cx: AsyncContext): void {
     if (sessionId === this.following) return
 
     this.following = sessionId
     this.replies = []
+    this.seq = 0
 
     if (sessionId !== null) this.start(sessionId, cx)
   }
@@ -389,8 +425,8 @@ export class TurnReplies {
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()
-    const headers = Object.entries({ ...auth(d), "vibest-caller": "cli" }).map(([k, v]) => `${k}: ${v}\r\n`)
-    const path = `/api/event?session=${encodeURIComponent(sessionId)}&follow=true`
+    const headers = Object.entries(auth(d)).map(([k, v]) => `${k}: ${v}\r\n`)
+    const path = repliesPath(sessionId, this.seq)
 
     await socket.write(`GET ${path} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`)
 
@@ -400,12 +436,15 @@ export class TurnReplies {
 
         if (bytes === null || this.following !== sessionId) return
 
-        const found = sse.messages(bytes).flatMap((body): TurnReply[] => {
-          const event: StoredEvent = JSON.parse(body)
+        const events = sse.messages(bytes).map((body): StoredEvent => JSON.parse(body))
+
+        const found = events.flatMap((event): TurnReply[] => {
           const reply = turnReplyOf(event)
 
           return reply === null ? [] : [reply]
         })
+
+        this.seq = events.reduce((seq, event) => Math.max(seq, event.durable.seq), this.seq)
 
         if (found.length > 0) {
           this.replies = found.reduce(addTurnReply, this.replies)

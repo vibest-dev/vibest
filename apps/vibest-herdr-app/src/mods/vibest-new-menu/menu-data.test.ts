@@ -43,20 +43,22 @@ describe("menu-data", () => {
     })
   })
 
-  it("assigns 1..9 shortcuts only to usable harnesses and marks the others unavailable without their problem text", () => {
+  it("assigns 1..9 shortcuts only to usable harnesses and says why each of the others cannot start", () => {
     const rows = menuHarnessRows(
       [
-        { harness: "claude", problem: null },
-        { harness: "codex", problem: "not installed" },
-        { harness: "pi", problem: null },
+        { id: "claude", availability: "available" },
+        { id: "codex", availability: "missing" },
+        { id: "pi", availability: "available" },
+        { id: "grok", availability: "outdated" },
       ],
       known,
     )
 
     expect(rows.map((r) => ({ harness: r.harness, enabled: r.enabled, hint: r.hint }))).toEqual([
       { harness: "claude", enabled: true, hint: "1" },
-      { harness: "codex", enabled: false, hint: "unavailable" },
+      { harness: "codex", enabled: false, hint: "Not installed" },
       { harness: "pi", enabled: true, hint: "2" },
+      { harness: "grok", enabled: false, hint: "Needs an update" },
     ])
   })
 

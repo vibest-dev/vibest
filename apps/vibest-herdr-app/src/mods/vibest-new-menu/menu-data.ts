@@ -1,7 +1,8 @@
 import type { Program } from "herdr"
 
+import { harnessProblem } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import type { HarnessChoice } from "../../shared/vibest-source.ts"
+import type { VibestHarness } from "../../shared/vibest-model.ts"
 
 export type KnownAgent = Program & {
   readonly run: readonly string[]
@@ -27,25 +28,23 @@ export interface MenuSpaceAgentRow {
   readonly argv: readonly string[]
 }
 
-export const menuHarnessRows = (
-  choices: readonly Pick<HarnessChoice, "harness" | "problem">[],
-  known: readonly Program[],
-): MenuHarnessRow[] => {
+export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: readonly Program[]): MenuHarnessRow[] => {
   let shortcut = 0
 
-  return choices.map((choice) => {
-    const visual = harnessVisual(choice.harness, known)
-    const enabled = choice.problem === null
+  return harnesses.map((harness) => {
+    const visual = harnessVisual(harness.id, known)
+    const problem = harnessProblem(harness.availability)
+    const enabled = problem === ""
 
     if (enabled) shortcut += 1
 
     return {
-      harness: choice.harness,
-      label: visual.label || choice.harness,
+      harness: harness.id,
+      label: visual.label || harness.id,
       icon: visual.icon,
       tint: visual.tint,
       enabled,
-      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : "unavailable",
+      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : problem,
     }
   })
 }

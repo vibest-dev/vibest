@@ -28,6 +28,9 @@ export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
   return reply.trim() === "" ? null : { id: event.id, created: event.created, reply }
 }
 
+export const repliesPath = (sessionId: string, after: number): string =>
+  `/api/event?session=${encodeURIComponent(sessionId)}&follow=true${after > 0 ? `&after=${after}` : ""}`
+
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
   replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)
 

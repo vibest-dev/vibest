@@ -126,12 +126,12 @@ export default class Projects extends View implements ProjectsUi {
             height: 185,
             props: {
               title: `Archive ${group.label}?`,
-              detail: `${refused.message} Archive its live sessions too?`,
+              detail: "It still has live sessions. Archive them too?",
               command: { name: "vibest-projects.confirm-archive" },
             },
           })
         } else {
-          notify({ title: "Could not archive project", body: refused.message, level: "error" })
+          notify({ title: "Couldn't archive the project", level: "error" })
         }
 
         break

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest"
 
-import { addTurnReply, feedRows, markRead, replyLine, replyTime, searchReplies, turnReplyOf } from "./turn-replies.ts"
+import {
+  addTurnReply,
+  feedRows,
+  repliesPath,
+  markRead,
+  replyLine,
+  replyTime,
+  searchReplies,
+  turnReplyOf,
+} from "./turn-replies.ts"
 
 const durable = { aggregateId: "ses_1", seq: 1, version: 1 }
 
@@ -70,5 +79,10 @@ describe("turn replies", () => {
     expect(replyTime(now - 23 * 60 * 60_000, now)).toBe("23h")
     expect(replyTime(new Date(2026, 11, 6, 9, 5).getTime(), now)).toBe("12-06 09:05")
     expect(replyTime(new Date(2025, 2, 4, 18, 30).getTime(), now)).toBe("2025-03-04 18:30")
+  })
+
+  it("asks for a session's whole history first, and only what came after the last event it has seen on a reconnect", () => {
+    expect(repliesPath("ses 1", 0)).toBe("/api/event?session=ses%201&follow=true")
+    expect(repliesPath("ses_1", 42)).toBe("/api/event?session=ses_1&follow=true&after=42")
   })
 })
