@@ -8,7 +8,7 @@ import { until } from "@vibest/testkit/fakes"
 import { inboxOf, onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, Statement } from "effect/sql"
 
 const outboxCount = Effect.flatMap(SqlClient.SqlClient, (sql) =>
   sql`SELECT id FROM outbox WHERE acked_at IS NULL`.pipe(Effect.map((r) => r.length)),
@@ -86,12 +86,29 @@ describe("a Send retried with the same request across machines", () => {
 
         for (const id of ids) yield* b.db.remote.sendToRemote(randomId(), remote, randomId(), "x", id)
         const inbound = yield* b.run(Inbound.Service)
-        const sent = yield* inbound.outbox(remote).pipe(Stream.take(ids.length), Stream.runCollect)
+        const reads: Array<string> = []
+
+        const countReads: Statement.Transformer = (statement) => {
+          const [text] = statement.compile()
+
+          if (text.includes("FROM outbox o")) reads.push(text)
+
+          return Effect.succeed(statement)
+        }
+
+        const sent = yield* inbound
+          .outbox(remote)
+          .pipe(
+            Stream.take(ids.length),
+            Stream.runCollect,
+            Effect.provideService(Statement.CurrentTransformer, countReads),
+          )
 
         assert.deepStrictEqual(
           sent.map((row) => row.id),
           ids,
         )
+        assert.isAbove(reads.length, 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
