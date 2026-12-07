@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { issueSql } from "../issue/sql.ts"
+import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { attentionSql, openAttention, resolveOpenAttention } from "./sql.ts"
 
@@ -35,6 +36,7 @@ export const make = Effect.gen(function* () {
 
           if (summary === "") return yield* invalid("an attention item needs a summary")
           const issueId = yield* issueOf(projectId, input.issue)
+          yield* unarchive(sql, publish, projectId)
           const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
 
           return yield* items.byId(id)

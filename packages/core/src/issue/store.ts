@@ -8,6 +8,7 @@ import { Clock, Context, Effect, Layer } from "effect"
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
 import { issueSql } from "./sql.ts"
@@ -78,6 +79,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis
         const issueId = Issue.ID.make(`iss_${ids.ascending(at)}`)
+        yield* unarchive(sql, publish, projectId)
         yield* publish(
           ProjectEvent.IssueCreated,
           {
