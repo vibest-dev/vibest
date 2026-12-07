@@ -105,12 +105,6 @@ pub(crate) async fn restart_agents(
         return Ok(());
     }
 
-    let folder = if caller == RestartCaller::Update {
-        " Agents started before this version still name the old folder memories/ and should be restarted."
-    } else {
-        ""
-    };
-
     if !yes {
         if !is_interactive() {
             let how = match caller {
@@ -118,7 +112,7 @@ pub(crate) async fn restart_agents(
                 RestartCaller::ServerRestart => "vibest server restart in a terminal",
             };
             write_stdout_line(&format!(
-                "{lead} {list}.{folder} Not restarted without a terminal ({how} restarts them); {refused} until then."
+                "{lead} {list}. Not restarted without a terminal ({how} restarts them); {refused} until then."
             ));
             return Ok(());
         }
