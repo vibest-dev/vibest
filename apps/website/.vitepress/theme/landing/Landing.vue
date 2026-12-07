@@ -1,78 +1,54 @@
 <script setup lang="ts">
-import { ref } from "vue"
-
-import HeroGraph from "./HeroGraph.vue"
+import poster from "./film-poster.jpg"
+import HarnessMark from "./HarnessMark.vue"
+import Install from "./Install.vue"
 
 import "./landing.css"
 import RuntimeWindows from "./RuntimeWindows.vue"
+import type { Harness } from "./scene"
+import Story from "./Story.vue"
 import Teams from "./Teams.vue"
 
-const install = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
-const copied = ref(false)
-
-const copy = async () => {
-  await navigator.clipboard.writeText(install)
-  copied.value = true
-}
-
-const harnesses = [
-  { name: "Claude Code", note: "Supported." },
-  { name: "Pi", note: "Supported." },
-  { name: "OpenCode", note: "Supported, in OpenCode's standalone mode, with the models OpenCode itself lists." },
-  { name: "Grok Build", note: "Needs Grok Build 2.0 or newer." },
-  { name: "Antigravity", note: "Needs a one-time setup step and your own Google sign-in." },
+const harnesses: readonly { id: Harness; name: string; banner: readonly string[]; note: string }[] = [
+  {
+    id: "claude",
+    name: "Claude Code",
+    banner: [" ▐▛███▜▌", "▝▜█████▛▘", "  ▘▘ ▝▝"],
+    note: "Supported.",
+  },
+  { id: "pi", name: "Pi", banner: [" ▀▀█", " █▀ █", ""], note: "Supported." },
+  {
+    id: "opencode",
+    name: "OpenCode",
+    banner: ["┃", "┃  Build auto", "╹▀▀▀▀▀▀▀▀▀▀▀"],
+    note: "Supported, in OpenCode's standalone mode, with the models OpenCode itself lists.",
+  },
+  {
+    id: "grok",
+    name: "Grok Build",
+    banner: ["╭───────────╮", "│ ❯         │", "╰───────────╯"],
+    note: "Needs Grok Build 2.0 or newer.",
+  },
+  {
+    id: "agy",
+    name: "Antigravity",
+    banner: ["   ▄▀▀▄", "  ▀▀▀▀▀▀", " ▄▀▀  ▀▀▄"],
+    note: "Needs a one-time setup step and your own Google sign-in.",
+  },
 ]
 </script>
 
 <template>
   <div class="landing">
-    <section class="hero">
-      <div class="hero-top">
-        <h1>Type vibest. Your agent brings the&nbsp;others.</h1>
-        <p class="hero-lede">
-          You talk to one coding agent. When the work splits, it starts more agents on Claude Code, Pi, OpenCode, Grok
-          Build and Antigravity, each in its own terminal of the runtime you already use and its own git worktree. They
-          link up, message each other, and report back.
-        </p>
-      </div>
-      <div class="hero-actions">
-        <div class="install">
-          <code><span class="prompt">$</span> <span class="command">{{ install }}</span></code>
-          <button type="button" @click="copy">{{ copied ? "Copied" : "Copy" }}</button>
-          <span class="sr-only" aria-live="polite">{{ copied ? "Install command copied" : "" }}</span>
-        </div>
-        <a class="docs-link" href="/features/entry">Read the docs</a>
-      </div>
-      <div class="stage">
-        <HeroGraph />
-      </div>
-      <dl class="legend">
-        <div>
-          <dt>The agent you talk to</dt>
-          <dd>
-            You run <code>vibest</code> in your project and talk to it in plain words. You never type another command.
-          </dd>
-        </div>
-        <div>
-          <dt>Agents it starts</dt>
-          <dd>
-            Each in its own terminal and worktree, on whichever harness suits the job. Any of them can start more.
-          </dd>
-        </div>
-        <div>
-          <dt>Links between them</dt>
-          <dd>Who may message whom. The agents set the links, sideways between peers as well as back to you.</dd>
-        </div>
-      </dl>
-    </section>
+    <Story />
 
-    <section class="band runtime">
+    <section class="band runtime-band">
       <div class="band-head">
         <h2>It lives in the runtime you already use.</h2>
         <p>
           vibest has no window of its own. Every agent is a real terminal of your runtime, running its vendor's own CLI
-          on your own login, and you can step into any of them and type. herdr and Rex run the terminals; vibest gives
-          the agents inside them an address, an inbox and a record.
+          on your own login, and you can step into any of them and type. herdr-app, herdr and Rex run the terminals;
+          vibest gives the agents inside them an address, an inbox and a record.
         </p>
       </div>
       <RuntimeWindows />
@@ -83,10 +59,29 @@ const harnesses = [
         <h2>Teams of any shape. The agents decide.</h2>
         <p>
           vibest names no boss and fixes no chain of command. Every session is the same kind of thing, and a link
-          decides who may message whom. The agent you talk to is the one you started, not necessarily a coordinator.
+          decides who may message whom. The agents draw the links themselves, for the work in front of them.
         </p>
       </div>
       <Teams />
+    </section>
+
+    <section class="band film">
+      <figure>
+        <img
+          :src="poster"
+          width="960"
+          height="540"
+          alt="The end card of the launch film over its graph of agents: vibest, one agent builds teams of agents on different harnesses; the agents decide who talks to whom."
+          decoding="async"
+        />
+        <figcaption>
+          <h2>Watch the film</h2>
+          <p>
+            One sentence, seven teams, five harnesses and three runtimes, in two minutes. A new cut is being finished
+            and plays here when it is out.
+          </p>
+        </figcaption>
+      </figure>
     </section>
 
     <section class="band">
@@ -113,7 +108,7 @@ const harnesses = [
       </dl>
     </section>
 
-    <section class="band harness-band">
+    <section class="band">
       <div class="band-head">
         <h2>Bring the agents you already pay for.</h2>
         <p>
@@ -122,31 +117,39 @@ const harnesses = [
           same graph.
         </p>
       </div>
-      <dl class="harnesses">
-        <div v-for="harness in harnesses" :key="harness.name">
-          <dt>{{ harness.name }}</dt>
-          <dd>{{ harness.note }}</dd>
-        </div>
-      </dl>
+      <ul class="harnesses">
+        <li v-for="harness in harnesses" :key="harness.id" :class="`h-${harness.id}`">
+          <pre class="harness-screen" aria-hidden="true">{{ harness.banner.join("\n") }}</pre>
+          <p class="harness-name"><HarnessMark :harness="harness.id" /> {{ harness.name }}</p>
+          <p class="harness-note">{{ harness.note }}</p>
+        </li>
+      </ul>
     </section>
 
     <section class="band before">
       <h2>Before you install</h2>
       <ul>
         <li>Agents run with your full shell and no sandbox. Use it where you would let an agent work alone.</li>
-        <li>You need herdr, herdr-core or Rex as your terminal runtime.</li>
+        <li>You need herdr-app on herdr-core, herdr, or Rex as your terminal runtime.</li>
         <li>Builds are for macOS on Apple silicon and Linux x64.</li>
         <li>This is early software, made by one person. Interfaces still change.</li>
       </ul>
     </section>
 
     <section class="finale">
-      <p class="finale-command">cd your-repo &amp;&amp; vibest</p>
-      <div class="install">
-        <code><span class="prompt">$</span> <span class="command">{{ install }}</span></code>
-        <button type="button" @click="copy">{{ copied ? "Copied" : "Copy" }}</button>
-      </div>
+      <h2>Install it, then type one word.</h2>
+      <Install />
       <p class="finale-npm">Or with npm: <code>npm i -g @vibest/cli</code></p>
+      <p class="finale-command"><span class="prompt">~/your-repo %</span> vibest<span class="caret" /></p>
     </section>
+
+    <footer class="foot">
+      <p class="foot-name">vibest</p>
+      <nav aria-label="Site">
+        <a href="/features/entry">Docs</a>
+        <a href="https://github.com/vibest-dev/vibest">GitHub</a>
+        <a href="https://github.com/vibest-dev/vibest/blob/main/LICENSE">MIT License</a>
+      </nav>
+    </footer>
   </div>
 </template>

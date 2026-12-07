@@ -7,14 +7,6 @@ export interface Box {
 
 export type Side = "top" | "bottom" | "left" | "right"
 
-export interface Link {
-  readonly from: string
-  readonly to: string
-  readonly sides: readonly [Side, Side]
-  readonly pulse: "both" | "forward" | "back" | "none"
-  readonly delay: number
-}
-
 type Point = readonly [number, number]
 
 const anchor = (box: Box, side: Side): Point => {
@@ -39,10 +31,20 @@ const pull = (side: Side, distance: number): Point => {
   return directions[side]
 }
 
-export const curve = (a: Box, b: Box, sides: readonly [Side, Side]): string => {
+const facing = (a: Box, b: Box): readonly [Side, Side] => {
+  if (b.y >= a.y + a.h) return ["bottom", "top"]
+
+  if (b.y + b.h <= a.y) return ["top", "bottom"]
+
+  if (b.x >= a.x + a.w) return ["right", "left"]
+
+  return ["left", "right"]
+}
+
+export const curve = (a: Box, b: Box, sides: readonly [Side, Side] = facing(a, b)): string => {
   const [x1, y1] = anchor(a, sides[0])
   const [x2, y2] = anchor(b, sides[1])
-  const distance = Math.max(40, Math.hypot(x2 - x1, y2 - y1) * 0.4)
+  const distance = Math.max(30, Math.hypot(x2 - x1, y2 - y1) * 0.35)
   const [dx1, dy1] = pull(sides[0], distance)
   const [dx2, dy2] = pull(sides[1], distance)
 
