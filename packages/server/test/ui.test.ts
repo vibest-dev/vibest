@@ -236,31 +236,87 @@ describe("local UI HTTP+SSE server", () => {
     ).pipe(Effect.provide(servedWithUi())),
   )
 
-  it.live("forbids non-allowlisted endpoints over the local UI HTTP server", () =>
-    Effect.gen(function* () {
-      const info = Option.getOrThrow(yield* Ui.Service)
+  it.live(
+    "serves every endpoint; one that needs a session, a project or another vibestd refuses the interface itself",
+    () =>
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
 
-      const headers = {
-        [TOKEN_HEADER]: info.token,
-        [PROTOCOL_HEADER]: String(PROTOCOL),
-      }
+        const headers = {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        }
 
-      const forbidden: ReadonlyArray<readonly [string, string, RequestBody?]> = [
-        ["GET", "/api/session"],
-        ["POST", "/api/daemon/stop", { instance: "x" }],
-        ["POST", "/api/session/run", { agent: "general", prompt: "x", callerEnv: {} }],
-        ["GET", "/api/daemon/ping"],
-        ["POST", "/api/session/claim", { agent: "coordinator", fresh: false, terminal: { id: "t1" } }],
-        ["POST", "/api/session/attach", { callerEnv: {} }],
-        ["GET", "/api/inbox/subscribe"],
-        ["POST", "/api/hook/ready", {}],
-      ]
+        const ask = (method: string, path: string, body?: RequestBody) =>
+          httpReq(info.port, method, path, headers, body)
 
-      for (const [method, path, body] of forbidden) {
-        const res = yield* httpReq(info.port, method, path, headers, body)
-        assert.strictEqual(res.status, 403, `${method} ${path} should be 403`)
-      }
-    }).pipe(Effect.provide(servedWithUi())),
+        assert.strictEqual((yield* ask("GET", "/api/session")).status, 200)
+        assert.strictEqual((yield* ask("GET", "/api/automation")).status, 200)
+
+        const issues = yield* ask("GET", "/api/issue")
+        assert.strictEqual(issues.status, 403)
+        assert.match(issues.body, /issue\.list needs a project/)
+
+        const outbox = yield* ask("GET", "/api/remote/outbox")
+        assert.strictEqual(outbox.status, 403)
+        assert.match(outbox.body, /remote\.outbox is for another vibestd/)
+
+        const ready = yield* ask("POST", "/api/hook/ready", {})
+        assert.strictEqual(ready.status, 403)
+        assert.match(ready.body, /hook\.ready is an agent's own/)
+
+        const stop = yield* ask("POST", "/api/daemon/stop", { instance: "x" })
+        assert.strictEqual(stop.status, 403)
+        assert.match(stop.body, /only the user stops vibestd/)
+      }).pipe(Effect.provide(servedWithUi())),
+  )
+
+  it.live("a user caller names the project by its directory for issues, attention and project info", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
+        const repo = yield* makeRepository
+        const entry = yield* asEntry(yield* client, repo)
+        const issue = yield* entry["server.issue"]["issue.create"]({ payload: { title: "seen by the interface" } })
+        yield* entry["server.attention"]["attention.open"]({ payload: { summary: "pick one" } })
+
+        const headers = {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        }
+
+        const ask = (method: string, path: string, body?: RequestBody) =>
+          httpReq(info.port, method, path, headers, body)
+
+        const at = `directory=${encodeURIComponent(repo)}`
+
+        const listed = yield* ask("GET", `/api/issue?${at}`)
+        assert.strictEqual(listed.status, 200, listed.body)
+        assert.deepStrictEqual(
+          (JSON.parse(listed.body) as ReadonlyArray<{ readonly id: string }>).map((row) => row.id),
+          [issue.id],
+        )
+
+        const got = yield* ask("GET", `/api/issue/${issue.number}?${at}`)
+        assert.strictEqual(got.status, 200, got.body)
+        assert.strictEqual((JSON.parse(got.body) as { readonly id: string }).id, issue.id)
+
+        const items = yield* ask("GET", `/api/attention?${at}`)
+        assert.strictEqual(items.status, 200, items.body)
+        assert.lengthOf(JSON.parse(items.body) as ReadonlyArray<unknown>, 1)
+
+        const resolved = yield* ask("POST", "/api/attention/resolve", { all: true, directory: repo })
+        assert.strictEqual(resolved.status, 200, resolved.body)
+        assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
+
+        const project = yield* ask("GET", `/api/project/info?${at}`)
+        assert.strictEqual(project.status, 200, project.body)
+
+        const nowhere = yield* ask("GET", "/api/issue")
+        assert.strictEqual(nowhere.status, 403)
+        assert.match(nowhere.body, /issue\.list needs a project/)
+      }),
+    ).pipe(Effect.provide(servedWithUi())),
   )
 
   it.live("strips non-protocol headers and never mutates session integration state", () =>

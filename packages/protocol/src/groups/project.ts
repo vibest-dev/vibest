@@ -72,6 +72,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(UserMiddleware)
     .pipe(described("List projects", "user")),
   HttpApiEndpoint.get("project.info", "/api/project/info", {
+    query: { directory: Schema.optional(Schema.String) },
     success: ProjectInfoResult,
     error: [Forbidden, NotInRepository],
   }).pipe(described("Project info", "agent", { codemode: "default" })),

@@ -1,8 +1,7 @@
 import { App } from "@vibest/core/app"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
-import { UI_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden, ProtocolRejected, UnauthorizedError } from "@vibest/protocol/errors"
+import { ProtocolRejected, UnauthorizedError } from "@vibest/protocol/errors"
 import { Caller, CallerMiddleware, type CallerIdentity, ProtocolMiddleware } from "@vibest/protocol/middleware"
 import { PROTOCOL_HEADER, protocolMismatch, TOKEN_HEADER } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
@@ -11,7 +10,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Data, Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { Hex } from "effect/encoding"
 import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { HttpApi, HttpApiBuilder } from "effect/http-api"
+import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
@@ -99,35 +98,6 @@ const uiEnabled = Effect.gen(function* () {
   return true
 })
 
-const pathPattern = (routePath: string) =>
-  new RegExp(
-    `^${routePath
-      .split("/")
-      .map((segment) => (segment.startsWith(":") ? "[^/]+" : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
-      .join("/")}$`,
-  )
-
-const allowedUiRoutes: ReadonlyArray<{ readonly method: string; readonly pattern: RegExp }> = (() => {
-  const routes: Array<{ readonly method: string; readonly pattern: RegExp }> = []
-
-  HttpApi.reflect(VibestApi, {
-    onGroup() {},
-    onEndpoint({ endpoint }) {
-      if (UI_CALLS.has(endpoint.identifier)) {
-        routes.push({ method: endpoint.method, pattern: pathPattern(endpoint.path) })
-      }
-    },
-  })
-
-  return routes
-})()
-
-const isAllowedUiRoute = (method: string, url: string) => {
-  const path = url.split("?")[0] ?? ""
-
-  return allowedUiRoutes.some((route) => route.method === method && route.pattern.test(path))
-}
-
 export const UiProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
   Effect.gen(function* () {
@@ -152,16 +122,7 @@ export const UiProtocolMiddlewareLive = Layer.effect(
 
 export const UiCallerMiddlewareLive = Layer.succeed(
   CallerMiddleware,
-  CallerMiddleware.of((effect, { endpoint }) =>
-    UI_CALLS.has(endpoint.identifier)
-      ? Effect.provideService(effect, Caller, Callers.Ui())
-      : Effect.fail(
-          new Forbidden({
-            method: endpoint.identifier,
-            message: `${endpoint.identifier} is not available on the local UI server`,
-          }),
-        ),
-  ),
+  CallerMiddleware.of((effect) => Effect.provideService(effect, Caller, Callers.Ui())),
 )
 
 export class UiServerLayer extends Context.Service<UiServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
@@ -197,15 +158,6 @@ const uiLayer = Layer.unwrap(
             return HttpServerResponse.jsonUnsafe(new UnauthorizedError({ message: "invalid vibest-token" }), {
               status: 401,
             })
-
-          if (!isAllowedUiRoute(request.method, request.url))
-            return HttpServerResponse.jsonUnsafe(
-              new Forbidden({
-                method: `${request.method} ${request.url.split("?")[0] ?? ""}`,
-                message: "route is not available on the local UI server",
-              }),
-              { status: 403 },
-            )
 
           const kept: Array<readonly [string, string]> = []
 
