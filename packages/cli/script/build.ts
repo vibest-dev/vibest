@@ -104,10 +104,17 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
       { prefix: "skills", dir: path.join(repoDir, "skills") },
     ])
 
-    const archivePath = path.join(stageDir, "vibest-assets.bin")
+    const archivePath = path.join(cliDir, "dist", "vibest-assets.bin")
+    fs.mkdirSync(path.dirname(archivePath), { recursive: true })
     fs.writeFileSync(archivePath, archive)
 
-    return { archivePath, cleanup: () => fs.rmSync(stageDir, { recursive: true, force: true }) }
+    return {
+      archivePath,
+      cleanup: () => {
+        fs.rmSync(archivePath, { force: true })
+        fs.rmSync(stageDir, { recursive: true, force: true })
+      },
+    }
   } catch (error) {
     fs.rmSync(stageDir, { recursive: true, force: true })
     throw error
