@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { type HarnessInfo, type HarnessModels, usable, whyNot } from "../harness-info.ts"
 import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { useAgyBinary } from "../world/plugins.ts"
 import { isolatedCore } from "./hc.ts"
@@ -30,8 +31,8 @@ const serverLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log
 type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
-  const listed = await w.json<Array<{ harness: string; error: string | null }>>(["harness", "ls"], { cwd })
-  const problem = listed.find((h) => h.harness === "agy")?.error
+  const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { cwd })
+  const problem = whyNot(listed.find((h) => h.id === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
     throw new Skip(`agy is not set up for this run's VIBEST_HOME, and E2E does not change ~/.gemini: ${problem}`)
@@ -138,19 +139,19 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       await w.ok(["server", "start"])
 
-      const list = await w.json<Array<{ harness: string; binary: string; available: boolean }>>(["harness", "ls"], {
+      const list = await w.json<Array<HarnessInfo>>(["harness", "ls"], {
         timeoutMs: 120_000,
       })
 
-      const found = list.find((h) => h.harness === "agy")
-      expect(found?.available === true && found.binary === binary, `harness ls: ${JSON.stringify(list)}`)
+      const found = list.find((h) => h.id === "agy")
+      expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
-      const models = await w.json<{ models: Array<{ harness: string; model: string }> }>(["harness", "models"], {
+      const models = await w.json<HarnessModels>(["harness", "models"], {
         timeoutMs: 120_000,
       })
 
       expect(
-        models.models.some((m) => m.harness === "agy" && m.model !== ""),
+        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.id !== "") === true),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
