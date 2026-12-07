@@ -34,6 +34,7 @@ import {
   moveInbox,
   queueInbox,
 } from "../inbox/sql.ts"
+import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { ofRemote, remoteName, senderOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
@@ -52,6 +53,8 @@ import {
 } from "./sql.ts"
 
 export * as SessionStore from "./store.ts"
+
+export { requireSession } from "./sql.ts"
 
 export type { SessionEdge, RunLinks } from "./sql-edges.ts"
 
@@ -198,6 +201,7 @@ export const make = Effect.gen(function* () {
                     at: row.createdAt,
                   })
 
+            yield* unarchive(sql, publish, project)
             yield* publish(
               SessionEvent.Created,
               {
@@ -381,6 +385,8 @@ export const make = Effect.gen(function* () {
 
           return yield* tx(
             Effect.gen(function* () {
+              yield* unarchive(sql, publish, project)
+
               const existing = fresh
                 ? undefined
                 : start.targetSessionId !== undefined
@@ -980,11 +986,6 @@ export const make = Effect.gen(function* () {
     ),
   }
 })
-
-export const requireSession = (store: Pick<Interface, "getSession">, id: string) =>
-  Effect.flatMap(store.getSession(id), (session) =>
-    session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-  )
 
 export type Interface = Effect.Success<typeof make>
 

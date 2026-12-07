@@ -9,7 +9,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { type AgentStatus } from "@vibest/schema/session"
+import { type AgentStatus, NoSuchSession } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Clock, Effect, Schema } from "effect"
@@ -933,3 +933,13 @@ export const sessionSql = (
 }
 
 export type SessionSql = ReturnType<typeof sessionSql>
+
+export const requireSession = <A, E, R>(
+  store: { readonly getSession: (id: string) => Effect.Effect<A | undefined, E, R> },
+  id: string,
+) =>
+  Effect.flatMap(store.getSession(id), (session) =>
+    session === undefined
+      ? Effect.fail(new NoSuchSession({ id, message: `no session ${id}` }))
+      : Effect.succeed(session),
+  )
