@@ -1312,7 +1312,7 @@ npm in its prefix. Its own entries:
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
 
-A leftover `memories/` is renamed to `memory/` once when vibestd starts. If both are present, startup fails and neither is merged or deleted.
+A leftover `memories/` is renamed to `memory/` once when vibestd starts. If both are present, vibestd starts and leaves both; that project reports the conflict, and a session start there is refused until the files are moved into `memory/` and `memories/` is removed.
 
 The system prompt each harness gets is not kept here. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and written to

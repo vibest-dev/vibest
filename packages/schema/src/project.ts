@@ -13,6 +13,7 @@ export const ProjectInfoResult = Schema.Struct({
   notes: Schema.String,
   memory: Schema.String,
   artifacts: Schema.String,
+  problem: Schema.NullOr(Schema.String),
 })
 
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })

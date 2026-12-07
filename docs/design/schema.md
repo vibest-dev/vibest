@@ -68,7 +68,7 @@ with no project is a new project, always. A checkout that moved is moved only by
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
 folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). On start, vibestd
-renames a leftover `memories/` to `memory/` once; if both exist it refuses to start and deletes nothing. `vibest ls` and the other
+renames a leftover `memories/` to `memory/` once; if both exist it logs the conflict, leaves both, and that project reports it. `vibest ls` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so

@@ -5,6 +5,7 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { listProjectRepositories } from "./project/create.ts"
+import { memoryFolderConflict } from "./project/memory-folder.ts"
 import { RepositoryUrl, repositoryIdentity } from "./project/repository-url.ts"
 import { Git } from "./worktree/git.ts"
 
@@ -127,15 +128,18 @@ export const layer = Layer.effect(
       )
     })
 
-    const info = Effect.fn("Project.info")((scope: ProjectScope) =>
-      Effect.succeed({
-        directory: layout.project(scope.id),
-        preferences: path.join(layout.project(scope.id), "preferences.md"),
-        notes: path.join(layout.project(scope.id), "notes.md"),
+    const info = Effect.fn("Project.info")(function* (scope: ProjectScope) {
+      const directory = layout.project(scope.id)
+
+      return {
+        directory,
+        preferences: path.join(directory, "preferences.md"),
+        notes: path.join(directory, "notes.md"),
         memory: dir(scope, "memory"),
         artifacts: dir(scope, "artifacts"),
-      }),
-    )
+        problem: (yield* memoryFolderConflict(fs, directory)) ?? null,
+      }
+    })
 
     const search = Effect.fn("Project.search")(function* (scope: ProjectScope, input: typeof ProjectSearchInput.Type) {
       const q = input.query.toLowerCase()

@@ -5,25 +5,65 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use vibest_api::types::{
-    AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
-    HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
-    PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
-    ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
+    capabilities, endpoints, AgentListResponse, CodemodeDeclarationsQuery,
+    CodemodeDeclarationsResponse, HarnessListResponse, PingResult, PluginListResponseItem,
+    PluginListResponseItemStatus, ProjectInfoQuery, ProjectInfoResponse,
+    ProjectListResponse, RuntimeDoctorRequest, RuntimeDoctorResponse, ServerConcurrencyResponse,
+    ServerRequestsResponse, PROTOCOL,
 };
 use vibest_api::{
-    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
+    ensure_server, socket_path_in, vibest_home, ApiError, CallerHeaders, Client, ServerOptions,
 };
-use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
+use vibest_update::{extra_vibests, is_outdated, update_notice_from_env, Finding, FindingMark};
 
 pub use self::format::{
-    DoctorSection, agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
-    runtime_sections,
+    agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
+    runtime_sections, DoctorSection,
 };
-use crate::VERSION;
 use crate::commands::server::{block_on, ping_pid, ping_protocol};
 use crate::rpc::{write_stderr_line, write_stdout_line};
+use crate::VERSION;
 
 const DOCTOR_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
+
+async fn project_findings(client: &Client) -> Vec<Finding> {
+    let cwd = std::env::current_dir()
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| ".".to_string());
+    let cli = client.with_headers(CallerHeaders::cli(cwd));
+    let Ok(projects) = cli
+        .get_json::<ProjectListResponse>(endpoints::PROJECT_LIST.path)
+        .await
+    else {
+        return Vec::new();
+    };
+    let mut findings = Vec::new();
+
+    for project in projects {
+        let Ok(info) = cli
+            .get_json_query::<ProjectInfoQuery, ProjectInfoResponse>(
+                endpoints::PROJECT_INFO.path,
+                &ProjectInfoQuery {
+                    directory: Some(project.directory),
+                },
+            )
+            .await
+        else {
+            continue;
+        };
+        if let Some(problem) = info.problem.as_deref() {
+            findings.push(Finding {
+                mark: FindingMark::Problem,
+                text: problem.to_string(),
+                fix: Some(
+                    "move the files from memories/ into memory/, then remove memories/".to_string(),
+                ),
+            });
+        }
+    }
+
+    findings
+}
 
 fn harness_note(why: &str) -> Finding {
     Finding {
@@ -432,6 +472,14 @@ async fn run_async() -> ExitCode {
             title: "Plugins".to_string(),
             findings: plugin_findings(loaded.as_deref()),
         });
+
+        let projects = project_findings(&client).await;
+        if !projects.is_empty() {
+            sections.push(DoctorSection {
+                title: "Projects".to_string(),
+                findings: projects,
+            });
+        }
 
         if let Some(rows) = requests.filter(|rows| !rows.is_empty()) {
             sections.push(DoctorSection {

@@ -24,6 +24,7 @@ import { Harness, startableOptions } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
+import { memoryFolderConflict } from "../project/memory-folder.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
@@ -275,6 +276,10 @@ const make = Effect.gen(function* () {
     readonly agent: RootAgent
   }) {
     const { projectId: id, root, at, fresh } = input
+    const conflict = yield* memoryFolderConflict(fs, layout.project(id))
+
+    if (conflict !== undefined) return yield* new LaunchFailed({ message: conflict })
+
     const current = yield* targetSession(id, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(current, fresh, input.agent)
 
@@ -444,6 +449,10 @@ const make = Effect.gen(function* () {
     readonly agent: RootAgent
   }) {
     const { projectId, directory, terminal, fresh } = input
+    const conflict = yield* memoryFolderConflict(fs, layout.project(projectId))
+
+    if (conflict !== undefined) return yield* new LaunchFailed({ message: conflict })
+
     const initial = yield* targetSession(projectId, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(initial, fresh, input.agent)
 

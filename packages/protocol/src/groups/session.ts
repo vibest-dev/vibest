@@ -152,6 +152,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       NoCommit,
       PromptTooLarge,
       AllocationFailed,
+      LaunchFailed,
       HarnessUnavailable,
       NotInRepository,
       NoCallingSession,

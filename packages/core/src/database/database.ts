@@ -1,9 +1,10 @@
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option, Predicate, Schedule, Schema, String as Str } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Predicate, Schedule, String as Str } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
 import { PlatformNode } from "../effect/platform.ts"
+import { memoryFolderConflict } from "../project/memory-folder.ts"
 import { open } from "./migration.ts"
 import { SUFFIX_LENGTH, suffixFor } from "./migration/rewrite.ts"
 
@@ -21,23 +22,9 @@ const retryLockTimeout = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     schedule: LOCK_RETRY,
   })
 
-export class MemoryFolderConflict extends Schema.TaggedError<MemoryFolderConflict>()("MemoryFolderConflict", {
-  directory: Schema.String,
-}) {
-  override get message() {
-    return `${this.directory} has both memories/ and memory/. Not renaming. Move one aside by hand, then start vibestd again.`
-  }
-}
-
 const isDirectory = (fs: FileSystem.FileSystem, target: string) =>
   fs.stat(target).pipe(
     Effect.map((info) => info.type === "Directory"),
-    Effect.orElseSucceed(() => false),
-  )
-
-const pathExists = (fs: FileSystem.FileSystem, target: string) =>
-  fs.stat(target).pipe(
-    Effect.as(true),
     Effect.orElseSucceed(() => false),
   )
 
@@ -47,20 +34,28 @@ export const migrateMemoryFolder = Effect.fn("Database.migrateMemoryFolder")(fun
 ) {
   const legacy = `${projectDir}/memories`
   const current = `${projectDir}/memory`
+  const conflict = yield* memoryFolderConflict(fs, projectDir)
+
+  if (conflict !== undefined) {
+    yield* Effect.logError(conflict)
+
+    return
+  }
 
   if (!(yield* isDirectory(fs, legacy))) return
-
-  if (yield* pathExists(fs, current)) return yield* new MemoryFolderConflict({ directory: projectDir })
 
   yield* fs.rename(legacy, current).pipe(
     Effect.catch((error) =>
       Effect.gen(function* () {
-        const legacyLeft = yield* isDirectory(fs, legacy)
-        const currentThere = yield* pathExists(fs, current)
+        const conflicted = yield* memoryFolderConflict(fs, projectDir)
 
-        if (!legacyLeft && currentThere) return
+        if (conflicted !== undefined) {
+          yield* Effect.logError(conflicted)
 
-        if (legacyLeft && currentThere) return yield* new MemoryFolderConflict({ directory: projectDir })
+          return
+        }
+
+        if (!(yield* isDirectory(fs, legacy)) && (yield* isDirectory(fs, current))) return
 
         return yield* Effect.fail(error)
       }),

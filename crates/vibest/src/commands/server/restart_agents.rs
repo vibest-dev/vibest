@@ -2,8 +2,8 @@ use std::env;
 use std::path::Path;
 use std::time::Duration;
 
-use vibest_api::types::{AgentOutdatedResponse, AgentRestartRequest, endpoints};
-use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
+use vibest_api::types::{endpoints, AgentOutdatedResponse, AgentRestartRequest};
+use vibest_api::{socket_path_in, vibest_home, CallerHeaders, Client};
 
 use crate::ask::{ask_yes_no, is_interactive};
 use crate::rpc::{format_incompatible_server, ping_matches_protocol, write_stdout_line};
@@ -105,6 +105,12 @@ pub(crate) async fn restart_agents(
         return Ok(());
     }
 
+    let folder = if caller == RestartCaller::Update {
+        " Agents started before this version still name the old folder memories/ and should be restarted."
+    } else {
+        ""
+    };
+
     if !yes {
         if !is_interactive() {
             let how = match caller {
@@ -112,7 +118,7 @@ pub(crate) async fn restart_agents(
                 RestartCaller::ServerRestart => "vibest server restart in a terminal",
             };
             write_stdout_line(&format!(
-                "{lead} {list}. Not restarted without a terminal ({how} restarts them); {refused} until then."
+                "{lead} {list}.{folder} Not restarted without a terminal ({how} restarts them); {refused} until then."
             ));
             return Ok(());
         }

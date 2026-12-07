@@ -61,6 +61,7 @@ describe("Project", () => {
           notes: path.join(dir, "notes.md"),
           memory: path.join(dir, "memory"),
           artifacts: layout.artifacts(scope.id),
+          problem: null,
         })
         assert.deepStrictEqual(
           yield* project.repositories("/missing/unmounted/dir", [
