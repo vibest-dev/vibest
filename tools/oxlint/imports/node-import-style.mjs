@@ -1,15 +1,6 @@
-import module from "node:module"
-
 import { Predicate } from "effect"
 
-import { ledgerAccessRules } from "./ledger-access.mjs"
-import { noComments } from "./no-comments.mjs"
-import { noModuleLet } from "./no-module-let.mjs"
-import { noRestrictedDisable } from "./no-restricted-disable.mjs"
-import { noSrcTests } from "./no-src-tests.mjs"
-import { packageImports, specifierOf } from "./package-imports.mjs"
-
-const { isBuiltin } = module
+import { isBuiltin } from "./shared.mjs"
 
 const bareName = (source) => source.replace(/^node:/, "")
 const camelize = (s) => s.replace(/[/_](\w)/g, (_, c) => c.toUpperCase())
@@ -34,7 +25,7 @@ const canonicalNames = (declarations) => {
   }
 }
 
-const nodeImportStyle = {
+export const nodeImportStyle = {
   create(context) {
     const declarations = []
 
@@ -98,59 +89,5 @@ const nodeImportStyle = {
         }
       },
     }
-  },
-}
-
-const coreNoNode = {
-  create(context) {
-    const file = context.filename.replaceAll("\\", "/")
-
-    if (!file.includes("/packages/core/src/")) return {}
-
-    const message =
-      "Core reaches the platform only through Effect services. A node import belongs in the platform layer."
-
-    const refused = (source) => source !== undefined && (isBuiltin(source) || source.startsWith("bun:"))
-
-    const report = (node, source) => {
-      if (!refused(source)) return
-
-      context.report({ node, message })
-    }
-
-    const fromSource = (node) => {
-      report(node, specifierOf(node.source))
-    }
-
-    return {
-      ImportDeclaration: fromSource,
-      ExportNamedDeclaration: fromSource,
-      ExportAllDeclaration: fromSource,
-      ImportExpression: fromSource,
-      TSImportType(node) {
-        report(node, specifierOf(node.source))
-      },
-      CallExpression(node) {
-        const callee = node.callee
-
-        if (callee?.type !== "Identifier" || callee.name !== "require" || node.arguments?.length !== 1) return
-
-        report(node, specifierOf(node.arguments[0]))
-      },
-    }
-  },
-}
-
-export default {
-  meta: { name: "vibest" },
-  rules: {
-    "node-import-style": nodeImportStyle,
-    "no-restricted-disable": noRestrictedDisable,
-    "no-comments": noComments,
-    ...ledgerAccessRules,
-    "no-module-let": noModuleLet,
-    "no-src-tests": noSrcTests,
-    "package-imports": packageImports,
-    "core-no-node": coreNoNode,
   },
 }

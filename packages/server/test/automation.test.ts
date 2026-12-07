@@ -7,9 +7,9 @@ import { cliHeaders, connect } from "@vibest/client/client"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect, Exit } from "effect"
 
 const makeFakeCounterMcp = (countFile: string) =>

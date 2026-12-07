@@ -3,13 +3,11 @@ import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/ro
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
+import { shownTail } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { entryPending, projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { AGY, FIRST_IN_ARGV, PI } from "@vibest/testkit/harnesses"
-import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   harnessArgv,
@@ -25,12 +23,17 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { entryPending, projectOf } from "../fakes/directory.ts"
+import { AGY, FIRST_IN_ARGV, PI } from "../fakes/harnesses.ts"
+import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "../fakes/observe.ts"
 
 const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   ...FIRST_IN_ARGV,
   id: "trust-dialog",
   startup: Effect.succeed((pane) => pane.sendKeys(["enter"])),
 }
+
+const longScreen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
 
 describe.concurrent("Session", () => {
   test(
@@ -256,11 +259,11 @@ describe.concurrent("Session", () => {
       const reply = (yield* sessionStore.latestReply(id))!
       assert.strictEqual(reply.status, "not_started")
       assert.include(reply.failure, "did not start working on its first message")
-      assert.include(reply.failure, "Its terminal shows:\n\npane tail")
+      assert.include(reply.failure, `Its terminal shows:\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
-      assert.include(notice, "Its terminal shows:\n\npane tail")
+      assert.include(notice, `Its terminal shows:\n\n${shownTail(longScreen)}`)
     }),
-    { promptsIgnored: true, hooked: ["pi"] },
+    { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )
 
   test(

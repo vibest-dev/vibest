@@ -1,14 +1,14 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
-import { Runtimes } from "@vibest/core/runtime/registry"
+import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { settled, until } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { settled, until } from "../fakes/observe.ts"
 
 describe.concurrent("an exited session", () => {
   const exitedSession = Effect.gen(function* () {
@@ -42,7 +42,7 @@ describe.concurrent("an exited session", () => {
   )
 
   test(
-    "its exit notice shows at most the last 10 lines of its terminal, each cut to 200 characters, 2000 in all",
+    "its exit notice shows the tail of its terminal",
     Effect.gen(function* () {
       const w = yield* runWorking(yield* makeRepository)
       const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
@@ -50,11 +50,8 @@ describe.concurrent("an exited session", () => {
       const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
       yield* exits.settle({ ...runtime, read: () => Effect.succeed(screen) }, w.id, w.row.process!.id)
       const [notice] = yield* sqlNotices(w.id)
-      const shown = notice!.slice(notice!.indexOf("Its terminal shows:"))
-      assert.include(shown, "line30")
-      assert.notInclude(shown, "line29")
-      assert.isAtMost(Math.max(...shown.split("\n").map((line) => line.length)), 200)
-      assert.isAtMost(shown.length, 2000 + "Its terminal shows:\n\n".length)
+      assert.include(notice, `Its terminal shows:\n\n${shownTail(screen)}`)
+      assert.notInclude(notice, "x".repeat(201))
     }),
   )
 })

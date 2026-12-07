@@ -7,8 +7,9 @@ import {
   systemPrompt,
 } from "@vibest/core/session/system-prompt"
 import * as Platform from "@vibest/testkit/bun"
-import { tempDirectory } from "@vibest/testkit/directory"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
+
+import { tempDirectory } from "../fakes/directory.ts"
 
 const promptOf = (dir: string, text: { preferences: string; memory: string }) =>
   systemPrompt({ system: "You are an agent.\n", id: "a", projectDir: dir, agents: [], ...text })

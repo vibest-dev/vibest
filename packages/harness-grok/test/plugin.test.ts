@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { PROTOCOL } from "@vibest/schema/version"
-import { hookServer } from "@vibest/testkit/hook-server"
+import { hookServer } from "@vibest/util/fakes/hook-server"
 import { assert, describe, it } from "vitest"
 
 import pkg from "../package.json" with { type: "json" }

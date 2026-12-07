@@ -185,24 +185,33 @@ describe("Watch", () => {
   )
 
   test(
-    "a session started while Watch reads its Snapshot is in the Snapshot or arrives after it",
+    "a change committed after Watch read its sessions and before it sent its Snapshot arrives after the Snapshot",
     Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessionStore = yield* SessionStore.Service
       const { repo, entryClient } = yield* withEntry
 
-      const running = yield* entryClient["server.session"]
-        ["session.run"]({
-          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "race" },
-        })
-        .pipe(Effect.forkScoped)
+      const { id } = yield* entryClient["server.session"]["session.run"]({
+        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "race" },
+      })
 
+      yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+      const terminal = (yield* herdr.terminalOf(id))!
+      const observer = yield* watching(repo)
+      yield* observer.next(isSnapshot)
+      const reading = yield* herdr.hold("seen", "w1:p8")
       const { next } = yield* watching(repo)
-      const snapshot = yield* next(isSnapshot)
-      const { id } = yield* Fiber.join(running)
+      yield* reading.reached
 
-      if (!snapshot.sessions.some((s) => s.id === id))
-        yield* next(
-          (e): e is Extract<WatchEvent, { _tag: "Session" }> => Predicate.isTagged(e, "Session") && e.session.id === id,
-        )
+      const counted = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Session" }> =>
+        Predicate.isTagged(e, "Session") && e.session.id === id && e.session.finished === 1
+
+      yield* herdr.countFinished(terminal["id"]!)
+      yield* observer.next(counted)
+      yield* reading.release()
+      const snapshot = yield* next(isSnapshot)
+      assert.notStrictEqual(snapshot.sessions.find((s) => s.id === id)?.finished, 1)
+      yield* next(counted)
     }),
   )
 

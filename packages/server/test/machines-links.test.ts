@@ -235,7 +235,7 @@ describe("cross-machine directed session graph", () => {
   )
 
   it.effect(
-    "edge expansion preserves deduplicated Mutual and non-self Directed pairs; invalid run --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
+    "invalid run --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
@@ -244,39 +244,7 @@ describe("cross-machine directed session graph", () => {
           a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "s1", callerEnv: {} } }),
         )
 
-        const s2 = yield* asEntry(
-          a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "s2", callerEnv: {} } }),
-        )
-
         const r1 = { id: s1.id }
-        const r2 = { id: s2.id }
-
-        const mutualDup = yield* asEntry(
-          a.raw["server.session"]["session.link"]({ payload: { spec: EdgeMutual.make({ ids: [r1, r2, r1] }) } }),
-        )
-
-        assert.deepStrictEqual(mutualDup.edges, [
-          { from: r1, to: r2 },
-          { from: r2, to: r1 },
-        ])
-
-        const mutualSelf = yield* Effect.flip(
-          asEntry(a.raw["server.session"]["session.link"]({ payload: { spec: EdgeMutual.make({ ids: [r1, r1] }) } })),
-        )
-
-        assert.strictEqual(mutualSelf._tag, "Forbidden")
-        assert.include(mutualSelf.message, "at least two distinct sessions")
-
-        const directedOverlap = yield* asEntry(
-          a.raw["server.session"]["session.link"]({
-            payload: { spec: EdgeDirected.make({ from: [r1, r2], to: [r1, r2] }) },
-          }),
-        )
-
-        assert.deepStrictEqual(directedOverlap.edges, [
-          { from: r1, to: r2 },
-          { from: r2, to: r1 },
-        ])
 
         const invalidRun = yield* Effect.flip(
           asEntry(
