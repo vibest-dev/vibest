@@ -3,17 +3,16 @@ description: The pinned herdr, hc, Pi, Claude Code, OpenCode, grok and (on macOS
 runs:
   using: composite
   steps:
-    - uses: actions/cache@v6
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/vibest-e2e-tools
-        key: e2e-tools-4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/e2e-tools/action.yml') }}
+        key: e2e-tools-5-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/e2e-tools/action.yml', 'crates/vibest/src/commands/onboard/mod.rs') }}
     # Into ~/.local/bin, which the login shell puts on PATH: E2E runs the harnesses with the login environment.
     # E2E answers every harness with a fake model: no login.
     - name: Install herdr, hc, pi, claude, opencode, grok and Rex
       shell: bash
       env:
         HERDR_VERSION: 0.9.5
-        HC_VERSION: 0.1.23
         PI_VERSION: 1.8.0 # @earendil-works/pi-coding-agent
         CLAUDE_VERSION: 2.1.337 # @anthropic-ai/claude-code
         OPENCODE_VERSION: 2.4.5 # @opencode/cli
@@ -22,14 +21,21 @@ runs:
         REX_SHA256: 6c3919eec1b5cca825a98fcbbcc49369d9663ae091cf3ec81db4a14d40a46dbd
       run: |
         set -euo pipefail
+        # The herdr-core vibest onboard installs, so E2E proves the runtime users are given.
+        HC_VERSION=$(sed -n 's/^pub const HC_INSTALL_VERSION: &str = "\(.*\)";$/\1/p' crates/vibest/src/commands/onboard/mod.rs)
+        if [ "$HC_VERSION" != 0.1.22 ]; then
+          echo "::error::vibest onboard installs herdr-core $HC_VERSION; pin its SHA-256 here (from releases.herdr.dev/core/$HC_VERSION/manifest.json)"; exit 1
+        fi
         case "$RUNNER_OS-$RUNNER_ARCH" in
           Linux-X64)
             herdr=herdr-linux-x86_64 herdr_sha=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
-            hc=linux-x86_64 hc_sha=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+            hc=linux-x86_64 hc_sha=3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
+            grok=linux-x86_64 grok_sha=1f7bb5405f8f23ccaa306f0333b5f2320edbd36177f6954befb5236f6d59879d
             claude_package=@anthropic-ai/claude-code-linux-x64 ;;
           macOS-ARM64)
             herdr=herdr-macos-aarch64 herdr_sha=fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2
-            hc=macos-aarch64 hc_sha=42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09
+            hc=macos-aarch64 hc_sha=90798daadefa8d126b90ef0bcdbe9c7dda9c6cfbf011a247065ab5da348f350e
+            grok=macos-aarch64 grok_sha=f32e573dfcc432013d72bfba2f185999040760ca2a1609bbae72a63f599921aa
             claude_package=@anthropic-ai/claude-code-darwin-arm64 ;;
           *) echo "::error::no E2E tools for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
         esac
@@ -53,8 +59,12 @@ runs:
             "@earendil-works/pi-coding-agent@$PI_VERSION" "$claude_package@$CLAUDE_VERSION" "@opencode/cli@$OPENCODE_VERSION"
           chmod +x "$claude"
         fi
-        if [ ! -x "$tools/grok/bin/grok" ]; then
-          curl -fsSL https://x.ai/cli/unified/install.sh | GROK_HOME="$tools/grok" bash -s "$GROK_VERSION"
+        # The binary the unified installer would fetch, checked against its pinned SHA-256 instead of run through it.
+        if [ ! -x "$tools/grok/grok" ]; then
+          mkdir -p "$tools/grok"
+          curl -fsSL "https://x.ai/cli/unified/agent-host-$GROK_VERSION-$grok.gz" | gzip -dc > "$tools/grok/grok.download"
+          echo "$grok_sha  $tools/grok/grok.download" | shasum -a 256 -c -
+          chmod +x "$tools/grok/grok.download" && mv "$tools/grok/grok.download" "$tools/grok/grok"
         fi
         if [ "$RUNNER_OS" = macOS ]; then
           if [ ! -d "$tools/Rex.app" ]; then
@@ -72,7 +82,7 @@ runs:
         ln -sf "$tools/npm/node_modules/.bin/pi" "$bin/pi"
         ln -sf "$claude" "$bin/claude"
         ln -sf "$tools/npm/node_modules/.bin/opencode" "$bin/opencode"
-        ln -sf "$tools/grok/bin/grok" "$bin/grok"
+        ln -sf "$tools/grok/grok" "$bin/grok"
         ln -sf "$(command -v node)" "$bin/node"
         echo "$bin" >> "$GITHUB_PATH"
         # vibest lists the processes working in a worktree with lsof, which the Linux image lacks.

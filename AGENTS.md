@@ -19,12 +19,13 @@ pnpm verify [area…]          # the superset: all of the above, then the E2E ch
 
 How to run and when to force a run: [.agents/rules/turbo.md](.agents/rules/turbo.md).
 
-Where E2E runs: CI (`.github/workflows/ci.yml`) runs every gate check of `pnpm e2e` on each pull request and push to
-main, on GitHub-hosted runners with the harnesses and runtimes pinned in `.github/actions/e2e-tools`: one Linux job
-per suite of areas, and one macOS job for the checks that need Rex. `E2E_ELSEWHERE` in ci.yml names the checks the
-Linux jobs leave out and why. What CI does not run stays local: `pnpm verify` (the curl and npm installs, and the
-checks that need its npm tarballs) and the agent tier (`pnpm e2e --tier agent`: a real model and sign-ins). A pull request's full
-E2E is CI's; locally, run the checks you are changing (`pnpm e2e <area|id>`).
+Where E2E runs: CI (`.github/workflows/ci.yml`) runs every gate check of `pnpm e2e` on each push to main and each
+trusted same-repository pull request, on GitHub-hosted runners with the harnesses and runtimes pinned in
+`.github/actions/e2e-tools`: one Linux job per suite of areas, and one macOS job for the checks that need Rex.
+`.github/e2e-elsewhere` names the checks the Linux jobs leave out and why; release.yml reads it too. `pnpm verify`
+(its curl and npm installs) and the agent tier (`pnpm e2e --tier agent`) are moving into CI too; until they are
+there, they run locally. A pull request's full E2E is CI's; locally, run the checks you are changing
+(`pnpm e2e <area|id>`).
 
 Unit tests run no git: they state the repository facts they need on the in-memory `FakeGit`
 (`packages/testkit/src/fake-git.ts`). The exceptions are `packages/core/test/git.test.ts`, which tests the live `Git`
