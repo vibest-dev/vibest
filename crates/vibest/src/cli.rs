@@ -69,7 +69,7 @@ enum Special {
     Session(SessionCommand),
     #[command(
         about = "Projects: create, clone, add, move, archive, ls",
-        long_about = "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
+        long_about = "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
         subcommand
     )]
     Project(ProjectCommand),

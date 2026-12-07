@@ -216,7 +216,7 @@ describe("sends from sessions", () => {
             id: B,
             projectDir: "/w",
             preferences: "",
-            memories: "",
+            memory: "",
             creator,
             agents: [],
           })

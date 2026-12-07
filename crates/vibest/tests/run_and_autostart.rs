@@ -267,7 +267,7 @@ srv.bind(sock_path)
 srv.listen(8)
 srv.settimeout(5.0)
 
-ping_body = b'{"protocol":24,"version":"0.0.2-dev","capabilities":{"requests":true}}'
+ping_body = b'{"protocol":25,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"sessions":[],"machines":[]}'
 sub_body = b'[]'
 

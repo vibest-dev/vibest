@@ -4136,7 +4136,7 @@ pub struct ProjectInfoResponse {
     pub directory: String,
     pub preferences: String,
     pub notes: String,
-    pub memories: String,
+    pub memory: String,
     pub artifacts: String,
 }
 
@@ -4199,8 +4199,8 @@ pub struct ProjectOpenResponse {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProjectSearchQueryKind {
-    #[serde(rename = "memories")]
-    Memories,
+    #[serde(rename = "memory")]
+    Memory,
     #[serde(rename = "artifacts")]
     Artifacts,
 }
