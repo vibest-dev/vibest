@@ -185,6 +185,9 @@ describe("project archive", () => {
         ["kept"],
       )
       assert.isTrue((yield* cli["server.project"]["project.info"]({ query: {} })).directory.endsWith(projectId))
+      assert.deepStrictEqual(yield* cli["server.attention"]["attention.list"]({ query: {} }), [])
+      assert.deepStrictEqual(yield* cli["server.project"]["project.search"]({ query: { query: "kept" } }), [])
+      assert.deepStrictEqual(yield* cli["server.attention"]["attention.resolve"]({ payload: { all: true } }), [])
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
 
       yield* cli["server.session"]["session.claim"]({
@@ -205,6 +208,37 @@ describe("project archive", () => {
       yield* cli["server.project"]["project.archive"]({ payload: { project: projectId } })
       yield* cli["server.attention"]["attention.open"]({ payload: { summary: "need a decision" } })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
+    }),
+  )
+
+  test(
+    "a read where no project is recorded fails and records none; creating an issue or opening an item records it",
+    Effect.gen(function* () {
+      const read = asCli(yield* client, yield* makeRepository)
+
+      const refused = <A, E extends { readonly _tag: string }>(call: Effect.Effect<A, E>) =>
+        Effect.map(Effect.exit(call), failureTag)
+
+      assert.deepStrictEqual(
+        [
+          yield* refused(read["server.issue"]["issue.list"]({ query: {} })),
+          yield* refused(read["server.issue"]["issue.get"]({ params: { ref: "1" }, query: {} })),
+          yield* refused(read["server.attention"]["attention.list"]({ query: {} })),
+          yield* refused(read["server.attention"]["attention.resolve"]({ payload: { all: true } })),
+          yield* refused(read["server.project"]["project.info"]({ query: {} })),
+          yield* refused(read["server.project"]["project.search"]({ query: { query: "x" } })),
+        ],
+        Array.from({ length: 6 }, () => "NoSuchProject"),
+      )
+      assert.deepStrictEqual(yield* listed(read, true), [])
+
+      yield* read["server.issue"]["issue.create"]({ payload: { title: "first" } })
+      assert.lengthOf(yield* listed(read, false), 1)
+      assert.lengthOf(yield* read["server.issue"]["issue.list"]({ query: {} }), 1)
+
+      const asked = asCli(yield* client, yield* makeRepository)
+      yield* asked["server.attention"]["attention.open"]({ payload: { summary: "pick one" } })
+      assert.lengthOf(yield* listed(asked, false), 2)
     }),
   )
 })

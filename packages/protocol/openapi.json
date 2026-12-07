@@ -1513,11 +1513,18 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "NoSuchProject | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -1617,11 +1624,18 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "NoSuchProject | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -13634,11 +13648,18 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "NoSuchProject | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -13897,11 +13918,14 @@
               }
             },
             "404": {
-              "description": "NoSuchIssue | NoSuchSession",
+              "description": "NoSuchProject | NoSuchIssue | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
                       {
                         "$ref": "#/components/schemas/NoSuchIssueEncoded"
                       },
@@ -14147,11 +14171,18 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "NoSuchProject | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -14250,11 +14281,14 @@
               }
             },
             "404": {
-              "description": "NoSuchAttention | NoSuchSession",
+              "description": "NoSuchProject | NoSuchAttention | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
                       {
                         "$ref": "#/components/schemas/NoSuchAttentionEncoded"
                       },
@@ -14416,11 +14450,14 @@
               }
             },
             "404": {
-              "description": "NoSuchAttention | NoSuchSession",
+              "description": "NoSuchProject | NoSuchAttention | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                      },
                       {
                         "$ref": "#/components/schemas/NoSuchAttentionEncoded"
                       },
@@ -19396,6 +19433,25 @@
           "required": [
             "_tag",
             "message"
+          ],
+          "additionalProperties": false
+        },
+        "NoSuchProjectEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "NoSuchProject"
+              ]
+            },
+            "project": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "project"
           ],
           "additionalProperties": false
         },
@@ -24503,25 +24559,6 @@
             "_tag",
             "harness",
             "message"
-          ],
-          "additionalProperties": false
-        },
-        "NoSuchProjectEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "NoSuchProject"
-              ]
-            },
-            "project": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "project"
           ],
           "additionalProperties": false
         },

@@ -436,7 +436,7 @@ describe("Watch", () => {
           id: project,
           directory: repo,
           activity: "idle",
-          repositories: [{ path: repo, identity: "github.com/Org/Cached" }],
+          repositories: [{ path: repo, identity: "github.com/org/cached" }],
           openAttentionCount: 0,
         },
       ])
@@ -471,11 +471,11 @@ describe("Watch", () => {
         (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
           Predicate.isTagged(e, "Project") &&
           e.project.id === project &&
-          e.project.repositories[0]?.identity === "github.com/Org/Updated",
+          e.project.repositories[0]?.identity === "github.com/org/updated",
       )
 
       assert.strictEqual(remoteReads, 1)
-      assert.deepStrictEqual(refreshed.project.repositories, [{ path: repo, identity: "github.com/Org/Updated" }])
+      assert.deepStrictEqual(refreshed.project.repositories, [{ path: repo, identity: "github.com/org/updated" }])
     }),
   )
 
@@ -506,7 +506,7 @@ describe("Watch", () => {
       const snapshot = yield* next(isSnapshot)
       const singleRow = snapshot.projects.find((p) => p.id === openedSingle.projectId)
 
-      assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/Org/App" }])
+      assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/org/app" }])
 
       const openedMulti = yield* authed(yield* client, cliHeaders(parent))["server.project"]["project.open"]({
         payload: {},
@@ -518,7 +518,7 @@ describe("Watch", () => {
       )
 
       const expectedMulti = [
-        { path: repoA, identity: "github.com/Org/Web" },
+        { path: repoA, identity: "github.com/org/web" },
         { path: repoB, identity: "git.internal.example/team/service" },
         { path: repoC, identity: null },
       ]
@@ -541,7 +541,7 @@ describe("Watch", () => {
       )
 
       assert.deepStrictEqual(updated.project.repositories, [
-        { path: repoA, identity: "github.com/Org/Web" },
+        { path: repoA, identity: "github.com/org/web" },
         { path: repoB, identity: "git.internal.example/team/service" },
         { path: repoC, identity: "gitlab.com/team/newly-added" },
       ])

@@ -11,7 +11,7 @@ import { actorOf } from "./issue.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { scope, resolveAt, userDirectory } = yield* CallerChecks.Service
+    const { scope, known, knownAt, userDirectory } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const sessions = yield* Session.Service
 
@@ -27,7 +27,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.reply", ({ params, payload }) =>
         Effect.gen(function* () {
-          const project = yield* resolveAt(yield* userDirectory("attention.reply", payload.directory))
+          const project = yield* knownAt(yield* userDirectory("attention.reply", payload.directory))
           const item = yield* attention.get(project.id, params.ref)
 
           if (item.resolvedAt !== null)
@@ -43,13 +43,13 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
           const { directory, ...input } = payload
-          const project = yield* scope("attention.resolve", directory)
+          const project = yield* known("attention.resolve", directory)
 
           return yield* attention.resolve(project.id, input, yield* actorOf)
         }),
       )
       .handle("attention.list", ({ query }) =>
-        scope("attention.list", query.directory).pipe(
+        known("attention.list", query.directory).pipe(
           Effect.flatMap((project) => attention.list(project.id, query.all === true)),
         ),
       )

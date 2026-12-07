@@ -17,12 +17,13 @@ export const parseLease = (raw: string): WatchLease | null => {
 
 export type LeaseStep = "take" | "keep" | "yield" | "wait"
 
-export const leaseStep = (lease: WatchLease | null, self: string, owning: boolean, now: number): LeaseStep => {
-  const free = lease === null || now - lease.at > STALE_MS
+export const leaseHeld = (lease: WatchLease | null, now: number): boolean =>
+  lease !== null && now - lease.at <= STALE_MS
 
+export const leaseStep = (lease: WatchLease | null, self: string, owning: boolean, now: number): LeaseStep => {
   if (lease !== null && lease.owner === self) return "keep"
 
-  if (free) return "take"
+  if (!leaseHeld(lease, now)) return "take"
 
   return owning ? "yield" : "wait"
 }

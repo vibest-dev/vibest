@@ -11,7 +11,8 @@ A's session gets one message (`<session-id>` session id and `<machine>` tag) wit
 waiting on B. `send`, `result`, `peek`, `interrupt` and `stop` take the session id alone and reach the session on B;
 `ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
 both machines (the GitHub CLI default, then `upstream`, then `origin`, then the others by name; network URLs only),
-and the same repository matches across URL forms and ssh aliases for any host; a checkout with no such remote is refused
+and the same repository matches across URL forms, letter case, a `www.` prefix, ports, ssh aliases and a forge's
+ssh-over-443 host (`ssh.github.com`, `altssh.gitlab.com`, `altssh.bitbucket.org`) for any host; a checkout with no such remote is refused
 naming it.
 
 ## M8. A remote execution end sends nothing

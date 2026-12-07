@@ -14,7 +14,7 @@ import { SseResponse } from "./sse.ts"
 import { addTurnReply, type TurnReply, turnReplyOf } from "./turn-replies.ts"
 import { LOCAL, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
-import { LEASE_MS, leaseStep, parseLease } from "./watch-lease.ts"
+import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
 import { applyFrame, emptyState } from "./watch-state.ts"
 
 const RETRY_MS = 3000
@@ -216,6 +216,8 @@ export const projectSnapshot = async (directory: string): Promise<ProjectSnapsho
 
 const STATE = "vibest.state"
 
+const LEASE = SIGNAL.watchLease
+
 const CONNECTING = "Connecting…"
 
 const sharedState = (raw: string): VibestState => (raw === "" ? emptyState(CONNECTING) : JSON.parse(raw))
@@ -233,6 +235,10 @@ export class SharedVibestState {
     }
 
     return this.value
+  }
+
+  get lease(): WatchLease | null {
+    return parseLease(String(shared(LEASE) ?? ""))
   }
 }
 
@@ -308,8 +314,6 @@ export class VibestFeed {
     }
   }
 }
-
-const LEASE = SIGNAL.watchLease
 
 export class WatchOwner {
   id = `${Date.now()}-${Math.random()}`

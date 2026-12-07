@@ -1,5 +1,5 @@
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { isBusy, type VibestMachine, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
+import { isBusy, LOCAL, type VibestMachine, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
 import type {
   ProjectSnapshot,
   VibestAttention,
@@ -7,6 +7,7 @@ import type {
   VibestIssueStatus,
   VibestProjectInfo,
 } from "../../shared/vibest-source.ts"
+import { leaseHeld, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
@@ -42,8 +43,11 @@ export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): Pro
   failure,
 })
 
-export const isListed = (state: VibestState, member: MachineMember): boolean =>
+const isListed = (state: VibestState, member: MachineMember): boolean =>
   state.projects.some((p) => p.id === member.project.id && p.machine === member.machine)
+
+export const mayRead = (state: VibestState, lease: WatchLease | null, member: MachineMember, now: number): boolean =>
+  state.note === "" && leaseHeld(lease, now) && member.machine === LOCAL && isListed(state, member)
 
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,

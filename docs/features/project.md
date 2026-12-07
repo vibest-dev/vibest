@@ -44,6 +44,10 @@ the issues it is on and its state. An artifact is `artifacts/<path>` or an http(
 The local interface, which acts for the user and has no repository of its own, names the Project by its directory to
 list its issues or get one (`issue.list`, `issue.get` with `directory`) and to read its info (`project.info`); without
 a directory it is told the call needs a project, and a session that names a directory is refused.
+Reading never makes a Project: `issue.list`, `issue.get`, `attention.list`, `project.info` and `project.search`, and
+`attention.resolve` and `attention.reply`, which act on items that already exist, answer `NoSuchProject` where no
+Project is recorded, from the CLI and by directory alike, and record nothing. Creating an issue, opening an attention
+item, `vibest project add` and starting a session record the Project.
 
 ## P11. Attention queue
 

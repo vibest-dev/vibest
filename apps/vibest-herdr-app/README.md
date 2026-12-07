@@ -104,8 +104,10 @@ The Agents panel reads the shown project's issues, attention items and project i
 its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go
 through `attention.reply` and `attention.resolve` the same way. Notes renders the project's `notes.md`, and an
 issue's artifact opens in the Files panel. A project on another machine has no directory here, so these panels say they
-are not available for it. Archived projects never reach the interface (`Watch` leaves them out), so these calls,
-which would un-archive a project named by directory, are never sent for one.
+are not available for it. The panel reads only for a project this machine's live `Watch` lists (`mayRead` in
+`panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
+or no top bar holding the watch lease). vibestd answers `NoSuchProject` for a directory it has no project for and
+records nothing.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its

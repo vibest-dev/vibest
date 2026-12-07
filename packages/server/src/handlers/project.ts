@@ -19,7 +19,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { scope, userOnly, userDirectory, atProject, findAt } = yield* CallerChecks.Service
+    const { known, userOnly, userDirectory, atProject, findAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const machines = yield* Machines.Service
     const project = yield* Project.Service
@@ -148,9 +148,9 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.info", ({ query }) => scope("project.info", query.directory).pipe(Effect.flatMap(project.info)))
+      .handle("project.info", ({ query }) => known("project.info", query.directory).pipe(Effect.flatMap(project.info)))
       .handle("project.search", ({ query }) =>
-        scope("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
+        known("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
       )
       .handle("project.clone", ({ payload: { url, directory, machine } }) =>
         Effect.gen(function* () {

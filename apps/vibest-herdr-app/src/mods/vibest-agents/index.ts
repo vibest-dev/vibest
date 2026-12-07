@@ -8,7 +8,6 @@ import { type MachineMember, projectGroups } from "../../shared/project-groups.t
 import { focusedProjectTarget } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { InspectorUi } from "./inspector-types.ts"
@@ -17,9 +16,9 @@ import {
   type BundleFailure,
   failedBundle,
   type InspectorTab,
-  isListed,
   type IssuesView,
   loadedBundle,
+  mayRead,
   type ProjectBundle,
 } from "./panel-data.ts"
 import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
@@ -110,7 +109,7 @@ export default class Agents extends View {
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
 
-    if (member.machine !== LOCAL || !isListed(this.feed.state, member)) return
+    if (!mayRead(this.feed.state, this.feed.lease, member, Date.now())) return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)

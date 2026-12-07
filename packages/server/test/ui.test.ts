@@ -4,6 +4,7 @@ import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { PluginLoader } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
+import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import {
   CWD_HEADER,
@@ -315,6 +316,47 @@ describe("local UI HTTP+SSE server", () => {
         const nowhere = yield* ask("GET", "/api/issue")
         assert.strictEqual(nowhere.status, 403)
         assert.match(nowhere.body, /issue\.list needs a project/)
+      }),
+    ).pipe(Effect.provide(servedWithUi())),
+  )
+
+  it.live("reading an unknown directory answers no such project and records none; opening it records it", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
+        const projectStore = yield* ProjectStore.Service
+        const repo = yield* makeRepository
+
+        const headers = {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        }
+
+        const ask = (method: string, path: string, body?: RequestBody) =>
+          httpReq(info.port, method, path, headers, body)
+
+        const at = `directory=${encodeURIComponent(repo)}`
+
+        const reads = [
+          yield* ask("GET", `/api/issue?${at}`),
+          yield* ask("GET", `/api/issue/1?${at}`),
+          yield* ask("GET", `/api/attention?${at}`),
+          yield* ask("GET", `/api/project/info?${at}`),
+          yield* ask("POST", "/api/attention/resolve", { all: true, directory: repo }),
+          yield* ask("POST", "/api/attention/att_none/reply", { message: "yes", directory: repo }),
+        ]
+
+        for (const read of reads) {
+          assert.strictEqual(read.status, 404, read.body)
+          assert.strictEqual((JSON.parse(read.body) as { readonly _tag: string })._tag, "NoSuchProject")
+        }
+
+        assert.deepStrictEqual(yield* projectStore.listProjects({ includeArchived: true }), [])
+
+        const opened = yield* ask("POST", "/api/project/open", { directory: repo })
+        assert.strictEqual(opened.status, 200, opened.body)
+        assert.lengthOf(yield* projectStore.listProjects({ includeArchived: true }), 1)
+        assert.strictEqual((yield* ask("GET", `/api/issue?${at}`)).body, "[]")
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

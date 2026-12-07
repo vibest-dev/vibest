@@ -16,7 +16,7 @@ export const actorOf = Effect.map(Caller, (caller): Sender =>
 
 export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>
   Effect.gen(function* () {
-    const { scope } = yield* CallerChecks.Service
+    const { scope, known } = yield* CallerChecks.Service
     const issues = yield* IssueStore.Service
     const listing = yield* Listing.Service
     const remote = yield* Remote.Service
@@ -38,11 +38,11 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
         }),
       )
       .handle("issue.list", ({ query }) =>
-        scope("issue.list", query.directory).pipe(Effect.flatMap((project) => issues.list(project.id, query.status))),
+        known("issue.list", query.directory).pipe(Effect.flatMap((project) => issues.list(project.id, query.status))),
       )
       .handle("issue.get", ({ params, query }) =>
         Effect.gen(function* () {
-          const project = yield* scope("issue.get", query.directory)
+          const project = yield* known("issue.get", query.directory)
           const issue = yield* issues.get(project.id, params.ref)
           const away = yield* remote.list(yield* listScope(undefined), true)
 

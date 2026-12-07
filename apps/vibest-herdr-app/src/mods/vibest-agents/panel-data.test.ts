@@ -17,8 +17,8 @@ import {
   projectOfflineMachines,
   sessionChipInfo,
   failedBundle,
-  isListed,
   loadedBundle,
+  mayRead,
   type ProjectBundle,
 } from "./panel-data.ts"
 
@@ -131,15 +131,27 @@ describe("panel-data", () => {
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
   })
 
-  it("treats a project that left the feed, as an archive does, as no longer listed", () => {
+  it("reads a project only from a live watch that lists it on this machine", () => {
     const [local, remote] = group.members
-    const state = { ...emptyState(""), projects: [local!.project] }
+    const now = 1_000_000
+    const lease = { owner: "a", at: now }
+    const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
-    expect([isListed(state, local!), isListed(state, remote!), isListed({ ...state, projects: [] }, local!)]).toEqual([
-      true,
-      false,
-      false,
-    ])
+    expect(mayRead(live, lease, local!, now)).toBe(true)
+    expect(mayRead(live, lease, remote!, now)).toBe(false)
+    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now)).toBe(false)
+  })
+
+  it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
+    const [local] = group.members
+    const now = 1_000_000
+    const lease = { owner: "a", at: now }
+    const cached = { ...emptyState(""), projects: [local!.project] }
+
+    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now)).toBe(false)
+    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now)).toBe(false)
+    expect(mayRead(cached, null, local!, now)).toBe(false)
+    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now)).toBe(false)
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {
