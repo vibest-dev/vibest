@@ -5,13 +5,14 @@ import { exitedAt } from "@vibest/core/database/rows"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { systemPromptFile, until, writeEnd } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { runInput, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { projectOf } from "../fakes/directory.ts"
+import { systemPromptFile, until, writeEnd } from "../fakes/observe.ts"
 
 const USER = { type: "user" } as const
 

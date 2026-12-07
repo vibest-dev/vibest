@@ -11,10 +11,10 @@ import {
   parseIoregProductName,
   probeMachineKind,
 } from "@vibest/server/machine/kind"
-import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Predicate, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
