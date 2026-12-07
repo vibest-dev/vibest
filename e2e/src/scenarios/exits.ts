@@ -209,10 +209,9 @@ const checks: ReadonlyArray<Check> = [
       let pane = ""
 
       const { p, sub } = await killedMidExecution(w, evidence, "s22", async (p, id) => {
-        const pid = p.pid(id)
-        expect(pid !== null, `no pid recorded for ${id}`)
+        await until("the harness reported its pid", () => p.pid(id) !== null, 30_000)
         pane = p.pane(id)
-        process.kill(pid!, "SIGKILL")
+        process.kill(p.pid(id)!, "SIGKILL")
       })
 
       try {
