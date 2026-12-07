@@ -1,9 +1,11 @@
 import { Predicate } from "effect"
 
+import { normalized } from "../shared.mjs"
+
+export { normalized }
+
 export const isSource = (file) =>
   /\/packages\/.+\/src\//.test(file) && !file.includes("/packages/testkit/src/") && !file.endsWith(".test.ts")
-
-export const normalized = (context) => context.filename.replaceAll("\\", "/")
 
 export const textRule = ({ matches, exempt, message }) => ({
   create(context) {

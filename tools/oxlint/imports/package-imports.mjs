@@ -1,5 +1,6 @@
 import path from "node:path"
 
+import { normalized } from "../shared.mjs"
 import { specifierOf } from "./shared.mjs"
 
 const allowed = {
@@ -65,7 +66,7 @@ const permits = (entry, source) =>
 
 export const packageImports = {
   create(context) {
-    const file = context.filename.replaceAll("\\", "/")
+    const file = normalized(context)
     const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/(?:src|fakes)\//.exec(file)
     const allowTestkit = isTestFile(file)
 

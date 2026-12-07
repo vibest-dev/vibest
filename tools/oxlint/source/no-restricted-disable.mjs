@@ -12,6 +12,10 @@ const PROTECTED_RULES = new Set([
   "no-background-loop",
   "sql-boundary",
   "package-imports",
+  "core-no-node",
+  "no-comments",
+  "no-module-let",
+  "no-src-tests",
 ])
 
 export const noRestrictedDisable = {

@@ -29,7 +29,7 @@ export const WatchEvents = Data.taggedEnum<WatchEvent>()
 
 const LS_TASK = 500
 
-const taskForLs = (task: string | null) =>
+export const taskForLs = (task: string | null) =>
   task !== null && task.length > LS_TASK ? `${task.slice(0, LS_TASK - 1)}…` : task
 
 const stateOf = (session: SessionView, waiting: boolean): SessionState => {
