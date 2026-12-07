@@ -6,9 +6,13 @@ import path from "node:path"
 
 import { checkout } from "../world.ts"
 
+const gitEnv = { ...process.env }
+
+delete gitEnv.VIBEST_REAP_FILE
+
 export const shared = path.join(
   childProcess
-    .spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: checkout })
+    .spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: checkout, env: gitEnv })
     .stdout.toString()
     .trim() || path.join(checkout, ".git"),
   "vibest-e2e",

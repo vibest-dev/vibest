@@ -12,7 +12,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use vibest_testkit::TempDir;
 use vibest_update::{
-    Channel, Checksum, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
+    Channel, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
     build_http_client, download_and_verify, download_file, extract_tar_gz, find_target,
     install_versioned_layout, probe_binary_version, resolve_curl_release, resolve_latest,
     resolve_npm_latest, sha256_bytes,
@@ -148,7 +148,7 @@ async fn end_to_end_download_verify_extract_and_install() {
     let temp = TempDir::new_in(&std::env::temp_dir(), "e2e");
     let archive_path = temp.path().join(&release.archive_name);
     let mut progress_events: Vec<DownloadProgress> = Vec::new();
-    let (downloaded, checksum) = download_and_verify(
+    let downloaded = download_and_verify(
         &client,
         &release.archive_url,
         &release.checksums_url,
@@ -158,7 +158,6 @@ async fn end_to_end_download_verify_extract_and_install() {
     )
     .await
     .unwrap();
-    assert_eq!(checksum, Checksum::Verified);
 
     assert_eq!(downloaded.bytes, archive_bytes.len() as u64);
     assert_eq!(downloaded.sha256, archive_sha);
@@ -245,7 +244,7 @@ async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
     assert!(matches!(err, UpdateError::ChecksumMismatch { .. }));
     assert!(!dest.exists());
 
-    let (_, unpublished) = download_and_verify(
+    let unpublished = download_and_verify(
         &client,
         &format!("{base_url}/v0.3.0/{}", target.archive_name()),
         &format!("{base_url}/v0.3.0/NO_SHA256SUMS"),
@@ -254,9 +253,9 @@ async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
         |_| {},
     )
     .await
-    .unwrap();
-    assert_eq!(unpublished, Checksum::Unpublished);
-    assert!(dest.exists());
+    .unwrap_err();
+    assert!(matches!(unpublished, UpdateError::ChecksumMissing { .. }));
+    assert!(!dest.exists());
 
     let truncated_url = spawn_truncated_body_server().await;
     let partial_dest = temp.path().join("truncated.tar.gz");

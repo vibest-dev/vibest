@@ -19,7 +19,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema",
+    "lint": "cd ../.. && oxlint packages/schema"
   },
   "dependencies": {
     "@opencode/schema": "catalog:",

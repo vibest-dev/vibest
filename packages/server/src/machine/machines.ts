@@ -762,12 +762,23 @@ const make = Effect.gen(function* () {
     by?: string,
   ) => link.call(withHeaders(f(link.client), remoteHeaders(self.id, project, by)))
 
-  const link = Effect.fn("Machines.link")(function* (name: string) {
-    if ((yield* remoteStore.machineNamed(name)) === undefined)
+  const known = Effect.fn("Machines.known")(function* (name: string) {
+    const row = yield* remoteStore.machineNamed(name)
+
+    if (row === undefined)
       return yield* UnknownMachine.of({
         machine: name,
-        machines: (yield* remoteStore.machines).map((row) => row.name),
+        machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
+    const entry = entries.get(name)
+
+    if (entry?.state === "different") return yield* unavailable(name, entry)
+
+    return row
+  })
+
+  const link = Effect.fn("Machines.link")(function* (name: string) {
+    yield* known(name)
     const entry = entries.get(name)
 
     if (entry?.state === "connected" && entry.link !== undefined) return entry.link
@@ -833,6 +844,8 @@ const make = Effect.gen(function* () {
     }),
 
     ensure,
+
+    known,
 
     viewSessions,
 

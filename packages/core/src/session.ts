@@ -27,6 +27,7 @@ import type { Handoff } from "./dispatch/handoff-port.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { raisesSeen } from "./project/activity.ts"
 import { projectRoot, workspaceGit } from "./project/create.ts"
+import { ProjectStore } from "./project/store.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Delivery, unreachable } from "./session/delivery.ts"
@@ -71,6 +72,7 @@ const SESSION_DEPS = [
   Dispatch.node,
   Git.node,
   Launcher.node,
+  ProjectStore.node,
   Reconcile.node,
   Runtimes.node,
   SessionLive.node,
@@ -179,6 +181,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
+  const projectStore = yield* ProjectStore.Service
   const { worktreeOf } = yield* Launcher.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
@@ -229,8 +232,32 @@ export const make = Effect.gen(function* () {
     return text.trimEnd()
   })
 
+  const oneRepository = (projectId: string) =>
+    Effect.gen(function* () {
+      const directory = yield* projectStore.projectDirectory(projectId)
+      const repositories = yield* projectStore.projectRemote(projectId)
+
+      if (directory === undefined || repositories.length !== 1) return undefined
+      const root = repositories[0]!.path
+
+      return (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === root ? root : undefined
+    })
+
   const readGit = (session: SessionRow, worktree: string) =>
     Effect.gen(function* () {
+      const root = yield* oneRepository(session.projectId)
+
+      if (root !== undefined) {
+        const state = yield* gitState(worktree)
+
+        return {
+          ...session,
+          worktree,
+          repositoryRoot: state === undefined ? undefined : root,
+          git: state ?? unreadableGit("git cannot read it"),
+        } satisfies SessionView
+      }
+
       const repos = yield* workspaceGit(worktree)
 
       if (repos) {

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.core.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-herdr-core"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-herdr-core",
+    "lint": "cd ../.. && oxlint packages/runtime-herdr-core"
   },
   "dependencies": {
     "@effect/platform-node-shared": "catalog:",
