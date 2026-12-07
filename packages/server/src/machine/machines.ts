@@ -188,6 +188,15 @@ const LINE_TAGS: Record<LineError["_tag"], true> = {
   MachineDown: true,
 }
 
+export class MachineRejected extends Data.TaggedError("MachineRejected")<{
+  readonly machine: string
+  readonly message: string
+  readonly defect: boolean
+}> {}
+
+const unrejected = <E>(e: E | MachineRejected): E | MachineUnavailable =>
+  e instanceof MachineRejected ? new MachineUnavailable({ machine: e.machine, message: e.message }) : e
+
 const isLineError = (e: unknown): e is LineError =>
   Predicate.hasProperty(e, "_tag") && Predicate.isString(e._tag) && Object.hasOwn(LINE_TAGS, e._tag)
 
@@ -198,7 +207,7 @@ export interface Link {
   readonly client: PipeClient
   readonly call: <A, E>(
     effect: Effect.Effect<A, E | LineError>,
-  ) => Effect.Effect<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible>
+  ) => Effect.Effect<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible | MachineRejected>
   readonly stream: <A, E>(
     stream: Stream.Stream<A, E | LineError>,
   ) => Stream.Stream<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible>
@@ -398,16 +407,39 @@ const make = Effect.gen(function* () {
 
       const unavailable = (message: string) => Effect.fail(new MachineUnavailable({ machine: name, message }))
 
+      const rejected = (message: string) =>
+        Effect.fail(
+          new MachineRejected({
+            machine: name,
+            message: `${name} rejected it: ${message}; when ${name} runs another vibest release, updating one side (vibest update) may help`,
+            defect: false,
+          }),
+        )
+
+      const answered = (e: HttpClientError.HttpClientError, status: number) =>
+        status >= 500
+          ? Effect.fail(
+              new MachineRejected({
+                machine: name,
+                message: `${name} failed on it (${e.message}); its vibestd log says why`,
+                defect: true,
+              }),
+            )
+          : rejected(e.message)
+
       const recover =
         (lost: (reason: string) => string) =>
-        (e: LineError): Effect.Effect<never, MachineUnavailable | MachineIncompatible> =>
+        (e: LineError): Effect.Effect<never, MachineUnavailable | MachineIncompatible | MachineRejected> =>
           Match.value(e).pipe(
             Match.tagsExhaustive({
-              HttpClientError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              SchemaError: (e) => unavailable(`${name}: ${e.message}`),
+              HttpClientError: (e) =>
+                e.response === undefined
+                  ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason)))
+                  : answered(e, e.response.status),
+              SchemaError: (e) => rejected(e.message),
               Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
               SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              InvalidRequestError: (e) => unavailable(`${name}: ${e.message}`),
+              InvalidRequestError: (e) => rejected(e.message),
               MachineDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),
@@ -431,7 +463,7 @@ const make = Effect.gen(function* () {
               recover(
                 (reason) =>
                   `lost the line to ${name} during the call (${reason}); it may have happened there; check, then retry`,
-              )(e),
+              )(e).pipe(Effect.mapError(unrejected)),
             ),
           ),
         )
@@ -726,7 +758,7 @@ const make = Effect.gen(function* () {
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
     project?: string,
     by?: string,
-  ) => link.call(withHeaders(f(link.client), remoteHeaders(self.id, project, by)))
+  ) => link.call(withHeaders(f(link.client), remoteHeaders(self.id, project, by))).pipe(Effect.mapError(unrejected))
 
   const known = Effect.fn("Machines.known")(function* (name: string) {
     const row = yield* remoteStore.machineNamed(name)
@@ -759,6 +791,15 @@ const make = Effect.gen(function* () {
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
     options: { readonly project?: string; readonly by?: string; readonly needs?: Needs } = {},
   ) => Effect.flatMap(capable(name, options.needs), (found) => askLink(found, f, options.project, options.by))
+
+  const answer = <A, E>(
+    name: string,
+    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
+    options: { readonly project?: string; readonly by?: string } = {},
+  ) =>
+    Effect.flatMap(capable(name), (found) =>
+      found.call(withHeaders(f(found.client), remoteHeaders(self.id, options.project, options.by))),
+    )
 
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
@@ -914,6 +955,8 @@ const make = Effect.gen(function* () {
 
     link,
     ask,
+
+    answer,
     askLink,
     capable,
   }
