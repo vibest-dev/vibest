@@ -43,6 +43,7 @@ const make = Effect.gen(function* () {
     Effect.uninterruptible(
       Effect.gen(function* () {
         const ended = Array.from(mirror.sessions.values())
+        const removed = Array.from(mirror.projects.keys())
         mirror.sessions = new Map()
         mirror.projects = new Map()
 
@@ -50,6 +51,8 @@ const make = Effect.gen(function* () {
           yield* fanout.publish(
             Listing.WatchEvents.SessionEnded({ id: session.id, projectId: session.projectId, machine: name }),
           )
+
+        for (const id of removed) yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
       }),
     )
 
@@ -72,6 +75,7 @@ const make = Effect.gen(function* () {
                 const ended: Array<WatchSession> = []
 
                 for (const [id, prev] of mirror.sessions) if (!nextSessions.has(id)) ended.push(prev)
+                const removed = Array.from(mirror.projects.keys()).filter((id) => !nextProjects.has(id))
                 mirror.projects = nextProjects
                 mirror.sessions = nextSessions
 
@@ -79,6 +83,9 @@ const make = Effect.gen(function* () {
                   yield* fanout.publish(
                     Listing.WatchEvents.SessionEnded({ id: prev.id, projectId: prev.projectId, machine: name }),
                   )
+
+                for (const id of removed)
+                  yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
 
                 for (const project of nextProjects.values())
                   yield* fanout.publish(Listing.WatchEvents.Project({ project }))
