@@ -8,6 +8,7 @@ import { Clock, Context, Effect, Layer } from "effect"
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { ProjectStore } from "../project/store.ts"
 import { Projectors } from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
 import { issueSql } from "./sql.ts"
@@ -39,6 +40,7 @@ export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
+  const projectStore = yield* ProjectStore.Service
   const issues = issueSql(sql)
   const ids = Identifier.make()
 
@@ -78,6 +80,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis
         const issueId = Issue.ID.make(`iss_${ids.ascending(at)}`)
+        yield* projectStore.setArchived(projectId, false)
         yield* publish(
           ProjectEvent.IssueCreated,
           {
@@ -155,5 +158,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, SessionStore.node],
+  deps: [Database.node, Bus.node, Projectors.node, ProjectStore.node, SessionStore.node],
 })

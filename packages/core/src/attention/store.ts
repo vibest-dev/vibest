@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { issueSql } from "../issue/sql.ts"
+import { ProjectStore } from "../project/store.ts"
 import { Projectors } from "../reactor.ts"
 import { attentionSql, openAttention, resolveOpenAttention } from "./sql.ts"
 
@@ -16,6 +17,7 @@ const invalid = (message: string) => new Attention.InvalidAttention({ message })
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
+  const projectStore = yield* ProjectStore.Service
   const issues = issueSql(sql)
   const items = attentionSql(sql)
 
@@ -35,6 +37,7 @@ export const make = Effect.gen(function* () {
 
           if (summary === "") return yield* invalid("an attention item needs a summary")
           const issueId = yield* issueOf(projectId, input.issue)
+          yield* projectStore.setArchived(projectId, false)
           const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
 
           return yield* items.byId(id)
@@ -100,5 +103,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node],
+  deps: [Database.node, Bus.node, Projectors.node, ProjectStore.node],
 })
