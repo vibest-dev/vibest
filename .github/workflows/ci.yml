@@ -26,6 +26,9 @@ jobs:
     # GitHub-hosted: free for this public repository, and a fresh VM each run.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # The job owns the VM: it holds the machine slot every heavy script would otherwise wait for (tools/slot.ts).
+    env:
+      VIBEST_SLOT: ci
     steps:
       - uses: actions/checkout@v7
         with:

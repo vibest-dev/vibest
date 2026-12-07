@@ -24,8 +24,8 @@
   "scripts": {
     "build": "bun ../../tools/harness-files.ts .",
     "prepack": "bun run build",
-    "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-grok"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-grok'"
   },
   "devDependencies": {
     "@vibest/schema": "workspace:*",

@@ -13,9 +13,21 @@ or a breaking change, propose a concrete plan to the owner rather than bolting o
 ```sh
 pnpm install && pnpm build   # packages/cli/dist/vibest and its harness plugins in packages/cli/harnesses/
 pnpm typecheck && pnpm test  # fakes, no model; the live tests below run only when herdr, hc or Pi is on PATH
+pnpm typecheck:affected && pnpm test:affected  # only the tasks your change since origin/main touches
 pnpm e2e [area…]             # scripted checks: the built binary, real herdr and harnesses
 pnpm verify [area…]          # the superset: all of the above, then the E2E checks on a curl and an npm install of this checkout
 ```
+
+Turborepo caches every build, typecheck and test task in one cache shared by all worktrees of this checkout, so a
+task whose inputs did not change is replayed, not run. While you work, use the `:affected` variants; before you hand
+a change over, run the full `pnpm typecheck && pnpm test`, which is mostly cache hits. `TURBO_FORCE=true` reruns
+everything; use it only to prove a change to a task's inputs in `turbo.json`.
+
+Every heavy script (each package's typecheck, test and build, `pnpm lint`, the cargo scripts and each E2E check) runs
+through `tools/slot.ts` and takes one machine slot. All worktrees of this checkout share the slots: at most the core
+count minus 2 run at once, and a new one starts only while the load average is below the core count. A script that has
+to wait prints what it is waiting for and who holds the slots. Let it wait: do not stop other agents' runs, and do not
+start parallel invocations to get past it. When a holder is killed, its slot is taken over 5 seconds later.
 
 Unit tests run no git: they state the repository facts they need on the in-memory `FakeGit`
 (`packages/testkit/src/fake-git.ts`). The exceptions are `packages/core/test/git.test.ts`, which tests the live `Git`

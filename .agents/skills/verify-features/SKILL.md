@@ -25,6 +25,9 @@ failed), no evidence folder exists; create `e2e/evidence/<ISO time>-features/` f
 
 For a release verification, run `pnpm verify --no-cache`, so every E2E check runs on this commit.
 
+When other worktrees are busy, its steps wait for machine slots (`tools/slot.ts`) and print `waiting for a machine
+slot` with the holders. That wait is the machine-wide bound, not a hang: let it run.
+
 ## 3. Map script results to capabilities
 
 `bun e2e/src/main.ts --list` prints every E2E check's id, area, tier and `covers`. A check is about the capability whose

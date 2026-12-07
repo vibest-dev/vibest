@@ -18,8 +18,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema'"
   },
   "dependencies": {
     "@opencode/schema": "catalog:",

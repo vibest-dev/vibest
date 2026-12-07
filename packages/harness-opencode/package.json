@@ -16,7 +16,7 @@
   "type": "module",
   "scripts": {
     "build": "bun script/build.ts",
-    "typecheck": "tsrs --noEmit --fast"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'"
   },
   "dependencies": {
     "@effect/platform-node-shared": "catalog:",

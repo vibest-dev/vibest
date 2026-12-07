@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'"
   },
   "dependencies": {
     "@vibest/plugin": "workspace:*",

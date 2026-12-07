@@ -11,10 +11,10 @@
   },
   "type": "module",
   "scripts": {
-    "build": "bun build.ts",
+    "build": "bun ../../tools/slot.ts 'bun build.ts'",
     "check": "for mod in dist/mods/*/; do herdr-app check \"$mod\" || exit 1; rm -f \"$mod\"gpui-kit.d.ts \"$mod\"herdr.d.ts \"$mod\"jsconfig.json; done",
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.build.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run apps/vibest-herdr-app",
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.build.json'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run apps/vibest-herdr-app'",
     "setup": "bun build.ts && bun install.ts"
   },
   "dependencies": {

@@ -19,8 +19,8 @@
   "type": "module",
   "scripts": {
     "build": "bun script/build.ts",
-    "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-pi"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-pi'"
   },
   "dependencies": {
     "@effect/platform-node-shared": "catalog:",

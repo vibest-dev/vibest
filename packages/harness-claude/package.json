@@ -20,8 +20,8 @@
   "scripts": {
     "build": "bun script/build.ts",
     "prepack": "bun run build",
-    "typecheck": "bun script/prepare-claude-types.ts && tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.plugin.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-claude"
+    "typecheck": "bun ../../tools/slot.ts 'bun script/prepare-claude-types.ts && tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.plugin.json'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-claude'"
   },
   "devDependencies": {
     "@vibest/protocol": "workspace:*",

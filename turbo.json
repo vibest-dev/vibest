@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.v2.json",
+  "globalPassThroughEnv": ["VIBEST_SLOT"],
   "globalDependencies": [
     "tools/tsconfig/base.json",
     "tools/tsconfig/neutral.json",

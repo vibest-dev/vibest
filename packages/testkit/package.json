@@ -8,7 +8,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",

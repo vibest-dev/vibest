@@ -8,8 +8,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-report-reminder"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-report-reminder'"
   },
   "dependencies": {
     "@vibest/plugin": "workspace:*",

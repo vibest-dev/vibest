@@ -8,8 +8,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server'"
   },
   "dependencies": {
     "@vibest/client": "workspace:*",

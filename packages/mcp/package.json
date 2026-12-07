@@ -8,8 +8,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp"
+    "typecheck": "bun ../../tools/slot.ts 'tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json'",
+    "test": "bun ../../tools/slot.ts 'cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp'"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
