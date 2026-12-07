@@ -1,0 +1,228 @@
+import { h_flex, type ScrollHandle } from "gpui-base"
+import { type Context, div, type Element, svg } from "gpui-kit"
+import { run } from "herdr"
+
+import { icon, iconButton } from "../../shared/icon-button.ts"
+import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
+import { machineIcon } from "../../shared/machine-icons.ts"
+import { TEXT } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
+import type { TopbarState, TopbarTab } from "./topbar-state.ts"
+
+export interface TopbarWindow {
+  readonly inset: number
+  readonly buttons: boolean
+  readonly pad: number
+  readonly panels: boolean
+}
+
+export interface TopbarUi {
+  readonly hovered: string | null
+  readonly scroll: ScrollHandle
+  reveal(cx: Context): void
+  hover(key: string): (on: boolean, cx: Context) => void
+  select(tab: TopbarTab, cx: Context): void
+  close(tab: TopbarTab, cx: Context): void
+  menu(tab: TopbarTab, cx: Context): void
+  add(cx: Context): void
+}
+
+const CLEAR = "#00000000"
+const TAB_HEIGHT = 28
+const TAB_WIDTH = 152
+const TOPBAR_BUTTON = 28
+const TERMINAL_ICON = 12
+const REMOTE_ICON = 12
+const DOT = 8
+const CLOSE_SIZE = 16
+const CLOSE_ICON = 12
+const DRAG_MIN_W = 24
+
+const panelButton = (t: Theme, on: boolean): Element =>
+  iconButton(t, "panel-right", "panel-right", () => run(on ? "layout.hide" : "layout.show", { id: RIGHT_PANEL }), {
+    size: TOPBAR_BUTTON,
+    on,
+  })
+
+const statusDot = (t: Theme, status: string | null): Element | null => {
+  if (status !== "working" && status !== "blocked" && status !== "done") return null
+
+  const color = t[status] ?? t.foreground
+
+  return div().size(DOT).flex_none().rounded_full().bg(color)
+}
+
+const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Element =>
+  div()
+    .id(id)
+    .size(CLOSE_SIZE)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(4)
+    .text_color(t.dim)
+    .hover((s) => s.bg(t.border).text_color(t.foreground))
+    .cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation()
+      onClose(cx)
+    })
+    .child(svg(icon("x")).size(CLOSE_ICON))
+
+const trailingSlot = (
+  t: Theme,
+  tab: TopbarTab,
+  index: number,
+  active: boolean,
+  hovered: boolean,
+  closable: boolean,
+  dot: Element | null,
+  ui: TopbarUi,
+): Element => {
+  if (closable && hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+
+  if (dot !== null) return h_flex().size(CLOSE_SIZE).flex_none().items_center().justify_center().child(dot)
+
+  if (closable && active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+
+  return div().size(CLOSE_SIZE).flex_none()
+}
+
+const tabTooltip = (tab: TopbarTab): string => {
+  if ((tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL) {
+    return `${tab.title} (${tab.machine})`
+  }
+
+  return tab.title
+}
+
+const addButton = (t: Theme, onAdd: (cx: Context) => void): Element =>
+  h_flex()
+    .id("topbar-new-tab")
+    .size(TAB_HEIGHT)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .rounded(8)
+    .text_color(t.muted)
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation()
+      onAdd(cx)
+    })
+    .child(svg(icon("plus")).size(16))
+
+const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
+  const active = tab.kind === "start" || tab.active
+  const hovered = ui.hovered === tab.key
+  const closable = tab.kind === "session" ? tab.closable : true
+  const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
+
+  const remoteMachine =
+    (tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL ? tab.machine : null
+
+  return h_flex()
+    .id(`ws-tab-${index}`)
+    .w(TAB_WIDTH)
+    .flex_none()
+    .h(TAB_HEIGHT)
+    .pl(8)
+    .pr(4)
+    .gap(6)
+    .items_center()
+    .rounded(8)
+    .border(1)
+    .border_color(active ? t.border : CLEAR)
+    .when(active, (el) => el.bg(t.selected).text_color(t.foreground))
+    .when(!active, (el) =>
+      el
+        .bg(t.hover)
+        .text_color(t.muted)
+        .hover((s) => s.bg(`${t.border}80`).border_color(t.border).text_color(t.foreground)),
+    )
+    .cursor_pointer()
+    .tooltip(tabTooltip(tab))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation()
+      ui.menu(tab, cx)
+    })
+    .on_click((_e, cx) => ui.select(tab, cx))
+    .on_hover(ui.hover(tab.key))
+    .when(tab.kind === "terminal", (el) =>
+      el.child(
+        svg("icons/shell.svg")
+          .size(TERMINAL_ICON)
+          .flex_none()
+          .text_color(active ? t.muted : t.dim),
+      ),
+    )
+    .when(remoteMachine !== null, (el) =>
+      el.child(
+        svg(machineIcon(remoteMachine))
+          .size(REMOTE_ICON)
+          .flex_none()
+          .text_color(active ? t.muted : t.dim),
+      ),
+    )
+    .child(div().flex_1().min_w(0).truncate().child(tab.title))
+    .child(trailingSlot(t, tab, index, active, hovered, closable, dot, ui))
+}
+
+export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: TopbarUi): Element =>
+  h_flex()
+    .size_full()
+    .min_w(0)
+    .pl(win.inset)
+    .when(state.shownPanel === null, (el) => el.pr(4))
+    .pt(win.pad)
+    .gap(4)
+    .items_center()
+    .bg(t.chrome)
+    .text_size(TEXT())
+    .when(state.sidebarHidden, (el) =>
+      el.child(
+        iconButton(
+          t,
+          "toggle-sidebar",
+          "mods/vibest-topbar/panel-left-open.svg",
+          () => run("layout.toggle", { id: "sidebar" }),
+          { size: TOPBAR_BUTTON },
+        ),
+      ),
+    )
+    .when(state.tabs.length > 0, (el) =>
+      el.child(
+        h_flex()
+          .id("project-tabs")
+          .flex_initial()
+          .min_w(0)
+          .h(TAB_HEIGHT)
+          .gap(4)
+          .items_center()
+          .overflow_x_scroll()
+          .track_scroll(ui.scroll)
+          .on_size_change((_size, cx) => ui.reveal(cx))
+          .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
+      ),
+    )
+    .when(state.canAdd, (el) => el.child(addButton(t, (cx) => ui.add(cx))))
+    .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
+    .child(
+      h_flex()
+        .flex_none()
+        .gap(4)
+        .items_center()
+        .when(win.panels && state.shownPanel === null, (el) => el.child(panelButton(t, false)))
+        .when(win.buttons, (el) =>
+          el
+            .child(iconButton(t, "minimize", "minus", () => run("window.minimize"), { size: TOPBAR_BUTTON }))
+            .child(iconButton(t, "maximize", "square", () => run("window.maximize"), { size: TOPBAR_BUTTON }))
+            .child(iconButton(t, "close-window", "x", () => run("window.close"), { size: TOPBAR_BUTTON })),
+        ),
+    )

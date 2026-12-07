@@ -32,12 +32,12 @@ input, which starts or resumes the session.
 
 ## S80. A typed message keeps the person's draft
 
-A harness that takes messages typed into its input box (Cursor, agy, grok) gets nothing cleared before a message: with
+A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message: with
 text the person typed sitting unsent in the box, `vibest send` delivers the message, the text is not erased, and the
 message arrives. On herdr-core the message waits behind the draft only for the core's own hold after the person's last
 key; a draft left longer is submitted together with the message (on herdr and Rex, which have no hold, at once).
 The harness's clear keys are sent only right after `vibest interrupt` of an execution vibest typed, to remove the
-prompt the harness drew back (I10). Check `S80` types the draft through an attached herdr-core client into a typed
+prompt the harness drew back. Check `S80` types the draft through an attached herdr-core client into a typed
 harness definition running a real Pi, and reads the screen and what the model received.
 
 ## S53. A Claude session takes its messages when idle
@@ -72,8 +72,7 @@ conversation is cleared, and after the entry session is stopped and resumed in t
 
 ## S12. Pi entry session inbox and its screen
 
-A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a server restart; an execution of several tool calls
-shows on its screen as one collapsed group line.
+A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a server restart.
 
 ## S13. Status changes reach vibestd at once
 

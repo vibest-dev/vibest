@@ -9,6 +9,6 @@ packs them into vibestd's assets, and `crates/vibest` embeds them for `vibest sk
 (`packages/cli/test/help-and-skills.test.ts` compares each with its source). The plugins load at launch; the only
 write to a harness's own config is agy's plugin entry, which `vibest harness setup agy` adds after the user confirms it.
 
-In Pi, the `@vibest/harness-pi` extension returns `skillPaths` from `resources_discover` in every vibest session, and Pi does not receive `--no-skills`, so the user's own Pi skills stay loaded. In Claude Code and Cursor, `--plugin-dir` loads the plugin's `skills/` directory and neither CLI has a supported setting to turn off only a loaded plugin's skills for a subagent launch, so every Claude and Cursor session sees them.
+In Pi, the `@vibest/harness-pi` extension returns `skillPaths` from `resources_discover` in every vibest session, and Pi does not receive `--no-skills`, so the user's own Pi skills stay loaded. In Claude Code, `--plugin-dir` loads the plugin's `skills/` directory and the CLI has no supported setting to turn off only a loaded plugin's skills for a subagent launch, so every Claude session sees them.
 
 Plain files: the copy is the build, not a package.

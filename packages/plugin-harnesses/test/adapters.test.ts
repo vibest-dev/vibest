@@ -1,16 +1,20 @@
 import childProcess from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/effect"
 import type { Schema } from "effect"
 
-import { agy, agyModels } from "../src/agy.ts"
+import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
-import { cursor, cursorModels } from "../src/cursor.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
 
-const ADAPTERS = { pi, claude, cursor }
+const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
+
+const ADAPTERS = { pi, claude }
 
 const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   worktree: "/h/.vibest/worktrees/abcd1234-abcd-4abc-8abc-abcd1234abcd",
@@ -32,14 +36,6 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
 describe("HarnessAdapter", () => {
   const input = launchInput
   const message = "the task\non two lines"
-
-  it("cursor's launch ends with -- and the message after every option, so no option that takes several values swallows it", () => {
-    for (const resume of [false, true])
-      assert.deepStrictEqual(Harness.harnessArgv(cursor, { ...input, model: "m", resume }, message).slice(-2), [
-        "--",
-        message,
-      ])
-  })
 
   it("claude's and pi's launch end with -- and the message, so --allowedTools or --add-dir never takes it, new or resumed", () => {
     for (const harness of [claude, pi])
@@ -73,7 +69,7 @@ describe("HarnessAdapter", () => {
     )
   })
 
-  it("scratchpadDir is granted to claude via --settings and --allowedTools, to cursor via --add-dir, and to agy by allowing non-workspace access", () => {
+  it("scratchpadDir is granted to claude via --settings and --allowedTools, and to agy by allowing non-workspace access", () => {
     const scratchpadDir = "/tmp/vibest-501/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b/scratchpad"
     const withScratchpad = { ...input, scratchpadDir }
 
@@ -85,12 +81,6 @@ describe("HarnessAdapter", () => {
     assert.strictEqual(
       claudeArgv[claudeArgv.indexOf("--allowedTools") + 1],
       `Bash,Read(/${input.projectDir}/**),Edit(/${input.projectDir}/**),Read(/${scratchpadDir}/**),Edit(/${scratchpadDir}/**)`,
-    )
-
-    const cursorArgv = Harness.harnessArgv(cursor, withScratchpad, message)
-    assert.include(
-      cursorArgv.flatMap((arg, i) => (arg === "--add-dir" ? [cursorArgv[i + 1]] : [])),
-      scratchpadDir,
     )
 
     const agyArgv = Harness.harnessArgv(agy, withScratchpad, message)
@@ -159,16 +149,48 @@ describe("HarnessAdapter", () => {
       ])
   })
 
-  it("agy's execution ends at the Stop of a turn that does not continue, failed when agy names an error", () => {
-    const stop = { hookEventName: "Stop", conversationId: "c1", continuationActive: false, error: "" }
-    assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "", conversation: "c1" })
-    assert.deepStrictEqual(agy.executionEnd!({ ...stop, error: "quota" }), {
-      reply: "",
-      conversation: "c1",
-      failure: "quota",
-    })
-    assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
-    assert.isUndefined(agy.executionEnd!({ hookEventName: "PreInvocation", conversationId: "c1" }))
+  it("agy's execution ends at the Stop of a turn that does not continue, failed when agy names an error, with the reply from the transcript that Stop names", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-agy-stop-"))
+    const transcript = path.join(dir, "transcript.jsonl")
+
+    fs.writeFileSync(
+      transcript,
+      [
+        JSON.stringify({ source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "ask" }),
+        JSON.stringify({ source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "stop-marker" }),
+        "",
+      ].join("\n"),
+    )
+
+    const stop = {
+      hookEventName: "Stop",
+      conversationId: "c1",
+      rootConversationId: "c1",
+      continuationActive: false,
+      error: "",
+      transcriptPath: transcript,
+    }
+
+    try {
+      assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "stop-marker", conversation: "c1" })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: "transcript.jsonl" }), {
+        reply: "",
+        conversation: "c1",
+      })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: path.join(dir, "missing.jsonl") }), {
+        reply: "",
+        conversation: "c1",
+      })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, error: "quota" }), {
+        reply: "stop-marker",
+        conversation: "c1",
+        failure: "quota",
+      })
+      assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
+      assert.isUndefined(agy.executionEnd!({ hookEventName: "PreInvocation", conversationId: "c1" }))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it("agy's tool calls reach the guard in the shape it reads; a tool it has no rule for is not asked", () => {
@@ -301,30 +323,6 @@ describe("HarnessAdapter", () => {
     assert.deepStrictEqual(grok.guardAnswer!("no"), { decision: "deny", reason: "no" })
   })
 
-  it("cursor resumes a dash-leading session id as one --resume= argument", () => {
-    const dashLeadingArgs = ADAPTERS.cursor.launchArgs({
-      ...input,
-      resume: true,
-      sessionId: "--yolo",
-    })
-
-    assert.strictEqual(dashLeadingArgs[0], "--resume=--yolo")
-    assert.notInclude(dashLeadingArgs, "--yolo")
-  })
-
-  it("cursor sessions start with --force, so Cursor's own approval dialog never holds a vibest session", () => {
-    assert.include(ADAPTERS.cursor.launchArgs(input), "--force")
-  })
-
-  it("cursor reports its execution end at its response; its stop hook is not one", () => {
-    const executionEnd = ADAPTERS.cursor.executionEnd!
-    const reply = { hook_event_name: "afterAgentResponse", text: "done" }
-    assert.deepStrictEqual(executionEnd(reply), { reply: "done" })
-
-    for (const status of ["completed", "aborted", "error"])
-      assert.isUndefined(executionEnd({ hook_event_name: "stop", status }))
-  })
-
   it("claude reports every reason of the plugin's ExecutionComplete: answer as it is, aborted, refusal and error failed", () => {
     const executionEnd = ADAPTERS.claude.executionEnd!
 
@@ -379,18 +377,6 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(ADAPTERS.claude.userPrompt!({ hook_event_name: "PromptSubmit", origin: "vibest" }))
     assert.deepStrictEqual(ADAPTERS.pi.userPrompt!({ type: "accepted", execution: 7 }), { execution: 7 })
     assert.isUndefined(ADAPTERS.pi.userPrompt!({ type: "accepted" }))
-  })
-
-  it("cursor reads a user prompt from beforeSubmitPrompt, and a thought or tool result as an execution at work", () => {
-    const userPrompt = ADAPTERS.cursor.userPrompt!
-    const event = { hook_event_name: "beforeSubmitPrompt", prompt: "look here" }
-    assert.deepStrictEqual(userPrompt(event), { text: "look here" })
-    assert.isUndefined(userPrompt({ hook_event_name: "beforeSubmitPrompt", prompt: "  " }))
-    assert.isUndefined(userPrompt({ hook_event_name: "afterAgentResponse", prompt: "look here" }))
-
-    for (const hook_event_name of ["afterAgentThought", "postToolUse"]) {
-      assert.deepStrictEqual(userPrompt({ hook_event_name }), { activity: true })
-    }
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {
@@ -487,23 +473,6 @@ describe("harness output", () => {
       },
     ])
     assert.isUndefined(piModels([piList]))
-
-    const cursor = [
-      "Available models",
-      "",
-      "auto - Auto (default)",
-      "composer-2.5 - Composer 2.5 (current)",
-      "glm-5.2-max - GLM 5.2 Max",
-      "",
-      "Tip: use --model <id> (or /model <id> in interactive mode) to switch.",
-    ]
-
-    assert.deepStrictEqual(cursorModels(cursor), [
-      { model: "auto", name: "Auto", default: false },
-      { model: "composer-2.5", name: "Composer 2.5", default: true },
-      { model: "glm-5.2-max", name: "GLM 5.2 Max", default: false },
-    ])
-    assert.isUndefined(cursorModels(["Not logged in"]))
 
     const grokList = [
       "You are not authenticated.",

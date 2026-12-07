@@ -13,7 +13,6 @@ import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
 import gaps from "./scenarios/coverage.ts"
-import cursor from "./scenarios/cursor.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
 import exits from "./scenarios/exits.ts"
@@ -28,6 +27,7 @@ import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
 import machinesSessions from "./scenarios/machines-sessions.ts"
 import machines from "./scenarios/machines.ts"
+import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
 import providers from "./scenarios/providers.ts"
@@ -65,7 +65,7 @@ const areas = {
   project: [...project, ...issueAttention],
   plugins,
   harness: [...harness, ...gaps.harness],
-  integration: [...integration, ...cursor],
+  integration,
   update: [...update, ...gaps.update],
   start,
   inbox,
@@ -73,6 +73,7 @@ const areas = {
   restart: [...restart, ...restartEntry, ...restartHc],
   hc: [...hc, ...hcTerminals],
   rex,
+  opencode,
   sessions,
   delivery: [...delivery, ...links, ...gaps.delivery],
   routing,
@@ -209,7 +210,7 @@ if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mj
   }
 }
 
-for (const built of [binary, path.join(harnesses, "pi/extension.mjs"), path.join(harnesses, "pi/presentation.mjs")]) {
+for (const built of [binary, path.join(harnesses, "pi/extension.mjs")]) {
   if (!(await Bun.file(built).exists())) {
     console.error(`no ${built}; run pnpm run build first`)
     process.exit(1)

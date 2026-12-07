@@ -172,7 +172,7 @@ describe("vibest.sock", () => {
           payload: {
             agent: "coordinator",
             callerEnv: {},
-            harness: "cursor",
+            harness: "agy",
             fresh: true,
             focus: false,
             runtime: "herdr",
@@ -183,7 +183,7 @@ describe("vibest.sock", () => {
       assert.ok(Predicate.isTagged(failed, "LaunchFailed") || Predicate.isTagged(failed, "SessionRefused"), failed._tag)
       assert.strictEqual((yield* sessionStore.latestRoot(projectId))!.id, before)
     }),
-    { missingBinary: ["cursor"] },
+    { missingBinary: ["agy"] },
   )
 
   test(
@@ -200,7 +200,7 @@ describe("vibest.sock", () => {
           payload: {
             agent: "coordinator",
             callerEnv: {},
-            harness: "cursor",
+            harness: "agy",
             focus: false,
             runtime: "herdr",
           },

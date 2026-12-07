@@ -24,7 +24,7 @@ describe("Machine.Load", () => {
           }),
         )
 
-      const first = yield* enter("cursor", false)
+      const first = yield* enter("agy", false)
       yield* cli(x.raw["server.session"]["session.archive"]({ params: { id: first.sessionId }, payload: {} }))
       yield* enter("pi", true)
       const { executions } = yield* cli(x.raw["server.machine"]["machine.load"]({ query: {} }))

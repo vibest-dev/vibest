@@ -253,6 +253,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
+  apps/vibest-herdr-app:
+    dependencies:
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+
   e2e:
     dependencies:
       '@vibest/cli':
@@ -390,15 +396,6 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
 
-  packages/harness-cursor:
-    devDependencies:
-      '@vibest/schema':
-        specifier: workspace:*
-        version: link:../schema
-      '@vibest/testkit':
-        specifier: workspace:*
-        version: link:../testkit
-
   packages/harness-grok:
     devDependencies:
       '@vibest/schema':
@@ -407,6 +404,21 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+
+  packages/harness-opencode:
+    dependencies:
+      '@effect/platform-node-shared':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
+      '@vibest/client':
+        specifier: workspace:*
+        version: link:../client
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/harness-pi:
     dependencies:
@@ -587,9 +599,6 @@ importers:
 
   packages/plugin-harnesses:
     dependencies:
-      '@effect/platform-node-shared':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin

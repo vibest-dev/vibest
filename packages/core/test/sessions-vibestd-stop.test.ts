@@ -5,7 +5,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
-import { CLAUDE, CURSOR, PI } from "@vibest/testkit/harnesses"
+import { AGY, CLAUDE, PI } from "@vibest/testkit/harnesses"
 import { until, processEnds, settled } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
@@ -199,6 +199,6 @@ describe.concurrent("after a vibestd stop", () => {
         }),
       )
     }),
-    { hooked: ["pi"], harnesses: [{ ...PI, delivery: "pull" }, CLAUDE, CURSOR] },
+    { hooked: ["pi"], harnesses: [{ ...PI, delivery: "pull" }, CLAUDE, AGY] },
   )
 })

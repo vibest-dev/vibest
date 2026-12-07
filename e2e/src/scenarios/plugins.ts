@@ -123,13 +123,13 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a vibest.json created after vibestd started loads the plugin file it names, and vibest doctor shows it active",
     run: async (w) => {
-      const file = path.join(w.vibestHome, "cursor-auto.ts")
+      const file = path.join(w.vibestHome, "late-auto.ts")
       await write(file, plugin("late-config"))
       await w.ok(["server", "start"])
       const pid = await w.serverPid()
       expect(pid !== undefined, "vibestd did not start")
       expect(!(await w.activePlugins()).includes("late-config"), "the plugin was active before vibest.json existed")
-      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: ["./cursor-auto.ts"] }))
+      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: ["./late-auto.ts"] }))
       await until("the plugin from the new vibest.json is active", async () =>
         (await w.activePlugins()).includes("late-config"),
       )

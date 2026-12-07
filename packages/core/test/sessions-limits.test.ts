@@ -47,27 +47,27 @@ describe.concurrent("Session", () => {
       const herdr = yield* FakeRuntime
       const sql = yield* SqlClient.SqlClient
       const resetTime = Date.parse("2099-01-01T00:00:00.000Z")
-      const { id, row: started, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "cursor")
+      const { id, row: started, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
       const pane = (yield* herdr.agent(id))!.terminal
       yield* (yield* Subscriptions.Service).report({
-        harness: "cursor",
+        harness: "agy",
         limits: [{ window: "5h", percent: 100, status: "limited", resetTime }],
       })
       yield* herdr.endExecution(id)
       yield* (yield* Integration.Service).executionEnd(
-        { id, harness: "cursor", process: started.process?.id },
-        JSON.stringify({ hook_event_name: "afterAgentResponse", text: "", error: "rate_limit" }),
+        { id, harness: "agy", process: started.process?.id },
+        JSON.stringify({ hookEventName: "Stop", error: "rate_limit" }),
       )
       yield* sessions.check(id)
       const row = (yield* sessionStore.getSession(id))!
-      assert.strictEqual(harnessIdOf(row), "cursor")
+      assert.strictEqual(harnessIdOf(row), "agy")
       assert.strictEqual(executionStateOf(row), "failed")
       assert.isNull(exitedAt(row))
       assert.isTrue(HashMap.has(yield* herdr.panes, pane))
       assert.deepStrictEqual(yield* herdr.callsTo("close"), [])
       assert.deepStrictEqual(
         (yield* herdr.callsTo("open")).map((call) => harnessOf(call.argv)),
-        ["cursor"],
+        ["agy"],
       )
 
       const ended = yield* sql<{ data: string }>`SELECT data FROM event
@@ -82,7 +82,7 @@ describe.concurrent("Session", () => {
       assert.include(notices[0]!, "5h")
       assert.include(
         notices[0]!,
-        `(cursor) hit a usage limit: rate_limit (5h exhausted; resets ${new Date(resetTime).toISOString()})`,
+        `(agy) hit a usage limit: rate_limit (5h exhausted; resets ${new Date(resetTime).toISOString()})`,
       )
     }),
   )

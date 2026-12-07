@@ -223,7 +223,7 @@ session does not change it. A machine-addressed send is forwarded and records no
 row has `owner = 1`. A successor's `session.execution.started` clears the previous owner and does not invent its outcome. An end report settles an execution only when it names that execution. The reply text is not an identity: a later
 execution finishes from its own report even when the reply matches an earlier one, and a retry that names the earlier
 execution changes nothing. A report that names no execution is not applied. Claude and Pi send the execution id they
-already knew; Cursor and agy cannot, so their end report does not choose an execution.
+already knew; agy cannot, so its end report does not choose an execution.
 
 A report that names an execution is written on that execution and leaves a successor and the session unchanged. The harness's integration sends the
 process id vibestd started it as (`VIBEST_PROCESS`, or the one the ready report's answer gave after an in-place

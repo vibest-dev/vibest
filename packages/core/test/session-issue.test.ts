@@ -63,12 +63,7 @@ const exitAfterReply = (id: string) =>
     const herdr = yield* FakeRuntime
     const sessions = yield* Session.Service
     const sessionStore = yield* SessionStore.Service
-    yield* writeEnd(
-      id,
-      "cursor",
-      { hook_event_name: "afterAgentResponse", conversation_id: "c-1", text: "status: completed" },
-      5000,
-    )
+    yield* writeEnd(id, "agy", { conversationId: "c-1", text: "status: completed" }, 5000)
     yield* herdr.endExecution(id)
     yield* sessions.check(id)
     yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
@@ -92,7 +87,7 @@ describe.concurrent("a resumed session whose system prompt changed", () => {
     "a session started before revisions existed gets the notice on its first resume and no second one on the next resume",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const { id } = yield* runWorking(yield* makeRepository, "cursor")
+      const { id } = yield* runWorking(yield* makeRepository, "agy")
       yield* exitAfterReply(id)
       yield* fs.remove(yield* revisionFileOf(id))
       yield* resumeWith(id, "next")
@@ -110,7 +105,7 @@ describe.concurrent("a resumed session whose system prompt changed", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
-      const { id, sessions } = yield* runWorking(yield* makeRepository, "cursor")
+      const { id, sessions } = yield* runWorking(yield* makeRepository, "agy")
       yield* exitAfterReply(id)
 
       const promptFile = yield* systemPromptFile(id)

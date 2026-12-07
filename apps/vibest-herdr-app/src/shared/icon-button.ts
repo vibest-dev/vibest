@@ -1,0 +1,35 @@
+import { type Context, div, type Element, svg } from "gpui-kit"
+
+import type { Theme } from "./theme-colors.ts"
+
+export const BUTTON = 24
+export const ICON = 16
+export const SMALL_ICON = 12
+
+export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
+
+export const iconButton = (
+  t: Theme,
+  id: string,
+  name: string,
+  action: (cx: Context) => void,
+  { size = BUTTON, on = false }: { readonly size?: number; readonly on?: boolean } = {},
+): Element =>
+  div()
+    .id(id)
+    .size(size)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(8)
+    .when(on, (el) => el.bg(t.selected))
+    .text_color(on ? t.foreground : t.muted)
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation()
+      action(cx)
+    })
+    .child(svg(icon(name)).size(ICON))

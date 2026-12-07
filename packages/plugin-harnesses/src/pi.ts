@@ -3,8 +3,6 @@ import { Predicate, Schema } from "effect"
 
 import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
 
-const extensions = (pluginDir: string) => ["-e", `${pluginDir}/extension.mjs`, "-e", `${pluginDir}/presentation.mjs`]
-
 const piState = findMessage(
   Schema.Struct({
     id: Schema.Literal("vibest-state"),
@@ -64,7 +62,7 @@ export const pi: Harness.HarnessDefinition = {
   binary: "pi",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interruptKey: "esc",
+  interruptKeys: ["esc"],
   delivery: "pull",
   promptArgs: ["--"],
   ready: "integration",
@@ -73,7 +71,8 @@ export const pi: Harness.HarnessDefinition = {
     ...opt("--session-id", i.sessionId),
     "--append-system-prompt",
     i.systemPromptFile,
-    ...extensions(i.pluginDir),
+    "-e",
+    `${i.pluginDir}/extension.mjs`,
     ...providerModel(i.provider, i.model),
   ],
   models: {

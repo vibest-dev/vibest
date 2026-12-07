@@ -1,0 +1,318 @@
+import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
+
+import {
+  type FocusedProjectTarget,
+  type FocusedProjectTerminal,
+  type FocusedVibestSession,
+  type FocusInfo,
+  resolveActiveFocus,
+  resolveFocusedProjectTarget,
+  resolveFocusedVibestSession,
+} from "./focus-target.ts"
+import type { ProjectGroup } from "./project-groups.ts"
+import {
+  activateProjectTab,
+  closeProjectTab,
+  type CloseProjectTabResult,
+  entryTabKey,
+  type LiveProjectSession,
+  type LiveProjectTerminal,
+  parseProjectTabs,
+  type ProjectTabEntry,
+  projectTabList,
+  type ProjectTabsState,
+  projectTabsEqual,
+  pruneProjectTabs,
+  serializeProjectTabs,
+  type SessionTabEntry,
+  terminalTabKey,
+} from "./project-tabs.ts"
+import { LOCAL, type VibestMachine, type VibestSession } from "./vibest-model.ts"
+
+const PROJECT_TABS_KEY = "vibest.project-tabs"
+const SYNC_KEY = "vibest.project-tabs-sync"
+const PROTECTED_KEY = "vibest.project-tabs-protected"
+const PENDING_MS = 1000
+const SPAWN_PROTECT_MS = 6000
+
+interface SyncState {
+  readonly pendingFullKey: string | null
+  readonly pendingUntil: number
+  readonly observedFullKey: string | null
+}
+
+const EMPTY_SYNC: SyncState = { pendingFullKey: null, pendingUntil: 0, observedFullKey: null }
+
+const fullKeyOf = (projectKey: string, tabKey: string): string => `${projectKey}\0${tabKey}`
+
+const looksLikePath = (s: string): boolean => /^[~/]|^[A-Za-z]:\\/.test(s) || s.includes("@")
+
+export const terminalTabTitle = (pane: PaneInfo | undefined, fallback = "Terminal"): string => {
+  if (!pane) return fallback || "Terminal"
+
+  if (pane.name) return pane.name
+
+  const raw = (pane.title ?? "").trim()
+
+  if (raw && raw !== pane.terminal && !looksLikePath(raw) && raw.toLowerCase() !== pane.program?.key) return raw
+
+  return pane.program?.name || fallback || "Terminal"
+}
+
+const readSyncState = (): SyncState => {
+  const raw = String(shared(SYNC_KEY) ?? "")
+
+  if (raw === "") return EMPTY_SYNC
+
+  const parsed: Partial<SyncState> = JSON.parse(raw)
+
+  return {
+    pendingFullKey: parsed.pendingFullKey ? String(parsed.pendingFullKey) : null,
+    pendingUntil: Number(parsed.pendingUntil ?? 0),
+    observedFullKey: parsed.observedFullKey ? String(parsed.observedFullKey) : null,
+  }
+}
+
+const writeSyncState = (next: SyncState): void => {
+  const raw = JSON.stringify(next)
+
+  if (String(shared(SYNC_KEY) ?? "") !== raw) setShared(SYNC_KEY, raw)
+}
+
+const readProtectedTerminals = (now: number): Record<string, number> => {
+  const raw = String(shared(PROTECTED_KEY) ?? "")
+
+  if (!raw) return {}
+
+  try {
+    const parsed: Readonly<Record<string, number>> = JSON.parse(raw)
+
+    return Object.fromEntries(Object.entries(parsed).filter(([, until]) => until > now))
+  } catch {
+    return {}
+  }
+}
+
+export const protectTerminalTab = (terminal: string, durationMs = SPAWN_PROTECT_MS): void => {
+  const now = Date.now()
+  const next = { ...readProtectedTerminals(now), [terminalTabKey(terminal)]: now + durationMs }
+
+  setShared(PROTECTED_KEY, JSON.stringify(next))
+}
+
+export const readProjectTabs = (): ProjectTabsState => {
+  const fromShared = shared(PROJECT_TABS_KEY)
+
+  return parseProjectTabs(fromShared ? String(fromShared) : (localStorage.getItem(PROJECT_TABS_KEY) ?? ""))
+}
+
+export const writeProjectTabs = (next: ProjectTabsState): void => {
+  const raw = serializeProjectTabs(next)
+
+  localStorage.setItem(PROJECT_TABS_KEY, raw)
+
+  if (String(shared(PROJECT_TABS_KEY) ?? "") !== raw) setShared(PROJECT_TABS_KEY, raw)
+}
+
+export const hydrateProjectTabs = (): void => {
+  if (shared(PROJECT_TABS_KEY)) return
+
+  const stored = localStorage.getItem(PROJECT_TABS_KEY)
+
+  if (!stored) return
+
+  const parsed = parseProjectTabs(stored)
+
+  if (Object.keys(parsed.byProject).length > 0) setShared(PROJECT_TABS_KEY, serializeProjectTabs(parsed))
+}
+
+export const sessionTabEntryFrom = (session: VibestSession): SessionTabEntry => ({
+  kind: "session",
+  machine: session.machine,
+  sessionId: session.id,
+  title: session.name,
+  topLevel: session.parentId === null,
+})
+
+export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabEntry): ProjectTabsState => {
+  if (!projectKey || (entry.kind === "session" && !entry.topLevel)) return readProjectTabs()
+
+  const before = readProjectTabs()
+  const next = activateProjectTab(before, projectKey, entry)
+  const fullKey = fullKeyOf(projectKey, entryTabKey(entry))
+
+  if (!projectTabsEqual(before, next)) writeProjectTabs(next)
+
+  writeSyncState({ pendingFullKey: fullKey, pendingUntil: Date.now() + PENDING_MS, observedFullKey: fullKey })
+
+  return next
+}
+
+export const removeProjectTab = (projectKey: string, key: string): CloseProjectTabResult => {
+  const before = readProjectTabs()
+  const beforeList = projectTabList(before, projectKey)
+  const result = closeProjectTab(before, projectKey, key)
+
+  if (!projectTabsEqual(before, result.next)) writeProjectTabs(result.next)
+
+  if (result.focus !== null) {
+    const focusFullKey = fullKeyOf(projectKey, entryTabKey(result.focus))
+
+    writeSyncState({
+      pendingFullKey: focusFullKey,
+      pendingUntil: Date.now() + PENDING_MS,
+      observedFullKey: focusFullKey,
+    })
+  } else if (beforeList.activeKey === key) {
+    writeSyncState({ pendingFullKey: null, pendingUntil: 0, observedFullKey: fullKeyOf(projectKey, key) })
+  }
+
+  return result
+}
+
+export type { FocusedProjectTarget, FocusedProjectTerminal, FocusedVibestSession, FocusInfo }
+
+export const activeFocus = (): FocusInfo | null => resolveActiveFocus(focused(), spaces())
+
+export const focusedVibestSession = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  allPanes: readonly PaneInfo[],
+): FocusedVibestSession | null => resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
+
+export const focusedProjectTarget = (
+  tabs: ProjectTabsState,
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  allPanes: readonly PaneInfo[],
+): FocusedProjectTarget | null => resolveFocusedProjectTarget(tabs, groups, sessions, allPanes, activeFocus())
+
+export interface HerdrMachineLayout {
+  readonly name: string | null
+  readonly layout: "loading" | "ready" | "unavailable"
+}
+
+export interface SyncProjectTabsInput {
+  readonly groups: readonly ProjectGroup[]
+  readonly sessions: readonly VibestSession[]
+  readonly vibestMachines: readonly VibestMachine[]
+  readonly panes: readonly PaneInfo[]
+  readonly herdrMachines: readonly HerdrMachineLayout[]
+  readonly localLoaded: boolean
+  readonly startActive: boolean
+}
+
+export interface SyncedProjectTabs {
+  readonly tabs: ProjectTabsState
+  readonly focused: FocusedProjectTarget | null
+}
+
+const sameSync = (a: SyncState, b: SyncState): boolean =>
+  a.pendingFullKey === b.pendingFullKey && a.pendingUntil === b.pendingUntil && a.observedFullKey === b.observedFullKey
+
+export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
+  const liveSessions: LiveProjectSession[] = []
+  const sessionTerminals = new Set<string>()
+
+  for (const group of input.groups) {
+    const topIds = new Set(group.tops.map((s) => `${s.machine}:${s.id}`))
+
+    for (const session of group.sessions) {
+      if (session.terminal === null) continue
+
+      sessionTerminals.add(session.terminal)
+
+      liveSessions.push({
+        projectKey: group.key,
+        machine: session.machine,
+        sessionId: session.id,
+        title: session.name,
+        isTop: topIds.has(`${session.machine}:${session.id}`),
+      })
+    }
+  }
+
+  const loadedSessionMachines = new Set<string>()
+
+  if (input.localLoaded) loadedSessionMachines.add(LOCAL)
+
+  for (const machine of input.vibestMachines) {
+    if (machine.state === "connected") loadedSessionMachines.add(machine.name)
+  }
+
+  const liveTerminals: LiveProjectTerminal[] = []
+
+  for (const pane of input.panes) {
+    if (pane.terminal === null || sessionTerminals.has(pane.terminal)) continue
+
+    liveTerminals.push({
+      terminal: pane.terminal,
+      tabId: pane.tab,
+      title: terminalTabTitle(pane),
+    })
+  }
+
+  const loadedTerminalMachines = new Set<string>()
+
+  for (const machine of input.herdrMachines) {
+    if (machine.layout === "ready") loadedTerminalMachines.add(machine.name ?? LOCAL)
+  }
+
+  if (loadedTerminalMachines.size === 0 && input.panes.length > 0 && input.herdrMachines.length === 0) {
+    loadedTerminalMachines.add(LOCAL)
+  }
+
+  const now = Date.now()
+  const protectedTerminalKeys = new Set(Object.keys(readProtectedTerminals(now)))
+  const before = readProjectTabs()
+
+  let next = pruneProjectTabs(before, {
+    sessions: liveSessions,
+    loadedSessionMachines,
+    terminals: liveTerminals,
+    loadedTerminalMachines,
+    protectedTerminalKeys,
+  })
+
+  const syncBefore = readSyncState()
+  let syncNext = syncBefore
+  const liveFocus = focusedProjectTarget(next, input.groups, input.sessions, input.panes)
+
+  const ownedFocus = liveFocus?.kind === "session" && liveFocus.session.parentId !== null
+
+  if (!input.startActive && liveFocus !== null && !ownedFocus) {
+    const projectKey = liveFocus.kind === "session" ? liveFocus.group.key : liveFocus.projectKey
+
+    const entry: ProjectTabEntry =
+      liveFocus.kind === "session" ? sessionTabEntryFrom(liveFocus.session) : liveFocus.entry
+
+    const tabKey = entryTabKey(entry)
+    const liveFullKey = fullKeyOf(projectKey, tabKey)
+    const currentList = projectTabList(next, projectKey)
+
+    if (syncBefore.pendingFullKey !== null) {
+      if (liveFullKey === syncBefore.pendingFullKey) {
+        next = activateProjectTab(next, projectKey, entry)
+        syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: liveFullKey }
+      } else if (now >= syncBefore.pendingUntil) {
+        if (liveFullKey !== syncBefore.observedFullKey) {
+          next = activateProjectTab(next, projectKey, entry)
+          syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: liveFullKey }
+        } else {
+          syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: syncBefore.observedFullKey }
+        }
+      }
+    } else if (liveFullKey !== syncBefore.observedFullKey) {
+      next = activateProjectTab(next, projectKey, entry)
+      syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: liveFullKey }
+    } else if (currentList.activeKey !== tabKey && currentList.entries.some((item) => entryTabKey(item) === tabKey)) {
+      next = activateProjectTab(next, projectKey, entry)
+    }
+  }
+
+  if (!projectTabsEqual(before, next)) writeProjectTabs(next)
+
+  if (!sameSync(syncBefore, syncNext)) writeSyncState(syncNext)
+
+  return { tabs: next, focused: liveFocus }
+}

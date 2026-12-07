@@ -157,28 +157,26 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))
 
+  const launchInput = {
+    worktree: input.worktree ?? input.root,
+    projectDir: layout.project(saved.projectId),
+    scratchpadDir,
+    systemPromptFile: promptPath,
+    provider: input.provider,
+    model: input.model,
+    sessionId: saved.harnessSessionId,
+    resume: saved.harnessSessionId !== null,
+    pluginDir,
+    vibest,
+    env: commandEnv,
+  }
+
   return {
     harness: input.harness,
-    argv: PluginHarness.harnessArgv(
-      adapter,
-      {
-        worktree: input.worktree ?? input.root,
-        projectDir: layout.project(saved.projectId),
-        scratchpadDir,
-        systemPromptFile: promptPath,
-        provider: input.provider,
-        model: input.model,
-        sessionId: saved.harnessSessionId,
-        resume: saved.harnessSessionId !== null,
-        pluginDir,
-        vibest,
-        env: commandEnv,
-      },
-      message,
-    ),
+    argv: PluginHarness.harnessArgv(adapter, launchInput, message),
     ...(message !== undefined && { prompt: message }),
     system: promptText,
-    env: commandEnv,
+    env: PluginHarness.harnessEnv(adapter, launchInput),
   }
 })
 

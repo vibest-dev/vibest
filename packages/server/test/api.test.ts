@@ -210,7 +210,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "a Cursor afterAgentResponse stop ends the execution with its text as execution.reply and as Get's reply",
+    "a grok Stop ends the execution with its text as execution.reply and as Get's reply",
     Effect.gen(function* () {
       const raw = yield* client
       const sessionStore = yield* SessionStore.Service
@@ -221,7 +221,7 @@ describe("vibest.sock", () => {
       const spawner = yield* asEntry(raw, yield* makeRepository)
 
       const { id } = yield* spawner["server.session"]["session.run"]({
-        payload: { agent: "general", callerEnv: {}, harness: "cursor", prompt: "work" },
+        payload: { agent: "general", callerEnv: {}, harness: "grok", prompt: "work" },
       })
 
       yield* until(
@@ -231,8 +231,12 @@ describe("vibest.sock", () => {
       yield* TestClock.adjust("2 seconds")
       yield* withHeaders(
         raw["server.hook"]["hook.executionEnd"]({
-          params: { harness: "cursor" },
-          payload: JSON.stringify({ hook_event_name: "afterAgentResponse", text: "cursor said this" }),
+          params: { harness: "grok" },
+          payload: JSON.stringify({
+            hook_event_name: "Stop",
+            reason: "end_turn",
+            lastAssistantMessage: "grok said this",
+          }),
         }),
         { ...protocolHeaders(), "vibest-session-id": id },
       )
@@ -246,9 +250,9 @@ describe("vibest.sock", () => {
         reply: string | null
       }>`SELECT reply FROM execution WHERE session_id = ${id}`
 
-      assert.strictEqual(execution?.reply, "cursor said this")
+      assert.strictEqual(execution?.reply, "grok said this")
       const reply = (yield* c["server.session"]["session.get"]({ params: { id } })).reply
-      assert.deepInclude(reply, { status: "completed", text: "cursor said this", failure: null })
+      assert.deepInclude(reply, { status: "completed", text: "grok said this", failure: null })
     }),
   )
 

@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { expect, Skip, until, type World } from "../world.ts"
+import { expect, type World } from "../world.ts"
 
-const HARNESSES = ["claude", "pi", "cursor", "agy", "grok"] as const
+const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
 type Listed = { harness: string; binary: string; available: boolean; error: string | null }
 
@@ -14,80 +14,13 @@ const listed = (w: World) => w.json<Array<Listed>>(["harness", "ls"], { timeoutM
 
 const checks: ReadonlyArray<Check> = [
   {
-    id: "H4",
-    title: "Cursor discovery and vibestd subscriptions never spawn with a temporary macOS HOME",
-    run: async (w) => {
-      if (process.platform !== "darwin") throw new Skip("macOS keychain safety")
-      const home = path.join(w.root, "cursor-home")
-      const bin = path.join(w.root, "cursor-bin")
-      const marker = path.join(w.root, "cursor-started")
-      await fs.mkdir(path.join(home, "Library", "Keychains"), { recursive: true })
-      await fs.mkdir(bin)
-      const node = Bun.which("node")
-
-      if (node) await fs.symlink(await fs.realpath(node), path.join(bin, "node"))
-      await fs.writeFile(path.join(bin, "cursor-agent"), `#!/bin/sh\nprintf started > "${marker}"\nexit 99\n`, {
-        mode: 0o700,
-      })
-
-      const env = {
-        HOME: home,
-        PATH: bin + ":/usr/bin:/bin",
-        SSH_CLIENT: "e2e",
-        SSH_CONNECTION: "e2e",
-        SSH_TTY: "e2e",
-        SSH2_CLIENT: "e2e",
-        SSH2_TTY: "e2e",
-      }
-
-      const ssh = await w.run(
-        home,
-        ["sh", "-c", 'test -z "${SSH_CLIENT}${SSH_CONNECTION}${SSH_TTY}${SSH2_CLIENT}${SSH2_TTY}"'],
-        { env },
-      )
-
-      expect(ssh.code === 0, "temporary HOME inherited SSH session variables")
-      await w.stopServer()
-
-      try {
-        await until(
-          "vibest.harness-cursor active",
-          async () => (await w.activePlugins({ env })).includes("vibest.harness-cursor"),
-          30_000,
-        )
-        const models = await w.json<Models>(["harness", "models", "cursor"], { env })
-        expect(
-          models.models.length === 0 && !!models.errors?.[0]?.includes("Library/Keychains"),
-          JSON.stringify(models),
-        )
-
-        const subscriptions = await w.api<Array<{ harness: string; error?: string | null }>>("/api/subscription")
-
-        expect(
-          subscriptions.some((s) => s.harness === "cursor" && s.error?.includes("Library/Keychains")),
-          JSON.stringify(subscriptions),
-        )
-
-        const refused = await w.run(w.repository, [path.join(bin, "cursor-agent"), "--version"], { env }).then(
-          () => "",
-          (error) => String(error),
-        )
-
-        expect(refused.includes("Refusing to start Cursor"), refused)
-        expect(!(await Bun.file(marker).exists()), "Cursor started with an empty Library/Keychains directory")
-      } finally {
-        await w.stopServer()
-      }
-    },
-  },
-  {
     id: "H8",
     title:
-      "Cursor, agy and grok are loaded by default: with no plugin configured, `harness ls` lists cursor, agy and grok; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
+      "agy, grok and opencode are loaded by default: with no plugin configured, `harness ls` lists agy, grok and opencode; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
     run: async (w) => {
       const all = await listed(w)
       expect(
-        ["cursor", "agy", "grok"].every((h) => all.some((e) => e.harness === h)),
+        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.harness === h)),
         `entries: ${JSON.stringify(all)}`,
       )
       await w.stopServer()
@@ -101,12 +34,12 @@ const checks: ReadonlyArray<Check> = [
       try {
         const plugins = await w.activePlugins({ env })
         expect(
-          ["vibest.harness-cursor", "vibest.harness-agy", "vibest.harness-grok"].every((id) => plugins.includes(id)),
+          ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
         const missing = await w.json<Array<Listed>>(["harness", "ls"], { env, timeoutMs: 120_000 })
 
-        for (const id of ["cursor", "agy", "grok"]) {
+        for (const id of ["agy", "grok", "opencode"]) {
           const entry = missing.find((e) => e.harness === id)
           expect(
             entry !== undefined && !entry.available && !!entry.error?.includes("not on PATH"),

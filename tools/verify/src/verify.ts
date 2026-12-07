@@ -64,7 +64,6 @@ const NPM_CHECKS = [
   "U18-pnpm",
   "U18-bun",
   "U20",
-  ...(process.platform === "darwin" ? ["H4"] : []),
 ]
 
 type Options = { cwd?: string; env?: NodeJS.ProcessEnv }

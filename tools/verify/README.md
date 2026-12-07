@@ -7,8 +7,8 @@ of every other gate.
 pnpm verify          # everything
 pnpm verify vibestd integration   # install as a user, then only these areas of E2E checks
 pnpm verify --no-cache           # before a release: every check runs, as in the Release workflow
-pnpm verify --elsewhere H4       # leave these checks to another machine's verify (the release's Linux job leaves the
-                                 # macOS-only H4 to its macOS job, which runs pnpm verify H4 on the same commit)
+pnpm verify --elsewhere RX1     # leave these checks to another machine's verify (the release's Linux job leaves
+                                 # RX1 and RX2 to a machine that has Rex)
 pnpm verify --keep-archive <dir> # build this platform's release archive into <dir> and keep it: the Release workflow
                                  # publishes the archive the curl install was checked with
 pnpm verify --packs <dir>        # empty <dir>: pack every published package into it once and keep the tarballs; with
@@ -33,7 +33,7 @@ run fails at the end naming each failed leg:
    and real harnesses; a skipped check fails. The curl install runs the whole gate. The npm install holds the same
    binary bytes, so it runs only the checks whose behaviour depends on how vibest is installed and launched
    (`NPM_CHECKS` in `src/verify.ts`: the vibestd start D1, harness and plugin lookup H1, H8, I1, I2, I3, I7, I9, I11,
-   the entry session typed into a terminal S10-launch, `vibest update` U1, U2, U12, and on macOS H4); with areas or ids
+   the entry session typed into a terminal S10-launch, `vibest update` U1, U2, U12); with areas or ids
    given, both installs run those. Checks whose key is unchanged are cache hits (docs/testing/e2e-plan.md §3).
 3. Prints `verify: passed.` when every leg passed.
 
