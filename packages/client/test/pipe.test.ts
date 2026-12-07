@@ -23,6 +23,23 @@ describe("multiplexed HTTP pipe handshake", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect("names what the peer printed before the handshake", () =>
+    Effect.gen(function* () {
+      const c2s = new stream.PassThrough()
+      c2s.resume()
+      const s2c = new stream.PassThrough()
+      s2c.write("Last login: Mon\nVBHTTP01")
+
+      const sock = yield* stdioSocket({
+        writable: stream.Writable.toWeb(c2s) as WritableStream<Uint8Array>,
+        readable: stream.Readable.toWeb(s2c) as ReadableStream<Uint8Array>,
+      })
+
+      const failed = yield* Effect.flip(connectPipe(sock))
+      assert.include(failed.message, 'printed "Last login: Mon\\nVBHTTP01" before the vibest handshake')
+    }).pipe(Effect.scoped),
+  )
+
   it.effect("fails fast with PipeIncompatible when a peer closes stdout before handshake", () =>
     Effect.gen(function* () {
       const c2s = new stream.PassThrough()
@@ -52,7 +69,9 @@ describe("multiplexed HTTP pipe handshake", () => {
       })
 
       const fiber = yield* Effect.forkChild(Effect.flip(connectPipe(sock)))
-      yield* TestClock.adjust("31 seconds")
+      yield* TestClock.adjust("29 seconds")
+      assert.isUndefined(fiber.pollUnsafe())
+      yield* TestClock.adjust("2 seconds")
       const failed = yield* Fiber.join(fiber)
 
       assert.isFalse(Predicate.isTagged(failed, "PipeIncompatible"))

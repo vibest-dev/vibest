@@ -32,6 +32,7 @@ type Pipes = {
 
 type Route = {
   socket?: string
+  banner?: string
   exit?: { readonly code: number; readonly stderr: string }
   readonly pipes: Array<Pipes>
 }
@@ -54,6 +55,14 @@ export class Net {
   fail(host: string, code: number, stderr: string) {
     const route = this.routes.get(host) ?? { pipes: [] }
     route.exit = { code, stderr }
+    this.routes.set(host, route)
+  }
+
+  banner(host: string, text: string | undefined) {
+    const route = this.routes.get(host) ?? { pipes: [] }
+
+    if (text === undefined) delete route.banner
+    else route.banner = text
     this.routes.set(host, route)
   }
 
@@ -84,6 +93,8 @@ export class Net {
 
         const clientToServer = new stream.PassThrough()
         const serverToClient = new stream.PassThrough()
+
+        if (route.banner !== undefined) serverToClient.write(route.banner)
         yield* Effect.forkScoped(
           servePipe(route.socket, { stdin: clientToServer, stdout: serverToClient }).pipe(Effect.ignore),
         )
