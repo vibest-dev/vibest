@@ -2,7 +2,7 @@ import childProcess from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 
-import { Predicate } from "effect"
+import { Effect, Option, Predicate } from "effect"
 
 export interface Schema {
   readonly type?: string
@@ -45,8 +45,15 @@ interface Content {
 
 export interface Operation {
   readonly operationId: string
-  readonly parameters?: ReadonlyArray<{ readonly name: string; readonly required?: boolean; readonly schema: Schema }>
-  readonly requestBody?: Content
+  readonly parameters?:
+    | ReadonlyArray<{
+        readonly name: string
+        readonly in: string
+        readonly required?: boolean
+        readonly schema: Schema
+      }>
+    | undefined
+  readonly requestBody?: Content | undefined
   readonly responses: Readonly<Record<string, Content>>
   readonly "x-cli"?: Cli | undefined
 }
@@ -124,7 +131,8 @@ const keyed = (list: ReadonlyArray<Schema>, tag: string | undefined) => {
 
   for (const member of list) {
     const value = tag === undefined ? undefined : member.properties?.[tag]?.enum?.[0]
-    const key = value === undefined ? typeOf(member) : `${tag} ${String(value)}`
+    const fields = member.properties === undefined ? "" : ` {${Object.keys(member.properties).toSorted().join(", ")}}`
+    const key = value === undefined ? `${typeOf(member)}${fields}` : `${tag} ${String(value)}`
     const unique = out.has(key) ? `${key} #${out.size}` : key
 
     out.set(unique, member)
@@ -343,37 +351,34 @@ const operations = (contract: Contract) =>
 
 const parameters = (operation: Operation): Schema => ({
   type: "object",
-  properties: Object.fromEntries((operation.parameters ?? []).map((parameter) => [parameter.name, parameter.schema])),
-  required: (operation.parameters ?? []).filter((parameter) => parameter.required === true).map(({ name }) => name),
+  properties: Object.fromEntries(
+    (operation.parameters ?? []).map((parameter) => [`${parameter.in} ${parameter.name}`, parameter.schema]),
+  ),
+  required: (operation.parameters ?? [])
+    .filter((parameter) => parameter.required === true)
+    .map((parameter) => `${parameter.in} ${parameter.name}`),
 })
+
+const NO_BODY: Schema = { type: "object", properties: {} }
+
+const requestBody = (operation: Operation) => Object.values(operation.requestBody?.content ?? {})[0]?.schema ?? NO_BODY
 
 const bodies = (part: Content | undefined) =>
   new Map(Object.entries(part?.content ?? {}).map(([type, { schema }]) => [type, schema ?? {}] as const))
 
-const compareBodies = (
-  walk: Walk,
-  old: Content | undefined,
-  next: Content | undefined,
-  direction: Direction,
-  where: string,
-) => {
+const compareOutputs = (walk: Walk, old: Content | undefined, next: Content | undefined, where: string) => {
   const before = bodies(old)
   const after = bodies(next)
 
   for (const [type, schema] of before) {
     const now = after.get(type)
 
-    if (now === undefined)
-      direction === "input"
-        ? note(walk, where, `no longer accepts ${type}`, REFUSED)
-        : note(walk, where, `no longer answers ${type}`, MISSING)
-    else compareSchema(walk, schema, now, direction, where)
+    if (now === undefined) note(walk, where, `no longer answers ${type}`, MISSING)
+    else compareSchema(walk, schema, now, "output", where)
   }
 
   for (const type of [...after.keys()].filter((type) => !before.has(type)))
-    direction === "input"
-      ? note(walk, where, `also accepts ${type}`)
-      : widenedOutput(walk, where, `new content type ${type}`)
+    widenedOutput(walk, where, `new content type ${type}`)
 }
 
 const success = (code: string) => code.startsWith("2")
@@ -397,7 +402,7 @@ const compareResponses = (walk: Walk, old: Operation, next: Operation) => {
     const where = code === "200" ? "output" : `output ${code}`
 
     if (now === undefined) note(walk, where, `no longer answers ${code}`)
-    else compareBodies(walk, part, now, "output", where)
+    else compareOutputs(walk, part, now, where)
   }
 
   for (const code of Object.keys(next.responses).filter((code) => success(code) && !(code in old.responses)))
@@ -421,7 +426,7 @@ const kinds = (level: string | ReadonlyArray<string> | undefined): ReadonlyArray
   level === undefined ? [] : [level].flat()
 
 const ADMITS = new Map([
-  ["open", ["the CLI", "the UI", "any session", "a managing session", "the session itself", "a remote vibestd"]],
+  ["open", ["the CLI", "the UI", "any session", "a managing session", "the session itself"]],
   ["user", ["the CLI", "the UI"]],
   ["cli", ["the CLI"]],
   ["agent", ["the CLI", "the UI", "any session", "a managing session", "the session itself"]],
@@ -505,14 +510,13 @@ const compareCapabilities = (walk: Walk) => {
 
 export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> => {
   const found: Array<Finding> = []
-  const seen = new Set<string>()
   const before = operations(old)
   const after = operations(next)
 
-  compareCapabilities({ endpoint: "capabilities", old, next, found, seen })
+  compareCapabilities({ endpoint: "capabilities", old, next, found, seen: new Set() })
 
   for (const [endpoint, { route, operation }] of before) {
-    const walk = { endpoint, old, next, found, seen }
+    const walk = { endpoint, old, next, found, seen: new Set<string>() }
     const now = after.get(endpoint)
 
     if (now === undefined) {
@@ -523,20 +527,22 @@ export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> =
     if (now.route !== route) note(walk, route, `moved to ${now.route}`, "a caller of the old route is refused")
     compareAccess(walk)
     compareSchema(walk, parameters(operation), parameters(now.operation), "input", "input")
-    compareBodies(walk, operation.requestBody, now.operation.requestBody, "input", "input")
+
+    if (operation.requestBody !== undefined && now.operation.requestBody === undefined)
+      note(walk, "input", "no longer reads a request body")
+    else compareSchema(walk, requestBody(operation), requestBody(now.operation), "input", "input")
     compareResponses(walk, operation, now.operation)
     compareCli(walk, operation, now.operation)
   }
 
   for (const [endpoint, { route }] of after)
-    if (!before.has(endpoint)) note({ endpoint, old, next, found, seen }, route, "new endpoint")
+    if (!before.has(endpoint)) note({ endpoint, old, next, found, seen: new Set() }, route, "new endpoint")
 
   return found
 }
 
 export interface Verdict {
   readonly findings: ReadonlyArray<Finding>
-  readonly bumped: boolean
   readonly fails: boolean
 }
 
@@ -544,73 +550,75 @@ const forbidden = (finding: Finding) => BOOTSTRAP.has(finding.endpoint) && !find
 
 export const check = (old: Contract, next: Contract): Verdict => {
   const findings = compare(old, next)
-  const bumped = next.protocol > old.protocol
 
   return {
     findings,
-    bumped,
-    fails: findings.some(forbidden) || (findings.some((finding) => finding.breaking) && !bumped),
+    fails: findings.some(forbidden) || (findings.some((finding) => finding.breaking) && next.protocol <= old.protocol),
   }
 }
 
 const remote = (contract: Contract, endpoint: string) => kinds(contract.access?.[endpoint]).includes("remote")
 
-const line = (finding: Finding) =>
-  `  ${finding.breaking ? "BREAKING" : "additive"} ${finding.endpoint} ${finding.where}: ${finding.change}${finding.why === "" ? "" : `; ${finding.why}`}`
+export const report = (old: Contract, next: Contract, { findings, fails }: Verdict) => {
+  const bumped = next.protocol > old.protocol
+  const breaking = findings.filter((finding) => finding.breaking)
 
-export const report = (old: Contract, next: Contract, verdict: Verdict) => {
-  const { findings, bumped } = verdict
+  const marker = (endpoint: string) =>
+    BOOTSTRAP.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
 
-  const groups = [
-    ["Bootstrap endpoints (daemon.ping, daemon.stop), stable", (f: Finding) => BOOTSTRAP.has(f.endpoint)],
-    [
-      "Remote-callable endpoints",
-      (f: Finding) => !BOOTSTRAP.has(f.endpoint) && (remote(old, f.endpoint) || remote(next, f.endpoint)),
-    ],
-    [
-      "Other endpoints and capabilities",
-      (f: Finding) => !BOOTSTRAP.has(f.endpoint) && !remote(old, f.endpoint) && !remote(next, f.endpoint),
-    ],
-  ] as const
+  const lines = findings
+    .toSorted((a, b) => Number(b.breaking) - Number(a.breaking))
+    .map(
+      (finding) =>
+        `  ${finding.breaking ? "BREAKING" : "additive"}${marker(finding.endpoint)} ${finding.endpoint} ${finding.where}: ${finding.change}${finding.why === "" ? "" : `; ${finding.why}`}`,
+    )
 
-  const breaking = findings.filter((finding) => finding.breaking).length
-
-  const head = [
-    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}); ${breaking} breaking and ${findings.length - breaking} additive differences.`,
-  ]
-
-  const body = groups.flatMap(([title, member]) => {
-    const list = findings.filter(member).toSorted((a, b) => Number(b.breaking) - Number(a.breaking))
-
-    return list.length === 0 ? [] : ["", `${title}:`, ...list.map(line)]
-  })
-
-  const verdictLine = findings.some(forbidden)
+  const verdict = findings.some(forbidden)
     ? "FAIL: daemon.ping and daemon.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
-    : verdict.fails
+    : fails
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
-      : bumped && breaking === 0
+      : bumped && breaking.length === 0
         ? "PASS. PROTOCOL was bumped with no breaking difference in openapi.json: the pull request must name the change of meaning that needs the bump."
         : bumped
           ? "PASS. PROTOCOL was bumped: list the breaking differences above in the pull request."
           : "PASS."
 
-  return [...head, ...body, "", verdictLine].join("\n")
+  return [
+    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}); ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: daemon.ping or daemon.stop; [remote]: remote-callable.`,
+    ...lines,
+    "",
+    verdict,
+  ].join("\n")
 }
 
 const OPENAPI = "packages/protocol/openapi.json"
 
 if (import.meta.main) {
   const git = (...args: ReadonlyArray<string>) =>
-    childProcess.execFileSync("git", args, { cwd: import.meta.dirname, encoding: "utf8", maxBuffer: 1 << 28 }).trim()
+    childProcess
+      .execFileSync("git", args, {
+        cwd: import.meta.dirname,
+        encoding: "utf8",
+        maxBuffer: 1 << 28,
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+      .trim()
 
-  const base = git("merge-base", "origin/main", "HEAD")
-  const old: Contract = JSON.parse(git("show", `${base}:${OPENAPI}`))
+  const base = Effect.runSync(Effect.option(Effect.try(() => git("merge-base", "origin/main", "HEAD"))))
+
+  if (Option.isNone(base)) {
+    console.log(
+      "Contract diff: no merge base of HEAD and origin/main in this checkout (shallow clone, or no origin/main); fetch origin main with history and run it again.",
+    )
+    process.exit(1)
+  }
+
+  const old: Contract = JSON.parse(git("show", `${base.value}:${OPENAPI}`))
   const next: Contract = JSON.parse(fs.readFileSync(path.join(git("rev-parse", "--show-toplevel"), OPENAPI), "utf8"))
   const verdict = check(old, next)
 
   console.log(
-    `Contract diff: ${OPENAPI} at ${base.slice(0, 10)} (merge base of HEAD ${git("rev-parse", "--short=10", "HEAD")} and origin/main) against the working tree.`,
+    `Contract diff: ${OPENAPI} at ${base.value.slice(0, 10)} (merge base of HEAD ${git("rev-parse", "--short=10", "HEAD")} and origin/main) against the working tree.`,
   )
   console.log(report(old, next, verdict))
 

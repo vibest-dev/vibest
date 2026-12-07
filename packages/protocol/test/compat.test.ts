@@ -18,7 +18,9 @@ const json = (schema: Schema) => ({ content: { "application/json": { schema } } 
 interface Stub {
   readonly id?: string
   readonly route?: string
-  readonly input?: Schema
+  readonly input?: Schema | null
+  readonly parameters?: Operation["parameters"]
+  readonly components?: Readonly<Record<string, Schema>>
   readonly output?: Schema
   readonly errors?: ReadonlyArray<string>
   readonly cli?: Operation["x-cli"]
@@ -32,7 +34,8 @@ const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
 
   const operation = (each: Stub): Operation => ({
     operationId: each.id ?? "session.run",
-    requestBody: json(each.input ?? object({ prompt: text })),
+    parameters: each.parameters,
+    requestBody: each.input === null ? undefined : json(each.input ?? object({ prompt: text })),
     responses: {
       "200": json(each.output ?? object({ id: text })),
       "409": json({
@@ -53,6 +56,7 @@ const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
           { post: operation(each) },
         ]),
       ),
+      components: { schemas: stub.components ?? {} },
     },
   }
 }
@@ -276,6 +280,75 @@ describe("contract diff: breaking beyond Appendix A's list (as implemented)", ()
   })
 })
 
+describe("contract diff: review round 1 pairs", () => {
+  it("open does not admit a remote vibestd: dropping remote is a narrowing", () => {
+    assert.deepStrictEqual(breaking(contract({ access: ["open", "remote"] }), contract({ access: "open" })), [
+      "session.run access: narrowed from open, remote to open",
+    ])
+    assert.deepStrictEqual(breaking(contract({ access: ["agent", "remote"] }), contract({ access: "open" })), [
+      "session.run access: narrowed from agent, remote to open",
+    ])
+  })
+
+  it("an endpoint without a body that gains one is compared as an empty body; dropping the body is additive", () => {
+    const bare = contract({ id: "session.stop", input: null })
+
+    assert.deepStrictEqual(breaking(bare, contract({ id: "session.stop", input: object({ reason: text }) })), [
+      "session.stop input.reason: new required field",
+    ])
+    assert.deepStrictEqual(additive(bare, contract({ id: "session.stop", input: object({ reason: text }, []) })), [
+      "session.stop input.reason: new optional field",
+    ])
+    assert.deepStrictEqual(breaking(contract({ id: "session.stop" }), bare), [])
+    assert.deepStrictEqual(additive(contract({ id: "session.stop" }), bare), [
+      "session.stop input: no longer reads a request body",
+    ])
+  })
+
+  it("a change to a shared schema is reported under every endpoint that uses it", () => {
+    const shared = (fields: ReadonlyArray<string>) =>
+      contract(
+        {
+          output: { $ref: "#/components/schemas/Info" },
+          components: { Info: object({ id: text, state: text }, fields) },
+        },
+        { id: "daemon.ping", output: { $ref: "#/components/schemas/Info" } },
+      )
+
+    assert.deepStrictEqual(breaking(shared(["id", "state"]), shared(["id"])), [
+      "session.run output.state: made optional",
+      "daemon.ping output.state: made optional",
+    ])
+    assert.isTrue(check(shared(["id", "state"]), { ...shared(["id"]), protocol: 2 }).fails)
+  })
+
+  it("union members without a discriminator are matched by their fields, not their position", () => {
+    const union = (...members: ReadonlyArray<string>) => ({ anyOf: members.map((name) => object({ [name]: text })) })
+
+    assert.deepStrictEqual(
+      check(contract({ input: union("a", "b") }), contract({ input: union("b", "a") })).findings,
+      [],
+    )
+    assert.deepStrictEqual(
+      breaking(contract({ input: union("a", "b") }), contract({ input: union("c", "a", "b") })),
+      [],
+    )
+    assert.deepStrictEqual(
+      breaking(contract({ output: union("a", "b", "c") }), contract({ output: union("b", "c") })),
+      [],
+    )
+  })
+
+  it("a parameter moved between query and header is a removed and a new field", () => {
+    const at = (place: string) => contract({ parameters: [{ name: "all", in: place, required: true, schema: text }] })
+
+    assert.deepStrictEqual(breaking(at("query"), at("header")), [
+      "session.run input.query all: field removed or renamed",
+      "session.run input.header all: new required field",
+    ])
+  })
+})
+
 describe("contract diff: the verdict", () => {
   const old = contract({ input: object({ prompt: text, share: text }) })
   const next = contract({ input: object({ prompt: text }) })
@@ -300,8 +373,11 @@ describe("contract diff: the verdict", () => {
       check(remote, contract({ access: ["agent", "remote"] })),
     )
 
-    assert.include(out, "Remote-callable endpoints:")
-    assert.include(out, "BREAKING session.run input.share: field removed or renamed; a caller that sends it is refused")
+    assert.include(out, "1 breaking (1 on remote-callable endpoints)")
+    assert.include(
+      out,
+      "BREAKING [remote] session.run input.share: field removed or renamed; a caller that sends it is refused",
+    )
     assert.include(out, "FAIL: breaking differences without a PROTOCOL bump.")
   })
 
