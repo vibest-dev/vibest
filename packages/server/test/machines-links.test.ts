@@ -15,10 +15,12 @@ const asSession =
   <A, E>(effect: Effect.Effect<A, E>) =>
     withHeaders(effect, sessionHeaders({ sessionId, projectId, repositoryRoot }))
 
-const threeMachinesLinked = (options: { readonly a?: TestOptions; readonly b?: TestOptions } = {}) =>
+const threeMachinesLinked = (
+  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly c?: TestOptions } = {},
+) =>
   Effect.gen(function* () {
     const { net, a, b, asEntry } = yield* twoMachines(options)
-    const c = yield* repoStack(net)
+    const c = yield* repoStack(net, options.c)
     net.route("c-host", c.layout.socket)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
     yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
@@ -503,6 +505,102 @@ describe("cross-machine directed session graph", () => {
         )
         assert.lengthOf(yield* b.run(notDeliveredTo(rbId, ghost)), 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a relayed message mc rejects is dropped with its sender told once why", () =>
+    Effect.gen(function* () {
+      const older = "00000000-0000-0000-0000-000000000000"
+      const real = { id: undefined as string | undefined }
+
+      const { b, c, rbId, rcId } = yield* threeMachinesLinked({
+        b: {
+          remoteStore: (store) => ({
+            ...store,
+            outboxOf: (remoteId, ...rest) =>
+              Effect.map(store.outboxOf(remoteId, ...rest), (items) =>
+                items.map((item) => {
+                  if (!item.content.includes("from an older release")) return item
+                  real.id = item.id
+
+                  return { ...item, id: older }
+                }),
+              ),
+            ackOutbox: (remoteId, ids) =>
+              store.ackOutbox(
+                remoteId,
+                ids.map((id) => (id === older ? real.id! : id)),
+              ),
+          }),
+        },
+      })
+
+      yield* asSession(
+        rbId,
+        b.project,
+        b.directory,
+      )(
+        b.raw["server.session"]["session.send"]({
+          params: { id: rcId },
+          payload: { message: "from an older release" },
+        }),
+      )
+
+      const [told] = yield* untilVirtual(b.run(notDeliveredTo(rbId, rcId)), (rows) => rows.length === 1)
+      assert.include(told!.content, "mc rejected it: ")
+      yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
+      assert.lengthOf(yield* b.run(notDeliveredTo(rbId, rcId)), 1)
+      assert.lengthOf(
+        (yield* c.run(inboxOf(rcId))).filter((row) => row.content.includes("from an older release")),
+        0,
+      )
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a relayed message mc fails on stays queued and reaches mc on a later connection", () =>
+    Effect.gen(function* () {
+      const defect = { on: true, hits: 0 }
+
+      const { net, a, b, c, rbId, rcId } = yield* threeMachinesLinked({
+        c: {
+          inboxStore: (store) => ({
+            ...store,
+            sendOnce: (recipient, message, ...rest) =>
+              defect.on && message.includes("relayed")
+                ? Effect.suspend(() => {
+                    defect.hits += 1
+
+                    return Effect.die("a store constraint")
+                  })
+                : store.sendOnce(recipient, message, ...rest),
+          }),
+        },
+      })
+
+      yield* asSession(
+        rbId,
+        b.project,
+        b.directory,
+      )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "relayed" } }))
+
+      yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 1 && defect.hits > 0)
+      yield* yieldToIo
+      assert.lengthOf(yield* b.run(outboxRows), 1)
+      defect.on = false
+      net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+      yield* net.cutAll("b-host")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({})),
+        (rows) => rows.find((r) => r.name === "mb")?.state === "unreachable",
+      )
+      net.route("b-host", b.layout.socket)
+
+      yield* untilVirtual(
+        Effect.map(c.run(inboxOf(rcId)), (rows) => rows.filter((row) => row.content.includes("relayed"))),
+        (rows) => rows.length === 1,
+      )
+      yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
+      assert.lengthOf(yield* b.run(notDeliveredTo(rbId, rcId)), 0)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a send to a machine being removed is not held behind the removal", () =>
