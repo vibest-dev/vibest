@@ -32,9 +32,9 @@ const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL:-$HOME/.local/shar
 var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 
 func sshArgv(target string, person bool, script string, args ...string) []string {
-	argv := []string{"-o", "BatchMode=yes"}
+	argv := []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "BatchMode=yes"}
 	if person {
-		argv = []string{"-t"}
+		argv = append(argv[:4], "-t")
 	}
 	host := target
 	if port := portTarget.FindStringSubmatch(target); port != nil {
@@ -69,14 +69,20 @@ func probe(target string) (there, error) {
 	out, err := command.Output()
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if err != nil || len(lines) < 5 {
-		return there{}, errors.New("MachineUpdateFailed: cannot reach " + target + " over ssh: " + strings.TrimSpace(stderr.String()))
+		return there{}, errors.New("MachineUpdateFailed: cannot read the vibest version on " + target + " over ssh without a prompt (" + strings.TrimSpace(stderr.String()) + "), so it is not known to be older. Nothing was changed there")
 	}
 	facts := lines[len(lines)-5:]
 	platform, err := update.ResolvePlatformTarget(strings.ToLower(facts[0]), facts[1], facts[2] == "1", facts[3] == "musl")
 	if err != nil {
 		return there{}, errors.New("MachineUpdateFailed: " + target + " runs " + facts[0] + " " + facts[1] + ", for which vibest has no build")
 	}
-	version, _ := update.ExtractVersionFromOutput(facts[4])
+	if facts[4] == "missing" {
+		return there{platform: platform}, nil
+	}
+	version, ok := update.ExtractVersionFromOutput(facts[4])
+	if !ok {
+		return there{}, errors.New("MachineUpdateFailed: cannot read the vibest version on " + target + " (vibest --version there printed " + strconv.Quote(facts[4]) + "), so it is not known to be older. Nothing was changed there")
+	}
 	return there{platform: platform, version: version}, nil
 }
 

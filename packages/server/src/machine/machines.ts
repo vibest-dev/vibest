@@ -639,6 +639,9 @@ const make = Effect.gen(function* () {
 
   const start = (name: string, first?: First) =>
     Effect.gen(function* () {
+      const running = fibers.get(name)
+
+      if (running !== undefined) yield* Fiber.interrupt(running)
       fibers.set(name, yield* Effect.forkIn(supervise(name, first), scope, { startImmediately: true }))
     })
 
@@ -909,10 +912,7 @@ const make = Effect.gen(function* () {
 
       if (entries.get(name)?.state !== "connected") {
         const changed = yield* PubSub.subscribe(changes)
-        const fiber = fibers.get(name)
-
-        if (fiber !== undefined) yield* Fiber.interrupt(fiber)
-        yield* start(name)
+        yield* lock.withLock(name)(start(name))
         yield* Stream.fromSubscription(changed).pipe(
           Stream.filter(
             (c) => Predicate.isTagged(c, "Updated") && c.machine.name === name && c.machine.state !== "connecting",

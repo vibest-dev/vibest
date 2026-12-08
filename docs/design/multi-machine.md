@@ -106,7 +106,9 @@ vibestd, runs ssh to the saved target, so it works when the line is down, B spea
 does not answer, and B needs only ssh, sh, tar and curl, not a working vibest nor a network. In order:
 
 1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl and `vibest --version`; `update.ResolvePlatformTarget`
-   turns the first four into B's release target. A B on a newer vibest is refused here.
+   turns the first four into B's release target. A B on a newer vibest is refused here, and so is one whose version
+   cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
+   failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
 2. A downloads this version's release archive for B's target with `update.DownloadAndVerify` (checked against the
    release's `SHA256SUMS`, as `vibest update` does) and the release's `install.sh`. vibest is a version folder
    (`bin/vibest`, `libexec/vibestd`, harness plugins), so what travels is that archive, never A's own files, even when

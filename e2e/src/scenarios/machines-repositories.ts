@@ -199,13 +199,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M21",
     title:
-      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine update mb brings B back to this version with machine ls showing it connected when the command returns",
+      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine update mb brings B back to this version with machine ls showing it connected when the command returns; machine update refuses and changes nothing when B runs a newer vibest or its version cannot be read",
     run: async (w) => {
       let s: Setup | undefined
       let release: ReturnType<typeof serve> | undefined
 
       try {
-        const olderBin = await otherRelease(w, "0.0.0-dev")
+        const [olderBin, newerBin] = await Promise.all([otherRelease(w, "0.0.0-dev"), otherRelease(w, "9.9.9-dev")])
         s = await setup(w)
         const root = await workDir(w, "m21")
         const tarball = await packThis(w, root)
@@ -300,6 +300,23 @@ const checks: ReadonlyArray<Check> = [
         const now = (await listed())[0]
         expect(now?.state === "connected" && now.version === buildVersion, `after update: ${JSON.stringify(now)}`)
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
+
+        const unreadable = path.join(root, "vibest-unreadable")
+        await fs.writeFile(unreadable, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
+
+        for (const [bin, says] of [
+          [newerBin, `mb runs vibest 9.9.9-dev, newer than this vibest ${buildVersion}`],
+          [unreadable, "cannot read the vibest version on b-host"],
+        ] as const) {
+          await fs.rm(link, { force: true })
+          await fs.symlink(bin, link)
+          const kept = await onA(["machine", "update", "mb"])
+          expect(
+            kept.code !== 0 && kept.stderr.includes(says) && kept.stderr.includes("Nothing was changed there"),
+            `machine update to ${bin}: ${kept.code} ${kept.stderr}${kept.stdout}`,
+          )
+          expect((await fs.readlink(link)) === bin, `machine update replaced ${bin} on B`)
+        }
 
         const agent = await w.run(w.repository, [binary, "machine", "update", "mb"], {
           env: { ...s.aEnv, VIBEST_SESSION_ID: crypto.randomUUID() },

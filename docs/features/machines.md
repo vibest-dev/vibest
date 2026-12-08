@@ -66,7 +66,8 @@ a release of the same generation A connects again by itself and the waiting sess
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
 platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest update` there (its agents keep running), and
 A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
-no published release (a development build) and a B on a newer vibest are refused, and nothing is changed on B.
+no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
+nothing is changed on B.
 `vibest machine add <B> <target>`, when B has no vibest or an older one, fails without a terminal naming `--install`
 and records nothing; with `--install` it installs this version on B the same way and adds B, connected. Agents may run
 neither.
