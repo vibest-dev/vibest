@@ -149,8 +149,8 @@ func (c *Client) Call(method, path string, query [][2]string, body any) (any, bo
 	if len(data) == 0 {
 		return nil, false, nil
 	}
-	value, err := sock.ParseJSON(data)
-	if err != nil {
+	var value any
+	if err := decodeInto(data, &value); err != nil {
 		return nil, false, decodeError("JSON response for "+path, data, err)
 	}
 	return value, true, nil
@@ -201,15 +201,7 @@ func (c *Client) do(method, path string, query [][2]string, body []byte, timeout
 }
 
 func decodeInto(data []byte, out any) error {
-	if target, ok := out.(*any); ok {
-		value, err := sock.ParseJSON(data)
-		if err != nil {
-			return err
-		}
-		*target = value
-		return nil
-	}
-	return json.Unmarshal(data, out)
+	return serdeUnmarshal(data, out)
 }
 
 type exchange struct {
@@ -378,43 +370,5 @@ func formEncode(text string) string {
 }
 
 func decodeError(context string, data []byte, err error) *ApiError {
-	return &ApiError{Kind: ErrDecode, Context: context, Source: serdeError(data, err)}
-}
-
-func serdeError(data []byte, err error) error {
-	var syntax *json.SyntaxError
-	if len(bytes.TrimSpace(data)) == 0 {
-		return errors.New("EOF while parsing a value at " + position(data, len(data)))
-	}
-	if err.Error() == "trailing characters" {
-		return errors.New("trailing characters at " + position(data, trailingOffset(data)))
-	}
-	if !errors.As(err, &syntax) {
-		return err
-	}
-	switch {
-	case strings.HasSuffix(syntax.Error(), "looking for beginning of value"):
-		return errors.New("expected value at " + position(data, int(syntax.Offset)))
-	case strings.HasSuffix(syntax.Error(), "after top-level value"):
-		return errors.New("trailing characters at " + position(data, int(syntax.Offset)))
-	}
-	return err
-}
-
-func trailingOffset(data []byte) int {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	var first json.RawMessage
-	_ = decoder.Decode(&first)
-	offset := int(decoder.InputOffset())
-	for offset < len(data) && strings.IndexByte(" \t\r\n", data[offset]) >= 0 {
-		offset++
-	}
-	return offset + 1
-}
-
-func position(data []byte, offset int) string {
-	offset = min(offset, len(data))
-	line := 1 + bytes.Count(data[:offset], []byte("\n"))
-	column := offset - (bytes.LastIndexByte(data[:offset], '\n') + 1)
-	return "line " + strconv.Itoa(line) + " column " + strconv.Itoa(column)
+	return &ApiError{Kind: ErrDecode, Context: context, Source: err}
 }

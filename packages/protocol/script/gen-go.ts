@@ -80,8 +80,16 @@ const methodBlock = (receiver: string, signature: string, body: ReadonlyArray<st
 
 const plainMethods = (name: string): ReadonlyArray<string> => [
   methodBlock(name, "MarshalJSON() ([]byte, error)", ["return marshalStruct(v)"]),
-  methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", ["return unmarshalStruct(data, v)"]),
+  unmarshalMethod(name),
 ]
+
+const unmarshalMethod = (name: string): string =>
+  methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", ["return serdeUnmarshal(data, v)"])
+
+const enumMethod = (name: string, fields: ReadonlyArray<string>): string =>
+  methodBlock(name, "serdeEnum() serdeEnum", [
+    `return serdeEnum{${[`name: ${JSON.stringify(name)}`, ...fields].join(", ")}}`,
+  ])
 
 const quoteList = (values: ReadonlyArray<string>): string => values.map((value) => JSON.stringify(value)).join(", ")
 
@@ -192,9 +200,8 @@ const emitStringEnum = (state: GoState, name: string, values: ReadonlyArray<stri
     [
       `type ${name} string`,
       constants.map(({ value, constant }) => `const ${constant.value} ${name} = ${JSON.stringify(value)}`).join("\n"),
-      methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", [
-        `return decodeEnum(data, (*string)(v), ${quoteList(values)})`,
-      ]),
+      enumMethod(name, [`variants: []string{${quoteList(values)}}`]),
+      unmarshalMethod(name),
     ].join("\n\n"),
   )
 }
@@ -241,21 +248,8 @@ const emitTagged = (state: GoState, name: string, union: DiscriminatedUnion): vo
         "}",
         `return nil, emptyEnum(${JSON.stringify(name)})`,
       ]),
-      methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", [
-        `*v = ${name}{}`,
-        `tag, err := readTag(data, ${tagKey})`,
-        "if err != nil {",
-        "\treturn err",
-        "}",
-        "switch tag {",
-        ...variants.flatMap((variant) => [
-          `case ${JSON.stringify(variant.tag)}:`,
-          `\tv.${variant.field} = new(${variant.struct.value})`,
-          `\treturn json.Unmarshal(data, v.${variant.field})`,
-        ]),
-        "}",
-        `return unknownVariant(tag, ${tags})`,
-      ]),
+      enumMethod(name, [`tag: ${tagKey}`, `variants: []string{${tags}}`]),
+      unmarshalMethod(name),
     ].join("\n\n"),
   )
 }
@@ -293,16 +287,8 @@ const emitUntagged = (state: GoState, name: string, branches: ReadonlyArray<Json
         "}",
         `return nil, emptyEnum(${JSON.stringify(name)})`,
       ]),
-      methodBlock(`*${name}`, "UnmarshalJSON(data []byte) error", [
-        `*v = ${name}{}`,
-        ...variants.flatMap((variant) => [
-          `if variant, ok := decodeVariant[${variant.type}](data); ok {`,
-          `\tv.${variant.field} = variant`,
-          "\treturn nil",
-          "}",
-        ]),
-        `return untaggedMismatch(${JSON.stringify(name)})`,
-      ]),
+      enumMethod(name, ["untagged: true"]),
+      unmarshalMethod(name),
     ].join("\n\n"),
   )
 }
