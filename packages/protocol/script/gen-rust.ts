@@ -28,11 +28,11 @@ import {
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
 export const GENERATED_RS = path.resolve(PACKAGE_DIR, "../../crates/vibest-api/src/types/generated.rs")
 
-const COMPONENT_REF_PREFIX = "#/components/schemas/"
+export const COMPONENT_REF_PREFIX = "#/components/schemas/"
 
-const METHODS = ["get", "post", "put", "patch", "delete"] as const
+export const METHODS = ["get", "post", "put", "patch", "delete"] as const
 
-type MethodName = (typeof METHODS)[number]
+export type MethodName = (typeof METHODS)[number]
 
 const PREFERRED_DISCRIMINATORS = ["_tag", "type", "status", "in"] as const
 
@@ -93,7 +93,7 @@ const RUST_KEYWORDS = new Set([
 
 const NON_RAW_KEYWORDS = new Set(["self", "Self", "super", "crate"])
 
-interface JsonSchemaNode {
+export interface JsonSchemaNode {
   readonly $ref?: string
   readonly type?: string
   readonly enum?: ReadonlyArray<Schema.Json>
@@ -123,11 +123,11 @@ const JsonSchemaCodec: Schema.Codec<JsonSchemaNode> = Schema.Struct({
   contentMediaType: Schema.optionalKey(Schema.String),
 })
 
-const decodeSchemaNode = Schema.decodeUnknownSync(JsonSchemaCodec)
+export const decodeSchemaNode = Schema.decodeUnknownSync(JsonSchemaCodec)
 
-const rustTypeName = (component: string): string => component.replaceAll(".", "")
+export const rustTypeName = (component: string): string => component.replaceAll(".", "")
 
-const asciiCompare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+export const asciiCompare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 const splitWords = (input: string): ReadonlyArray<string> => {
   const normalized = input
@@ -141,7 +141,7 @@ const splitWords = (input: string): ReadonlyArray<string> => {
   return normalized.split(/\s+/)
 }
 
-const toPascalCase = (input: string): string => {
+export const toPascalCase = (input: string): string => {
   const words = splitWords(input)
 
   if (words.length === 0) return "Empty"
@@ -159,7 +159,7 @@ const toSnakeCase = (input: string): string => {
   return /^[0-9]/.test(joined) ? `v_${joined}` : joined
 }
 
-const toConstCase = (input: string): string => toSnakeCase(input).toUpperCase()
+export const toConstCase = (input: string): string => toSnakeCase(input).toUpperCase()
 
 interface FieldIdent {
   readonly ident: string
@@ -188,7 +188,7 @@ const isSpecialFloatEnum = (node: JsonSchemaNode): boolean =>
   node.enum.includes("-Infinity") &&
   node.enum.includes("NaN")
 
-const unwrapSingleAnyOf = (node: JsonSchemaNode): JsonSchemaNode => {
+export const unwrapSingleAnyOf = (node: JsonSchemaNode): JsonSchemaNode => {
   if (node.anyOf !== undefined && node.anyOf.length === 1 && node.type === undefined && node.$ref === undefined) {
     return unwrapSingleAnyOf(node.anyOf[0]!)
   }
@@ -205,7 +205,7 @@ const extractSingleStringLiteral = (node: JsonSchemaNode): string | undefined =>
   return Predicate.isString(first) ? first : undefined
 }
 
-const extractStringEnumValues = (node: JsonSchemaNode): ReadonlyArray<string> | undefined => {
+export const extractStringEnumValues = (node: JsonSchemaNode): ReadonlyArray<string> | undefined => {
   if (node.type !== "string" || node.enum === undefined || node.enum.length === 0) return undefined
   const out: Array<string> = []
 
@@ -222,7 +222,7 @@ interface StrippedNullable {
   readonly nullable: boolean
 }
 
-const stripNullable = (node: JsonSchemaNode): StrippedNullable => {
+export const stripNullable = (node: JsonSchemaNode): StrippedNullable => {
   if (node.anyOf === undefined) {
     return { inner: node, nullable: false }
   }
@@ -258,7 +258,7 @@ const stripNullable = (node: JsonSchemaNode): StrippedNullable => {
   return { inner: { ...node, anyOf: remaining }, nullable }
 }
 
-const isEmptySchema = (node: JsonSchemaNode): boolean =>
+export const isEmptySchema = (node: JsonSchemaNode): boolean =>
   node.$ref === undefined &&
   node.type === undefined &&
   node.enum === undefined &&
@@ -267,17 +267,17 @@ const isEmptySchema = (node: JsonSchemaNode): boolean =>
   node.items === undefined &&
   node.anyOf === undefined
 
-interface DiscriminatedVariant {
+export interface DiscriminatedVariant {
   readonly tagValue: string
   readonly schema: JsonSchemaNode
 }
 
-interface DiscriminatedUnion {
+export interface DiscriminatedUnion {
   readonly tagKey: string
   readonly variants: ReadonlyArray<DiscriminatedVariant>
 }
 
-interface EmitterState {
+export interface EmitterState {
   readonly components: ReadonlyMap<string, JsonSchemaNode>
   readonly declared: Set<string>
   readonly blocks: Array<string>
@@ -294,7 +294,7 @@ const resolveRef = (
   return components.get(node.$ref.slice(COMPONENT_REF_PREFIX.length))
 }
 
-const detectDiscriminatedUnion = (
+export const detectDiscriminatedUnion = (
   branches: ReadonlyArray<JsonSchemaNode>,
   components: ReadonlyMap<string, JsonSchemaNode>,
 ): DiscriminatedUnion | undefined => {
@@ -344,7 +344,7 @@ const detectDiscriminatedUnion = (
   return undefined
 }
 
-const allocateName = (state: EmitterState, preferred: string): string => {
+export const allocateName = (state: EmitterState, preferred: string): string => {
   if (!state.declared.has(preferred)) {
     state.declared.add(preferred)
 
@@ -485,7 +485,7 @@ const emitDiscriminatedEnum = (state: EmitterState, name: string, union: Discrim
   state.blocks.push(lines.join("\n"))
 }
 
-const untaggedVariantName = (branch: JsonSchemaNode, index: number): string => {
+export const untaggedVariantName = (branch: JsonSchemaNode, index: number): string => {
   if (branch.$ref !== undefined && branch.$ref.startsWith(COMPONENT_REF_PREFIX)) {
     return branch.$ref.slice(COMPONENT_REF_PREFIX.length)
   }
@@ -690,29 +690,29 @@ const resolveTypeExpr = (state: EmitterState, rawNode: JsonSchemaNode, hintName:
   return "serde_json::Value"
 }
 
-const emitHeaderConstants = (): string => {
-  const entries: ReadonlyArray<readonly [string, string]> = [
-    ["PROTOCOL", PROTOCOL_HEADER],
-    ["TOKEN", TOKEN_HEADER],
-    ["CALLER", CALLER_HEADER],
-    ["SESSION_ID", SESSION_HEADER],
-    ["REPOSITORY", REPOSITORY_HEADER],
-    ["PROJECT_ID", PROJECT_HEADER],
-    ["HARNESS_SESSION_ID", HARNESS_SESSION_HEADER],
-    ["HARNESS", HARNESS_HEADER],
-    ["CWD", CWD_HEADER],
-    ["RUNTIME", RUNTIME_HEADER],
-    ["PLUGIN_VERSION", PLUGIN_VERSION_HEADER],
-    ["PROCESS", PROCESS_HEADER],
-    ["REMOTE", REMOTE_HEADER],
-    ["REMOTE_PROJECT", REMOTE_PROJECT_HEADER],
-    ["REMOTE_BY", REMOTE_BY_HEADER],
-    ["REMOTE_BY_USER", REMOTE_BY_USER],
-  ]
+export const HEADER_CONSTANTS: ReadonlyArray<readonly [string, string]> = [
+  ["PROTOCOL", PROTOCOL_HEADER],
+  ["TOKEN", TOKEN_HEADER],
+  ["CALLER", CALLER_HEADER],
+  ["SESSION_ID", SESSION_HEADER],
+  ["REPOSITORY", REPOSITORY_HEADER],
+  ["PROJECT_ID", PROJECT_HEADER],
+  ["HARNESS_SESSION_ID", HARNESS_SESSION_HEADER],
+  ["HARNESS", HARNESS_HEADER],
+  ["CWD", CWD_HEADER],
+  ["RUNTIME", RUNTIME_HEADER],
+  ["PLUGIN_VERSION", PLUGIN_VERSION_HEADER],
+  ["PROCESS", PROCESS_HEADER],
+  ["REMOTE", REMOTE_HEADER],
+  ["REMOTE_PROJECT", REMOTE_PROJECT_HEADER],
+  ["REMOTE_BY", REMOTE_BY_HEADER],
+  ["REMOTE_BY_USER", REMOTE_BY_USER],
+]
 
+const emitHeaderConstants = (): string => {
   const lines = ["pub mod headers {"]
 
-  for (const [name, value] of entries) {
+  for (const [name, value] of HEADER_CONSTANTS) {
     lines.push(`    pub const ${name}: &str = ${JSON.stringify(value)};`)
   }
 
@@ -799,7 +799,7 @@ const emitEndpointsModule = (endpoints: ReadonlyArray<EndpointInfo>): string => 
   return lines.join("\n")
 }
 
-const decodeOperationRecord = (
+export const decodeOperationRecord = (
   pathItem: OpenApi.OpenAPISpecPathItem,
 ): ReadonlyArray<readonly [MethodName, OpenApi.OpenAPISpecOperation]> => {
   const result: Array<readonly [MethodName, OpenApi.OpenAPISpecOperation]> = []

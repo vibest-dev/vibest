@@ -1,0 +1,129 @@
+package api
+
+import (
+	"testing"
+
+	"github.com/vibest-dev/vibest/go/sock"
+)
+
+func TestTypesRoundTripLikeSerde(t *testing.T) {
+	cases := []struct {
+		name   string
+		target func() any
+		input  string
+		want   string
+	}{
+		{"PingResult", func() any { return new(PingResult) }, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"z":true,"events":true,"mcp":false},"extra":1}`, `{"protocol":22.0,"version":"0.0.2-dev","pid":1234.0,"instance":"inst_1","capabilities":{"events":true,"mcp":false,"z":true}}`},
+		{"PingResult", func() any { return new(PingResult) }, `{"protocol":1}`, ""},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.5,"x<>&"]}}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"to":{"sessionId":"ses_1"},"prompt":"check","type":"prompt"}`, `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":null}`, `{"type":"code","code":"x"}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":{"b":1,"a":2}}`, `{"type":"code","code":"x","args":{"b":1,"a":2}}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"nope"}`, ""},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
+		{"McpStatus", func() any { return new(McpStatus) }, `{"status":"connected","extra":1}`, `{"status":"connected"}`},
+		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","status":"failed"}`, `{"status":"failed","error":"boom"}`},
+		{"WatchEvent", func() any { return new(WatchEvent) }, `{"_tag":"MachineRemoved","name":"mini"}`, `{"_tag":"MachineRemoved","name":"mini"}`},
+		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3.0}`},
+		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
+		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":true}`, `{"key":"k","op":"eq","value":true}`},
+		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"bogus","value":true}`, ""},
+		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":null}`, ""},
+		{"AttentionInfo", func() any { return new(AttentionInfo) }, `{"id":"a","projectId":"p","summary":"s","createdAt":5}`, ""},
+		{"DaemonStopRequest", func() any { return new(DaemonStopRequest) }, `{"instance":"i"}`, `{"instance":"i"}`},
+		{"DaemonStopRequest", func() any { return new(DaemonStopRequest) }, `{"instance":null}`, ""},
+		{"DaemonStopRequest", func() any { return new(DaemonStopRequest) }, `[1]`, ""},
+	}
+	for _, c := range cases {
+		target := c.target()
+		err := decodeInto([]byte(c.input), target)
+		if c.want == "" {
+			if err == nil {
+				t.Errorf("%s %s: decoded, want an error", c.name, c.input)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s %s: %v", c.name, c.input, err)
+			continue
+		}
+		if got := sock.JSON(target); got != c.want {
+			t.Errorf("%s %s:\n got %s\nwant %s", c.name, c.input, got, c.want)
+		}
+	}
+}
+
+func TestStoredEventFields(t *testing.T) {
+	var event StoredEvent
+	raw := `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"directory":"/tmp/repo"}}`
+	if err := decodeInto([]byte(raw), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.Id != "evt_1" || event.Type != "project.added" || event.Created != 1700000000 || event.Durable.AggregateId != "prj_1" || event.Durable.Seq != 1 || event.Durable.Version != 1 {
+		t.Fatalf("decoded %+v", event)
+	}
+	if sock.JSON(event) != raw {
+		t.Fatalf("re-encoded %s", sock.JSON(event))
+	}
+}
+
+func TestPingResultFields(t *testing.T) {
+	var ping PingResult
+	raw := `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":true}}`
+	if err := decodeInto([]byte(raw), &ping); err != nil {
+		t.Fatal(err)
+	}
+	if *ping.Protocol != 22 || ping.Version != "0.0.2-dev" || *ping.Pid != 1234 || *ping.Instance != "inst_1" || !ping.Capabilities[CapabilityEvents] {
+		t.Fatalf("decoded %+v", ping)
+	}
+}
+
+func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
+	action := AutomationAction{Prompt: &AutomationActionPromptVariant{Prompt: "check", To: &AutomationTarget{AutomationTargetSession: &AutomationTargetSession{SessionId: "ses_1"}}}}
+	if got := sock.JSON(action); got != `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}` {
+		t.Fatalf("got %s", got)
+	}
+	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"status":"connected"}` {
+		t.Fatalf("got %s", got)
+	}
+	var watch WatchEvent
+	if err := decodeInto([]byte(`{"_tag":"MachineRemoved","name":"mini"}`), &watch); err != nil || watch.MachineRemoved == nil || watch.MachineRemoved.Name != "mini" {
+		t.Fatalf("decoded %+v, %v", watch, err)
+	}
+}
+
+func TestRequiredListsEncodeEmptyNotNull(t *testing.T) {
+	if got := sock.JSON(AttentionResolveRequest{}); got == "" {
+		t.Fatal("empty")
+	}
+}
+
+func TestEndpointsMetadata(t *testing.T) {
+	byID := map[string]Endpoint{}
+	for _, endpoint := range AllEndpoints {
+		byID[endpoint.ID] = endpoint
+	}
+	cases := []struct {
+		id     string
+		method string
+		path   string
+		sse    bool
+	}{
+		{"daemon.ping", "GET", "/api/daemon/ping", false},
+		{"event.subscribe", "GET", "/api/event", true},
+		{"watch.subscribe", "GET", "/api/watch", true},
+		{"project.clone", "POST", "/api/project/clone", true},
+	}
+	for _, c := range cases {
+		got := byID[c.id]
+		if got.Method != c.method || got.Path != c.path || got.SSE != c.sse {
+			t.Errorf("%s: %+v", c.id, got)
+		}
+	}
+	if EndpointDaemonPing != byID["daemon.ping"] || EndpointEventSubscribe != byID["event.subscribe"] {
+		t.Fatal("named endpoints differ from AllEndpoints")
+	}
+}

@@ -298,8 +298,15 @@ func FormatFloat(f float64) string {
 	case kk > -5 && kk <= 0:
 		return sign + "0." + strings.Repeat("0", -kk) + digits
 	case length == 1:
-		return sign + digits + "e" + strconv.Itoa(kk-1)
+		return sign + digits + "e" + exponent(kk-1)
 	default:
-		return sign + digits[:1] + "." + digits[1:] + "e" + strconv.Itoa(kk-1)
+		return sign + digits[:1] + "." + digits[1:] + "e" + exponent(kk-1)
 	}
+}
+
+func exponent(e int) string {
+	if e > 0 {
+		return "+" + strconv.Itoa(e)
+	}
+	return strconv.Itoa(e)
 }
