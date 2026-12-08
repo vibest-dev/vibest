@@ -30,6 +30,38 @@
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
+      "outputs": ["dist/**", "!dist/npm/**", "!dist/github/**"]
+    },
+    "@vibest/cli#pack:npm": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/go.mod",
+        "$TURBO_ROOT$/go.sum",
+        "$TURBO_ROOT$/go/**/*.go",
+        "$TURBO_ROOT$/go/**/*.sh",
+        "!$TURBO_ROOT$/go/**/*_test.go",
+        "!$TURBO_ROOT$/go/**/testdata/**",
+        "$TURBO_ROOT$/packages/harness-*/src/**",
+        "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
+        "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
+        "$TURBO_ROOT$/tools/harness-files.ts",
+        "$TURBO_ROOT$/skills/**"
+      ],
+      "outputs": ["dist/npm/**", "dist/github/**"]
+    },
+    "@vibest/plugin#pack:npm": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "src/**",
+        "script/pack.ts",
+        "package.json",
+        "README.md",
+        "LICENSE",
+        "$TURBO_ROOT$/packages/schema/src/**",
+        "$TURBO_ROOT$/packages/schema/tsconfig.json",
+        "$TURBO_ROOT$/packages/schema/package.json"
+      ],
       "outputs": ["dist/**"]
     },
     "vibest-herdr-app#build": {
