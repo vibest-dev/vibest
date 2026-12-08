@@ -6,7 +6,7 @@ import { OpenApi } from "effect/http-api"
 
 import { ACCESS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
-import { CAPABILITIES } from "../src/protocol.ts"
+import { CAPABILITIES, GENERATION } from "../src/protocol.ts"
 import { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES, renderGoEndpoints, renderGoProtocol, renderGoTypes } from "./gen-go.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
@@ -16,6 +16,7 @@ export { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES }
 
 const contract = () => ({
   protocol: PROTOCOL,
+  generation: GENERATION,
   capabilities: CAPABILITIES,
   access: ACCESS,
   openapi: OpenApi.fromApi(VibestApi),

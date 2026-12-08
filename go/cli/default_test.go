@@ -13,13 +13,12 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func samplePing(agents bool, latest string) api.PingResult {
+func samplePing(latest string) api.PingResult {
 	ping := api.PingResult{
-		Protocol:     new(api.Float(sock.ProtocolNumber())),
-		Version:      Version,
-		Pid:          new(api.Float(42)),
-		Instance:     new("inst_1"),
-		Capabilities: map[string]bool{"agents": agents},
+		Protocol: new(api.Float(sock.ProtocolNumber())),
+		Version:  Version,
+		Pid:      new(api.Float(42)),
+		Instance: new("inst_1"),
 	}
 	if latest != "" {
 		ping.Update = &api.DaemonPingResponseUpdate{Checked: new(api.Float(1)), Latest: new(latest)}
@@ -85,7 +84,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 	})
 	ctx := entryContext{Here: "/repo/root/sub", CallerEnv: map[string]string{"TERM": "xterm-256color"}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), Pid: 9999}
 	ui := newOnboardUI(true, "1\n")
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(true, "99.0.0"), entryArgs{}, ui, ctx)
+	outcome, err := runDefaultWith(onboardClient(socket), samplePing("99.0.0"), entryArgs{}, ui, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +130,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	})
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 123}
 	detachUI := newOnboardUI(false, "")
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(true, ""), entryArgs{Detach: true}, detachUI, ctx)
+	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Detach: true}, detachUI, ctx)
 	if err != nil || outcome.Exec {
 		t.Fatalf("detach: %+v %v", outcome, err)
 	}
@@ -141,7 +140,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	if !anyLine(detachUI.stderr, func(line string) bool { return line == "session: claude" }) {
 		t.Fatalf("%q", detachUI.stderr)
 	}
-	outcome, err = runDefaultWith(onboardClient(socket), samplePing(true, ""), entryArgs{}, newOnboardUI(true, ""), ctx)
+	outcome, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, ""), ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,11 +176,11 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 	})
 	env := onboardEnvIn(dir, "http://127.0.0.1:1")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
-	_, err := runDefaultWith(onboardClient(socket), samplePing(true, ""), entryArgs{}, newOnboardUI(false, ""), ctx)
+	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "or run vibest onboard") {
 		t.Fatalf("non-tty: %v", err)
 	}
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing(true, ""), entryArgs{}, newOnboardUI(true, "2\ny\n2\ny\n"), ctx)
+	outcome, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "2\ny\n2\ny\n"), ctx)
 	if err != nil || outcome.Exec {
 		t.Fatalf("%+v %v", outcome, err)
 	}
@@ -206,7 +205,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 		switch {
 		case method == "GET" && path == "/api/daemon/ping":
 			version, _ := packageVersion()
-			return 200, `{"protocol":` + sock.Protocol + `,"version":"` + version + `","capabilities":{"agents":true}}`
+			return 200, `{"protocol":` + sock.Protocol + `,"version":"` + version + `"}`
 		case method == "POST" && path == "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"in":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`
 		}
@@ -214,15 +213,11 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	})
 	socket := filepath.Join(dir, "vibest.sock")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
-	_, err := runDefaultWith(onboardClient(socket), samplePing(false, ""), entryArgs{Agent: new("reviewer")}, newOnboardUI(true, ""), ctx)
-	if err == nil || !strings.Contains(err.Error(), "this vibestd does not take --agent; run vibest update") {
-		t.Fatalf("agent: %v", err)
-	}
-	_, err = runDefaultWith(onboardClient(socket), samplePing(true, ""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
+	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "--session work names a runtime's session") {
 		t.Fatalf("session: %v", err)
 	}
-	_, err = runDefaultWith(onboardClient(socket), samplePing(true, ""), entryArgs{}, newOnboardUI(false, ""), ctx)
+	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "taking over this herdr terminal requires an interactive TTY") {
 		t.Fatalf("tty: %v", err)
 	}

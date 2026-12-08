@@ -38,7 +38,7 @@ func TestMachineInfoAndRemoveNotesStripOptionalNulls(t *testing.T) {
 	}
 }
 
-func TestMachineLsEnrichesLoadConcurrentlyAndHandlesNoLoadAndRemove(t *testing.T) {
+func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 	h := newHarness(t, false)
 	for args, command := range map[string]string{"ls": "machine ls", "rm mini": "machine remove"} {
 		out := h.run(t, append([]string{"machine"}, strings.Fields(args)...), "VIBEST_SESSION_ID=ses_agent1")
@@ -48,12 +48,6 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesNoLoadAndRemove(t *testing.T
 	}
 
 	machines := `[{"name":"mini","target":"u@mini","id":"m1","state":"connected","since":1,"reason":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"reason":"offline","connectedAt":0}]`
-	noLoad, requests := h.mockScript(t, []string{"machine", "ls"}, ok200(pingWith("0.0.1", `"events":true,"load":false`)), ok200(machines))
-	configWant(t, noLoad, 0, `[{"name":"mini","target":"u@mini","id":"m1","state":"connected","since":1,"connectedAt":2,"loadError":"this vibestd cannot read machine load; run vibest server restart"},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"reason":"offline","connectedAt":0,"loadError":"this vibestd cannot read machine load; run vibest server restart"}]`+"\n", "")
-	if len(requests) != 2 {
-		t.Fatalf("requests %+v", requests)
-	}
-
 	done := configServe(t, h.sock, 4, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
 		case "/api/daemon/ping":

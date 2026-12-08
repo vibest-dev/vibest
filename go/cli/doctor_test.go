@@ -68,11 +68,7 @@ func TestDoctorFormattingAndVerdictMatchTypescriptUnitTests(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	older := agentDefinitionFindings(false, nil)
-	if len(older) != 1 || older[0].Mark != update.MarkProblem || older[0].Fix != "vibest update" {
-		t.Fatalf("%+v", older)
-	}
-	listed := agentDefinitionFindings(true, &api.AgentListResponse{Invalid: []api.AgentListResponseInvalidItem{{Source: "/a", Error: "e", Plugin: "p"}}})
+	listed := agentDefinitionFindings(&api.AgentListResponse{Invalid: []api.AgentListResponseInvalidItem{{Source: "/a", Error: "e", Plugin: "p"}}})
 	if listed[1].Text != "/a: e" || listed[1].Fix != "fix or remove /a" {
 		t.Fatalf("%+v", listed)
 	}

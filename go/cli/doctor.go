@@ -228,7 +228,7 @@ func fetched[T any](fetch func(*T) error) *T {
 	return &value
 }
 
-func queryServer(client *api.Client, usable []string, hasAgents bool) doctorReplies {
+func queryServer(client *api.Client, usable []string) doctorReplies {
 	var replies doctorReplies
 	cwd, err := syscall.Getwd()
 	if err != nil {
@@ -245,13 +245,11 @@ func queryServer(client *api.Client, usable []string, hasAgents bool) doctorRepl
 			return client.GetJSON(api.EndpointServerConcurrency.Path, out)
 		})
 	})
-	if hasAgents {
-		group.Go(func() {
-			replies.agents = fetched(func(out *api.AgentListResponse) error {
-				return client.GetJSON(api.EndpointAgentList.Path, out)
-			})
+	group.Go(func() {
+		replies.agents = fetched(func(out *api.AgentListResponse) error {
+			return client.GetJSON(api.EndpointAgentList.Path, out)
 		})
-	}
+	})
 	group.Go(func() {
 		replies.plugins = fetched(func(out *api.PluginListResponse) error {
 			return client.GetJSON(api.EndpointPluginList.Path, out)
@@ -271,7 +269,7 @@ func queryServer(client *api.Client, usable []string, hasAgents bool) doctorRepl
 	return replies
 }
 
-func serverSections(home string, replies doctorReplies, width int, hasAgents bool) []doctorSection {
+func serverSections(home string, replies doctorReplies, width int) []doctorSection {
 	var sections []doctorSection
 	if replies.runtimes == nil || len(*replies.runtimes) == 0 {
 		text := "none loaded; agents have nowhere to run"
@@ -307,7 +305,7 @@ func serverSections(home string, replies doctorReplies, width int, hasAgents boo
 		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: findings})
 	}
 	sections = append(sections,
-		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(hasAgents, replies.agents)},
+		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
 		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins)},
 	)
 	if replies.requests != nil && len(*replies.requests) > 0 {
@@ -329,8 +327,7 @@ func doctorRun(m *Matches) int {
 	harnessSection, usable, width := checkHarnesses(client, ping, talks)
 	sections = append(sections, harnessSection)
 	if talks {
-		hasAgents := pingHasCapability(*ping, api.CapabilityAgents)
-		sections = append(sections, serverSections(home, queryServer(client, usable, hasAgents), width, hasAgents)...)
+		sections = append(sections, serverSections(home, queryServer(client, usable), width)...)
 	}
 	WriteStdoutLine(renderReport(Version, sections))
 	noticePing := ping
@@ -453,10 +450,7 @@ func runtimeSections(rows []api.RuntimeDoctorResponseItem, width int) []doctorSe
 	return sections
 }
 
-func agentDefinitionFindings(listed bool, listing *api.AgentListResponse) []update.Finding {
-	if !listed {
-		return []update.Finding{doctorProblem("this vibestd is older and does not list agent definitions", "vibest update")}
-	}
+func agentDefinitionFindings(listing *api.AgentListResponse) []update.Finding {
 	if listing == nil {
 		return []update.Finding{doctorNote("vibestd did not list its agent definitions")}
 	}

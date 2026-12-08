@@ -28,6 +28,7 @@ export { served }
 type Pipes = {
   readonly cut: Effect.Effect<void>
   readonly hold: Effect.Effect<void>
+  readonly open: { on: boolean }
 }
 
 type Route = {
@@ -95,6 +96,10 @@ export class Net {
     }
   }
 
+  open(host: string) {
+    return (this.routes.get(host)?.pipes ?? []).filter((p) => p.open.on).length
+  }
+
   cutAll(host: string) {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
@@ -134,9 +139,11 @@ export class Net {
         })
 
         const cut = yield* Deferred.make<void>()
+        const open = { on: true }
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            open.on = false
             Deferred.doneUnsafe(cut, Exit.void)
             clientToServer.destroy()
             serverToClient.destroy()
@@ -151,6 +158,7 @@ export class Net {
         route.pipes.push({
           cut: Deferred.succeed(cut, undefined).pipe(Effect.asVoid),
           hold: Effect.sync(() => (held.on = true)),
+          open,
         })
         const failOnCut = Deferred.await(cut).pipe(Effect.andThen(Effect.fail(closed())))
 
