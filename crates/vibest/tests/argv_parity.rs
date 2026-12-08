@@ -1,19 +1,19 @@
 mod common;
 
 use std::fs;
-use std::io::ErrorKind;
-use std::os::unix::net::UnixListener;
+use std::io::Write;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use common::{TempDir, read_http_request, write_json_response};
 
 const FIXTURE: &str = "tests/argv_parity.jsonl";
+const STOP: &str = "STOP";
 
 const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/daemon/ping", "PING"),
@@ -228,45 +228,42 @@ fn answer(method: &str, route: &str, version: &str, reply: Option<&str>) -> Stri
     body.to_string()
 }
 
-fn serve(socket: &Path, version: String, case: &Value) -> Arc<Mutex<Vec<Value>>> {
+fn serve(
+    socket: &Path,
+    version: String,
+    case: &Value,
+) -> (Arc<Mutex<Vec<Value>>>, thread::JoinHandle<()>) {
     let reply = case["reply"].as_str().map(str::to_string);
     let ping = &case["ping"];
     let ping_status = ping["status"].as_str().unwrap_or("200 OK").to_string();
     let ping_body = ping["body"].as_str().unwrap_or_default().to_string();
     let mut ping_failures = ping["failures"].as_u64().unwrap_or(0);
     let listener = UnixListener::bind(socket).expect("bind");
-    listener.set_nonblocking(true).expect("nonblocking");
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&seen);
-    let socket = socket.to_path_buf();
-    thread::spawn(move || {
-        while socket.exists() {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    stream.set_nonblocking(false).expect("blocking");
-                    let request = read_http_request(&mut stream);
-                    let failing_ping = request.route == "/api/daemon/ping" && ping_failures > 0;
-                    log.lock().expect("log").push(json!([
-                        request.method,
-                        request.route,
-                        request.body
-                    ]));
-                    if failing_ping {
-                        ping_failures -= 1;
-                        write_json_response(&mut stream, &ping_status, &ping_body);
-                        continue;
-                    }
-                    let reply = answer(&request.method, &request.route, &version, reply.as_deref());
-                    write_json_response(&mut stream, "200 OK", &reply);
-                }
-                Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(5))
-                }
-                Err(_) => break,
+    let server = thread::spawn(move || {
+        while let Ok((mut stream, _)) = listener.accept() {
+            let request = read_http_request(&mut stream);
+            if request.method == STOP {
+                break;
             }
+            let failing_ping = request.route == "/api/daemon/ping" && ping_failures > 0;
+            log.lock()
+                .expect("log")
+                .push(json!([request.method, request.route, request.body]));
+            if request.method.is_empty() {
+                continue;
+            }
+            if failing_ping {
+                ping_failures -= 1;
+                write_json_response(&mut stream, &ping_status, &ping_body);
+                continue;
+            }
+            let reply = answer(&request.method, &request.route, &version, reply.as_deref());
+            write_json_response(&mut stream, "200 OK", &reply);
         }
     });
-    seen
+    (seen, server)
 }
 
 fn normalize(text: &str, root: &Path, version: &str) -> String {
@@ -297,7 +294,7 @@ fn run_case(bin: &str, version: &str, argv: &[String], case: &Value) -> Value {
     fs::create_dir_all(&home).expect("home");
     fs::create_dir_all(&repo).expect("repo");
     let socket = home.join("vibest.sock");
-    let seen = serve(&socket, version.to_string(), case);
+    let (seen, server) = serve(&socket, version.to_string(), case);
     let mut command = Command::new(bin);
     command
         .args(argv)
@@ -314,6 +311,10 @@ fn run_case(bin: &str, version: &str, argv: &[String], case: &Value) -> Value {
         command.env("VIBEST_SESSION_ID", "ses_caller");
     }
     let output = command.output().expect("run vibest");
+    UnixStream::connect(&socket)
+        .and_then(|mut stop| stop.write_all(format!("{STOP} / HTTP/1.1\r\n\r\n").as_bytes()))
+        .expect("stop server");
+    server.join().expect("server");
     let _ = fs::remove_file(&socket);
     let requests = seen.lock().expect("log").clone();
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
