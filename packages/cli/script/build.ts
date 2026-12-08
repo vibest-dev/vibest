@@ -194,6 +194,36 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
   return 0
 }
 
+const ARCHIVE_READ_WINDOW_MS = 60 * 60 * 1000
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+const pruneArchives = (keep: string) => {
+  const dist = path.dirname(keep)
+
+  for (const name of fs.readdirSync(dist)) {
+    const file = path.join(dist, name)
+    const writer = /^vibest-assets-[0-9a-f]+\.bin\.(\d+)\.tmp$/.exec(name)?.[1]
+
+    const stale =
+      writer === undefined
+        ? /^vibest-assets-[0-9a-f]+\.bin$/.test(name) &&
+          file !== keep &&
+          Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > ARCHIVE_READ_WINDOW_MS
+        : !alive(Number(writer))
+
+    if (stale) fs.rmSync(file, { force: true })
+  }
+}
+
 export const buildBinaries = async (
   jobs: ReadonlyArray<BuildJob>,
   options: {
@@ -218,6 +248,8 @@ export const buildBinaries = async (
       if (code !== 0) return code
     }
 
+    pruneArchives(archivePath)
+
     return 0
   } finally {
     prepared.cleanup()
@@ -241,7 +273,7 @@ if (import.meta.main) {
   if (positionals.length === 0) {
     const cliCode = await buildBinaries([{ outfile: "dist/vibestd" }], {
       noBytecode: values["no-bytecode"],
-      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
       prebuiltHarnesses: prebuiltHarnesses !== undefined,
     })
 
@@ -260,7 +292,7 @@ if (import.meta.main) {
 
   const exitCode = await buildBinaries([{ outfile: outfile!, target: matched?.bunTarget }], {
     noBytecode: values["no-bytecode"],
-    harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+    harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
     prebuiltHarnesses: prebuiltHarnesses !== undefined,
   })
 

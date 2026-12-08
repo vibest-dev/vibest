@@ -110,5 +110,10 @@ test("lint:root skips only whole folders, and each is linted by its workspace pa
           .filter((child) => holdsScripts(path.join(root, child)) && !linted.has(child)),
   )
 
-  expect(uncovered).toEqual([])
+  expect(
+    uncovered.map(
+      (folder) =>
+        `${folder} holds scripts and no lint task: a new package needs a lint script, or it is an untracked leftover of a moved or removed package`,
+    ),
+  ).toEqual([])
 })

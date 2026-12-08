@@ -5,8 +5,8 @@ import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "e
 export * as SessionLive from "./live.ts"
 
 export interface Tracked {
-  readonly endedAt: Ref.Ref<number | undefined>
-  readonly blockedNotified: Ref.Ref<boolean>
+  readonly idleSeen: Ref.Ref<{ readonly execution: number; readonly at: number } | undefined>
+  readonly blockedNotified: Ref.Ref<number | undefined>
   readonly prompting: Ref.Ref<boolean>
   readonly typedByVibest: Ref.Ref<number | undefined>
   readonly stopping: Ref.Ref<boolean>
@@ -15,8 +15,8 @@ export interface Tracked {
 }
 
 const newTracked: Effect.Effect<Tracked> = Effect.all({
-  endedAt: Ref.make<number | undefined>(undefined),
-  blockedNotified: Ref.make(false),
+  idleSeen: Ref.make<{ readonly execution: number; readonly at: number } | undefined>(undefined),
+  blockedNotified: Ref.make<number | undefined>(undefined),
   prompting: Ref.make(false),
   typedByVibest: Ref.make<number | undefined>(undefined),
   stopping: Ref.make(false),
@@ -88,12 +88,11 @@ export const make = Effect.gen(function* () {
     }),
   )
 
-  const forgetProcess = Effect.fn("SessionLive.forgetProcess")(function* (id: string) {
-    statuses.delete(id)
-    const r = Option.getOrUndefined(HashMap.get(yield* SynchronizedRef.get(tracked), id))
-
-    if (r !== undefined) yield* Ref.set(r.endedAt, undefined)
-  })
+  const forgetProcess = Effect.fn("SessionLive.forgetProcess")((id: string) =>
+    Effect.sync(() => {
+      statuses.delete(id)
+    }),
+  )
 
   const ended = Effect.fn("SessionLive.ended")((id: string) =>
     Effect.sync(() => {

@@ -14,7 +14,7 @@ import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from ".
 const isJsonObject = Schema.is(Schema.JsonObject)
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
 const VIBEST_BIN = path.join(REPO_ROOT, "packages/cli/dist/vibest")
-const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/harnesses")
+const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/dist/harnesses")
 
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 

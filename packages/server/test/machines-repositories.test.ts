@@ -1,60 +1,111 @@
 import { assert, describe, it } from "@effect/vitest"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { Identity } from "@vibest/core/identity"
 import { caseFoldedWorktrees } from "@vibest/core/paths"
+import { RepositoryUrl } from "@vibest/core/project/repository-url"
+import { ProjectStore } from "@vibest/core/project/store"
+import { type RunInput, Session } from "@vibest/core/session"
 import { randomId } from "@vibest/schema/id"
 import type { SessionStart } from "@vibest/schema/session-event"
-import { FakeGit, newSessionId, tempDirectory } from "@vibest/testkit/fakes"
-import { COMMIT, entryOn, REMOTE, REPOSITORY, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { Inbound } from "@vibest/server/machine/inbound"
+import { newSessionId, tempDirectory } from "@vibest/testkit/fakes"
+import { COMMIT, entryOn, REMOTE, REPOSITORY, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Effect, FileSystem } from "effect"
+import { databaseWithBusAndSql } from "@vibest/testkit/unit-helpers"
+import { Effect, FileSystem, Layer } from "effect"
 
-const sync = (
-  b: Effect.Success<ReturnType<typeof repoStack>>,
-  call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>,
-  start: SessionStart,
-) =>
-  call(
-    b.raw["server.remote"]["remote.sessionSync"]({
-      payload: { session: newSessionId(), agent: "general", name: "x", start, prompt: "x" },
-    }),
+const inboundOn = Effect.gen(function* () {
+  const runs: Array<RunInput> = []
+
+  const sessions = Layer.mock(Session.Service, {
+    run: (input: RunInput) =>
+      Effect.sync(() => {
+        runs.push(input)
+
+        return {
+          id: input.id ?? newSessionId(),
+          harness: "pi" as const,
+          provider: undefined,
+          model: undefined,
+          runtime: input.runtime ?? "herdr",
+          decidedBy: {},
+          trace: [],
+        }
+      }),
+  })
+
+  const context = yield* Layer.build(
+    Inbound.layer.pipe(
+      Layer.provideMerge(sessions),
+      Layer.provideMerge(Layer.succeed(Identity.Service, { id: randomId(), name: "mb" })),
+      Layer.provideMerge(FakeGit.layers),
+      Layer.provideMerge(databaseWithBusAndSql(":memory:")),
+    ),
   )
 
-describe("remote.sessionSync for a project of several repositories", () => {
+  const inbound = yield* Effect.provideContext(Inbound.Service, context)
+  const git = yield* Effect.provideContext(FakeGit, context)
+  const projects = yield* Effect.provideContext(ProjectStore.Service, context)
+
+  const project = (rows: ReadonlyArray<{ readonly path: string; readonly remote: string }>, root?: string) =>
+    Effect.gen(function* () {
+      const dir = root ?? (yield* tempDirectory("vibest-b-project-"))
+
+      for (const row of rows) yield* git.repository(row.path, { ...REPOSITORY, origin: row.remote })
+
+      return { id: yield* projects.createProject(dir, rows), dir }
+    })
+
+  const sync = (start: SessionStart) =>
+    Effect.map(
+      inbound.sync(randomId(), "aproj", undefined, {
+        session: newSessionId(),
+        agent: "general",
+        name: "x",
+        start,
+        prompt: "x",
+      }),
+      (out) => ({ refused: "refused" in out ? out.refused : undefined }),
+    ).pipe(Effect.provideService(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) }))
+
+  return { runs, project, sync }
+})
+
+describe("Inbound.sync for a project of several repositories", () => {
   it.effect(
-    "remote.sessionSync with a repository list: the one project of exactly those repositories, worktrees under A's folder names; a missing repository, a missing commit and two such projects without --project are refused; --project picks one by id prefix and still checks its repositories",
+    "a repository list: the one project of exactly those repositories, worktrees under A's folder names; a missing repository, a missing commit and two such projects without --project are refused; --project picks one by id prefix and still checks its repositories",
     () =>
       Effect.gen(function* () {
-        const b = yield* repoStack()
-        const call = yield* b.as(randomId(), "aproj")
-        const git = yield* b.run(FakeGit)
+        const b = yield* inboundOn
         const x = "https://example.com/o/x"
         const y = "https://example.com/o/y"
 
-        const project = (name: string) =>
-          Effect.gen(function* () {
-            const dir = yield* tempDirectory(`vibest-b-${name}-`)
-            const paths = [`${dir}/one`, `${dir}/two`] as const
-            yield* git.repository(paths[0], { ...REPOSITORY, origin: x })
-            yield* git.repository(paths[1], { ...REPOSITORY, origin: y })
+        const twoRepositories = Effect.gen(function* () {
+          const dir = yield* tempDirectory("vibest-b-two-")
+          const paths = [`${dir}/one`, `${dir}/two`] as const
 
-            const id = yield* b.db.project.createProject(dir, [
+          const { id } = yield* b.project(
+            [
               { path: paths[0], remote: x },
               { path: paths[1], remote: y },
-            ])
+            ],
+            dir,
+          )
 
-            return { id, dir, paths }
-          })
+          return { id, dir, paths }
+        })
 
         const syncWanted = (
           repositories: ReadonlyArray<{ folder: string; repository: string; commit: string }>,
           project?: string,
-        ) => sync(b, call, { repositories, ...(project !== undefined && { project }) })
+        ) => b.sync({ repositories, ...(project !== undefined && { project }) })
 
         const wanted = [
           { folder: "y", repository: y, commit: COMMIT },
           { folder: "x", repository: x, commit: COMMIT },
         ]
 
-        const first = yield* project("first")
+        const first = yield* twoRepositories
         assert.isUndefined((yield* syncWanted(wanted)).refused)
         assert.strictEqual(b.runs.at(-1)!.root, first.dir)
         assert.deepStrictEqual(b.runs.at(-1)!.folders, [
@@ -74,7 +125,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
         const noCommit = (yield* syncWanted([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])).refused
         assert.include(noCommit, `${first.paths[0]} does not have fedcba9: push it and fetch it there`)
 
-        const second = yield* project("second")
+        const second = yield* twoRepositories
         const several = (yield* syncWanted(wanted)).refused
         assert.include(
           several,
@@ -91,7 +142,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
   )
 
   it.effect(
-    "B pairs exact URLs before identity matches, ignores other projects' URL spellings, and refuses folder names that collide on its file system",
+    "pairs exact URLs before identity matches, ignores other projects' URL spellings, and refuses folder names that collide on its file system",
     () =>
       Effect.gen(function* () {
         const x = "https://host/o/x"
@@ -99,14 +150,18 @@ describe("remote.sessionSync for a project of several repositories", () => {
 
         const attempt = (mode: "scope" | "greedy" | "case", urls: ReadonlyArray<string>) =>
           Effect.gen(function* () {
-            const b = yield* repoStack(undefined, {}, mode === "scope" ? x : "https://other/o/s")
-            const git = yield* b.run(FakeGit)
-            const root = yield* tempDirectory("vibest-b-pair-")
-            const rows = urls.map((remote, i) => ({ path: `${root}/r${i}`, remote }))
+            const b = yield* inboundOn
 
-            for (const row of rows) yield* git.repository(row.path, { ...REPOSITORY, origin: row.remote })
-            yield* b.db.project.createProject(root, rows)
-            const call = yield* b.as(randomId(), "aproj")
+            if (mode === "scope") {
+              const other = yield* tempDirectory("vibest-b-other-")
+              yield* b.project([{ path: other, remote: x }], other)
+            }
+
+            const root = yield* tempDirectory("vibest-b-pair-")
+            yield* b.project(
+              urls.map((remote, i) => ({ path: `${root}/r${i}`, remote })),
+              root,
+            )
 
             const entry = (folder: string, repository: string, identity: string) => ({
               folder,
@@ -123,9 +178,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
                     entry(mode === "case" ? "tools" : "b", y, "host/o/y"),
                   ]
 
-            const out = yield* sync(b, call, { repositories })
-
-            return { out, runs: b.runs, root }
+            return { out: yield* b.sync({ repositories }), runs: b.runs, root }
           })
 
         const scope = yield* attempt("scope", [`${x}.git`, y])
@@ -154,30 +207,26 @@ describe("remote.sessionSync for a project of several repositories", () => {
       Effect.gen(function* () {
         const x = "https://host/o/x"
 
-        const parentProject = (b: Effect.Success<ReturnType<typeof repoStack>>, others: ReadonlyArray<string> = []) =>
+        const parentProject = (b: Effect.Success<typeof inboundOn>, others: ReadonlyArray<string> = []) =>
           Effect.gen(function* () {
             const parent = yield* tempDirectory("vibest-b-parent-")
             const child = `${parent}/r`
             const rows = [x, ...others].map((remote, i) => ({ path: i === 0 ? child : `${parent}/o${i}`, remote }))
-            const git = yield* b.run(FakeGit)
+            yield* b.project(rows, parent)
 
-            for (const row of rows) yield* git.repository(row.path, { ...REPOSITORY, origin: row.remote })
-            yield* b.db.project.createProject(parent, rows)
-            const call = yield* b.as(randomId(), "aproj")
-
-            const synced = sync(b, call, { repository: x, commit: COMMIT })
-
-            return { parent, child, synced }
+            return { parent, child, synced: b.sync({ repository: x, commit: COMMIT }) }
           })
 
-        const both = yield* repoStack(undefined, {}, x)
+        const both = yield* inboundOn
+        const plain = yield* tempDirectory("vibest-b-plain-")
+        const own = yield* both.project([{ path: plain, remote: x }], plain)
         const ambiguous = yield* parentProject(both, ["https://host/o/y"])
         const several = (yield* ambiguous.synced).refused
-        assert.include(several, `several projects for ${x}: ${both.project} (${both.directory}), `)
+        assert.include(several, `several projects for ${x}: ${own.id} (${plain}), `)
         assert.include(several, `(${ambiguous.parent}); pass --project <id>`)
         assert.lengthOf(both.runs, 0)
 
-        const b = yield* repoStack(undefined, {}, "https://other/o/s")
+        const b = yield* inboundOn
         const only = yield* parentProject(b)
         yield* only.synced
         assert.strictEqual(b.runs.at(-1)!.root, only.parent)
@@ -186,6 +235,26 @@ describe("remote.sessionSync for a project of several repositories", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect(
+    "--project chooses before any matching: an exact URL in another project does not veto the named project that has the repository under another URL",
+    () =>
+      Effect.gen(function* () {
+        const x = "https://host/o/x"
+        const b = yield* inboundOn
+        const other = yield* tempDirectory("vibest-b-other-")
+        yield* b.project([{ path: other, remote: x }], other)
+        const root = yield* tempDirectory("vibest-b-named-")
+        const { id } = yield* b.project([{ path: root, remote: `${x}.git` }], root)
+
+        assert.isUndefined(
+          (yield* b.sync({ repository: x, identity: "host/o/x", commit: COMMIT, project: id })).refused,
+        )
+        assert.strictEqual(b.runs.at(-1)!.root, root)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+})
+
+describe("A sends the project's repositories", () => {
   it.effect(
     "A reads the project folder at each run: a repository cloned beside a running project's checkout is sent, so B lacking it refuses and starts nothing",
     () =>
@@ -239,24 +308,6 @@ describe("remote.sessionSync for a project of several repositories", () => {
         )
         assert.strictEqual(b.runs.at(-1)!.commit, COMMIT)
         assert.isUndefined(b.runs.at(-1)!.folders)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect(
-    "--project chooses before any matching: an exact URL in another project does not veto the named project that has the repository under another URL",
-    () =>
-      Effect.gen(function* () {
-        const x = "https://host/o/x"
-        const b = yield* repoStack(undefined, {}, x)
-        const root = yield* tempDirectory("vibest-b-named-")
-        yield* (yield* b.run(FakeGit)).repository(root, { ...REPOSITORY, origin: `${x}.git` })
-        const project = yield* b.db.project.createProject(root, [{ path: root, remote: `${x}.git` }])
-        const call = yield* b.as(randomId(), "aproj")
-
-        assert.isUndefined(
-          (yield* sync(b, call, { repository: x, identity: "host/o/x", commit: COMMIT, project })).refused,
-        )
-        assert.strictEqual(b.runs.at(-1)!.root, root)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
