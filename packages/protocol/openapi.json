@@ -11,7 +11,8 @@
     "mcp": true,
     "codemode": true,
     "automation": true,
-    "harnessSetup": true
+    "harnessSetup": true,
+    "heapDump": true
   },
   "access": {
     "server.ping": [
@@ -175,7 +176,8 @@
     "watch.subscribe": [
       "user",
       "remote"
-    ]
+    ],
+    "debug.heapDump": "agent"
   },
   "openapi": {
     "openapi": "3.1.0",
@@ -19926,45 +19928,223 @@
           },
           "summary": "Subscribe to live watch stream"
         }
+      },
+      "/api/debug/heap-dump": {
+        "post": {
+          "tags": [
+            "debug"
+          ],
+          "operationId": "debug.heapDump",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller | Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "HeapSnapshotExists | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HeapSnapshotExistsEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "HeapSnapshotUnwritable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HeapSnapshotUnwritableEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Write vibestd's JavaScript heap snapshot in V8's format (Chrome DevTools, Memory, Load) to a new owner-only file and return its path once the file is complete. vibestd answers no request while the snapshot is taken (2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap): agents' tool calls are refused and a turn can be marked lost meanwhile, so take it while agents are idle. The snapshot can hold credentials, prompts and file contents.",
+          "summary": "Write a heap snapshot",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
       }
     },
     "components": {
       "schemas": {
-        "InvalidRequestErrorEncoded": {
+        "NoSuchSessionEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "InvalidRequestError"
+                "NoSuchSession"
               ]
+            },
+            "id": {
+              "type": "string"
             },
             "message": {
               "type": "string"
-            },
-            "kind": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "field": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
             }
           },
           "required": [
             "_tag",
+            "id",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "ForbiddenEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Forbidden"
+              ]
+            },
+            "method": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "method",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "InvalidCallerEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidCaller"
+              ]
+            },
+            "method": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "method",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "HeapSnapshotUnwritableEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HeapSnapshotUnwritable"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "cause": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "path",
+            "cause",
             "message"
           ],
           "additionalProperties": false
@@ -20027,16 +20207,16 @@
           ],
           "additionalProperties": false
         },
-        "NoSuchSessionEncoded": {
+        "HeapSnapshotExistsEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchSession"
+                "HeapSnapshotExists"
               ]
             },
-            "id": {
+            "path": {
               "type": "string"
             },
             "message": {
@@ -20045,7 +20225,46 @@
           },
           "required": [
             "_tag",
-            "id",
+            "path",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "InvalidRequestErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidRequestError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
             "message"
           ],
           "additionalProperties": false
@@ -20065,52 +20284,6 @@
           },
           "required": [
             "_tag",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "InvalidCallerEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "InvalidCaller"
-              ]
-            },
-            "method": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "method",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "ForbiddenEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "Forbidden"
-              ]
-            },
-            "method": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "method",
             "message"
           ],
           "additionalProperties": false
@@ -26366,6 +26539,9 @@
       },
       {
         "name": "watch"
+      },
+      {
+        "name": "debug"
       }
     ]
   }

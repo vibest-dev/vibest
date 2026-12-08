@@ -163,8 +163,6 @@ try {
     }
   }
 
-  const pkgPath = path.join(pluginDir, "package.json")
-  const original = fs.readFileSync(pkgPath, "utf8")
   const { "@vibest/schema": _, ...remainingDeps } = pkg.dependencies
 
   const packed = {
@@ -189,13 +187,12 @@ try {
     peerDependencies: pkg.peerDependencies,
   }
 
-  fs.writeFileSync(pkgPath, `${JSON.stringify(packed, null, 2)}\n`)
+  const staged = path.join(tmpConfigs, "package")
+  fs.cpSync(distDir, path.join(staged, "dist"), { recursive: true, filter: (from) => from !== packsDir })
 
-  try {
-    run(["pnpm", "pack", "--pack-destination", packsDir], pluginDir)
-  } finally {
-    fs.writeFileSync(pkgPath, original)
-  }
+  for (const file of ["README.md", "LICENSE"]) fs.copyFileSync(path.join(pluginDir, file), path.join(staged, file))
+  fs.writeFileSync(path.join(staged, "package.json"), `${JSON.stringify(packed, null, 2)}\n`)
+  run(["pnpm", "pack", "--pack-destination", packsDir], staged)
 } finally {
   fs.rmSync(tmpConfigs, { recursive: true, force: true })
 }

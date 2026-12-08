@@ -64,7 +64,7 @@ build of an earlier commit, packed and installed the way a release is. Its own `
 version (docs/design/distribution.md, Updating from 0.0.2-beta.15 and earlier).
 
 The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
-99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when a ledger migration or a
+99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when an event migration or a
 protocol change lands after it, so the older release is one this version can still take over.
 
 ## U13. Installing a channel
@@ -137,3 +137,10 @@ new version is downloaded once.
 An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
 `npm install -g` of this version and then `vibest update`: it exits 0, vibestd answers with the new version, and the entry
 session and the subagent restart in their panes with their session and conversation and a new harness process.
+
+## U21. A turn that ends before the restart keeps its reply
+
+After `vibest update` replaced vibestd and the agents on the older integration were not restarted (the person answered
+No, or there was no terminal and no `--yes`), an agent on the older integration that ends its turn has its execution
+completed with its reply, readable by its creator; the end is not refused for its older protocol and the execution is not closed as lost. A
+later `vibest update --yes` still restarts that agent in place.

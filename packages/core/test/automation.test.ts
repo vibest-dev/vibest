@@ -22,6 +22,7 @@ import {
   ISSUE_MIGRATION_ID,
   INBOX_STEER_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
+  EVENT_LOG_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -135,8 +136,8 @@ describe("Automation core", () => {
           assert.strictEqual(harness.sent[0]?.message, "Alert! Threshold reached.")
           assert.strictEqual(harness.sent[0]?.request, `aut:${created.id}:3:send`)
 
-          const ledgerEvents = yield* sql<{ type: string }>`SELECT type FROM event`
-          assert.isFalse(ledgerEvents.some((e) => e.type.startsWith("automation.")))
+          const logged = yield* sql<{ type: string }>`SELECT type FROM event`
+          assert.isFalse(logged.some((e) => e.type.startsWith("automation.")))
 
           yield* automation.remove(created.id)
           const remaining = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${created.id}`
@@ -501,7 +502,7 @@ describe("Automation core", () => {
   )
 
   it.effect(
-    "streams MCP SEP-3415 push events, updates event_position with zero ledger writes, skips duplicate eventId, and pauses on truncated:true",
+    "streams MCP SEP-3415 push events, updates event_position with zero event writes, skips duplicate eventId, and pauses on truncated:true",
     () =>
       Effect.gen(function* () {
         const formatValidator = AutomationEventStream.compileSchemaValidator({ type: "string", format: "email" })
@@ -622,8 +623,8 @@ describe("Automation core", () => {
           assert.strictEqual(harness.sent.length, 1)
           assert.strictEqual(harness.sent[0]?.message, "Deploy failed: billing")
 
-          const ledgerEvents = yield* sql<{ type: string }>`SELECT type FROM event`
-          assert.strictEqual(ledgerEvents.length, 0)
+          const logged = yield* sql<{ type: string }>`SELECT type FROM event`
+          assert.strictEqual(logged.length, 0)
 
           yield* Queue.offer(eventQueue, { type: "active", cursor: "cur_3", truncated: true })
           yield* Effect.yieldNow
@@ -683,7 +684,12 @@ describe("Automation core", () => {
               ISSUE_MIGRATION_ID,
               INBOX_STEER_MIGRATION_ID,
               SESSION_CHOICE_MIGRATION_ID,
+              EVENT_LOG_MIGRATION_ID,
             ],
+          )
+          assert.deepStrictEqual(
+            (yield* sql<{ key: string }>`SELECT key FROM kv`).map((row) => row.key),
+            ["event_log"],
           )
 
           const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)

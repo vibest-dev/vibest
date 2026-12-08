@@ -203,7 +203,7 @@ worktree and branch, and its messages stay: `vibest ls --all` lists it as exited
 resumes the same conversation in a new terminal, where the message is answered; a message that arrived before the stop does not wake it. A session with no live process is refused: one that
 still waits to start with `<id> is not running; archive it to cancel the queued start`, one whose harness exited with
 `<id> is not running; a message resumes it`. If its terminal does not close, the stop fails and the session keeps running with its
-execution as it was. The ledger records the process's end as `stopped` and who stopped it. The entry session
+execution as it was. The event log records the process's end as `stopped` and who stopped it. The entry session
 and an archived session are refused. A session on another machine is stopped the same way, by its id alone; the stop fails while that
 machine is not connected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
@@ -226,7 +226,7 @@ model; the session id, worktree, issues, links and inbox stay. vibest checks the
 preflight: an unknown harness or a model the harness does not list is refused at once with a non-zero exit, and nothing
 changes). For a running session it then starts the new harness beside the old one, in the session's own admission slot,
 and waits for it to be ready. If it does not start (it exits, or never becomes ready) the command exits non-zero with
-the reason, the ledger ends the new process as `launch_failed` with that reason, and the old harness keeps running its
+the reason, the event log ends the new process as `launch_failed` with that reason, and the old harness keeps running its
 execution untouched. Once the new harness is ready, one switch records `session.handoff` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the

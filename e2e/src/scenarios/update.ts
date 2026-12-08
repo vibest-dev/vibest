@@ -3,8 +3,9 @@ import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
+import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { ask, holdsSlowMessageModel, piDir } from "../fake-model.ts"
+import { ask, heldModel, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import {
   alive,
   binary,
@@ -17,6 +18,7 @@ import {
   packs,
   paneOf,
   row,
+  rows,
   SESSIONS,
   Skip,
   until,
@@ -500,6 +502,104 @@ const checks: ReadonlyArray<Check> = [
         model.stop()
         await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u12`)
+      }
+    },
+  },
+  {
+    id: "U21",
+    covers: ["D8"],
+    title:
+      "after vibest update without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest update --yes then restarts it",
+    run: async (w, evidence) => {
+      needs("pi", "herdr")
+      const model = heldModel()
+      const root = await workDir(w, "u21-install")
+
+      try {
+        const older = await olderInstall(w, root)
+        const env = { PATH: `${older.bin}:${w.env().PATH}` }
+        const agents = await olderAgents(w, "u21", older.link, env, model.url)
+        const sub = agents.before.sub.id
+
+        const executions = () =>
+          rows<{ id: number; outcome: string | null; reply: string | null }>(
+            w,
+            "SELECT id, outcome, reply FROM execution WHERE session_id = ? ORDER BY id",
+            sub,
+          )
+
+        await until("the subagent's execution held by the model", () => model.held() > 0, 60_000)
+        const kept = await w.vibest(["update"], { cwd: agents.repo, timeoutMs: 300_000 })
+        const said = out(kept)
+        expect(
+          kept.code === 0 && said.includes("vibestd replaced; agents kept running") && !said.includes("Restarting "),
+          `vibest update without --yes: ${kept.code} ${said}`,
+        )
+        const pid = row<{ pid: number | null }>(w, `SELECT s.pid FROM ${SESSIONS} s WHERE s.id = ?`, sub)?.pid
+        expect(pid === agents.before.sub.pid && alive(pid!), `the subagent was restarted: ${pid}`)
+
+        model.release()
+        await until(
+          "the subagent's held execution completed with its reply",
+          () => executions().some((e) => e.outcome === "completed" && (e.reply ?? "").includes("done-zero")),
+          60_000,
+        ).catch(async (e: Error) => {
+          const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
+          throw new Error(`${e.message}; executions ${JSON.stringify(executions())}\nvibestd.log:\n${log.slice(-4000)}`)
+        })
+        expect(
+          executions().every((e) => e.outcome === "completed"),
+          `an execution of the subagent did not complete: ${JSON.stringify(executions())}`,
+        )
+
+        const answered = (await (
+          await fetch("http://vibestd/api/server/requests", {
+            unix: path.join(w.vibestHome, "vibest.sock"),
+            headers: { "vibest-protocol": String(PROTOCOL) },
+          } as RequestInit)
+        ).json()) as Array<{ route: string; status: number; count: number }>
+
+        const ends = answered.filter((r) => r.route === "/api/hook/:harness/execution-end")
+        expect(
+          ends.some((r) => r.status === 204) && ends.every((r) => r.status === 204),
+          `the execution ends were answered: ${JSON.stringify(ends)}`,
+        )
+
+        const yes = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
+        expect(
+          yes.code === 0 && out(yes).includes("Restarting ") && out(yes).includes(sub),
+          `vibest update --yes: ${yes.code} ${out(yes)}`,
+        )
+        await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
+        await until(
+          "the continue notice to the subagent settled",
+          () =>
+            rows<{ status: string }>(
+              w,
+              "SELECT status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest update is done%'",
+              sub,
+            ).every((r) => r.status !== "pending"),
+          30_000,
+        ).catch(() => undefined)
+        await fs.writeFile(
+          path.join(evidence, "u21-continue.json"),
+          JSON.stringify(
+            {
+              executions: executions(),
+              continue: rows(
+                w,
+                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest update is done%'",
+                sub,
+              ),
+            },
+            null,
+            1,
+          ),
+        )
+      } finally {
+        model.stop()
+        await w.stopServer()
+        await dropHerdrSession(w, `${w.herdrSession}-u21`)
       }
     },
   },

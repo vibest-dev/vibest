@@ -20,7 +20,7 @@ appending facts.
   `session.inbox.*`), a `project` (`projectId`: `project.*`), a `machine` (`name`: `machine.*`), and a `remote`
   (`remoteId`: `remote.*`, including `remote.outbox.*`). Which aggregate field a type uses is defined by
   `durable: { aggregate: "<field>", version: 1 }` on `Event.durable`.
-- `kv`: key-value metadata table (holds `ledger`, a UUID created when the file is initialized).
+- `kv`: key-value metadata table (holds `event_log`, a UUID created when the file is initialized).
 - `migration`: the ids of the incremental schema migrations applied to this file.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
@@ -30,7 +30,7 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by a ledger migration at open,
+- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by an event migration at open,
   in the transaction that also rebuilds the read model. Only the projectors and the import
   write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
@@ -244,7 +244,7 @@ manifest round-trips.
 
 ## Database engine and domain stores
 
-- `packages/core/src/database/` holds the pure domain-agnostic SQLite/ledger engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `ledger.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
+- `packages/core/src/database/` holds the pure domain-agnostic SQLite and event log engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `event-log.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
   callers read (`SessionRow`) is built from the read model plus live in-memory state (`SessionLive`). It carries `endedAt`, `parentId`, the current `process`, the `openExecution` (outcome null) and the `lastExecution` (the most recently ended one); a
   session with neither never ran an execution.
 - Writes go through intent methods, one per fact: `startProcess` opens a process, except that it reuses a live process
@@ -279,7 +279,7 @@ manifest round-trips.
    to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest update".
 2. An empty file gets the current schema in one write transaction that checks again under the write lock (so of two
    empty opens at once one installs and the other sees it), with every built-in migration marked applied and a fresh
-   `kv.ledger` UUID.
+   `kv.event_log` UUID.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
    `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it

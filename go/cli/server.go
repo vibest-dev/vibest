@@ -26,6 +26,7 @@ const (
 	stopObserveTimeout                = 15 * time.Second
 	observePollInterval               = 100 * time.Millisecond
 	startPollInterval                 = 200 * time.Millisecond
+	heapDumpTimeout                   = 300 * time.Second
 	agentsRefused                     = "their calls to vibestd will be refused with a message that names vibest update"
 )
 
@@ -65,6 +66,15 @@ func serverCommand() *Command {
 				Name:  "restart",
 				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
 				Run:   serverRestart,
+			},
+			{
+				Name:      "heap-dump",
+				About:     "Write vibestd's JavaScript heap snapshot to a new file and print its path",
+				LongAbout: "Write vibestd's JavaScript heap snapshot in V8's format (open it in Chrome DevTools: Memory, Load) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. Do not run it while agents are working: vibestd answers nothing while the snapshot is taken (about 2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap; 5 to 12 seconds and 2.5 to 3 GB for 250 MB), and meanwhile agents' tool calls are refused, a turn can be marked lost or not started and its reply not collected, a message being delivered can fail, and this machine's links to other machines can drop and reconnect. The files are large and nothing deletes them: delete them yourself when done.",
+				Args: []*Arg{
+					{ID: "file", Help: "The snapshot file; a relative path is taken from this directory. It must not exist yet", ValueName: "FILE"},
+				},
+				Run: serverHeapDump,
 			},
 		},
 	}
@@ -188,6 +198,40 @@ func restartServer(target serverTarget) error {
 		return errors.New("ReplaceFailed: " + failed.message + next)
 	}
 	return restartAgents(Version, false, restartForServer, uint32(os.Getpid()))
+}
+
+func serverHeapDump(m *Matches) int {
+	return exitWith(heapDump(m.Optional("file")))
+}
+
+func heapDump(file *string) error {
+	caller, ok := callerFromEnv()
+	if !ok {
+		return errors.New("current directory: unavailable")
+	}
+	var request api.DebugHeapDumpRequest
+	if file != nil {
+		path, err := filepath.Abs(*file)
+		if err != nil {
+			return fmt.Errorf("%s: %w", *file, err)
+		}
+		request.Path = &path
+	}
+	socket := socketPath()
+	client := api.UnixWithHeaders(socket, caller.apiHeaders()).WithTimeout(heapDumpTimeout)
+	ping, err := client.Ping()
+	if err != nil {
+		return errors.New("vibestd is not running on " + socket)
+	}
+	if !pingHasCapability(ping, api.CapabilityHeapDump) {
+		return errors.New(described(ping) + " cannot write a heap snapshot; run vibest server restart to replace it with this vibest")
+	}
+	var reply api.DebugHeapDumpResponse
+	if err := client.PostJSON(api.EndpointDebugHeapDump.Path, request, &reply); err != nil {
+		return errors.New(apiErrorLine(err))
+	}
+	WriteStdoutLine(reply.Path)
+	return nil
 }
 
 func probeVersionDisplay(argv []string) string {

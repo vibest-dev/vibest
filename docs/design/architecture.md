@@ -167,7 +167,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `plugin`                 | The plugin authoring API, as an Effect plugin (`effect/`) or a Promise plugin (`promise/`).                                                                                                                                                                                                                                                                                                              |
 | `protocol`               | The single `HttpApi` (`effect/http-api` in `api.ts` and `groups/<domain>.ts`), caller and peer headers, tagged errors, the OpenAPI contract in `openapi.json`.                                                                                                                                                                                                                                           |
 | `client`                 | The Effect `HttpApiClient` with the per-command preflight and auto-start, the Unix HTTP connector (`unix-http.node.ts`), the release lookup (`release.ts`).                                                                                                                                                                                                                                              |
-| `core`                   | The agent engine: persistence and the ledger, the Bus, sessions and their executions, the inbox, the plugin host, harness, runtime and agent catalogs.                                                                                                                                                                                                                                                   |
+| `core`                   | The agent engine: persistence and the event log, the Bus, sessions and their executions, the inbox, the plugin host, harness, runtime and agent catalogs.                                                                                                                                                                                                                                                |
 | `server`                 | vibestd: the `HttpApi` handlers (`handlers/<domain>.ts`), admission, the service graph roots (`services.ts`, `app.ts`), the Unix socket and loopback UI listeners, other machines (`machine/`), the hourly update check (`update-check.ts`).                                                                                                                                                             |
 | `platform-bun`           | The Bun platform of the binary (`bun.ts`: vibestd `Host` and its `replacements`; `plugin-source.ts`). `packages/cli` maps `#platform` to it.                                                                                                                                                                                                                                                             |
 | `plugin-builtins`        | The builtin plugins in load order (`pre`): the agent definitions, the Pi and Claude harnesses, the hc and herdr runtimes, runtime choice, `vibest.harness-default`, `vibest.agent-files`.                                                                                                                                                                                                                |
@@ -198,7 +198,7 @@ folder of the same name, and the facade re-exports its own domain's names; a one
 
 | Where                                                                    | Holds                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `database/`                                                              | Pure domain-agnostic storage engine: `database.ts` (`Database.Service` + `0o600` POSIX hardening), `schema.sql.ts`, `rows.ts`, `ledger.ts`, `migration.ts` + `migration/`                                                            |
+| `database/`                                                              | Pure domain-agnostic storage engine: `database.ts` (`Database.Service` + `0o600` POSIX hardening), `schema.sql.ts`, `rows.ts`, `event-log.ts`, `migration.ts` + `migration/`                                                         |
 | `project.ts` + `project/`                                                | Projects: `ProjectStore` (`sql.ts`, `store.ts`), `projector.ts`, `create.ts`, `clone.ts`, `activity.ts`, `identity.ts`, `repository-url.ts`                                                                                          |
 | `session.ts` + `session/`                                                | Sessions: `SessionStore` (`sql.ts`, `sql-reads.ts`, `sql-edges.ts`, `store.ts`), `projector.ts`, launcher, executions, delivery, sends, exits, archive, release, update, entry, reconcile, locks, live state, replies, system-prompt |
 | `dispatch/`                                                              | Dispatch: `dispatch.ts`, `admission.ts`, `start.ts`, `handoff.ts`, `handoff-input.ts`, `handoff-port.ts`, `remote-port.ts` (§3.2)                                                                                                    |
@@ -712,10 +712,10 @@ Rule state lives in `storage` and decisions are idempotent, because decision hoo
 - Today there is only vibestd scope: plugins and catalogs are the same for every Project. Tags exist in
   `LayerNode` and are not declared until a project scope is built.
 
-| Scope                   | Lives                                                               | Holds                                                                                                                                                        |
-| ----------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **server**              | once per vibestd                                                    | the database and its ledger, the Bus, projects, machines, sessions and their executions, the inbox, the plugin host, the harness, runtime and agent catalogs |
-| **project** (not built) | one compiled graph per Project, in a `LayerMap` keyed by Project id | the plugin registry and supervisor, the agent, harness and runtime catalogs, for that project's sessions                                                     |
+| Scope                   | Lives                                                               | Holds                                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **server**              | once per vibestd                                                    | the database and its event log, the Bus, projects, machines, sessions and their executions, the inbox, the plugin host, the harness, runtime and agent catalogs |
+| **project** (not built) | one compiled graph per Project, in a `LayerMap` keyed by Project id | the plugin registry and supervisor, the agent, harness and runtime catalogs, for that project's sessions                                                        |
 
 ## 6. Persistence and events
 
@@ -793,14 +793,14 @@ transform.
 | `runtime`      | `transform`          | `RuntimeDefinition`s by `id`, each with its optional `caller` (§10) |
 | `harness`      | `transform`          | `HarnessDefinition`s by `id` (§8)                                   |
 | `subscription` | `report`             | one `(harness, provider)` row's limits                              |
-| `event`        | `subscribe`          | — (observes the ledger's facts)                                     |
+| `event`        | `subscribe`          | — (observes the event log's facts)                                  |
 
 Domains such as workspaces, definitions, commands, skills, plugin RPC and storage are planned and not part of the API
 yet.
 
-**Observing facts.** `ctx.event.subscribe({ types? })` is a `Stream` of the ledger's public facts (`PublicFact` from
+**Observing facts.** `ctx.event.subscribe({ types? })` is a `Stream` of the event log's public facts (`PublicFact` from
 `@vibest/schema/event`: `seq`, `at`, `type`, `projectId?`, `sessionId?`, `data`), taken from the post-commit `Bus`.
-It replaces the earlier rule that plugins never read the ledger: a plugin observes public domain facts (`PublicCatalog`), while `process.*`, internal bookkeeping/transport facts, and runtime signals are filtered out, and it still gets no SQL, no
+It replaces the earlier rule that plugins never read the event log: a plugin observes public domain facts (`PublicCatalog`), while `process.*`, internal bookkeeping/transport facts, and runtime signals are filtered out, and it still gets no SQL, no
 `Bus.publish` and no projector of its own.
 `types` omitted or empty means every fact; an unknown type is logged once per call and ignored, and a non-empty list
 of only unknown types is a stream that never emits. Delivery: this machine only, only after the commit, live from the
@@ -910,7 +910,7 @@ default 30): it stops each subagent of a creator on this machine idle that long 
 | decider  | `hook`: core asks, waits up to 5 s, and uses the answer                | `session.start.before` routing, `agent.fail` moves |
 | reaction | `event.subscribe` plus `session.list`/`get`/`send`/`stop`; nobody asks | `vibest.report-reminder`, `vibest.idle-stop`       |
 
-1. Only core writes the ledger, through its commands. A plugin changes state only through what the context offers;
+1. Only core writes the event log, through its commands. A plugin changes state only through what the context offers;
    a plugin send is recorded with the plugin as its sender (`{ type: "plugin", plugin }`), filled in by vibestd, never chosen by the
    plugin.
 2. An extension holds no authoritative memory. `event.subscribe` is live and best effort (no cursor, no durable
@@ -955,7 +955,7 @@ export default Plugin.define({
 `vibest.json` keys: `plugins`, `concurrency`, `cloneDirectory`, `defaultRuntime` (the CLI's runtime for a `vibest` from a
 plain terminal, runtime-port §4) and `defaultHarness` (read by `vibest.harness-default`). `vibest onboard` and the
 plain-terminal onboarding write the last two, keeping the other keys; a file with comments is never rewritten. Machines are not configuration: `vibest machine add` and `vibest machine rm`
-record them in the ledger (`machine.added`, `machine.removed`). There are no agent definitions and no user skills to
+record them in the event log (`machine.added`, `machine.removed`). There are no agent definitions and no user skills to
 configure (skills are builtin, §4.2).
 
 ## 8. Harness adapters
@@ -1319,7 +1319,7 @@ npm in its prefix. Its own entries:
 ~/.vibest/                   (VIBEST_HOME overrides)
   vibest.json                the plugin list and defaults (§7); only the CLI's onboarding writes it
   plugins/                   plugin files and directories (§7), read only
-  vibest.db                  the ledger and read model (with its -wal and -shm files)
+  vibest.db                  the event log and read model (with its -wal and -shm files)
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)

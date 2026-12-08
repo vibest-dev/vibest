@@ -78,6 +78,18 @@ export class WrongInstance extends Schema.TaggedError<WrongInstance>()(
   }
 }
 
+export class HeapSnapshotExists extends Schema.TaggedError<HeapSnapshotExists>()(
+  "HeapSnapshotExists",
+  { path: Schema.String, message: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+export class HeapSnapshotUnwritable extends Schema.TaggedError<HeapSnapshotUnwritable>()(
+  "HeapSnapshotUnwritable",
+  { path: Schema.String, cause: Schema.String, message: Schema.String },
+  { httpApiStatus: 422 },
+) {}
+
 export class WatchLagged extends Schema.TaggedError<WatchLagged>()(
   "WatchLagged",
   { message: Schema.String },
