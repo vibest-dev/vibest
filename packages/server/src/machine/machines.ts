@@ -416,16 +416,17 @@ const make = Effect.gen(function* () {
           }),
         )
 
+      const kept = (message: string) => Effect.fail(new MachineRejected({ machine: name, message, defect: true }))
+
+      const unread = (message: string) =>
+        kept(`${name} answered and this vibestd could not read the answer (${message}); it is sent again later`)
+
       const answered = (e: HttpClientError.HttpClientError, status: number) =>
         status >= 500
-          ? Effect.fail(
-              new MachineRejected({
-                machine: name,
-                message: `${name} failed on it (${e.message}); its vibestd log says why`,
-                defect: true,
-              }),
-            )
-          : rejected(e.message)
+          ? kept(`${name} failed on it (${e.message}); its vibestd log says why`)
+          : status >= 400
+            ? rejected(e.message)
+            : unread(e.message)
 
       const recover =
         (lost: (reason: string) => string) =>
@@ -436,7 +437,7 @@ const make = Effect.gen(function* () {
                 e.response === undefined
                   ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason)))
                   : answered(e, e.response.status),
-              SchemaError: (e) => rejected(e.message),
+              SchemaError: (e) => unread(e.message),
               Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
               SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
               InvalidRequestError: (e) => rejected(e.message),

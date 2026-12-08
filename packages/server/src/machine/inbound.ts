@@ -371,7 +371,13 @@ const make = Effect.gen(function* () {
       const keep = new Set(kept)
 
       for (const id of yield* sessionStore.replicasFrom(remote))
-        if (!keep.has(id)) yield* sessions.archive(id).pipe(Effect.ignore)
+        if (!keep.has(id))
+          yield* sessions.archive(id).pipe(
+            Effect.ignore,
+            Effect.catchDefect((defect) =>
+              Effect.logWarning(`could not archive session ${id}, which ${remote} no longer keeps: ${String(defect)}`),
+            ),
+          )
     }),
 
     outbox: (remote: string): Stream.Stream<OutboxItem> =>
