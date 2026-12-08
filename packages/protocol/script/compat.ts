@@ -92,6 +92,7 @@ interface Walk {
 
 const REFUSED = "a caller that sends it is refused"
 const REMOVED = "endpoint removed or renamed"
+const ADDED = "new endpoint"
 const MISSING = "a reader that expects it fails"
 
 const note = (walk: Walk, where: string, change: string, why = "", newOptionalField = false): void => {
@@ -539,7 +540,7 @@ export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> =
   }
 
   for (const [endpoint, { route }] of after)
-    if (!before.has(endpoint)) note({ endpoint, old, next, found, seen: new Set() }, route, "new endpoint")
+    if (!before.has(endpoint)) note({ endpoint, old, next, found, seen: new Set() }, route, ADDED)
 
   return found
 }
@@ -549,7 +550,8 @@ export interface Verdict {
   readonly fails: boolean
 }
 
-const forbidden = (finding: Finding) => STABLE_CALLS.has(finding.endpoint) && !finding.newOptionalField
+const forbidden = (finding: Finding) =>
+  STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField
 
 const remote = (contract: Contract, endpoint: string) => kinds(contract.access?.[endpoint]).includes("remote")
 
@@ -588,7 +590,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
     )
 
   const verdict = findings.some(forbidden)
-    ? "FAIL: daemon.ping and daemon.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
+    ? "FAIL: server.ping and server.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
     : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
       : fails
@@ -600,7 +602,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
             : "PASS."
 
   return [
-    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: daemon.ping or daemon.stop; [remote]: remote-callable.`,
+    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: server.ping or server.stop; [remote]: remote-callable.`,
     ...lines,
     "",
     verdict,

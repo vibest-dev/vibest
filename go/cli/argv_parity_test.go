@@ -28,7 +28,7 @@ type route struct {
 }
 
 var parityRoutes = []route{
-	{"GET", "/api/daemon/ping", `PING`},
+	{"GET", "/api/server/ping", `PING`},
 	{"GET", "/api/project/locate", `LOCATE`},
 	{"GET", "/api/session", `{"data":[{"id":"ses_1","name":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
 	{"GET", "/api/session/ses_pane/peek", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
@@ -185,7 +185,7 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 	s.mu.Lock()
 	s.seen = append(s.seen, [3]string{request.Method, request.Route, request.Body})
 	s.mu.Unlock()
-	if request.Route == "/api/daemon/ping" && *failures > 0 {
+	if request.Route == "/api/server/ping" && *failures > 0 {
 		*failures--
 		_ = testkit.WriteJSONResponse(conn, pingStatus, pingBody)
 		return

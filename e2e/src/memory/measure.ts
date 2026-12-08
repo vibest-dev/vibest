@@ -128,7 +128,7 @@ export const settle = async (w: World, cwd: string, ms = 2_000) => {
 
 export const watcher = async (w: World, repo: string) => {
   let events = 0
-  const ping = (await vibestd(w, repo, "GET", "/api/daemon/ping")).result as { protocol: number }
+  const ping = (await vibestd(w, repo, "GET", "/api/server/ping")).result as { protocol: number }
   const located = await vibestd(w, repo, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`)
   const { projectId } = located.result as { projectId: string }
 

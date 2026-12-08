@@ -51,7 +51,7 @@ describe("vibest.sock legacy and edge cases", () => {
               () =>
                 new Promise<http.Server>((resolve) => {
                   const listening = http.createServer((req, res) => {
-                    if (req.method === "GET" && req.url === "/api/daemon/ping") {
+                    if (req.method === "GET" && req.url === "/api/server/ping") {
                       const body = JSON.stringify(result)
                       res.writeHead(200, {
                         "content-type": "application/json",

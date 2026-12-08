@@ -58,8 +58,6 @@ var EndpointCodemodeExecute = Endpoint{ID: "codemode.execute", Method: "POST", P
 var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path: "/api/credential", SSE: false}
 var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialID}", SSE: false}
 var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialID}/activate", SSE: false}
-var EndpointDaemonPing = Endpoint{ID: "daemon.ping", Method: "GET", Path: "/api/daemon/ping", SSE: false}
-var EndpointDaemonStop = Endpoint{ID: "daemon.stop", Method: "POST", Path: "/api/daemon/stop", SSE: false}
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
@@ -127,7 +125,9 @@ var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/se
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{name}", SSE: false}
 var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{name}/value", SSE: false}
 var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false}
+var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false}
 var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false}
+var EndpointServerStop = Endpoint{ID: "server.stop", Method: "POST", Path: "/api/server/stop", SSE: false}
 var EndpointSessionList = Endpoint{ID: "session.list", Method: "GET", Path: "/api/session", SSE: false}
 var EndpointSessionAttach = Endpoint{ID: "session.attach", Method: "POST", Path: "/api/session/attach", SSE: false}
 var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "/api/session/claim", SSE: false}
@@ -169,8 +169,6 @@ var AllEndpoints = []Endpoint{
 	EndpointCredentialList,
 	EndpointCredentialRemove,
 	EndpointCredentialActivate,
-	EndpointDaemonPing,
-	EndpointDaemonStop,
 	EndpointDebugHeapDump,
 	EndpointEventSubscribe,
 	EndpointExperimentalGenerateDecisions,
@@ -238,7 +236,9 @@ var AllEndpoints = []Endpoint{
 	EndpointSecretRemove,
 	EndpointSecretReveal,
 	EndpointServerConcurrency,
+	EndpointServerPing,
 	EndpointServerRequests,
+	EndpointServerStop,
 	EndpointSessionList,
 	EndpointSessionAttach,
 	EndpointSessionClaim,
@@ -1187,45 +1187,6 @@ func (v CredentialSummary) MarshalJSON() ([]byte, error) {
 }
 
 func (v *CredentialSummary) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonBusyEncodedBlockersItem struct {
-	Id     string `json:"id"`
-	Reason string `json:"reason"`
-}
-
-func (v DaemonBusyEncodedBlockersItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonBusyEncodedBlockersItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonBusyEncoded struct {
-	Tag      string                          `json:"_tag"`
-	Blockers []DaemonBusyEncodedBlockersItem `json:"blockers"`
-}
-
-func (v DaemonBusyEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonBusyEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonStoppingEncoded struct {
-	Tag    string `json:"_tag"`
-	Method string `json:"method"`
-}
-
-func (v DaemonStoppingEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonStoppingEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4502,6 +4463,45 @@ func (v *SecretNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ServerBusyEncodedBlockersItem struct {
+	Id     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+func (v ServerBusyEncodedBlockersItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerBusyEncodedBlockersItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerBusyEncoded struct {
+	Tag      string                          `json:"_tag"`
+	Blockers []ServerBusyEncodedBlockersItem `json:"blockers"`
+}
+
+func (v ServerBusyEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerBusyEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerStoppingEncoded struct {
+	Tag    string `json:"_tag"`
+	Method string `json:"method"`
+}
+
+func (v ServerStoppingEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerStoppingEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ServiceUnavailableErrorEncoded struct {
 	Tag     string  `json:"_tag"`
 	Message string  `json:"message"`
@@ -5109,99 +5109,6 @@ func (v CredentialListResponse) MarshalJSON() ([]byte, error) {
 }
 
 func (v *CredentialListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonPingResponseMachineKind string
-
-const DaemonPingResponseMachineKindServer DaemonPingResponseMachineKind = "server"
-const DaemonPingResponseMachineKindCloud DaemonPingResponseMachineKind = "cloud"
-const DaemonPingResponseMachineKindLinux DaemonPingResponseMachineKind = "linux"
-const DaemonPingResponseMachineKindDesktop DaemonPingResponseMachineKind = "desktop"
-const DaemonPingResponseMachineKindLaptop DaemonPingResponseMachineKind = "laptop"
-const DaemonPingResponseMachineKindMacMini DaemonPingResponseMachineKind = "mac-mini"
-const DaemonPingResponseMachineKindMacStudio DaemonPingResponseMachineKind = "mac-studio"
-
-func (v DaemonPingResponseMachineKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "DaemonPingResponseMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *DaemonPingResponseMachineKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonPingResponseRuntimesItem struct {
-	Kind   string  `json:"kind"`
-	Status string  `json:"status"`
-	Reason *string `json:"reason,omitzero"`
-}
-
-func (v DaemonPingResponseRuntimesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonPingResponseRuntimesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonPingResponseUpdate struct {
-	Checked  *Float  `json:"checked" vibest:"nullable"`
-	Latest   *string `json:"latest" vibest:"nullable"`
-	Checking bool    `json:"checking"`
-}
-
-func (v DaemonPingResponseUpdate) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonPingResponseUpdate) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonPingResponse struct {
-	Protocol     *Float                           `json:"protocol,omitzero"`
-	Version      string                           `json:"version"`
-	MachineKind  *DaemonPingResponseMachineKind   `json:"machineKind,omitzero"`
-	Runtimes     []DaemonPingResponseRuntimesItem `json:"runtimes,omitzero"`
-	Update       *DaemonPingResponseUpdate        `json:"update,omitzero"`
-	Pid          *Float                           `json:"pid,omitzero"`
-	Instance     *string                          `json:"instance,omitzero"`
-	Command      []string                         `json:"command,omitzero"`
-	StartedAt    *Float                           `json:"startedAt,omitzero"`
-	Capabilities map[string]bool                  `json:"capabilities,omitzero"`
-	Generation   *Float                           `json:"generation,omitzero"`
-	Remote       []string                         `json:"remote,omitzero"`
-}
-
-func (v DaemonPingResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonPingResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonStopRequest struct {
-	Instance string `json:"instance"`
-}
-
-func (v DaemonStopRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonStopRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DaemonStopResponse struct {
-	Instance string `json:"instance"`
-}
-
-func (v DaemonStopResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *DaemonStopResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7060,6 +6967,75 @@ func (v *ServerConcurrencyResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ServerPingResponseMachineKind string
+
+const ServerPingResponseMachineKindServer ServerPingResponseMachineKind = "server"
+const ServerPingResponseMachineKindCloud ServerPingResponseMachineKind = "cloud"
+const ServerPingResponseMachineKindLinux ServerPingResponseMachineKind = "linux"
+const ServerPingResponseMachineKindDesktop ServerPingResponseMachineKind = "desktop"
+const ServerPingResponseMachineKindLaptop ServerPingResponseMachineKind = "laptop"
+const ServerPingResponseMachineKindMacMini ServerPingResponseMachineKind = "mac-mini"
+const ServerPingResponseMachineKindMacStudio ServerPingResponseMachineKind = "mac-studio"
+
+func (v ServerPingResponseMachineKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ServerPingResponseMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+}
+
+func (v *ServerPingResponseMachineKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerPingResponseRuntimesItem struct {
+	Kind   string  `json:"kind"`
+	Status string  `json:"status"`
+	Reason *string `json:"reason,omitzero"`
+}
+
+func (v ServerPingResponseRuntimesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerPingResponseRuntimesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerPingResponseUpdate struct {
+	Checked  *Float  `json:"checked" vibest:"nullable"`
+	Latest   *string `json:"latest" vibest:"nullable"`
+	Checking bool    `json:"checking"`
+}
+
+func (v ServerPingResponseUpdate) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerPingResponseUpdate) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerPingResponse struct {
+	Protocol     *Float                           `json:"protocol,omitzero"`
+	Version      string                           `json:"version"`
+	MachineKind  *ServerPingResponseMachineKind   `json:"machineKind,omitzero"`
+	Runtimes     []ServerPingResponseRuntimesItem `json:"runtimes,omitzero"`
+	Update       *ServerPingResponseUpdate        `json:"update,omitzero"`
+	Pid          *Float                           `json:"pid,omitzero"`
+	Instance     *string                          `json:"instance,omitzero"`
+	Command      []string                         `json:"command,omitzero"`
+	StartedAt    *Float                           `json:"startedAt,omitzero"`
+	Capabilities map[string]bool                  `json:"capabilities,omitzero"`
+	Generation   *Float                           `json:"generation,omitzero"`
+	Remote       []string                         `json:"remote,omitzero"`
+}
+
+func (v ServerPingResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerPingResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ServerRequestsResponseItem struct {
 	Method string `json:"method"`
 	Route  string `json:"route"`
@@ -7076,6 +7052,30 @@ func (v *ServerRequestsResponseItem) UnmarshalJSON(data []byte) error {
 }
 
 type ServerRequestsResponse = []ServerRequestsResponseItem
+
+type ServerStopRequest struct {
+	Instance string `json:"instance"`
+}
+
+func (v ServerStopRequest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerStopRequest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerStopResponse struct {
+	Instance string `json:"instance"`
+}
+
+func (v ServerStopResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerStopResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
 
 type SessionListQueryStopped string
 

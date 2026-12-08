@@ -9,7 +9,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { type Runtime } from "@vibest/plugin/effect"
 import { Host } from "@vibest/plugin/host"
-import type { DaemonStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
+import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import {
   AlreadyAdded,
@@ -135,7 +135,7 @@ type LineError =
   | Sse.SseError
   | InvalidRequestError
   | ProtocolRejected
-  | DaemonStopping
+  | ServerStopping
   | InvalidCaller
   | MachineDown
 
@@ -146,7 +146,7 @@ const LINE_TAGS: Record<LineError["_tag"], true> = {
   SseError: true,
   InvalidRequestError: true,
   ProtocolRejected: true,
-  DaemonStopping: true,
+  ServerStopping: true,
   InvalidCaller: true,
   MachineDown: true,
 }
@@ -412,7 +412,7 @@ const make = Effect.gen(function* () {
               MachineDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),
-              DaemonStopping: (e) => unavailable(`${name}: ${e.message}`),
+              ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
               InvalidCaller: (e) => unavailable(`${name}: ${e.message}`),
             }),
           )
@@ -460,7 +460,7 @@ const make = Effect.gen(function* () {
       )
 
       const failed = (e: { readonly message: string }) => new MachineDown({ message: e.message })
-      const ping = yield* opening(client["server.server"]["daemon.ping"]()).pipe(Effect.mapError(failed))
+      const ping = yield* opening(client["server.server"]["server.ping"]()).pipe(Effect.mapError(failed))
 
       if (ping.generation !== GENERATION)
         return yield* new MachineDown({

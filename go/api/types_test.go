@@ -33,9 +33,9 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"bogus","value":true}`, ""},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":null}`, ""},
 		{"AttentionInfo", func() any { return new(AttentionInfo) }, `{"id":"a","projectId":"p","summary":"s","createdAt":5}`, ""},
-		{"DaemonStopRequest", func() any { return new(DaemonStopRequest) }, `{"instance":"i"}`, `{"instance":"i"}`},
-		{"DaemonStopRequest", func() any { return new(DaemonStopRequest) }, `{"instance":null}`, ""},
-		{"DaemonStopRequest", func() any { return new(DaemonStopRequest) }, `[1]`, ""},
+		{"ServerStopRequest", func() any { return new(ServerStopRequest) }, `{"instance":"i"}`, `{"instance":"i"}`},
+		{"ServerStopRequest", func() any { return new(ServerStopRequest) }, `{"instance":null}`, ""},
+		{"ServerStopRequest", func() any { return new(ServerStopRequest) }, `[1]`, ""},
 	}
 	for _, c := range cases {
 		target := c.target()
@@ -112,7 +112,7 @@ func TestEndpointsMetadata(t *testing.T) {
 		path   string
 		sse    bool
 	}{
-		{"daemon.ping", "GET", "/api/daemon/ping", false},
+		{"server.ping", "GET", "/api/server/ping", false},
 		{"event.subscribe", "GET", "/api/event", true},
 		{"watch.subscribe", "GET", "/api/watch", true},
 		{"project.clone", "POST", "/api/project/clone", true},
@@ -123,7 +123,7 @@ func TestEndpointsMetadata(t *testing.T) {
 			t.Errorf("%s: %+v", c.id, got)
 		}
 	}
-	if EndpointDaemonPing != byID["daemon.ping"] || EndpointEventSubscribe != byID["event.subscribe"] {
+	if EndpointServerPing != byID["server.ping"] || EndpointEventSubscribe != byID["event.subscribe"] {
 		t.Fatal("named endpoints differ from AllEndpoints")
 	}
 }

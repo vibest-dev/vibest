@@ -172,7 +172,7 @@ const checks: ReadonlyArray<Check> = [
         await exitsAtDeadline(w, pid, async () => {
           const reply = await raw(w, {
             method: "POST",
-            path: "/api/daemon/stop",
+            path: "/api/server/stop",
             headers: {
               "content-type": "application/json",
               "vibest-protocol": String(PROTOCOL),
@@ -181,7 +181,7 @@ const checks: ReadonlyArray<Check> = [
             body: JSON.stringify({ instance: info.instance }),
           })
 
-          expect(reply.status === 200, `daemon.stop was refused: ${JSON.stringify(reply)}`)
+          expect(reply.status === 200, `server.stop was refused: ${JSON.stringify(reply)}`)
         })
       }
 
@@ -302,7 +302,7 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["status"])
       const doctor = await w.vibest(["doctor"])
       const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
-      expect(/\d+ {2}GET \/api\/daemon\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
+      expect(/\d+ {2}GET \/api\/server\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
     },
   },
   {

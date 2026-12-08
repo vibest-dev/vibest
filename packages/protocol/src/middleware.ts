@@ -2,7 +2,7 @@ import { NoSuchSession } from "@vibest/schema/session"
 import { Context } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
-import { DaemonStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
+import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
 
 export type CallerIdentity =
   | { readonly _tag: "Cli"; readonly projectId?: string }
@@ -58,7 +58,7 @@ export class RemoteCallsMiddleware extends HttpApiMiddleware.Service<RemoteCalls
 export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMiddleware>()(
   "vibest/AdmissionMiddleware",
   {
-    error: [DaemonStopping],
+    error: [ServerStopping],
   },
 ) {}
 

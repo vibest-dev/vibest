@@ -92,7 +92,7 @@ const validSkillDigest = ${JSON.stringify(VALID_SKILL_DIGEST)}`,
 
 describe("vibestd /api/mcp endpoints", () => {
   it.effect(
-    "exposes mcp capability on daemon.ping and serves full MCP lifecycle, search, call truncation, events, and skill sync",
+    "exposes mcp capability on server.ping and serves full MCP lifecycle, search, call truncation, events, and skill sync",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
@@ -104,7 +104,7 @@ describe("vibestd /api/mcp endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, workDir)
 
-          const ping = yield* rawClient["server.server"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.mcp, true)
 
           const added = yield* client["server.mcp"]["mcp.add"]({

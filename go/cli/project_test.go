@@ -16,7 +16,7 @@ import (
 func (h *harness) configCall(t *testing.T, args []string, status, body string) (outcome, testkit.Request) {
 	t.Helper()
 	out, requests := h.mockScript(t, args, ok200(pingWith("0.0.1", `"projectClone":true`)), reply(status, body))
-	if len(requests) != 2 || requests[0].Route != "/api/daemon/ping" {
+	if len(requests) != 2 || requests[0].Route != "/api/server/ping" {
 		t.Fatalf("want ping then one request, got %+v", requests)
 	}
 	return out, requests[1]
@@ -137,7 +137,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	h := newHarness(t, false)
 	cloneServer := func(sse string) chan []testkit.Request {
 		return configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
-			if request.Route == "/api/daemon/ping" {
+			if request.Route == "/api/server/ping" {
 				return "200 OK", "application/json", pingWith("0.0.1", `"projectClone":true`)
 			}
 			return "200 OK", "text/event-stream", sse

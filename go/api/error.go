@@ -122,10 +122,10 @@ func FormatTaggedErrorMessage(tag string, object *sock.Object) (string, bool) {
 		return formatWith(object, "ref", "no attention item %s in this project")
 	case "NoSuchProject":
 		return formatWith(object, "project", "no project %s on this machine; run vibest in its folder to start one")
-	case "DaemonStopping":
+	case "ServerStopping":
 		return formatWith(object, "method", "vibestd is stopping to be replaced; %s was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)")
-	case "DaemonBusy":
-		return formatDaemonBusy(object)
+	case "ServerBusy":
+		return formatServerBusy(object)
 	case "WrongInstance":
 		expected, ok := stringField(object, "expected")
 		if !ok {
@@ -194,7 +194,7 @@ func FormatTaggedErrorMessage(tag string, object *sock.Object) (string, bool) {
 	return message, true
 }
 
-func formatDaemonBusy(object *sock.Object) (string, bool) {
+func formatServerBusy(object *sock.Object) (string, bool) {
 	blockers, ok := arrayField(object, "blockers")
 	if !ok {
 		return "", false

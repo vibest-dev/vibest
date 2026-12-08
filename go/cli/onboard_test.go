@@ -349,7 +349,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			mu.Unlock()
 			body := "{}"
 			switch request.Route {
-			case "/api/daemon/ping":
+			case "/api/server/ping":
 				body = `{"protocol":` + sock.Protocol + `,"version":"` + Version + `"}`
 			case "/api/harness":
 				body = `{"data":[]}`
@@ -372,7 +372,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 	mu.Lock()
 	recorded := append([]testkit.Request(nil), seen...)
 	mu.Unlock()
-	if len(recorded) != 2 || recorded[0].Route != "/api/daemon/ping" || recorded[1].Route != "/api/harness" {
+	if len(recorded) != 2 || recorded[0].Route != "/api/server/ping" || recorded[1].Route != "/api/harness" {
 		t.Fatalf("%+v", recorded)
 	}
 	if _, ok := recorded[0].Headers["vibest-protocol"]; !ok {

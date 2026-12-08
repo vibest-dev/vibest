@@ -168,14 +168,14 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	path, listener := listen(t)
 	done := serve(t, listener, 3, func(conn net.Conn, request capturedRequest) {
 		switch request.method + " " + request.target {
-		case "GET /api/daemon/ping":
-			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":29,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
-		case "POST /api/daemon/stop":
-			var parsed DaemonStopRequest
+		case "GET /api/server/ping":
+			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":30,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
+		case "POST /api/server/stop":
+			var parsed ServerStopRequest
 			if err := decodeInto(request.body, &parsed); err != nil {
 				panic(err)
 			}
-			io.WriteString(conn, jsonResponse("200 OK", sock.JSON(DaemonStopResponse{Instance: parsed.Instance})))
+			io.WriteString(conn, jsonResponse("200 OK", sock.JSON(ServerStopResponse{Instance: parsed.Instance})))
 		case "GET /api/session/raw-order":
 			io.WriteString(conn, jsonResponse("200 OK", `{"z":1,"a":2,"m":3}`))
 		}
@@ -191,8 +191,8 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	if *ping.Protocol != Float(sock.ProtocolNumber()) || ping.Version != "0.0.2-dev" || *ping.Instance != "inst_a" {
 		t.Fatalf("ping %+v", ping)
 	}
-	var stop DaemonStopResponse
-	if err := client.PostJSON(EndpointDaemonStop.Path, DaemonStopRequest{Instance: "inst_a"}, &stop); err != nil || stop.Instance != "inst_a" {
+	var stop ServerStopResponse
+	if err := client.PostJSON(EndpointServerStop.Path, ServerStopRequest{Instance: "inst_a"}, &stop); err != nil || stop.Instance != "inst_a" {
 		t.Fatalf("stop %+v %v", stop, err)
 	}
 	var raw any
@@ -228,7 +228,7 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		{"404 Not Found", `{"_tag":"NoSuchSession","id":"ses_missing","message":"no session ses_missing"}`},
 		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`},
 		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
-		{"409 Conflict", `{"_tag":"DaemonBusy","blockers":[{"id":"ses_1","reason":"running"}]}`},
+		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}]}`},
 		{"426 Upgrade Required", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
 		{"500 Internal Server Error", `{"message":"boom"}`},
 	}
@@ -246,7 +246,7 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		{404, "NoSuchSession: no session ses_missing", false},
 		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id", false},
 		{409, "ProtocolRejected: mismatch", true},
-		{409, "DaemonBusy: vibestd was not stopped; still in use by:\n  ses_1: running", false},
+		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running", false},
 		{426, "ProtocolRejected: upgrade required", true},
 		{500, "boom", false},
 	}
@@ -371,7 +371,7 @@ func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 func TestEnsureServerReturnsAtOnceWhenRunning(t *testing.T) {
 	path, listener := listen(t)
 	serve(t, listener, 1, func(conn net.Conn, _ capturedRequest) {
-		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":29,"version":"0.0.2-dev","instance":"existing_inst"}`))
+		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":30,"version":"0.0.2-dev","instance":"existing_inst"}`))
 	})
 	options := ServerOptionsForCommand(filepath.Dir(path), "/nonexistent/should-not-run", "vibest", nil)
 	ping, err := EnsureServer(options)
@@ -401,7 +401,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":29,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":30,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"

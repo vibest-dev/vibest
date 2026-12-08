@@ -102,7 +102,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.handoff", c["server.session"]["session.handoff"]({ params: { id }, payload: {} })],
         ["session.peek", c["server.session"]["session.peek"]({ params: { id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
-        ["daemon.stop", c["server.server"]["daemon.stop"]({ payload: { instance: "x" } })],
+        ["server.stop", c["server.server"]["server.stop"]({ payload: { instance: "x" } })],
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
@@ -238,7 +238,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const openCalls = (
         c: Client,
       ): ReadonlyArray<readonly [string, Effect.Effect<unknown, { readonly _tag: string }>]> => [
-        ["daemon.ping", c["server.server"]["daemon.ping"]({})],
+        ["server.ping", c["server.server"]["server.ping"]({})],
         ["plugin.list", c["server.plugin"]["plugin.list"]({})],
         ["server.concurrency", c["server.server"]["server.concurrency"]({})],
         ["server.requests", c["server.server"]["server.requests"]({})],
@@ -258,7 +258,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(bare))
         assert.strictEqual(
           failureTag(yield* Effect.exit(call)),
-          method === "daemon.stop" ? "InvalidCaller" : "ProtocolRejected",
+          method === "server.stop" ? "InvalidCaller" : "ProtocolRejected",
           method,
         )
       const w = yield* asSession(yield* client, id)
@@ -283,7 +283,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const garbled = authed(bare, { ...cliHeaders(), [PROJECT_HEADER]: "prj_\xff" })
 
-      for (const [method, call] of protectedCalls(garbled).filter(([m]) => m !== "daemon.stop"))
+      for (const [method, call] of protectedCalls(garbled).filter(([m]) => m !== "server.stop"))
         assert.strictEqual(
           yield* refusal(call),
           `InvalidCaller: ${method}: the ${PROJECT_HEADER} header is not UTF-8`,
@@ -309,12 +309,12 @@ describe("vibest.sock access and endpoint coverage", () => {
         ([m]) => !STABLE_CALLS.has(m),
       ))
         assert.strictEqual(failureTag(yield* Effect.exit(call)), "ProtocolRejected", method)
-      assert.isTrue(REMOTE_CALLS.has("daemon.ping"))
+      assert.isTrue(REMOTE_CALLS.has("server.ping"))
       assert.match(
-        yield* refusal(remote["server.server"]["daemon.stop"]({ payload: { instance: "x" } })),
+        yield* refusal(remote["server.server"]["server.stop"]({ payload: { instance: "x" } })),
         /^Forbidden: only the user stops vibestd/,
       )
-      assert.deepStrictEqual([...STABLE_CALLS].sort(), ["daemon.ping", "daemon.stop"])
+      assert.deepStrictEqual([...STABLE_CALLS].sort(), ["server.ping", "server.stop"])
 
       for (const endpoint of Object.values(VibestApi.groups).flatMap((group) => Object.values(group.endpoints)))
         assert.strictEqual(

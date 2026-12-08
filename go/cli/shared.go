@@ -132,7 +132,7 @@ func stripNullFields(object *sock.Object, keys ...string) {
 }
 
 func probePing(socket string) (*sock.Object, bool) {
-	response, err := sock.Get(socket, "/api/daemon/ping", nil, pingTimeout)
+	response, err := sock.Get(socket, "/api/server/ping", nil, pingTimeout)
 	if err != nil || !response.IsSuccess() {
 		return nil, false
 	}

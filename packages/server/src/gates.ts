@@ -4,7 +4,7 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { NoSuchSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
-import { DaemonStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
+import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
   AgentCaller,
@@ -86,7 +86,7 @@ export const AdmissionLive = Layer.effect(
         endpoint.identifier,
         SETTLEMENTS.has(endpoint.identifier),
         effect,
-        Effect.fail(new DaemonStopping({ method: endpoint.identifier })),
+        Effect.fail(new ServerStopping({ method: endpoint.identifier })),
       ),
     )
   }),

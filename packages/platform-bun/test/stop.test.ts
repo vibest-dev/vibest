@@ -46,13 +46,13 @@ const tagOf = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
 const stopFromCli = (repo: string) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(
-      (yield* cli(repo))["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }),
+      (yield* cli(repo))["server.server"]["server.stop"]({ payload: { instance: INSTANCE } }),
     )
 
     if (Exit.isSuccess(exit)) return "accepted" as const
     const e = errorOf(exit)
 
-    return e?._tag === "DaemonBusy" ? e.blockers : (e?._tag ?? "defect")
+    return e?._tag === "ServerBusy" ? e.blockers : (e?._tag ?? "defect")
   })
 
 const shutdownDone = Effect.flatMap(ServerHandlers.Shutdown, Deferred.isDone)
@@ -111,7 +111,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     }
   })
 
-describe("daemon.stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
+describe("server.stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
   test(
     "the command line only, for this vibestd's instance; once accepted, no change is admitted, settlement included",
     Effect.gen(function* () {
@@ -121,13 +121,13 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
-            (yield* asCli(raw, repo))["server.server"]["daemon.stop"]({ payload: { instance: "another" } }),
+            (yield* asCli(raw, repo))["server.server"]["server.stop"]({ payload: { instance: "another" } }),
           ),
         ),
         "WrongInstance",
       )
       assert.strictEqual(
-        tagOf(yield* Effect.exit(c["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }))),
+        tagOf(yield* Effect.exit(c["server.server"]["server.stop"]({ payload: { instance: INSTANCE } }))),
         "Forbidden",
       )
       assert.isFalse(yield* shutdownDone)
@@ -143,7 +143,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
       assert.strictEqual(
         tagOf(
@@ -159,7 +159,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
       assert.strictEqual(
         tagOf(
@@ -170,9 +170,9 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
-      assert.strictEqual(yield* stopFromCli(repo), "DaemonStopping")
+      assert.strictEqual(yield* stopFromCli(repo), "ServerStopping")
       assert.isAbove(
         (yield* user["server.session"]["session.list"]({ headers: {}, query: {} })).data.length,
         0,
@@ -236,7 +236,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
       const refused = yield* joinAdvancingClock(stopping)
       assert.include(JSON.stringify(refused), `start ${id}`)

@@ -53,13 +53,15 @@ in place: each harness process ends, vibest queues the same continue message as 
 U2, and the session resumes on it in the same
 pane and conversation, with a new harness process and the new integration version.
 
-## U11. An older release updates itself
+## U11. An older release moves onto this version by install.sh
 
-An older release, installed with `install.sh`, with vibestd and Pi agents running, is updated by its own `vibest update`
-to this version: it exits 0, vibestd answers with the new version, the entry session and the subagent restart in their
-own panes with their session and conversation and a new harness process, sessions are still listed, and the tasks the older release made are listed as issues. A
-second `vibest update` says vibest is up to date and keeps vibestd. The older release is a real build of an earlier
-commit, packed and installed the way a release is.
+An older release, installed with `install.sh`, with vibestd and Pi agents running, moves onto this version by
+`install.sh` of this version and then `vibest server restart`: the older vibestd does not answer `server.ping`, so the
+restart stops it by the pid it recorded and starts this version's; vibestd answers with the new version, the entry
+session and the subagent restart in their own panes with their session and conversation and a new harness process,
+sessions are still listed, and the tasks the older release made are listed as issues. The older release is a real
+build of an earlier commit, packed and installed the way a release is. Its own `vibest update` cannot move onto this
+version (docs/design/distribution.md, Updating from 0.0.2-beta.15 and earlier).
 
 The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
 99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when an event migration or a
@@ -73,7 +75,7 @@ protocol change lands after it, so the older release is one this version can sti
 
 ## U12. This vibest replaces an older release's vibestd
 
-One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh`, replaces that
+One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
 vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session,
 conversation and pane with a new harness process, and the new vibestd is no child of a vibest process.
 

@@ -270,7 +270,7 @@ describe("local UI HTTP+SSE server", () => {
         assert.strictEqual(ready.status, 403)
         assert.match(ready.body, /hook\.ready is an agent's own/)
 
-        const stop = yield* ask("POST", "/api/daemon/stop", { instance: "x" })
+        const stop = yield* ask("POST", "/api/server/stop", { instance: "x" })
         assert.strictEqual(stop.status, 403)
         assert.match(stop.body, /only the user stops vibestd/)
       }).pipe(Effect.provide(servedWithUi())),

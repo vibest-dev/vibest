@@ -53,7 +53,7 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
   const p = pid === undefined ? "<pid>" : String(pid)
 
   return [
-    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`, with \`daemon --foreground\` for an older vibest)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
+    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
     `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it not running on ${socket}, then run: vibest server start`,
   ].join(" ")
 }
@@ -192,7 +192,7 @@ export const hookCall = <A = void>(
 
 const pinged = (socket: string) =>
   connect(socket).pipe(
-    Effect.flatMap((client) => Effect.map(client["server.server"]["daemon.ping"](), (ping) => ({ client, ping }))),
+    Effect.flatMap((client) => Effect.map(client["server.server"]["server.ping"](), (ping) => ({ client, ping }))),
     Effect.timeout("1 second"),
     Effect.option,
     Effect.catchDefect(() => Effect.succeed(Option.none<{ readonly client: VibestClient; readonly ping: Ping }>())),

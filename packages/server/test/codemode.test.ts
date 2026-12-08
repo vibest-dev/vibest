@@ -61,7 +61,7 @@ describe("vibestd /api/codemode endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, workDir)
 
-          const ping = yield* rawClient["server.server"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.codemode, true)
 
           yield* client["server.mcp"]["mcp.add"]({
@@ -442,7 +442,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             path.join(layout.home, "vibest.json"),
             JSON.stringify({
               codemode: {
-                vibest: ["session.list", "session.run", "session.send", "daemon.stop", "automation.remove"],
+                vibest: ["session.list", "session.run", "session.send", "server.stop", "automation.remove"],
               },
             }),
             "utf8",

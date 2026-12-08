@@ -1,6 +1,6 @@
 {
-  "protocol": 29,
-  "generation": 2,
+  "protocol": 30,
+  "generation": 3,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -15,13 +15,13 @@
     "heapDump": true
   },
   "access": {
-    "daemon.ping": [
+    "server.ping": [
       "open",
       "remote"
     ],
     "server.concurrency": "open",
     "server.requests": "open",
-    "daemon.stop": "cli",
+    "server.stop": "cli",
     "project.open": [
       "user",
       "remote"
@@ -184,15 +184,15 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "29"
+      "version": "30"
     },
     "paths": {
-      "/api/daemon/ping": {
+      "/api/server/ping": {
         "get": {
           "tags": [
             "server"
           ],
-          "operationId": "daemon.ping",
+          "operationId": "server.ping",
           "parameters": [],
           "security": [],
           "responses": {
@@ -646,12 +646,12 @@
           "summary": "Requests answered since vibestd started"
         }
       },
-      "/api/daemon/stop": {
+      "/api/server/stop": {
         "post": {
           "tags": [
             "server"
           ],
-          "operationId": "daemon.stop",
+          "operationId": "server.stop",
           "parameters": [],
           "security": [],
           "responses": {
@@ -712,7 +712,7 @@
               }
             },
             "409": {
-              "description": "WrongInstance | DaemonBusy",
+              "description": "WrongInstance | ServerBusy",
               "content": {
                 "application/json": {
                   "schema": {
@@ -721,7 +721,7 @@
                         "$ref": "#/components/schemas/WrongInstanceEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonBusyEncoded"
+                        "$ref": "#/components/schemas/ServerBusyEncoded"
                       }
                     ]
                   }
@@ -729,11 +729,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -1150,11 +1150,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -2184,11 +2184,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -3675,7 +3675,7 @@
               }
             },
             "503": {
-              "description": "MachineUnavailable | NoRuntime | PluginsNotActive | RuntimeUnreachable | DaemonStopping",
+              "description": "MachineUnavailable | NoRuntime | PluginsNotActive | RuntimeUnreachable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3693,7 +3693,7 @@
                         "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -4172,7 +4172,7 @@
               }
             },
             "503": {
-              "description": "NoRuntime | PluginsNotActive | MachineUnavailable | DaemonStopping",
+              "description": "NoRuntime | PluginsNotActive | MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4187,7 +4187,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -4865,7 +4865,7 @@
               }
             },
             "503": {
-              "description": "PluginsNotActive | RuntimeUnreachable | NoRuntime | DaemonStopping",
+              "description": "PluginsNotActive | RuntimeUnreachable | NoRuntime | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4880,7 +4880,7 @@
                         "$ref": "#/components/schemas/NoRuntimeEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -5179,7 +5179,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5194,7 +5194,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -5416,7 +5416,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5431,7 +5431,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -5574,7 +5574,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5589,7 +5589,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -5789,7 +5789,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | PluginsNotActive | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | PluginsNotActive | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5807,7 +5807,7 @@
                         "$ref": "#/components/schemas/PluginsNotActiveEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -6082,7 +6082,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6097,7 +6097,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -6309,7 +6309,7 @@
               }
             },
             "503": {
-              "description": "MachineUnavailable | DaemonStopping",
+              "description": "MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6318,7 +6318,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -6669,7 +6669,7 @@
               }
             },
             "503": {
-              "description": "MachineUnavailable | DaemonStopping",
+              "description": "MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6678,7 +6678,7 @@
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -6935,7 +6935,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | DaemonStopping",
+              "description": "RuntimeUnreachable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6944,7 +6944,7 @@
                         "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
                       }
                     ]
                   }
@@ -7688,11 +7688,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -7780,11 +7780,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -14396,11 +14396,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -16452,11 +16452,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -16758,11 +16758,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -17227,11 +17227,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -17394,11 +17394,11 @@
               }
             },
             "503": {
-              "description": "DaemonStopping",
+              "description": "ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
                   }
                 }
               }
@@ -20112,13 +20112,13 @@
             "archived"
           ]
         },
-        "DaemonStoppingEncoded": {
+        "ServerStoppingEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "DaemonStopping"
+                "ServerStopping"
               ]
             },
             "method": {
@@ -26727,13 +26727,13 @@
           ],
           "additionalProperties": false
         },
-        "DaemonBusyEncoded": {
+        "ServerBusyEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "DaemonBusy"
+                "ServerBusy"
               ]
             },
             "blockers": {
