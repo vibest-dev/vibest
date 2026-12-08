@@ -6,16 +6,17 @@ import { sameWorktreeBucket } from "@vibest/core/paths"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { repositoryDirectoryName } from "@vibest/core/worktree"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import type { HarnessId } from "@vibest/schema/session"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeGit } from "@vibest/testkit/fake-git"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { interruptOnceReady } from "@vibest/testkit/interrupt-at"
-import { until } from "@vibest/testkit/observe"
 import { makeRepository, scriptedLeaves, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
 import { session } from "@vibest/testkit/unit-helpers"
+import { interruptOnceReady } from "@vibest/util/fakes/interrupt-at"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Path, Scheduler, type Scope } from "effect"
+
+import { projectOf } from "../fakes/directory.ts"
+import { FakeGit } from "../fakes/fake-git.ts"
+import { until } from "../fakes/observe.ts"
 
 const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.map(

@@ -83,12 +83,13 @@ When the new version cannot be downloaded, `vibest update` exits 1 and says the 
 nothing was installed: the link still runs the version it ran, no new version directory is left, and vibestd keeps
 running untouched.
 
-## U15. The archive is checked against SHA256SUMS when the release publishes it
+## U15. An archive is installed only when SHA256SUMS lists its SHA-256
 
-When the release publishes `SHA256SUMS`, the archive's SHA-256 is checked against it before anything is unpacked; when
-it does not match, the archive is corrupt and `vibest update` exits 1 naming the checksum and installs nothing: the
-link, the version directories and vibestd stay as they were. When the release publishes no `SHA256SUMS` (or it lists no
-line for the archive), `vibest update` says so in one line and installs the archive unchecked.
+`vibest update` and `install.sh` check the archive's SHA-256 against the release's `SHA256SUMS` before anything is
+unpacked. When it does not match, or the release publishes no `SHA256SUMS`, or it lists no line for the archive, they
+exit 1 naming the checksum and install nothing: the link, the version directories and vibestd stay as they were.
+`install.sh` is checked by `packages/cli/test/install-sh.test.ts`. An npm, pnpm or bun install relies on the package
+manager's own integrity check (U18).
 
 ## U16. A new vibestd that does not start is rolled back
 

@@ -19,15 +19,17 @@
     "./effect/launch": "./src/effect/launch.ts",
     "./host": "./src/host.ts",
     "./promise/adapter": "./src/promise/adapter.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./fakes/*": "./fakes/*.ts"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "pack:npm": "bun script/pack.ts",
-    "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin/"
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p fakes/tsconfig.json",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin/",
+    "lint": "cd ../.. && oxlint packages/plugin"
   },
   "dependencies": {
     "@vibest/schema": "workspace:*"

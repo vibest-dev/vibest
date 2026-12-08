@@ -84,7 +84,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
               })
 
             return yield* machines
-              .ask(machine!, (client) =>
+              .ask(machine!, "project.open", (client) =>
                 client["server.project"]["project.open"]({ payload: directory === undefined ? {} : { directory } }),
               )
               .pipe(Effect.catchTag("NoSuchSession", (e) => Effect.die(e)))

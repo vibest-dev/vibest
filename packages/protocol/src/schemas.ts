@@ -4,7 +4,7 @@ import { ListedMachine, MachineKind } from "@vibest/schema/machine"
 import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { ProjectActivity } from "@vibest/schema/project"
-import { AgentStatus, ExecutionState } from "@vibest/schema/session"
+import { AgentStatus, ExecutionState, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
 
@@ -72,6 +72,8 @@ export const PingResult = Schema.Struct({
   update: Schema.optional(UpdateStatus),
   ...ServerIdentity.fields,
   capabilities: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
+  generation: Schema.optional(Schema.Number),
+  remote: Schema.optional(Schema.Array(Schema.String)),
 })
 
 export type Ping = typeof PingResult.Type
@@ -128,6 +130,7 @@ export const SessionInfo = Schema.Struct({
   ),
   machine: Schema.optional(MachineName),
   view: Schema.optional(Schema.String),
+  held: Schema.optional(Schema.Number),
 })
 
 export type SessionInfo = typeof SessionInfo.Type
@@ -209,6 +212,7 @@ export const WatchEvent = Schema.Union([
   }),
   Schema.TaggedStruct("Machine", { machine: ListedMachine }),
   Schema.TaggedStruct("MachineRemoved", { name: MachineName }),
+  Schema.TaggedStruct("Harness", { harness: HarnessInfo, machine: Schema.optional(MachineName) }),
 ])
 
 export type WatchEvent = typeof WatchEvent.Type

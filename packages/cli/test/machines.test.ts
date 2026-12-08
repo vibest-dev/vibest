@@ -17,7 +17,8 @@ import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
-import { REMOTE_LINE, RETRY_FIRST, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/machines"
+import { RETRY_FIRST } from "@vibest/server/machine/machines"
+import { REMOTE_LINE, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/ssh"
 import { newSessionId, runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
@@ -336,6 +337,39 @@ describe("machine add, ls and rm", () => {
 
       assert.isAbove(back.connectedAt, first.connectedAt - 1)
       assert.isAtLeast(net.argv.length, 2)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("output printed before the handshake is named, leaves the machine unreachable, and is retried", () =>
+    Effect.gen(function* () {
+      const net = new Net()
+      const a = yield* stack(net)
+      const b = yield* stack(net)
+      net.route("b-host", b.layout.socket)
+      net.banner("b-host", "nvm: node 22 is now in use\n")
+
+      const refused = yield* Effect.flip(
+        a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } })),
+      )
+
+      assert.include(refused.message, 'printed "nvm: node 22 is now in use\\n" before the vibest handshake')
+      assert.include(refused.message, "shell startup files")
+      assert.notInclude(refused.message, "older vibest")
+
+      net.banner("b-host", undefined)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+      net.banner("b-host", "Welcome\n")
+      yield* net.cutAll("b-host")
+
+      const down = (yield* untilVirtual(
+        a.cli(a.raw["server.machine"]["machine.list"]({})),
+        (r) => r[0]?.state === "unreachable" && (r[0].reason ?? "").includes("Welcome"),
+      ))[0]!
+
+      assert.include(down.reason ?? "", "shell startup files")
+      net.banner("b-host", undefined)
+
+      yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

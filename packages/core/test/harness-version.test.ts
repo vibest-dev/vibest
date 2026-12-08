@@ -7,9 +7,10 @@ import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
-import { harnessesLayer } from "@vibest/testkit/harnesses"
+import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
+import { harnessesLayer } from "../fakes/harnesses.ts"
 import { Harness, startable } from "../src/harness.ts"
 
 describe("compareVersions", () => {
@@ -48,7 +49,7 @@ const versioned: HarnessPlugin.HarnessDefinition = {
   binary: "versioned",
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: [],
@@ -80,6 +81,7 @@ const world = () => {
   }
 
   const layer = Harness.layer.pipe(
+    Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([versioned])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(BunServices.layer),

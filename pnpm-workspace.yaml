@@ -1,5 +1,7 @@
 packages:
   - apps/*
+  - docs
+  - go
   - packages/*
   - tools/tsconfig
   - tools/verify
@@ -27,3 +29,5 @@ allowBuilds:
   # Transitive dependencies of @earendil-works/pi-coding-agent, which @vibest/harness-pi only uses for types: their scripts are not needed.
   "@google/genai": false
   protobufjs: false
+  # vitepress's esbuild ships its binary as an optional dependency; its postinstall is not needed.
+  esbuild: false

@@ -4,9 +4,11 @@ import { Identity } from "@vibest/core/identity"
 import { type InboxStore } from "@vibest/core/inbox/store"
 import type { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
+import type { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { PROMPT_MAX } from "@vibest/schema/machine"
+import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
 import { callerPlugin, FakeGit, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   COMMIT,
@@ -21,7 +23,8 @@ import {
   twoMachines,
 } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Clock, Effect } from "effect"
+import { Clock, Deferred, Effect, Fiber } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 const peerB = repoStack()
@@ -349,71 +352,78 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("the refused flags, an unknown machine and a machine that is not connected fail at once", () =>
-    Effect.gen(function* () {
-      const { net, a, asEntry } = yield* twoMachines()
+  it.effect(
+    "the refused flags and an unknown machine fail at once; a run to a machine that is not connected waits",
+    () =>
+      Effect.gen(function* () {
+        const { net, a, asEntry } = yield* twoMachines()
 
-      const there = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
-        }),
-      )
+        const there = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
 
-      const run = (more: Partial<Parameters<(typeof a.raw)["server.session"]["session.run"]>[0]["payload"]>) =>
-        Effect.flip(
+        const run = (more: Partial<Parameters<(typeof a.raw)["server.session"]["session.run"]>[0]["payload"]>) =>
+          Effect.flip(
+            asEntry(
+              a.raw["server.session"]["session.run"]({
+                payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, ...more },
+              }),
+            ),
+          )
+
+        assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
+        assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
+        assert.include(
+          (yield* run({ worktree: "ses_1" })).message,
+          "--worktree does not go with --machine: the directory is on this machine",
+        )
+        assert.include(
+          (yield* run({ split: "ses_1" })).message,
+          "--split does not go with --machine: its pane is on this machine",
+        )
+        assert.include((yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })).message, "at most 1048576 bytes (1 MiB)")
+        const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
+        assert.strictEqual(big._tag, "PromptTooLarge", "A refuses it before it records anything")
+
+        const nosuch = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.run"]({
-              payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, ...more },
+              payload: { agent: "general", machine: "nosuch", prompt: "x", callerEnv: {} },
             }),
           ),
         )
 
-      assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
-      assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
-      assert.include(
-        (yield* run({ worktree: "ses_1" })).message,
-        "--worktree does not go with --machine: the directory is on this machine",
-      )
-      assert.include(
-        (yield* run({ split: "ses_1" })).message,
-        "--split does not go with --machine: its pane is on this machine",
-      )
-      assert.include((yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })).message, "at most 1048576 bytes (1 MiB)")
-      const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
-      assert.strictEqual(big._tag, "PromptTooLarge", "A refuses it before it records anything")
+        assert.strictEqual(nosuch._tag, "UnknownMachine")
+        assert.strictEqual(nosuch.message, 'unknown machine "nosuch"; machines: mb')
 
-      const nosuch = yield* Effect.flip(
-        asEntry(
+        const missing = yield* Effect.flip(
+          asEntry(a.raw["server.session"]["session.get"]({ params: { id: "deadbeef" } })),
+        )
+
+        assert.strictEqual(missing._tag, "NoSuchSession")
+        assert.strictEqual(missing.message, "no session deadbeef")
+        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+
+        const down = yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "nosuch", prompt: "x", callerEnv: {} },
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
-        ),
-      )
+        )
 
-      assert.strictEqual(nosuch._tag, "UnknownMachine")
-      assert.strictEqual(nosuch.message, 'unknown machine "nosuch"; machines: mb')
+        assert.strictEqual(down.machine, "mb")
+        assert.include(down.notes?.[0]?.message, "mb did not take it yet (mb is unreachable: ")
 
-      const missing = yield* Effect.flip(
-        asEntry(a.raw["server.session"]["session.get"]({ params: { id: "deadbeef" } })),
-      )
+        const forwarded = yield* Effect.flip(
+          asEntry(a.raw["server.session"]["session.get"]({ params: { id: there.id } })),
+        )
 
-      assert.strictEqual(missing._tag, "NoSuchSession")
-      assert.strictEqual(missing.message, "no session deadbeef")
-      net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
-      const down = yield* run({})
-      assert.strictEqual(down._tag, "MachineUnavailable")
-      assert.include(down.message, "mb is unreachable: ")
-      assert.match(down.message, /closed|refused/)
-
-      const forwarded = yield* Effect.flip(
-        asEntry(a.raw["server.session"]["session.get"]({ params: { id: there.id } })),
-      )
-
-      assert.strictEqual(forwarded._tag, "MachineUnavailable")
-      assert.include(forwarded.message, "mb is unreachable")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(forwarded._tag, "MachineUnavailable")
+        assert.include(forwarded.message, "mb is unreachable")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a pipe cut after A's commit and before B got the ack gives one notice after reconnect", () =>
@@ -450,6 +460,52 @@ describe("vibest run --machine and remote sessions", () => {
       yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
       assert.isTrue(cutOnce.done)
       assert.lengthOf(yield* a.run(inboxOf(entryId)), 1)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a send B admitted whose answer A lost is admitted once when A sends it again after reconnect", () =>
+    Effect.gen(function* () {
+      const cutOnce = { net: undefined as Net | undefined, done: false }
+
+      const { net, a, b, asEntry } = yield* twoMachines({
+        b: {
+          inboxStore: (inboxStore) => ({
+            ...inboxStore,
+            sendOnce: (...args) =>
+              inboxStore
+                .sendOnce(...args)
+                .pipe(
+                  Effect.tap(() =>
+                    cutOnce.done || cutOnce.net === undefined
+                      ? Effect.void
+                      : Effect.sync(() => (cutOnce.done = true)).pipe(Effect.andThen(cutOnce.net.cutAll("b-host"))),
+                  ),
+                ),
+          }),
+        },
+      })
+
+      const ran = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+        }),
+      )
+
+      const onBoth = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM session WHERE id = ${onB(ran.id)}`)
+
+      yield* until(b.run(onBoth), (rows) => rows.length === 1)
+      cutOnce.net = net
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "again" } }))
+
+      const held = Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`SELECT id FROM outbox WHERE session_id = recipient AND acked_at IS NULL`,
+      )
+
+      yield* untilVirtual(a.run(held), (rows) => rows.length === 0)
+      assert.isTrue(cutOnce.done, "the line was cut after B admitted the send")
+      const again = (yield* b.run(inboxOf(onB(ran.id)))).filter((row) => row.content.includes("again"))
+      assert.lengthOf(again, 1, "B admitted the resent send once")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -558,4 +614,322 @@ describe("vibest run --machine and remote sessions", () => {
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
+
+  describe("sends held for a machine that is away", () => {
+    const away = (net: Net, a: Effect.Success<ReturnType<typeof twoMachines>>["a"]) =>
+      Effect.gen(function* () {
+        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+      })
+
+    const gated = () => {
+      const gate = { open: undefined as Deferred.Deferred<void> | undefined }
+
+      return {
+        gate,
+        sessionStore: (store: SessionStore.Interface): SessionStore.Interface => ({
+          ...store,
+          awayOn: (machine) =>
+            gate.open === undefined
+              ? store.awayOn(machine)
+              : Effect.andThen(Deferred.await(gate.open), store.awayOn(machine)),
+        }),
+      }
+    }
+
+    const sendsOn = (b: Effect.Success<ReturnType<typeof twoMachines>>["b"], id: string) =>
+      Effect.map(b.run(inboxOf(onB(id))), (rows) => rows.flatMap((row) => row.content.match(/\bm\d\b/g) ?? []))
+
+    it.effect("a send made while mb reconnects goes after the held ones: B gets them in the order they were sent", () =>
+      Effect.gen(function* () {
+        const { gate, sessionStore } = gated()
+        const { net, a, b, asEntry } = yield* twoMachines({ a: { sessionStore } })
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        const send = (message: string) =>
+          asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message } }))
+
+        yield* until(b.run(inboxOf(onB(ran.id))), (rows) => rows.length === 1)
+        yield* away(net, a)
+        const first = yield* send("m1")
+        assert.include(first.notes?.[0]?.message, "held for mb: mb is unreachable")
+        yield* send("m2")
+        gate.open = yield* Deferred.make<void>()
+        net.route("b-host", b.layout.socket)
+        yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (rows) => rows[0]?.state === "connected",
+        )
+        const third = yield* Effect.forkChild(send("m3"))
+        yield* yieldToIo
+        yield* Deferred.succeed(gate.open, undefined)
+        yield* Fiber.join(third)
+        assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, ran.id), (sent) => sent.length === 3), ["m1", "m2", "m3"])
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect("a session waiting for mb that mb cannot run is refused when mb is back: its sender is told once", () =>
+      Effect.gen(function* () {
+        const { net, a, b, entryId, asEntry } = yield* twoMachines({ b: { sessions: (s) => s } })
+        yield* away(net, a)
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        const told = Effect.map(a.run(inboxOf(entryId)), (rows) =>
+          rows.filter((row) => row.content.includes("mb refused it")),
+        )
+
+        for (const _ of [1, 2]) {
+          net.route("b-host", b.layout.socket)
+          yield* untilVirtual(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (rows) => rows[0]?.state === "connected",
+          )
+          yield* untilVirtual(told, (rows) => rows.length >= 1)
+          yield* away(net, a)
+        }
+
+        const rows = yield* told
+
+        assert.lengthOf(rows, 1)
+        assert.include(rows[0]!.content, "mb refused it: no harness to inherit")
+        assert.lengthOf(yield* b.run(inboxOf(onB(ran.id))), 0)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect("a send to a session that still waits for mb while mb reconnects is held, not refused", () =>
+      Effect.gen(function* () {
+        const { gate, sessionStore } = gated()
+        const { net, a, b, asEntry } = yield* twoMachines({ a: { sessionStore } })
+        yield* away(net, a)
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        gate.open = yield* Deferred.make<void>()
+        net.route("b-host", b.layout.socket)
+        yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (rows) => rows[0]?.state === "connected",
+        )
+
+        const sent = yield* Effect.forkChild(
+          asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "m1" } })),
+        )
+
+        yield* yieldToIo
+        yield* Deferred.succeed(gate.open, undefined)
+        assert.strictEqual((yield* Fiber.join(sent)).id, ran.id)
+        assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, ran.id), (rows) => rows.length === 1), ["m1"])
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect("ls counts held sends; machine remove drops them, names them and tells the sender", () =>
+      Effect.gen(function* () {
+        const { net, a, b, entryId, asEntry } = yield* twoMachines()
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        yield* until(b.run(inboxOf(onB(ran.id))), (rows) => rows.length === 1)
+        yield* away(net, a)
+
+        for (const message of ["m1", "m2"])
+          yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message } }))
+
+        const { sessions } = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+        assert.strictEqual(sessions.find((row) => row.id === ran.id)?.held, 2)
+
+        const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+        assert.include(removed.notes[0]?.message, `dropped 2 held messages to ${ran.id}`)
+        const told = (yield* a.run(inboxOf(entryId))).filter((row) => row.content.includes("was not delivered"))
+        assert.lengthOf(told, 2)
+        assert.include(told[0]!.content, "mb was removed")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect(
+      "a held send to a session archived on B meanwhile is dropped when mb is back and the sender is told",
+      () =>
+        Effect.gen(function* () {
+          const { net, a, b, entryId, asEntry } = yield* twoMachines()
+
+          const ran = yield* asEntry(
+            a.raw["server.session"]["session.run"]({
+              payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+            }),
+          )
+
+          yield* until(b.run(inboxOf(onB(ran.id))), (rows) => rows.length === 1)
+          yield* away(net, a)
+          yield* asEntry(
+            a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "m1" } }),
+          )
+          yield* b.db.session.archive(onB(ran.id))
+          net.route("b-host", b.layout.socket)
+
+          const [told] = yield* untilVirtual(
+            Effect.map(a.run(inboxOf(entryId)), (rows) =>
+              rows.filter((row) => row.content.includes("was not delivered")),
+            ),
+            (rows) => rows.length === 1,
+          )
+
+          assert.include(told!.content, `A message to ${ran.id} on mb was not delivered: ${ran.id} was archived`)
+          assert.include(told!.content, "m1")
+        }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect("a held send that B refuses when it is back tells the sender", () =>
+      Effect.gen(function* () {
+        const refuse = { id: undefined as string | undefined }
+
+        const { net, a, b, entryId, asEntry } = yield* twoMachines({
+          b: {
+            sessionStore: (store) => ({
+              ...store,
+              resolveSession: (input, ...rest) =>
+                input === refuse.id
+                  ? Effect.fail(new NoSuchSession({ id: input, message: `no session ${input}` }))
+                  : store.resolveSession(input, ...rest),
+            }),
+          },
+        })
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        yield* until(b.run(inboxOf(onB(ran.id))), (rows) => rows.length === 1)
+        yield* away(net, a)
+        yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "m1" } }))
+        refuse.id = onB(ran.id)
+        net.route("b-host", b.layout.socket)
+
+        const [told] = yield* untilVirtual(
+          Effect.map(a.run(inboxOf(entryId)), (rows) =>
+            rows.filter((row) => row.content.includes("was not delivered")),
+          ),
+          (rows) => rows.length === 1,
+        )
+
+        assert.include(told!.content, `A message to ${ran.id} on mb was not delivered: no session`)
+        assert.lengthOf(yield* a.run(inboxOf(entryId)), 1)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect(
+      "a session whose push fails on reconnect does not stop the reconnect: the others are sent and a later send goes live",
+      () =>
+        Effect.gen(function* () {
+          const poison = { id: undefined as string | undefined, seen: false }
+
+          const { net, a, b, asEntry } = yield* twoMachines({
+            a: {
+              sessionStore: (store) => ({
+                ...store,
+                away: (id) =>
+                  id === poison.id
+                    ? Effect.suspend(() => {
+                        poison.seen = !poison.seen
+
+                        return poison.seen ? store.away(id) : Effect.succeed(undefined)
+                      })
+                    : store.away(id),
+              }),
+            },
+          })
+
+          const run = (prompt: string) =>
+            asEntry(
+              a.raw["server.session"]["session.run"]({
+                payload: { agent: "general", machine: "mb", prompt, callerEnv: {} },
+              }),
+            )
+
+          const one = yield* run("x")
+          const two = yield* run("y")
+          yield* until(b.run(inboxOf(onB(two.id))), (rows) => rows.length === 1)
+          yield* away(net, a)
+          poison.id = one.id
+          net.route("b-host", b.layout.socket)
+
+          yield* untilVirtual(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (rows) => rows[0]?.state === "connected",
+          )
+
+          const sent = yield* asEntry(
+            a.raw["server.session"]["session.send"]({ params: { id: two.id }, payload: { message: "m1" } }),
+          )
+
+          assert.isUndefined(sent.notes, "the send goes live, not held")
+          assert.deepStrictEqual(yield* sendsOn(b, two.id), ["m1"])
+        }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect("a held send one session cannot take yet does not hold up the others and goes with the next send", () =>
+      Effect.gen(function* () {
+        const busy = { id: undefined as string | undefined, once: true }
+
+        const { net, a, b, asEntry } = yield* twoMachines({
+          b: {
+            sessionStore: (store) => ({
+              ...store,
+              resolveSession: (input, ...rest) =>
+                input === busy.id && busy.once
+                  ? Effect.sync(() => (busy.once = false)).pipe(
+                      Effect.andThen(Effect.fail(new AmbiguousSession({ prefix: input, matches: [input] }))),
+                    )
+                  : store.resolveSession(input, ...rest),
+            }),
+          },
+        })
+
+        const run = (prompt: string) =>
+          asEntry(
+            a.raw["server.session"]["session.run"]({
+              payload: { agent: "general", machine: "mb", prompt, callerEnv: {} },
+            }),
+          )
+
+        const one = yield* run("x")
+        const two = yield* run("y")
+
+        const send = (id: string, message: string) =>
+          asEntry(a.raw["server.session"]["session.send"]({ params: { id }, payload: { message } }))
+
+        yield* until(b.run(inboxOf(onB(two.id))), (rows) => rows.length === 1)
+        yield* away(net, a)
+        busy.id = onB(one.id)
+        yield* send(one.id, "m1")
+        yield* send(two.id, "m2")
+        net.route("b-host", b.layout.socket)
+        yield* untilVirtual(sendsOn(b, two.id), (sent) => sent.length === 1)
+        assert.isFalse(busy.once)
+        assert.deepStrictEqual(yield* sendsOn(b, one.id), [])
+        yield* send(two.id, "m3")
+        assert.deepStrictEqual(yield* sendsOn(b, one.id), ["m1"])
+        assert.deepStrictEqual(yield* sendsOn(b, two.id), ["m2", "m3"])
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+  })
 })

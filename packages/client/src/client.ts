@@ -8,6 +8,7 @@ import {
   sessionHeaders,
 } from "@vibest/protocol/protocol"
 import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
+import { encodeHeaderValue } from "@vibest/schema/header"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
@@ -121,7 +122,7 @@ export const protocolHeaders = () => ({ [PROTOCOL_HEADER]: String(PROTOCOL) })
 export const cliHeaders = (repositoryRoot: string) => ({
   ...protocolHeaders(),
   [CALLER_HEADER]: "cli",
-  [REPOSITORY_HEADER]: repositoryRoot,
+  [REPOSITORY_HEADER]: encodeHeaderValue(repositoryRoot),
 })
 
 const fromEnv = Effect.gen(function* () {

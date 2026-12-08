@@ -23,11 +23,11 @@ interface Mirror {
 }
 
 const listedFor = (machine: ListedMachine, link: Machines.Link | undefined): ListedMachine =>
-  machine.state === "connected" && link !== undefined && link.capabilities.remoteWatch !== true
+  machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
         state: "incompatible",
-        reason: `${machine.name} runs an older vibest that does not stream Watch; run vibest update on ${machine.name}`,
+        reason: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
 
@@ -55,6 +55,18 @@ const make = Effect.gen(function* () {
         for (const id of removed) yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
       }),
     )
+
+  const relayHarnesses = (name: string) =>
+    machines
+      .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]({ query: {} }))
+      .pipe(
+        Effect.flatMap(({ data }) =>
+          Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {
+            discard: true,
+          }),
+        ),
+        Effect.catch((cause) => Effect.logWarning("remote harness rows not read", { machine: name, cause })),
+      )
 
   const applyRemoteEvent = (name: string, mirror: Mirror, event: WatchEvent) =>
     Match.value(event).pipe(
@@ -94,6 +106,7 @@ const make = Effect.gen(function* () {
                   yield* fanout.publish(Listing.WatchEvents.Session({ session }))
               }),
             )
+            yield* relayHarnesses(name)
           }),
         Project: ({ project }) => {
           const tagged: ProjectRow = { ...project, machine: name }
@@ -121,6 +134,7 @@ const make = Effect.gen(function* () {
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,
+        Harness: ({ harness }) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })),
       }),
     )
 

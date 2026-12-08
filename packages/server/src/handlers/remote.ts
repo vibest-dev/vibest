@@ -9,6 +9,7 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import type { SendBody, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
+import { randomId } from "@vibest/schema/id"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -110,17 +111,9 @@ const makeRouting = Effect.gen(function* () {
           message: `${p.id} is on another machine; vibest send --steer reaches only sessions on this machine`,
         })
       const from = yield* senderHere(senderBy)
+      const request = p.request ?? randomId()
 
-      return yield* remote.forward(targetAt, project, forwardBy, (c, { id }) =>
-        c["server.session"]["session.send"]({
-          params: { id },
-          payload: {
-            message: p.message,
-            ...(p.request !== undefined && { request: p.request }),
-            ...(from !== undefined && { from }),
-          },
-        }),
-      )
+      return yield* remote.send(targetAt, project, forwardBy, { content: p.message, request, from })
     })
 
   const linkedFrom = (caller: string, at: At) =>
@@ -205,11 +198,15 @@ const makeRouting = Effect.gen(function* () {
         }),
       interrupt: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.interrupt", id, local, (at, project, by) =>
-          remote.forward(at, project, by, (c, { id }) => c["server.session"]["session.interrupt"]({ params: { id } })),
+          remote.forward(at, project, by, "session.interrupt", (c, { id }) =>
+            c["server.session"]["session.interrupt"]({ params: { id } }),
+          ),
         ),
       stop: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.stop", id, local, (at, project, by) =>
-          remote.forward(at, project, by, (c, { id }) => c["server.session"]["session.stop"]({ params: { id } })),
+          remote.forward(at, project, by, "session.stop", (c, { id }) =>
+            c["server.session"]["session.stop"]({ params: { id } }),
+          ),
         ),
       get: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.get", id, local, (at, project, by) => remote.get(at, project, by)),

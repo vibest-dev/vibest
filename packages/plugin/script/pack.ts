@@ -91,7 +91,7 @@ try {
     schemaTsconfig,
     JSON.stringify(
       {
-        extends: path.join(repoRoot, "tools/tsconfig/base.json"),
+        extends: path.join(schemaDir, "tsconfig.json"),
         compilerOptions: {
           noEmit: false,
           emitDeclarationOnly: true,
@@ -182,6 +182,7 @@ try {
       "./host": null,
       "./promise/adapter": null,
       "./testing": null,
+      "./fakes/*": null,
     },
     publishConfig: pkg.publishConfig,
     ...(Object.keys(remainingDeps).length > 0 ? { dependencies: remainingDeps } : undefined),

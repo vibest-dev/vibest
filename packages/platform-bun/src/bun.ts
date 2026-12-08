@@ -45,7 +45,7 @@ import {
   Cause,
   Duration,
   Effect,
-  type FileSystem,
+  FileSystem,
   Layer,
   Predicate,
   Schedule,
@@ -60,6 +60,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { SqlError } from "effect/sql"
 
+import { removeEmptyDirectory } from "./empty-directory.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
 import { graph, pluginLoads, packageName, watch } from "./plugin-source.ts"
@@ -109,8 +110,13 @@ const user = Layer.succeed(UserPlatform, {
   },
 })
 
+const filesystem = Layer.effect(FileSystem.FileSystem, Effect.map(FileSystem.FileSystem, removeEmptyDirectory)).pipe(
+  Layer.provide(BunServices.layer),
+)
+
 const platform = Layer.mergeAll(
   BunServices.layer,
+  filesystem,
   Digest.layerWebCrypto,
   SecureRandom.layerWebCrypto,
   FetchHttpClient.layer,

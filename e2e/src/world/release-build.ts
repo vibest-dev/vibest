@@ -10,7 +10,17 @@ export const OLDER_COMMIT = "3d21eb816d32fb12db50d193250c4a2543d6dfd6"
 export const OLDER_VERSION = "0.0.1-beta.0"
 export const NEWER_VERSION = "99.0.0"
 
-export const THIS_COMMIT = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: checkout }).stdout.toString().trim()
+const buildEnv = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(
+      (e): e is [string, string] =>
+        e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_") && e[0] !== "CARGO_TARGET_DIR",
+    ),
+  )
+
+export const THIS_COMMIT = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: checkout, env: buildEnv() })
+  .stdout.toString()
+  .trim()
 
 const VERSIONED = ["packages", "skills", "tools/tsconfig", "tools/verify"]
 
@@ -30,14 +40,6 @@ const exists = (file: string) =>
   fs.access(file).then(
     () => true,
     () => false,
-  )
-
-const buildEnv = () =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      (e): e is [string, string] =>
-        e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_") && e[0] !== "CARGO_TARGET_DIR",
-    ),
   )
 
 const setVersion = async (source: string, version: string) => {
@@ -64,8 +66,12 @@ const setVersion = async (source: string, version: string) => {
 }
 
 const hasTree = (commit: string) =>
-  Bun.spawnSync(["git", "cat-file", "-e", `${commit}^{tree}`], { cwd: checkout, stdout: "ignore", stderr: "ignore" })
-    .exitCode === 0
+  Bun.spawnSync(["git", "cat-file", "-e", `${commit}^{tree}`], {
+    cwd: checkout,
+    env: buildEnv(),
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exitCode === 0
 
 export const ensureCommit = async (commit: string) => {
   if (!hasTree(commit)) await run(checkout, ["git", "fetch", "--no-tags", "--depth=1", "origin", commit], buildEnv())
@@ -81,6 +87,7 @@ const build = async (commit: string, version: string, into: string) => {
     await fs.mkdir(source)
     await ensureCommit(commit)
     await run(checkout, ["sh", "-c", 'git archive "$1" | tar -x -C "$2"', "sh", commit, source], env)
+    await run(source, ["sh", "-c", "git init --quiet && git add --all"], env)
     await run(source, ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], env)
     await setVersion(source, version)
     await run(source, ["pnpm", "run", "build"], env)

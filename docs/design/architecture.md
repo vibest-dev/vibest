@@ -187,7 +187,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 
 Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
-**Dependencies.** What each package's `src` may import of the workspace is one map in `tools/oxlint/package-imports.mjs`;
+**Dependencies.** What each package's `src` may import of the workspace is one map in `tools/oxlint/imports/package-imports.mjs`;
 oxlint's `vibest/package-imports` enforces it: it checks static
 imports, re-exports, dynamic `import()` and type queries (`import("…").T`) in each package's `src`, refuses a relative
 path that leaves the package. Bun stays behind `platform/` directories, `bun.ts` / `*.bun.ts` adapters and `packages/platform-bun`
@@ -245,8 +245,8 @@ AgentDefinition    Harness    Subscription    Machine
   keeps the earlier ones (their harness session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
 - **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `notes.md`
-  (the single living status brief of the Project, not added to the system prompt), `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
-  `memories/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memories/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memories/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memories/<name>.md` and its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
+  (the single living status brief of the Project, not added to the system prompt), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
+  `memory/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memory/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memory/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memory/<name>.md` and its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 - **Issues and attention** live in the database as project facts, not in the folder. An issue (`vibest issue`, I-1, I-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: a session has at most one open item, the user's answer (`vibest attention reply`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its issue closes or when its session is archived. So the four places split: issues say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
 - **Project scratchpad** (`VIBEST_SCRATCHPAD_DIR`, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring `VIBEST_PROJECT_DIR`) and granted in harness directory permissions alongside `VIBEST_PROJECT_DIR`. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files, plus the files vibestd writes for the project's sessions: inbox backlogs and oversized tool output (MCP results, CodeMode values and logs, binary media; an automation writes to the project of the session that created it, and a call with no session to `~/.vibest/tool-output`), both kept 7 days. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
 - **Naming: session and harness session.** "Session" means only the vibest session (`ses_`), the one people and
@@ -328,7 +328,15 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
 - **Pull or type is a property of the harness.** Every harness definition declares `delivery`: `pull` (Claude, Pi) or
   `typed` (agy, grok). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
   plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
-  for the next batch with `take` only while its session is idle, and the subscription stream carries only a wake-up.
+  for the next batch with `take` only while its session is idle. The subscription stream carries `wake` and `interrupt`,
+  and a held `inbox.wait` answers `interrupt` the same way. The interrupt names the execution it is for: while
+  `vibest interrupt` (or archive, stop or steer) waits for a session whose definition says `interrupt: "integration"`,
+  vibestd tells each stream and wait that session holds, and one it opens meanwhile while that execution is still the
+  open one, at most once per process. The integration aborts only the turn of that execution and ignores an interrupt
+  for any other; it learns each turn's execution from the answer to its prompt report (`{ execution }`, for a typed
+  prompt as for a taken batch). An interrupt that arrives before its execution's turn has started is kept and stops that
+  turn when it starts. vibestd confirms by the interrupted execution end as for keys; an integration that holds neither
+  a stream nor a wait, or a turn that never starts, gives "did not stop".
   Any other harness is typed through herdr `agent.prompt`. Entry sessions and run sessions follow the same rule.
   `take` runs in one transaction: with an execution open or a claim outstanding it answers empty; otherwise it claims
   the batch (`delivering`, no execution) and returns it with its ids. A claim is not an execution. The integration
@@ -515,8 +523,8 @@ How an execution ends:
 
 ### 3.3 Ending and cleanup
 
-Copied from omac `remove.ts`, `processes.ts`, `worktree.ts`. `vibest interrupt <agent>` sends the adapter's
-interrupt keys and waits 10 s for idle; the Agent and pane stay. `vibest stop <agent>`:
+Copied from omac `remove.ts`, `processes.ts`, `worktree.ts`. `vibest interrupt <agent>` interrupts as the
+harness definition says (its interrupt keys, or an interrupt to its integration on the inbox stream) and waits 10 s for idle; the Agent and pane stay. `vibest stop <agent>`:
 
 1. interrupts if working, records a tombstone, and fails its pending Messages with one notice;
 2. records the pane's shell and foreground PIDs, then closes the pane; if the pane is the last one of a main
@@ -964,17 +972,17 @@ works on day one.
 
 **Launch side:**
 
-| Capability     | Adapter provides                                                                                                                    | Fallback                            |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Launch         | arguments for model, autonomy level, and initial prompt; startup dialogs to answer (trust prompts)                                  | definition `arguments` as given     |
-| Environment    | variables the CLI needs to load vibest's plugin; the caller's `--env` overrides one of the same name, and `VIBEST_*` overrides both | none                                |
-| Instructions   | the native channel (system prompt flag, instruction file, skill or extension)                                                       | sent as the first prompt            |
-| Command access | how `vibest` commands run without an approval prompt (`run`, `send`, … for the entry session; `report` for subagents)               | the user approves once              |
-| Resume         | arguments to resume a conversation from herdr's `agent_session` reference                                                           | start fresh with a handoff summary  |
-| Usage          | reads this CLI's usage windows into its Subscription                                                                                | none: plugins see only exits        |
-| Availability   | the CLI on PATH and its plugin folder; `preflight` adds its model list (a success cached 5 minutes, a failure never)                | none                                |
-| Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                    | the instruction "do not edit files" |
-| Interrupt      | the key sequence that stops the agent's current work (`interruptKeys`)                                                              | `Escape`                            |
+| Capability     | Adapter provides                                                                                                                                                                         | Fallback                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Launch         | arguments for model, autonomy level, and initial prompt; startup dialogs to answer (trust prompts)                                                                                       | definition `arguments` as given     |
+| Environment    | variables the CLI needs to load vibest's plugin; the caller's `--env` overrides one of the same name, and `VIBEST_*` overrides both                                                      | none                                |
+| Instructions   | the native channel (system prompt flag, instruction file, skill or extension)                                                                                                            | sent as the first prompt            |
+| Command access | how `vibest` commands run without an approval prompt (`run`, `send`, … for the entry session; `report` for subagents)                                                                    | the user approves once              |
+| Resume         | arguments to resume a conversation from herdr's `agent_session` reference                                                                                                                | start fresh with a handoff summary  |
+| Usage          | reads this CLI's usage windows into its Subscription                                                                                                                                     | none: plugins see only exits        |
+| Availability   | the CLI on PATH and its plugin folder; `preflight` adds its model list (a success cached 5 minutes, a failure never)                                                                     | none                                |
+| Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                                                                         | the instruction "do not edit files" |
+| Interrupt      | how the agent's current work is stopped: `interrupt: { keys }` sends a key sequence, `interrupt: "integration"` puts an interrupt on the session's inbox stream for the harness's plugin | `Escape`                            |
 
 **Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`, OpenCode `OPENCODE_CONFIG_CONTENT` naming `<dir>` as a plugin package. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
@@ -1006,7 +1014,12 @@ end (Claude `session_id`, agy `conversationId`, grok `sessionId`) and at Pi `ses
 vibest's Claude plugin uses the hooks module's native `turn.complete`, `prompt.submit` and `tool.call`, not the
 classic `Stop`, `StopFailure`, `UserPromptSubmit` and `PreToolUse`: Claude fires no `Stop` for an execution stopped with Esc,
 and `prompt.submit` names its origin. `turn.complete` carries no API error kind (`StopFailure`'s `rate_limit`, ...),
-so a Claude usage limit is a failed result without failure kind `limit`.
+so a Claude usage limit is a failed result without failure kind `limit`. Claude's definition interrupts by the integration:
+the plugin holds `inbox.wait` during turns as well (re-held every 25 s, inside the hooks module's 30 s fetch limit), and on
+its `interrupt` answer ends the turn of the named execution with `$.turn.abort` (the launch execution's turn at its
+`turn.start` when the interrupt came first). That turn's `aborted` end and an Esc's both map to one
+interrupted execution; the typed fallback after Claude refuses a plugin submit stays, because a person's Esc still causes
+that refusal.
 
 **Claude Code: the plugin only.** vibest writes nothing into `~/.claude/settings.json`. The plugin (omac
 `packages/claude`, copied) is a hooks module (`hooks/hooks.json` → `register.mjs`, no command hooks, no shell) whose native
@@ -1050,8 +1063,10 @@ with the same flag; `--standalone --auto` keeps the process out of OpenCode's ba
 prompts. The plugin reports ready and its pid, maps the `prompt` hook to accepted or typed input, reports
 `session.execution.succeeded`, `failed` (naming the error) and `interrupted` with the last reply, judges each tool call
 in `execute.before` (fail-closed, a refusal throws so the tool does not run), and takes delivered messages from the
-inbox with `ctx.session.prompt` (pull delivery). Prompts of a child session (OpenCode's subagents) are ignored. `Esc Esc`
-interrupts. The plugin's TUI part (`tui.mjs`, same folder) submits the launch's `--prompt` itself: OpenCode 2.4.5's
+inbox with `ctx.session.prompt` (pull delivery). Prompts of a child session (OpenCode's subagents) are ignored. Its
+definition interrupts by the integration: on an `interrupt` from its inbox stream for the execution it is running the plugin calls
+`ctx.session.interrupt` for the session it follows (no key, so OpenCode's `Esc Esc` take-back, which reverts the prompt and races the next delivery, is
+not used). The plugin's TUI part (`tui.mjs`, same folder) submits the launch's `--prompt` itself: OpenCode 2.4.5's
 TUI can leave a resumed session's `--prompt` in the input box unsent. It dispatches `prompt.submit` only while the shown
 route is the launch's session, the focused editor is OpenCode's prompt holding exactly that text, and the location's agents
 and models are loaded; a key or paste from the person, or any other text in the box, ends it. These checks read OpenCode
@@ -1274,15 +1289,15 @@ See [drain admission](server.md#admission-while-draining).
 **Session requests:** each request is checked against its session and Project; entry session starts are serialized
 per Project. See [session requests](server.md#session-requests).
 
-**Integration hook and inbox routes** (on the same `vibest.sock` `HttpApi`, `packages/protocol/src/groups/hook.ts` and `inbox.ts`): what harness integrations call directly (`$.http.fetch`, `"$VIBEST_CLI" harness hook`, or in-process HTTP/SSE). Every route uses the shared protocol and session headers. `vibest harness hook <route> [header: value]...` (handled natively in Rust by `crates/vibest-harness-hook` inside `bin/vibest`) posts stdin to the route with the session headers from the environment plus the given ones, prints the answer of a 2xx, and otherwise exits 1 with the reason on stderr (`vibestd unreachable`, or `vibest harness hook failed (<HTTP status or error code>)`) and appends the details to `vibestd.log`. Like the `curl` it replaces (some endpoint protection kills `curl` at random), it retries only what vibestd never handled: no connection and HTTP 503, four attempts 0.1, 0.3 and 0.9 s apart, each with a 5 s timeout.
+**Integration hook and inbox routes** (on the same `vibest.sock` `HttpApi`, `packages/protocol/src/groups/hook.ts` and `inbox.ts`): what harness integrations call directly (`$.http.fetch`, `"$VIBEST_CLI" harness hook`, or in-process HTTP/SSE). Every route uses the shared protocol and session headers. `vibest harness hook <route> [header: value]...` (handled natively in Go by `go/hook` inside `bin/vibest`) posts stdin to the route with the session headers from the environment plus the given ones, prints the answer of a 2xx, and otherwise exits 1 with the reason on stderr (`vibestd unreachable`, or `vibest harness hook failed (<HTTP status or error code>)`) and appends the details to `vibestd.log`. Like the `curl` it replaces (some endpoint protection kills `curl` at random), it retries only what vibestd never handled: no connection and HTTP 503, four attempts 0.1, 0.3 and 0.9 s apart, each with a 5 s timeout.
 
-| Route                                   | Answer                                  | What                                                                      |
-| --------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| `POST /api/inbox/wait`                  | `{ ready }`                             | held until a batch can be taken or 25 s pass (Inbox.wait); takes nothing  |
-| `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)  |
-| `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement |
-| `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement            |
-| `POST /api/hook/:harness/guard`         | `{ deny? }`                             | Guard.check with the session's own agent and project folder               |
+| Route                                   | Answer                                  | What                                                                                                      |
+| --------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `POST /api/inbox/wait`                  | `{ ready, interrupt?: execution }`      | held until a batch can be taken, vibestd interrupts the session, or 25 s pass (Inbox.wait); takes nothing |
+| `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)                                  |
+| `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement                                 |
+| `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement                                            |
+| `POST /api/hook/:harness/guard`         | `{ deny? }`                             | Guard.check with the session's own agent and project folder                                               |
 
 Errors are structured tagged JSON errors with explicit HTTP status codes: 409 protocol mismatch, 404 no such session or route, 403 another
 project, another harness than the session's, or a poll from what is not an entry session whose harness polls, 503 vibestd
@@ -1308,9 +1323,11 @@ npm in its prefix. Its own entries:
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
-  projects/<project id>/     the project folder: preferences.md, notes.md, memories/, artifacts/
+  projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
+
+A leftover `memories/` is folded into `memory/` and removed when vibestd starts, and again when a session starts in that project. If `memory/` is absent, `memories/` is renamed. If both are present, a free path is moved, an identical file is dropped, and a file that differs is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`.
 
 The system prompt each harness gets is not kept here. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and written to
@@ -1322,7 +1339,7 @@ nothing can be swapped between two checks. Archive removes the session's directo
 The session facts carry a snapshot of the project board: the open issues the session is linked to (`Issue: I-<n>`,
 with `VIBEST_ISSUE_ID` set to the first one's id), the active issues (todo, in_progress, blocked, in_review; at most
 15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
-of the prompt without that board, preferences and memories, which change on their own. Claude and Pi read the
+of the prompt without that board, preferences and memory, which change on their own. Claude and Pi read the
 rewritten file on every resume. A harness that takes its system prompt in its first message (agy, grok) does not:
 when it resumes a conversation and the revision differs from the one written at its previous start (after
 `vibest update` or an agent definition change), or no revision was written (a session started before revisions

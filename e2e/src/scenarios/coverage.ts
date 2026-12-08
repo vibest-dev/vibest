@@ -7,6 +7,7 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
+import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { alive, buildVersion, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
@@ -70,7 +71,7 @@ const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/e
 const base = {
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["ctrl-c"],
+  interrupt: { keys: ["ctrl-c"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: ["--"],
@@ -426,7 +427,7 @@ const codemode: ReadonlyArray<Check> = [
       expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
       const listedTypes = await w.ok(["mcp", "ls", "--types"])
       expect(listedTypes.includes("harness_list"), `mcp ls --types: ${listedTypes.slice(0, 300)}`)
-      const own = await executed(w, "return (await tools.vibest.harness_list()).length")
+      const own = await executed(w, "return (await tools.vibest.harness_list()).data.length")
       expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
       const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
       expect(
@@ -492,27 +493,22 @@ const harness: ReadonlyArray<Check> = [
       const pathEnv = `${bin}:${w.env().PATH}`
       await w.ok(["server", "start"], { env: { PATH: pathEnv } })
 
-      const listed = await w.json<
-        Array<{ harness: string; available: boolean; error: string | null; version?: string; minVersion?: string }>
-      >(["harness", "ls"], { timeoutMs: 60_000 })
+      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })
 
-      const oldie = listed.find((h) => h.harness === "oldie")
-      const unread = listed.find((h) => h.harness === "unread")
+      const oldie = listed.find((h) => h.id === "oldie")
+      const unread = listed.find((h) => h.id === "unread")
+      const tooOld = whyNot(oldie)
       expect(
-        oldie?.available === false &&
-          oldie.error?.includes("too old") === true &&
-          oldie.error.includes("9.0.0") &&
-          oldie.error.includes("old-harness update") &&
+        oldie?.status.type === "outdated" &&
+          tooOld?.includes("too old") === true &&
+          tooOld.includes("9.0.0") &&
+          tooOld.includes("old-harness update") &&
           oldie.version === "0.1.0" &&
           oldie.minVersion === "9.0.0",
         `oldie: ${JSON.stringify(oldie)}`,
       )
       expect(
-        unread !== undefined &&
-          unread.available === true &&
-          unread.error === null &&
-          unread.version === null &&
-          unread.minVersion === "1.0.0",
+        unread !== undefined && usable(unread) && unread.version === undefined && unread.minVersion === "1.0.0",
         `unread: ${JSON.stringify(unread)}`,
       )
       const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
@@ -541,21 +537,15 @@ const harness: ReadonlyArray<Check> = [
       if (!Bun.which("grok", { PATH: w.env().PATH ?? "" })) throw new Skip("grok is not on PATH")
       await w.ok(["server", "start"])
 
-      const listed = await w.json<Array<{ harness: string; binary: string; available: boolean; error: string | null }>>(
-        ["harness", "ls"],
-        { timeoutMs: 120_000 },
-      )
+      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
-      const grok = listed.find((h) => h.harness === "grok")
-      expect(grok?.binary === "grok" && grok.available === true, `harness ls: ${JSON.stringify(grok)}`)
+      const grok = listed.find((h) => h.id === "grok")
+      expect(grok?.binary === "grok" && usable(grok), `harness ls: ${JSON.stringify(grok)}`)
 
-      const models = await w.json<{ models: Array<{ harness: string; model: string }> }>(
-        ["harness", "models", "grok"],
-        { timeoutMs: 120_000 },
-      )
+      const models = await w.json<Array<HarnessModel>>(["harness", "models", "grok"], { timeoutMs: 120_000 })
 
       expect(
-        models.models.some((m) => m.harness === "grok" && m.model !== ""),
+        models.some((m) => m.id !== ""),
         `grok models: ${JSON.stringify(models).slice(0, 400)}`,
       )
       const rows = await w.api<Array<{ harness?: string }>>("/api/subscription")
@@ -670,7 +660,7 @@ export default Plugin.define({
         integration: ${JSON.stringify(bin)},
         ownSessionId: false,
         systemPromptInPrompt: false,
-        interruptKeys: ["ctrl-c"],
+        interrupt: { keys: ["ctrl-c"] },
         delivery: "typed",
         ready: "runtime",
         promptArgs: ["--"],

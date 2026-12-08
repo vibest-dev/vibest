@@ -7,10 +7,11 @@ import {
   systemPrompt,
 } from "@vibest/core/session/system-prompt"
 import * as Platform from "@vibest/testkit/bun"
-import { tempDirectory } from "@vibest/testkit/directory"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
 
-const promptOf = (dir: string, text: { preferences: string; memories: string }) =>
+import { tempDirectory } from "../fakes/directory.ts"
+
+const promptOf = (dir: string, text: { preferences: string; memory: string }) =>
   systemPrompt({ system: "You are an agent.\n", id: "a", projectDir: dir, agents: [], ...text })
 
 const facts = (extra: Partial<Parameters<typeof systemPrompt>[0]>) =>
@@ -19,7 +20,7 @@ const facts = (extra: Partial<Parameters<typeof systemPrompt>[0]>) =>
     id: "a",
     projectDir: "/p",
     preferences: "",
-    memories: "",
+    memory: "",
     agents: [],
     ...extra,
   })
@@ -134,9 +135,9 @@ describe("systemPrompt: the definition body first, then facts that name the chan
   )
 })
 
-describe("projectText: preferences.md and the curated memories/MEMORY.md index injected into every session's system prompt", () => {
+describe("projectText: preferences.md and the curated memory/MEMORY.md index injected into every session's system prompt", () => {
   it.effect(
-    "loads curated memories/MEMORY.md when present, ignores extra unindexed topic files and instructions.md, and adds the on-demand search header",
+    "loads curated memory/MEMORY.md when present, ignores extra unindexed topic files and instructions.md, and adds the on-demand search header",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -151,29 +152,29 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
           })
 
         const curated =
-          "- memories/decisions.md — agreed architecture\n- [pitfalls.md](pitfalls.md) — watch out for locks"
+          "- memory/decisions.md — agreed architecture\n- [pitfalls.md](pitfalls.md) — watch out for locks"
 
         yield* write("preferences.md", "Prefer short diffs.\n")
         yield* write("instructions.md", "SECRET_INSTRUCTIONS_SHOULD_NOT_APPEAR\n")
-        yield* write("memories/MEMORY.md", `\n${curated}\n\n`)
-        yield* write("memories/decisions.md", "TOPIC_BODY_SHOULD_STAY_ON_DEMAND\n")
-        yield* write("memories/unindexed.md", "EXTRA_UNINDEXED_TOPIC_FILE\n")
+        yield* write("memory/MEMORY.md", `\n${curated}\n\n`)
+        yield* write("memory/decisions.md", "TOPIC_BODY_SHOULD_STAY_ON_DEMAND\n")
+        yield* write("memory/unindexed.md", "EXTRA_UNINDEXED_TOPIC_FILE\n")
 
         const text = yield* projectText(dir)
         assert.strictEqual(text.preferences, "Prefer short diffs.")
-        assert.strictEqual(text.memories, curated)
+        assert.strictEqual(text.memory, curated)
         assert.notInclude(JSON.stringify(text), "SECRET_INSTRUCTIONS_SHOULD_NOT_APPEAR")
-        assert.notInclude(text.memories, "TOPIC_BODY_SHOULD_STAY_ON_DEMAND")
-        assert.notInclude(text.memories, "unindexed.md")
-        assert.notInclude(text.memories, "EXTRA_UNINDEXED_TOPIC_FILE")
-        assert.notInclude(text.memories, "WARNING")
-        assert.strictEqual(yield* fs.readFileString(path.join(dir, "memories/MEMORY.md")), `\n${curated}\n\n`)
+        assert.notInclude(text.memory, "TOPIC_BODY_SHOULD_STAY_ON_DEMAND")
+        assert.notInclude(text.memory, "unindexed.md")
+        assert.notInclude(text.memory, "EXTRA_UNINDEXED_TOPIC_FILE")
+        assert.notInclude(text.memory, "WARNING")
+        assert.strictEqual(yield* fs.readFileString(path.join(dir, "memory/MEMORY.md")), `\n${curated}\n\n`)
 
         const prompt = promptOf(dir, text)
         assert.include(prompt, "# User preferences\n\nThis is a snapshot from when your process started;")
         assert.include(prompt, "Prefer short diffs.")
-        assert.include(prompt, "# Project memories\n\n")
-        assert.include(prompt, "memories/MEMORY.md")
+        assert.include(prompt, "# Project memory\n\n")
+        assert.include(prompt, "memory/MEMORY.md")
         assert.include(prompt, curated)
         assert.notInclude(prompt, "# Project instructions")
         assert.notInclude(prompt, "instructions.md")
@@ -181,32 +182,32 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
   )
 
   it.effect(
-    "truncates memories/MEMORY.md past 100 lines on a line boundary and appends a warning naming counts, limits, cut amount, and the 70-line target",
+    "truncates memory/MEMORY.md past 100 lines on a line boundary and appends a warning naming counts, limits, cut amount, and the 70-line target",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const dir = yield* tempDirectory("vibest-prompt-lines-cap-")
-        const memories = path.join(dir, "memories")
-        yield* fs.makeDirectory(memories, { recursive: true })
+        const memory = path.join(dir, "memory")
+        yield* fs.makeDirectory(memory, { recursive: true })
 
         const allLines = Array.from(
           { length: 105 },
-          (_, i) => `- memories/${String(i + 1).padStart(3, "0")}.md — lesson ${i + 1}`,
+          (_, i) => `- memory/${String(i + 1).padStart(3, "0")}.md — lesson ${i + 1}`,
         )
 
         const raw = `${allLines.join("\n")}\n`
-        yield* fs.writeFileString(path.join(memories, "MEMORY.md"), raw)
+        yield* fs.writeFileString(path.join(memory, "MEMORY.md"), raw)
 
         const text = yield* projectText(dir)
-        const [body, warning] = text.memories.split("\n\n> WARNING: ")
+        const [body, warning] = text.memory.split("\n\n> WARNING: ")
         assert.isDefined(body)
         assert.isDefined(warning)
         assert.strictEqual(body.split("\n").length, 100)
-        assert.include(body, "- memories/001.md — lesson 1")
-        assert.include(body, "- memories/100.md — lesson 100")
-        assert.notInclude(body, "memories/101.md")
-        assert.notInclude(text.memories, "memories/105.md")
+        assert.include(body, "- memory/001.md — lesson 1")
+        assert.include(body, "- memory/100.md — lesson 100")
+        assert.notInclude(body, "memory/101.md")
+        assert.notInclude(text.memory, "memory/105.md")
         assert.include(warning, "105 lines")
         assert.include(warning, `${new TextEncoder().encode(allLines.join("\n")).byteLength} bytes`)
         assert.include(warning, "100 lines / 8000 bytes")
@@ -217,28 +218,28 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
   )
 
   it.effect(
-    "truncates memories/MEMORY.md past 8000 UTF-8 bytes on a clean line boundary even under 100 lines, and appends the compaction warning",
+    "truncates memory/MEMORY.md past 8000 UTF-8 bytes on a clean line boundary even under 100 lines, and appends the compaction warning",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const dir = yield* tempDirectory("vibest-prompt-bytes-cap-")
-        const memories = path.join(dir, "memories")
-        yield* fs.makeDirectory(memories, { recursive: true })
+        const memory = path.join(dir, "memory")
+        yield* fs.makeDirectory(memory, { recursive: true })
 
         const allLines = Array.from(
           { length: 60 },
-          (_, i) => `- memories/entry-${String(i + 1).padStart(2, "0")}.md — ${"测".repeat(40)}`,
+          (_, i) => `- memory/entry-${String(i + 1).padStart(2, "0")}.md — ${"测".repeat(40)}`,
         )
 
         const joined = allLines.join("\n")
         const encoder = new TextEncoder()
         assert.isBelow(joined.length, 8000)
         assert.isAbove(encoder.encode(joined).byteLength, 8000)
-        yield* fs.writeFileString(path.join(memories, "MEMORY.md"), `${joined}\n`)
+        yield* fs.writeFileString(path.join(memory, "MEMORY.md"), `${joined}\n`)
 
         const text = yield* projectText(dir)
-        const [body, warning] = text.memories.split("\n\n> WARNING: ")
+        const [body, warning] = text.memory.split("\n\n> WARNING: ")
         assert.isDefined(body)
         assert.isDefined(warning)
         const keptLines = body.split("\n")
@@ -257,7 +258,7 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
   )
 
   it.effect(
-    "bootstraps memories/MEMORY.md once newest-first with deterministic path tie-breaker, 150-char line clip, and 70-line / 5600-byte caps when MEMORY.md is missing",
+    "bootstraps memory/MEMORY.md once newest-first with deterministic path tie-breaker, 150-char line clip, and 70-line / 5600-byte caps when MEMORY.md is missing",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -273,103 +274,101 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
           })
 
         const base = Date.UTC(2026, 10, 20, 0, 0, 0)
-        yield* writeDated("memories/oldest.md", "#\n", base + 1_000)
-        yield* writeDated("memories/named.md", "---\nname: only\n---\n# After the block\n", base + 2_000)
-        yield* writeDated("memories/tie-b.md", "second on tie\n", base + 3_000)
-        yield* writeDated("memories/nested/tie-a.md", "\n# First on tie\nbody stays in file\n", base + 3_000)
-        yield* writeDated("memories/long.md", `${"x".repeat(180)}\n`, base + 4_000)
+        yield* writeDated("memory/oldest.md", "#\n", base + 1_000)
+        yield* writeDated("memory/named.md", "---\nname: only\n---\n# After the block\n", base + 2_000)
+        yield* writeDated("memory/tie-b.md", "second on tie\n", base + 3_000)
+        yield* writeDated("memory/nested/tie-a.md", "\n# First on tie\nbody stays in file\n", base + 3_000)
+        yield* writeDated("memory/long.md", `${"x".repeat(180)}\n`, base + 4_000)
         yield* writeDated(
-          "memories/newest.md",
+          "memory/newest.md",
           '---\nname: newest\ndescription: "from frontmatter"\n---\n# ignored\n',
           base + 5_000,
         )
-        yield* writeDated("memories/skip.txt", "not markdown\n", base + 9_000)
+        yield* writeDated("memory/skip.txt", "not markdown\n", base + 9_000)
 
         const first = yield* projectText(dir)
-        const bootstrappedLines = first.memories.split("\n")
+        const bootstrappedLines = first.memory.split("\n")
         assert.deepStrictEqual(bootstrappedLines, [
-          "- memories/newest.md — from frontmatter",
-          `- memories/long.md — ${"x".repeat(150 - "- memories/long.md — ".length)}`,
-          "- memories/nested/tie-a.md — First on tie",
-          "- memories/tie-b.md — second on tie",
-          "- memories/named.md — After the block",
-          "- memories/oldest.md",
+          "- memory/newest.md — from frontmatter",
+          `- memory/long.md — ${"x".repeat(150 - "- memory/long.md — ".length)}`,
+          "- memory/nested/tie-a.md — First on tie",
+          "- memory/tie-b.md — second on tie",
+          "- memory/named.md — After the block",
+          "- memory/oldest.md",
         ])
         assert.strictEqual(bootstrappedLines[1]!.length, 150)
-        assert.notInclude(first.memories, "body stays in file")
-        assert.notInclude(first.memories, "skip.txt")
-        assert.strictEqual(yield* fs.readFileString(path.join(dir, "memories/MEMORY.md")), `${first.memories}\n`)
+        assert.notInclude(first.memory, "body stays in file")
+        assert.notInclude(first.memory, "skip.txt")
+        assert.strictEqual(yield* fs.readFileString(path.join(dir, "memory/MEMORY.md")), `${first.memory}\n`)
 
-        yield* writeDated("memories/later-unindexed.md", "added without updating MEMORY.md\n", base + 20_000)
+        yield* writeDated("memory/later-unindexed.md", "added without updating MEMORY.md\n", base + 20_000)
         const second = yield* projectText(dir)
-        assert.strictEqual(second.memories, first.memories)
-        assert.notInclude(second.memories, "later-unindexed.md")
+        assert.strictEqual(second.memory, first.memory)
+        assert.notInclude(second.memory, "later-unindexed.md")
 
         const cappedDir = yield* tempDirectory("vibest-prompt-bootstrap-cap-")
-        const cappedMemories = path.join(cappedDir, "memories")
-        yield* fs.makeDirectory(cappedMemories, { recursive: true })
+        const cappedMemory = path.join(cappedDir, "memory")
+        yield* fs.makeDirectory(cappedMemory, { recursive: true })
 
         for (let i = 0; i < 75; i++) {
-          const file = path.join(cappedMemories, `${String(i).padStart(3, "0")}.md`)
+          const file = path.join(cappedMemory, `${String(i).padStart(3, "0")}.md`)
           yield* fs.writeFileString(file, `lesson ${i}\n`)
           const stamp = new Date(base + (100 - i) * 1_000)
           yield* fs.utimes(file, stamp, stamp)
         }
 
-        yield* fs.chmod(path.join(cappedMemories, "074.md"), 0o000)
+        yield* fs.chmod(path.join(cappedMemory, "074.md"), 0o000)
         const capped = yield* projectText(cappedDir)
-        const cappedLines = capped.memories.split("\n")
+        const cappedLines = capped.memory.split("\n")
         assert.strictEqual(cappedLines.length, 70)
-        assert.strictEqual(cappedLines[0], "- memories/000.md — lesson 0")
-        assert.strictEqual(cappedLines[69], "- memories/069.md — lesson 69")
-        assert.notInclude(capped.memories, "070.md")
-        assert.notInclude(capped.memories, "WARNING")
-        assert.strictEqual(yield* fs.readFileString(path.join(cappedMemories, "MEMORY.md")), `${capped.memories}\n`)
+        assert.strictEqual(cappedLines[0], "- memory/000.md — lesson 0")
+        assert.strictEqual(cappedLines[69], "- memory/069.md — lesson 69")
+        assert.notInclude(capped.memory, "070.md")
+        assert.notInclude(capped.memory, "WARNING")
+        assert.strictEqual(yield* fs.readFileString(path.join(cappedMemory, "MEMORY.md")), `${capped.memory}\n`)
 
         const byteCapDir = yield* tempDirectory("vibest-prompt-bootstrap-bytes-")
-        const byteCapMemories = path.join(byteCapDir, "memories")
-        yield* fs.makeDirectory(byteCapMemories, { recursive: true })
+        const byteCapMemory = path.join(byteCapDir, "memory")
+        yield* fs.makeDirectory(byteCapMemory, { recursive: true })
 
         for (let i = 0; i < 50; i++) {
-          const file = path.join(byteCapMemories, `${String(i).padStart(2, "0")}.md`)
+          const file = path.join(byteCapMemory, `${String(i).padStart(2, "0")}.md`)
           yield* fs.writeFileString(file, `${"测".repeat(120)}\n`)
           const stamp = new Date(base + (100 - i) * 1_000)
           yield* fs.utimes(file, stamp, stamp)
         }
 
         const byteCapped = yield* projectText(byteCapDir)
-        assert.isBelow(byteCapped.memories.split("\n").length, 50)
-        assert.isAtMost(new TextEncoder().encode(byteCapped.memories).byteLength, 5600)
-        assert.notInclude(byteCapped.memories, "WARNING")
+        assert.isBelow(byteCapped.memory.split("\n").length, 50)
+        assert.isAtMost(new TextEncoder().encode(byteCapped.memory).byteLength, 5600)
+        assert.notInclude(byteCapped.memory, "WARNING")
       }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect(
-    "omits # Project memories when memories/ has no .md files and no MEMORY.md, or when MEMORY.md is blank",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const dir = yield* tempDirectory("vibest-prompt-empty-")
-        yield* fs.makeDirectory(path.join(dir, "memories"), { recursive: true })
-        yield* fs.writeFileString(path.join(dir, "memories/skip.txt"), "not markdown\n")
-        yield* fs.writeFileString(path.join(dir, "instructions.md"), "still not read\n")
-        const text = yield* projectText(dir)
-        assert.strictEqual(text.preferences, "")
-        assert.strictEqual(text.memories, "")
-        assert.isFalse(yield* fs.exists(path.join(dir, "memories/MEMORY.md")))
-        assert.notInclude(promptOf(dir, text), "# User preferences")
-        assert.notInclude(promptOf(dir, text), "# Project memories")
+  it.effect("omits # Project memory when memory/ has no .md files and no MEMORY.md, or when MEMORY.md is blank", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const dir = yield* tempDirectory("vibest-prompt-empty-")
+      yield* fs.makeDirectory(path.join(dir, "memory"), { recursive: true })
+      yield* fs.writeFileString(path.join(dir, "memory/skip.txt"), "not markdown\n")
+      yield* fs.writeFileString(path.join(dir, "instructions.md"), "still not read\n")
+      const text = yield* projectText(dir)
+      assert.strictEqual(text.preferences, "")
+      assert.strictEqual(text.memory, "")
+      assert.isFalse(yield* fs.exists(path.join(dir, "memory/MEMORY.md")))
+      assert.notInclude(promptOf(dir, text), "# User preferences")
+      assert.notInclude(promptOf(dir, text), "# Project memory")
 
-        yield* fs.writeFileString(path.join(dir, "memories/MEMORY.md"), "   \n")
-        yield* fs.writeFileString(path.join(dir, "memories/topic.md"), "unindexed\n")
-        const blank = yield* projectText(dir)
-        assert.strictEqual(blank.memories, "")
-        assert.notInclude(promptOf(dir, blank), "# Project memories")
+      yield* fs.writeFileString(path.join(dir, "memory/MEMORY.md"), "   \n")
+      yield* fs.writeFileString(path.join(dir, "memory/topic.md"), "unindexed\n")
+      const blank = yield* projectText(dir)
+      assert.strictEqual(blank.memory, "")
+      assert.notInclude(promptOf(dir, blank), "# Project memory")
 
-        const missing = yield* projectText(path.join(dir, "no-such-project"))
-        assert.deepStrictEqual(missing, { preferences: "", memories: "" })
-      }).pipe(Effect.provide(Platform.services)),
+      const missing = yield* projectText(path.join(dir, "no-such-project"))
+      assert.deepStrictEqual(missing, { preferences: "", memory: "" })
+    }).pipe(Effect.provide(Platform.services)),
   )
 
   it.effect("cuts cleanly before line 1 with 0 lines loaded when a single line exceeds 8000 bytes", () =>
@@ -377,18 +376,18 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const dir = yield* tempDirectory("vibest-prompt-single-huge-")
-      const memories = path.join(dir, "memories")
-      yield* fs.makeDirectory(memories, { recursive: true })
-      yield* fs.writeFileString(path.join(memories, "MEMORY.md"), `${"x".repeat(8500)}\n`)
+      const memory = path.join(dir, "memory")
+      yield* fs.makeDirectory(memory, { recursive: true })
+      yield* fs.writeFileString(path.join(memory, "MEMORY.md"), `${"x".repeat(8500)}\n`)
 
       const text = yield* projectText(dir)
       assert.isTrue(
-        text.memories.startsWith(
-          "> WARNING: memories/MEMORY.md is 1 line and 8500 bytes (limit: 100 lines / 8000 bytes). Loaded 0 of 1 line (0 bytes); 1 line (8500 bytes) cut off.",
+        text.memory.startsWith(
+          "> WARNING: memory/MEMORY.md is 1 line and 8500 bytes (limit: 100 lines / 8000 bytes). Loaded 0 of 1 line (0 bytes); 1 line (8500 bytes) cut off.",
         ),
       )
-      assert.notInclude(text.memories, "xxxx")
-      assert.include(text.memories, "70 lines")
+      assert.notInclude(text.memory, "xxxx")
+      assert.include(text.memory, "70 lines")
     }).pipe(Effect.provide(Platform.services)),
   )
 
@@ -399,9 +398,9 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
         const realFs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const dir = yield* tempDirectory("vibest-prompt-race-")
-        const memoriesDir = path.join(dir, "memories")
-        yield* realFs.makeDirectory(memoriesDir, { recursive: true })
-        yield* realFs.writeFileString(path.join(memoriesDir, "old-topic.md"), "legacy lesson from topic file\n")
+        const memoryDir = path.join(dir, "memory")
+        yield* realFs.makeDirectory(memoryDir, { recursive: true })
+        yield* realFs.writeFileString(path.join(memoryDir, "old-topic.md"), "legacy lesson from topic file\n")
 
         const scanStarted = yield* Deferred.make<void>()
         const curatedWritten = yield* Deferred.make<void>()
@@ -422,16 +421,16 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
         )
 
         yield* Deferred.await(scanStarted)
-        const curatedLine = "- memories/curated.md — carefully curated index entry"
-        yield* realFs.writeFileString(path.join(memoriesDir, "MEMORY.md"), `${curatedLine}\n`)
+        const curatedLine = "- memory/curated.md — carefully curated index entry"
+        yield* realFs.writeFileString(path.join(memoryDir, "MEMORY.md"), `${curatedLine}\n`)
         yield* Deferred.succeed(curatedWritten, undefined)
 
         const result = yield* Fiber.join(fiber)
-        const diskAfter = yield* realFs.readFileString(path.join(memoriesDir, "MEMORY.md"))
-        const remaining = yield* realFs.readDirectory(memoriesDir)
+        const diskAfter = yield* realFs.readFileString(path.join(memoryDir, "MEMORY.md"))
+        const remaining = yield* realFs.readDirectory(memoryDir)
 
         assert.strictEqual(diskAfter, `${curatedLine}\n`)
-        assert.strictEqual(result.memories, curatedLine)
+        assert.strictEqual(result.memory, curatedLine)
         assert.deepStrictEqual(
           remaining.filter((name) => name.endsWith(".tmp")),
           [],
@@ -439,14 +438,14 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
       }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect("interrupted bootstrap cleans up temporary files and leaves zero .tmp files in memories/", () =>
+  it.effect("interrupted bootstrap cleans up temporary files and leaves zero .tmp files in memory/", () =>
     Effect.gen(function* () {
       const realFs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const dir = yield* tempDirectory("vibest-prompt-interrupt-")
-      const memoriesDir = path.join(dir, "memories")
-      yield* realFs.makeDirectory(memoriesDir, { recursive: true })
-      yield* realFs.writeFileString(path.join(memoriesDir, "topic.md"), "lesson body\n")
+      const memoryDir = path.join(dir, "memory")
+      yield* realFs.makeDirectory(memoryDir, { recursive: true })
+      yield* realFs.writeFileString(path.join(memoryDir, "topic.md"), "lesson body\n")
 
       const tmpReady = yield* Deferred.make<void>()
       const neverFinish = yield* Deferred.make<void>()
@@ -467,7 +466,7 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
       yield* Deferred.await(tmpReady)
       yield* Fiber.interrupt(fiber)
 
-      const remaining = yield* realFs.readDirectory(memoriesDir)
+      const remaining = yield* realFs.readDirectory(memoryDir)
       assert.deepStrictEqual(
         remaining.filter((name) => name.endsWith(".tmp")),
         [],
@@ -512,12 +511,12 @@ describe("session facts show the project board", () => {
     assert.notInclude(prompt, "Open attention items")
   })
 
-  it("the prompt revision ignores the board, preferences and memories but changes with the instructions", () => {
-    const base = { system: "BODY\n", id: "a", projectDir: "/p", preferences: "", memories: "", agents: [] }
+  it("the prompt revision ignores the board, preferences and memory but changes with the instructions", () => {
+    const base = { system: "BODY\n", id: "a", projectDir: "/p", preferences: "", memory: "", agents: [] }
     const revision = promptRevision(base)
 
     assert.strictEqual(
-      promptRevision({ ...base, preferences: "p", memories: "m", board: boardOf("a", [issue(1, "todo", ["a"])], 3) }),
+      promptRevision({ ...base, preferences: "p", memory: "m", board: boardOf("a", [issue(1, "todo", ["a"])], 3) }),
       revision,
     )
     assert.notStrictEqual(promptRevision({ ...base, system: "NEW BODY\n" }), revision)

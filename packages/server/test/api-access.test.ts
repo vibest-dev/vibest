@@ -1,15 +1,17 @@
 import { assert, describe } from "@effect/vitest"
-import { protocolHeaders } from "@vibest/client/client"
+import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
-import { ACCESS } from "@vibest/protocol/access"
+import { ACCESS, REMOTE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
+import { REPOSITORY_HEADER, remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
+import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
-import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
+import { authed, FakeRuntime, makeRepository, projectOf, until } from "@vibest/testkit/fakes"
 import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
-import { Effect, Schema, Stream } from "effect"
+import { Cause, Effect, Exit, Option, Schema, Stream } from "effect"
 
 const attempt = { integrationID: Integration.ID.make("x"), attemptID: Integration.AttemptID.make("con_a") }
 
@@ -21,7 +23,7 @@ const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
 
 describe("vibest.sock access and endpoint coverage", () => {
   test(
-    "every protected method: no protocol and a session are refused; notifications need protocol only",
+    "every protected method: no protocol, a session, a session naming another project and a remote outside its calls are refused; notifications need protocol only",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
@@ -97,6 +99,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["machine.add", c["server.machine"]["machine.add"]({ payload: { name: "m", target: "h" } })],
         ["machine.load", c["server.machine"]["machine.load"]({ query: {} })],
         ["machine.list", c["server.machine"]["machine.list"]({})],
+        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { name: "m" } })],
         ["machine.remove", c["server.machine"]["machine.remove"]({ params: { name: "m" } })],
         [
           "remote.sessionSync",
@@ -231,6 +234,37 @@ describe("vibest.sock access and endpoint coverage", () => {
             .some((access) => access === "agent" || access === "session" || access === "open"),
       ))
         assert.strictEqual(failureTag(yield* Effect.exit(call)), "Forbidden", method)
+
+      const refusal = (call: Effect.Effect<unknown, { readonly _tag: string }>) =>
+        Effect.map(Effect.exit(call), (exit) =>
+          Exit.isFailure(exit)
+            ? Option.match(Cause.findErrorOption(exit.cause), {
+                onNone: () => "defect",
+                onSome: (e) => `${e._tag}: ${"message" in e ? String(e.message) : ""}`,
+              })
+            : "success",
+        )
+
+      const garbled = authed(bare, { ...cliHeaders(repo), [REPOSITORY_HEADER]: `${repo}/\xff` })
+
+      for (const [method, call] of protectedCalls(garbled).filter(([m]) => m !== "daemon.stop"))
+        assert.strictEqual(
+          yield* refusal(call),
+          `InvalidCaller: ${method}: the ${REPOSITORY_HEADER} header is not UTF-8`,
+          method,
+        )
+
+      const elsewhere = yield* projectOf(yield* makeRepository)
+      const misplaced = authed(bare, sessionHeaders({ sessionId: id, projectId: elsewhere }))
+
+      for (const [method, call] of protectedCalls(misplaced))
+        assert.match(yield* refusal(call), new RegExp(`^InvalidCaller: ${method} claims project ${elsewhere}`), method)
+      const remoteId = randomId()
+      const remote = authed(bare, remoteHeaders(remoteId))
+      yield* remote["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "r", callsMe: "a" } })
+
+      for (const [method, call] of protectedCalls(remote).filter(([m]) => !REMOTE_CALLS.has(m)))
+        assert.strictEqual(yield* refusal(call), `InvalidCaller: a remote vibestd may not call ${method}`, method)
       const entryBefore = yield* sessionStore.latestRoot((yield* sessionStore.getSession(id))!.projectId)
 
       const entryCalls: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
@@ -294,6 +328,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         "server.concurrency",
         "server.requests",
         "harness.list",
+        "harness.get",
+        "harness.models",
         "agent.list",
         "worktree.list",
         "runtime.doctor",

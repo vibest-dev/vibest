@@ -4,18 +4,18 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeProcesses } from "@vibest/testkit/fake-processes"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
-import { until } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
-import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
+import { runInput, sqlNotices, test as plainTest } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, FileSystem, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { projectOf } from "../fakes/directory.ts"
+import { FakeProcesses } from "../fakes/fake-processes.ts"
+import { HARNESSES, PULLING_PI } from "../fakes/harnesses.ts"
+import { until } from "../fakes/observe.ts"
 
 const test: typeof plainTest = (name, program, options) =>
   plainTest(name, program, { ...options, harnesses: [...HARNESSES, PULLING_PI] })
@@ -93,13 +93,45 @@ describe.concurrent("an idle session takes its next batch", () => {
     "a wait answers ready at once for a takeable batch, holds while a claim is open, and gives up after 25 s",
     Effect.gen(function* () {
       const { inbox, entryId } = yield* entryAsked
-      assert.isTrue(yield* inbox.wait(entryId, undefined))
+      assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
       yield* inbox.take(entryId, undefined)
       const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
       yield* TestClock.adjust("24 seconds")
       assert.isUndefined(held.pollUnsafe())
       yield* TestClock.adjust("2 seconds")
-      assert.isFalse(yield* Fiber.join(held))
+      assert.isUndefined(yield* Fiber.join(held))
+    }),
+  )
+
+  test(
+    "an interrupt names its execution and reaches each process once: a held wait answers it, the same process's next wait holds, another process's wait gets it while that execution is open, and none once it has ended",
+    Effect.gen(function* () {
+      const { inbox, entryId, sessionStore } = yield* entryAsked
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+      const held = yield* Effect.forkChild(inbox.wait(entryId, 1))
+      yield* TestClock.adjust("1 second")
+      assert.isUndefined(held.pollUnsafe())
+
+      const holds = (process: number) =>
+        Effect.gen(function* () {
+          const again = yield* Effect.forkChild(inbox.wait(entryId, process))
+          yield* TestClock.adjust("1 second")
+          assert.isUndefined(again.pollUnsafe())
+          yield* Fiber.interrupt(again)
+        })
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* inbox.interrupt(entryId, execution)
+          assert.deepStrictEqual(yield* Fiber.join(held), { interrupt: execution })
+          yield* holds(1)
+          assert.deepStrictEqual(yield* inbox.wait(entryId, 2), { interrupt: execution })
+          yield* holds(2)
+          yield* sessionStore.closeExecution(entryId, execution, "interrupted", {})
+          yield* holds(3)
+        }),
+      )
     }),
   )
 
@@ -128,6 +160,44 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
+    }),
+  )
+
+  test(
+    "a short pulled turn after an execution whose idle was seen before its end hook gets its own hook grace: it completes and sends no error notice",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      const sql = yield* SqlClient.SqlClient
+
+      const turn = Effect.gen(function* () {
+        const { ids } = (yield* inbox.take(entryId, undefined))!
+        const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+        yield* herdr.endExecution("test/coord")
+        yield* sessions.check(entryId)
+
+        return execution
+      })
+
+      const first = yield* turn
+      yield* sessionStore.closeExecution(entryId, first, "completed", {})
+      yield* TestClock.adjust("1 minute")
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      const second = yield* turn
+      assert.strictEqual(yield* sessionStore.openExecution(entryId), second)
+      yield* sessionStore.closeExecution(entryId, second, "completed", {})
+
+      const outcomes = yield* sql<{
+        outcome: string | null
+      }>`SELECT outcome FROM execution WHERE session_id = ${entryId} ORDER BY id`
+
+      assert.deepStrictEqual(
+        outcomes.map((row) => row.outcome),
+        ["completed", "completed"],
+      )
+      assert.isFalse(
+        (yield* sqlNotices(entryId)).some((notice) => notice.includes("ended its execution with an error")),
+      )
     }),
   )
 

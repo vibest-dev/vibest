@@ -2,17 +2,20 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/core/harness"
 import { pi } from "@vibest/plugin-harnesses"
 import { VibestCommand } from "@vibest/schema/layout"
-import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { memoryBus } from "@vibest/testkit/unit-helpers"
+import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { ConfigProvider, Duration, Effect, Fiber, FileSystem, Layer, Path, Stream } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
 const lister = (delay: (spawn: number) => Duration.Input) => {
   const spawned: Array<number> = []
 
-  const spawner = ChildProcessSpawner.make(() => {
+  const spawner = ChildProcessSpawner.make((command) => {
+    if (ChildProcess.isStandardCommand(command) && command.command === "/bin/sh")
+      return Effect.succeed(fakeHandle(Stream.make(new TextEncoder().encode("/nowhere/pi\n")), { pid: 0 }))
     const n = spawned.push(spawned.length)
     const lines = Stream.fromEffect(Effect.as(Effect.sleep(delay(n)), new TextEncoder().encode(`model-${n}\n`)))
 
@@ -29,6 +32,7 @@ const lister = (delay: (spawn: number) => Duration.Input) => {
   }
 
   const layer = Harness.layer.pipe(
+    Layer.provide(memoryBus),
     Layer.provide(harnessesLayer([definition])),
     Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
     Layer.provide(Platform.services),
@@ -49,7 +53,7 @@ describe("Harness.models keeps a model list per harness, provider and environmen
 
       return Effect.gen(function* () {
         const harness = yield* Harness.Service
-        assert.deepStrictEqual(names(yield* harness.models("pi", null)), ["model-1"])
+        assert.deepStrictEqual(names((yield* harness.models("pi", null)).models), ["model-1"])
         yield* TestClock.adjust("5 minutes")
 
         const readers = yield* Effect.all(
@@ -57,11 +61,17 @@ describe("Harness.models keeps a model list per harness, provider and environmen
           { concurrency: "unbounded" },
         )
 
-        assert.deepStrictEqual(readers.map(names), [["model-1"], ["model-1"], ["model-1"]])
-        yield* TestClock.adjust("1 millis")
+        assert.deepStrictEqual(
+          readers.map((r) => names(r.models)),
+          [["model-1"], ["model-1"], ["model-1"]],
+        )
+        yield* Effect.promise(async () => {
+          for (let i = 0; i < 200 && fake.spawned.length < 2; i++)
+            await new Promise((resolve) => setTimeout(resolve, 5))
+        })
         assert.strictEqual(fake.spawned.length, 2)
         yield* TestClock.adjust("1 second")
-        assert.deepStrictEqual(names(yield* harness.models("pi", null)), ["model-2"])
+        assert.deepStrictEqual(names((yield* harness.models("pi", null)).models), ["model-2"])
         assert.strictEqual(fake.spawned.length, 2)
       }).pipe(Effect.provide(fake.layer))
     },
@@ -76,7 +86,7 @@ describe("Harness.models keeps a model list per harness, provider and environmen
       for (let job = 0; job <= 32; job++) yield* harness.models("pi", null, { JOB: String(job) })
       assert.strictEqual(fake.spawned.length, 33)
       const again = yield* Effect.forkChild(harness.models("pi", null, { JOB: "0" }))
-      assert.deepStrictEqual(names(yield* Fiber.join(again)), ["model-34"])
+      assert.deepStrictEqual(names((yield* Fiber.join(again)).models), ["model-34"])
       assert.strictEqual(fake.spawned.length, 34)
     }).pipe(Effect.provide(fake.layer))
   })
@@ -93,6 +103,7 @@ describe("Harness.models keeps a model list per harness, provider and environmen
         const available = Effect.flatMap(Harness.Service, (harness) => harness.available("pi")).pipe(
           Effect.provide(
             Harness.layer.pipe(
+              Layer.provide(memoryBus),
               Layer.provide(harnessesLayer([pi])),
               Layer.provide(Platform.services),
               Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),

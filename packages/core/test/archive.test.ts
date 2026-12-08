@@ -350,10 +350,7 @@ describe.concurrent("vibest archive: process proof", () => {
       const { id, pane, sessions, sessionStore, herdr } = yield* workingSession
       const out = (yield* removeAdvancingClock(sessions, id))!
       assert.deepInclude(out, { processes: "exited", pane: "closed" })
-      assert.include(
-        out.reasons.join("\n"),
-        "it did not stop within 10s of the interrupt keys; its terminal closed anyway",
-      )
+      assert.include(out.reasons.join("\n"), "it did not stop within 10s of the interrupt; its terminal closed anyway")
       assert.isFalse(HashMap.has(yield* herdr.panes, pane))
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))
     }),

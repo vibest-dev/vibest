@@ -38,7 +38,7 @@ const executionComplete = (event: Schema.JsonObject) => {
       ...event,
       aborted: true,
       error: "interrupted",
-      error_details: "the execution was stopped in its terminal (Esc) before it ended",
+      error_details: "the execution was stopped (Esc in its terminal, or vibest interrupt) before it ended",
     }
 
   if (event.reason === "refusal") {
@@ -110,7 +110,7 @@ export const claude: Harness.HarnessDefinition = {
   binary: "claude",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: "integration",
   startup: claudeStartup,
   delivery: "pull",
   promptArgs: ["--"],

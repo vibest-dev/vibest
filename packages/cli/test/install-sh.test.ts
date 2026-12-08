@@ -1,4 +1,5 @@
 import childProcess from "node:child_process"
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -9,9 +10,27 @@ const script = path.join(import.meta.dirname, "..", "install.sh")
 
 const target = `${process.platform}-${process.arch}`
 
-it("install.sh keeps the new version, the one before it, and a version directory a running process uses", () => {
+const publishSums = (release: string) =>
+  fs.writeFileSync(
+    path.join(release, "SHA256SUMS"),
+    fs
+      .readdirSync(release)
+      .filter((f) => f.endsWith(".tar.gz"))
+      .map(
+        (f) =>
+          `${crypto
+            .createHash("sha256")
+            .update(fs.readFileSync(path.join(release, f)))
+            .digest("hex")}  ${f}\n`,
+      )
+      .join(""),
+  )
+
+const installWithOldVersions = (ps: "real" | "failing" | "arguments only") => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
-  const share = path.join(root, "share")
+  fs.mkdirSync(path.join(root, "real"))
+  fs.symlinkSync(path.join(root, "real"), path.join(root, "linked"))
+  const share = path.join(root, "linked", "share")
   const releaseArchiveReporting999 = path.join(root, "pkg")
   fs.mkdirSync(path.join(releaseArchiveReporting999, "bin"), { recursive: true })
   fs.writeFileSync(path.join(releaseArchiveReporting999, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", {
@@ -26,22 +45,40 @@ it("install.sh keeps the new version, the one before it, and a version directory
     releaseArchiveReporting999,
     "bin",
   ])
+  publishSums(release)
 
-  for (const v of ["1.0.0", "2.0.0", "3.0.0"]) fs.mkdirSync(path.join(share, "versions", v, "bin"), { recursive: true })
+  const versions = path.join(share, "versions")
+  const live = `.download.${process.pid}-a1`
+
+  for (const v of ["0.9.0", "1.0.0", "2.0.0", "3.0.0", live, ".download.999999999-a1", ".download.Ab3xYz"])
+    fs.mkdirSync(path.join(versions, v, "bin"), { recursive: true })
   fs.writeFileSync(path.join(share, "current"), "3.0.0\n")
+  const fakePs = path.join(root, "fake-ps")
+  fs.mkdirSync(fakePs)
+  fs.writeFileSync(
+    path.join(fakePs, "ps"),
+    ps === "failing" ? "#!/bin/sh\nexit 1\n" : '#!/bin/sh\necho "    1 /sbin/init"\necho "  $$ ps $*"\n',
+    { mode: 0o755 },
+  )
 
   const pluginDirUser = childProcess.spawn(
     "sh",
-    ["-c", "sleep 30; :", path.join(share, "versions", "1.0.0", "harnesses", "claude")],
-    {
-      stdio: "ignore",
-    },
+    ["-c", "sleep 30; :", path.join(versions, "1.0.0", "harnesses", "claude")],
+    { stdio: "ignore" },
   )
+
+  const agentBin = path.join(fs.realpathSync(versions), "0.9.0", "bin")
+
+  const agent = childProcess.spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    stdio: "ignore",
+    env: { ...process.env, VIBEST_CLI: path.join(agentBin, "vibest"), PATH: `${agentBin}:${process.env.PATH}` },
+  })
 
   try {
     const out = childProcess.spawnSync("sh", [script], {
       env: {
         ...process.env,
+        PATH: ps === "real" ? process.env.PATH : `${fakePs}:${process.env.PATH}`,
         VIBEST_DOWNLOAD_URL: `file://${release}`,
         VIBEST_INSTALL: share,
         VIBEST_BIN: path.join(root, "bin"),
@@ -50,12 +87,30 @@ it("install.sh keeps the new version, the one before it, and a version directory
     })
 
     assert.strictEqual(out.status, 0, out.stderr)
-    assert.deepStrictEqual(fs.readdirSync(path.join(share, "versions")).sort(), ["1.0.0", "3.0.0", "9.9.9"])
+
+    return { left: fs.readdirSync(versions).sort(), live }
   } finally {
     pluginDirUser.kill()
+    agent.kill()
     fs.rmSync(root, { recursive: true, force: true })
   }
+}
+
+it("install.sh, installing through a symlinked path, keeps the new version, the one before it, any version a running process uses in its arguments or its environment (by its canonical path), and download folders it cannot attribute to a dead process", () => {
+  const { left, live } = installWithOldVersions("real")
+
+  assert.deepStrictEqual(left, [".download.Ab3xYz", live, "0.9.0", "1.0.0", "3.0.0", "9.9.9"].sort())
 })
+
+for (const ps of ["failing", "arguments only"] as const)
+  it(`install.sh removes nothing when ps is ${ps} and so cannot show what the running processes hold`, () => {
+    const { left, live } = installWithOldVersions(ps)
+
+    assert.deepStrictEqual(
+      left,
+      [".download.999999999-a1", ".download.Ab3xYz", live, "0.9.0", "1.0.0", "2.0.0", "3.0.0", "9.9.9"].sort(),
+    )
+  })
 
 const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>) => {
   const releases = path.join(root, "releases")
@@ -73,6 +128,7 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
     const download = path.join(releases, "download", `v${v}`)
     fs.mkdirSync(download, { recursive: true })
     childProcess.spawnSync("tar", ["-czf", path.join(download, `vibest-${target}.tar.gz`), "-C", pkg, "bin"])
+    publishSums(download)
   }
 
   return (args: ReadonlyArray<string>) => {
@@ -125,7 +181,7 @@ it("install.sh refuses to install a beta when there is no stable release, naming
   }
 })
 
-const installOver = (prepare: (share: string) => void) => {
+const installOver = (prepare: (share: string) => void, publish: (release: string) => void = publishSums) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
   const share = path.join(root, "share")
   const bin = path.join(root, "bin")
@@ -135,6 +191,7 @@ const installOver = (prepare: (share: string) => void) => {
   fs.writeFileSync(path.join(pkg, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", { mode: 0o755 })
   fs.mkdirSync(release)
   childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin"])
+  publish(release)
   const old = path.join(share, "versions", "1.0.0", "bin", "vibest")
   fs.mkdirSync(path.dirname(old), { recursive: true })
   fs.writeFileSync(old, "#!/bin/sh\necho 'vibest v1.0.0'\n", { mode: 0o755 })
@@ -170,6 +227,31 @@ it("install.sh refuses an existing version directory that differs from the downl
   assert.strictEqual(r.status, 1)
   assert.include(r.stderr, "differs from the 9.9.9 download")
   assert.deepInclude(r, { runs: "vibest v1.0.0", current: "1.0.0\n" })
+})
+
+it("install.sh installs nothing from a release whose SHA256SUMS is missing, has no line for the archive, or lists another SHA-256", () => {
+  const archive = `vibest-${target}.tar.gz`
+
+  const cases = [
+    [() => {}, "SHA256SUMS could not be read"],
+    [
+      (release: string) => fs.writeFileSync(path.join(release, "SHA256SUMS"), `${"1".repeat(64)}  other.tar.gz\n`),
+      `lists no SHA-256 for ${archive}`,
+    ],
+    [
+      (release: string) => fs.writeFileSync(path.join(release, "SHA256SUMS"), `${"0".repeat(64)}  ${archive}\n`),
+      `checksum mismatch for ${archive}`,
+    ],
+  ] as const
+
+  for (const [publish, said] of cases) {
+    const r = installOver(() => {}, publish)
+
+    assert.strictEqual(r.status, 1, r.stderr)
+    assert.include(r.stderr, said)
+    assert.include(r.stderr, "nothing was installed")
+    assert.deepInclude(r, { runs: "vibest v1.0.0", current: "1.0.0\n" })
+  }
 })
 
 it("install.sh that cannot write its link leaves the old install running and recorded", () => {
@@ -214,6 +296,7 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
   )
   fs.mkdirSync(release)
   childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin", "libexec"])
+  publishSums(release)
 
   try {
     const out = childProcess.spawnSync("sh", [script], {

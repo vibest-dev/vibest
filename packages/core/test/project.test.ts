@@ -3,9 +3,10 @@ import { Project, type ProjectScope } from "@vibest/core/project"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { Layout } from "@vibest/schema/layout"
 import * as Platform from "@vibest/testkit/bun"
-import { tempDirectory } from "@vibest/testkit/directory"
-import { FakeGit } from "@vibest/testkit/fake-git"
 import { Effect, FileSystem, Layer, Path } from "effect"
+
+import { tempDirectory } from "../fakes/directory.ts"
+import { FakeGit } from "../fakes/fake-git.ts"
 
 const scope: ProjectScope = { id: "0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b" }
 
@@ -43,23 +44,23 @@ describe("Project", () => {
             yield* fs.writeFileString(path.join(dir, rel), content)
           })
 
-        yield* write("memories/b/deep.md", "---\ndescription: deep doc\n---\nNeedle here")
-        yield* write("memories/a.txt", "first line\nno match")
+        yield* write("memory/b/deep.md", "---\ndescription: deep doc\n---\nNeedle here")
+        yield* write("memory/a.txt", "first line\nno match")
         yield* write("artifacts/w1-notes.md", "needle in artifacts")
-        yield* write("memories/skip.sh", "needle")
+        yield* write("memory/skip.sh", "needle")
 
         assert.deepStrictEqual(yield* project.search(scope, { query: "NEEDLE" }), [
-          "memories/b/deep.md:4: Needle here",
+          "memory/b/deep.md:4: Needle here",
           "artifacts/w1-notes.md:1: needle in artifacts",
         ])
-        assert.deepStrictEqual(yield* project.search(scope, { query: "needle", kind: "memories" }), [
-          "memories/b/deep.md:4: Needle here",
+        assert.deepStrictEqual(yield* project.search(scope, { query: "needle", kind: "memory" }), [
+          "memory/b/deep.md:4: Needle here",
         ])
         assert.deepStrictEqual(yield* project.info(scope), {
           directory: dir,
           preferences: path.join(dir, "preferences.md"),
           notes: path.join(dir, "notes.md"),
-          memories: path.join(dir, "memories"),
+          memory: path.join(dir, "memory"),
           artifacts: layout.artifacts(scope.id),
         })
         assert.deepStrictEqual(

@@ -11,9 +11,7 @@
   },
   "files": [
     "src",
-    "plugin.json",
-    "hooks/hooks.json",
-    "hooks/vibest.sh",
+    "dist",
     "README.md",
     "LICENSE"
   ],
@@ -25,10 +23,12 @@
     "build": "bun ../../tools/harness-files.ts .",
     "prepack": "bun run build",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-grok"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-grok",
+    "lint": "cd ../.. && oxlint packages/harness-grok"
   },
   "devDependencies": {
     "@vibest/schema": "workspace:*",
-    "@vibest/testkit": "workspace:*"
+    "@vibest/testkit": "workspace:*",
+    "@vibest/util": "workspace:*"
   }
 }

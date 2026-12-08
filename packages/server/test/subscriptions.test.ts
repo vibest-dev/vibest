@@ -7,9 +7,9 @@ import { claude, claudePlugin, pi, piPlugin } from "@vibest/plugin-harnesses"
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
@@ -38,6 +38,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     available: (id) => Effect.succeed(installed.includes(id)),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
+    listing: () => Effect.die("unused"),
     setup: () => Effect.die("unused"),
     install: () => Effect.die("unused"),
     version: () => Effect.succeed(undefined),

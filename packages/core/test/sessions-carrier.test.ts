@@ -1,12 +1,13 @@
 import { assert } from "@effect/vitest"
 import { terminalOf } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { until } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { idleSession, readyCandidates, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, Exit, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { until } from "../fakes/observe.ts"
 
 const carrier = (id: string) =>
   Effect.flatMap(
