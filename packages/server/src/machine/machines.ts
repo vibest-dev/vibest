@@ -637,11 +637,16 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.retry(RETRY), Effect.orDie)
   }
 
-  const start = (name: string, first?: First) =>
-    Effect.gen(function* () {
+  const stop = (name: string) =>
+    Effect.suspend(() => {
       const running = fibers.get(name)
 
-      if (running !== undefined) yield* Fiber.interrupt(running)
+      return running === undefined || !fibers.delete(name) ? Effect.void : Fiber.interrupt(running)
+    })
+
+  const start = (name: string, first?: First) =>
+    Effect.gen(function* () {
+      yield* stop(name)
       fibers.set(name, yield* Effect.forkIn(supervise(name, first), scope, { startImmediately: true }))
     })
 
@@ -938,10 +943,7 @@ const make = Effect.gen(function* () {
 
     remove: Effect.fn("Machines.remove")(function* (name: string) {
       const row = yield* remoteStore.machineNamed(name)
-      const fiber = fibers.get(name)
-      fibers.delete(name)
-
-      if (fiber !== undefined) yield* Fiber.interrupt(fiber)
+      yield* lock.withLock(name)(stop(name))
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))

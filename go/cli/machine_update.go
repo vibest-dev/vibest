@@ -23,7 +23,7 @@ const probeScript = loginPath + `uname -s; uname -m; sysctl -n sysctl.proc_trans
 	`if [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; then echo musl; else echo glibc; fi; ` +
 	`if command -v vibest >/dev/null; then vibest --version 2>/dev/null || echo broken; else echo missing; fi`
 
-const installScript = `set -e; n=$1; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; head -c "$n" > "$t/payload.tar"; ` +
+const installScript = `set -e; command -v curl >/dev/null || { echo "vibest's install.sh needs curl there; nothing was changed" >&2; exit 3; }; n=$1; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; head -c "$n" > "$t/payload.tar"; ` +
 	`[ $(($(wc -c < "$t/payload.tar"))) -eq "$n" ] || { echo "the copy arrived incomplete; nothing was changed" >&2; exit 3; }; ` +
 	`tar -xf "$t/payload.tar" -C "$t"; VIBEST_DOWNLOAD_URL="file://$t" sh "$t/install.sh"`
 
@@ -167,11 +167,7 @@ func runThere(target string, person bool, stdin []byte, script string, args ...s
 	return nil
 }
 
-func installOn(target string, at there) error {
-	url, err := releaseURL()
-	if err != nil {
-		return err
-	}
+func installOn(target string, at there, url string) error {
 	WriteStderrLine("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
 	sent, err := payload(url, at.platform)
 	if err != nil {
@@ -239,7 +235,11 @@ func machineUpdate(m *Matches) int {
 		if !at.missing() && update.CompareVersions(at.version, Version) > 0 {
 			return 1, bridgeError("MachineUpdateFailed: " + name + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this machine instead (vibest update). Nothing was changed there")
 		}
-		if err := installOn(target, at); err != nil {
+		url, err := releaseURL()
+		if err != nil {
+			return 1, bridgeError(err.Error())
+		}
+		if err := installOn(target, at, url); err != nil {
 			return 1, bridgeError(err.Error())
 		}
 		var now connectedMachine
