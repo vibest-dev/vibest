@@ -36,16 +36,7 @@ func rootCommand() *Command {
 	return finish(root)
 }
 
-func finish(root *Command) *Command {
-	help := &Arg{ID: "help", Short: 'h', Long: "help", Help: "Print help", Action: HelpLong, Global: true}
-	version := &Arg{ID: "version", Short: 'v', Long: "version", Help: "Show version information", Action: PrintVersion, Global: true}
-	build(root, "vibest", "v"+Version, []*Arg{help, version})
-	return root
-}
-
-func build(cmd *Command, binName, version string, globals []*Arg) {
-	cmd.binName = binName
-	cmd.version = version
+func finish(cmd *Command) *Command {
 	next := 1
 	for _, arg := range cmd.Args {
 		if arg.takesValue() && arg.Max == 0 {
@@ -58,11 +49,8 @@ func build(cmd *Command, binName, version string, globals []*Arg) {
 			next = arg.index + 1
 		}
 	}
-	for _, global := range globals {
-		copied := *global
-		cmd.Args = append(cmd.Args, &copied)
-	}
 	for _, sub := range cmd.Subcommands {
-		build(sub, binName+" "+sub.Name, version, globals)
+		finish(sub)
 	}
+	return cmd
 }

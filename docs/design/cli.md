@@ -22,12 +22,15 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 ## Help
 
-`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `go/cli/grammar.go`
-reads the words first (`--no-<flag>`, boolean words after a switch, aliases, `--` and help/version anywhere) and hands
-the parser (`go/cli/parse.go`) a plain argument list; it checks it and writes help and usage errors in clap's layout, byte for byte as the earlier Rust CLI did. `go/cli/completions*.go` write the bash, zsh and fish scripts from the same command tree; a flag already
-given is not offered again unless it repeats. A usage error exits 2. Its stderr is the parser's error in clap's wording, which names what was wrong and suggests a misspelled command or flag. When that text has no usage line, the command's usage line is added: clap omits it, and an agent needs it. Nothing is coloured when the output is not a terminal, clap's rule, which the parser keeps. Control characters in a usage error are escaped, so a crafted argument cannot write an escape sequence to the terminal. `go/cli/help_facts_test.go` checks that every command, flag, alias and description is on its page, not the layout. The root page ends with PATHS and FOR AI AGENTS. `-h` prints the same full page as `--help`, because grammar prints the long help for either, and the help flag says "Print help" for both. `-h`/`--help` and `-v`/`--version` work on
-every command and anywhere before `--`, help first; a repeated one, or one given a value that is not a boolean word, is a
-usage error. There is no `help` subcommand. A command that is one vibestd call is generated: `packages/protocol/script/gen-go.ts` reads
+`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `go/cli/cobra.go` turns the
+command tree into [cobra](https://github.com/spf13/cobra) commands with [pflag](https://github.com/spf13/pflag) flags:
+help, usage errors, command suggestions and the bash, zsh and fish completion scripts are cobra's own, with its
+layout and wording. A switch is turned on by its name and off with `--<switch>=false`; a repeated flag that takes one
+value keeps the last; a positional that starts with `-` goes after `--`. A usage error exits 2 with cobra's error and
+the command's usage on stderr; control characters in it are escaped, so a crafted argument cannot write an escape
+sequence to the terminal. `-h`/`--help` works on every command and `help <command>` prints the same page;
+`-v`/`--version` is on the root only. `go/cli/help_facts_test.go` checks that every command, flag, alias and
+description is on its page, not the layout. The root page has PATHS and FOR AI AGENTS before the command list. A command that is one vibestd call is generated: `packages/protocol/script/gen-go.ts` reads
 `packages/protocol/openapi.json` and writes `go/cli/endpoints.gen.go`, which turns each operation's `x-cli` extension (written as `described(…, { cli })` next
 to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
 path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. Query values

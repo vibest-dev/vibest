@@ -122,7 +122,7 @@ func endpointArg(param Param) *Arg {
 	}
 	switch {
 	case param.Kind == KindInt:
-		arg.Validate, arg.AllowNegative, arg.ValueName = integerValue, true, "integer"
+		arg.Validate, arg.ValueName = integerValue, "integer"
 	case len(param.Choices) > 0:
 		arg.Choices = param.Choices
 	case param.NonEmpty:
@@ -148,19 +148,16 @@ func endpointCommand(endpoint *Endpoint) *Command {
 }
 
 func graft(parent *Command, path []string, leaf *Command) {
-	parent.numberSubcommands()
 	if len(path) == 0 {
-		parent.appendSubcommand(leaf)
+		parent.Subcommands = append(parent.Subcommands, leaf)
 		return
 	}
-	if sub := parent.subcommand(path[0]); sub != nil {
-		parent.moveToEnd(sub)
-		graft(sub, path[1:], leaf)
-		return
+	group := parent.subcommand(path[0])
+	if group == nil {
+		about := groups[path[0]]
+		group = &Command{Name: path[0], About: about[0], LongAbout: about[1]}
+		parent.Subcommands = append(parent.Subcommands, group)
 	}
-	about := groups[path[0]]
-	group := &Command{Name: path[0], About: about[0], LongAbout: about[1], SubcommandRequired: true, ArgRequiredElseHelp: true}
-	parent.appendSubcommand(group)
 	graft(group, path[1:], leaf)
 }
 
@@ -179,7 +176,8 @@ type callAnswer struct {
 func paramValue(param Param, m *Matches) (any, bool, bool) {
 	switch {
 	case param.Kind == KindBool:
-		return true, m.Flag(param.Field), true
+		_, given := m.Value(param.Field)
+		return m.Flag(param.Field), given, true
 	case param.Kind == KindInt:
 		number, ok := m.Int(param.Field)
 		return json.Number(strconv.FormatInt(number, 10)), ok, true

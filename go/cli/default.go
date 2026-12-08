@@ -17,10 +17,9 @@ const noRuntimeDetected = "no runtime was detected in this environment"
 
 func defaultCommand() *Command {
 	return &Command{
-		Name:                        "vibest",
-		About:                       "In a project directory, open its entry session in this terminal. --new starts a new conversation",
-		AfterHelp:                   "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill",
-		ArgsConflictWithSubcommands: true,
+		Name:      "vibest",
+		About:     "In a project directory, open its entry session in this terminal. --new starts a new conversation",
+		AfterHelp: "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill",
 		Args: []*Arg{
 			{ID: "fresh", Long: "new", Help: "Start a new conversation instead of reopening the current one", Action: SetTrue},
 			{ID: "harness", Long: "harness", Help: "The harness for the entry session. Leave it out to keep the current one. On a project's first start, leave it out to use Claude when Claude can start", ValueName: "HARNESS"},

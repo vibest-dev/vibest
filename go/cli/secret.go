@@ -16,11 +16,9 @@ import (
 
 func secretCommand() *Command {
 	return &Command{
-		Name:                "secret",
-		About:               "Secrets stored by the user and used by name",
-		LongAbout:           "manage secrets agents use by name",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "secret",
+		About:     "Secrets stored by the user and used by name",
+		LongAbout: "manage secrets agents use by name",
 		Subcommands: []*Command{
 			{
 				Name:  "list",

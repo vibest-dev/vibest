@@ -10,11 +10,9 @@ import (
 
 func skillCommand() *Command {
 	return &Command{
-		Name:                "skill",
-		About:               "Built-in skills: list and read them",
-		LongAbout:           "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "skill",
+		About:     "Built-in skills: list and read them",
+		LongAbout: "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
 		Subcommands: []*Command{
 			{
 				Name:  "ls",

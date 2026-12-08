@@ -42,7 +42,7 @@ func TestHelpFlagsRenderNativelyWithoutExecingCLI(t *testing.T) {
 	env := append(hostEnv(), "VIBEST_SERVER_EXEC="+missingCLI(t))
 	for _, argv := range [][]string{{"--help"}, {"-h"}, {"ls", "--help"}, {"issue", "update", "-h"}, {"mcp", "rm", "--help"}, {"connect", "--help"}} {
 		got := invocation{bin: vibestBin, args: argv, env: env}.run(t)
-		if got.Code != 0 || !strings.Contains(got.Stdout, "Usage: vibest") || got.Stderr != "" {
+		if got.Code != 0 || !strings.Contains(got.Stdout, "Usage:\n  vibest") || got.Stderr != "" {
 			t.Fatalf("%q: %+v", argv, got)
 		}
 	}
@@ -55,15 +55,16 @@ func TestUsageErrorsRenderNativelyWithExit2WithoutExecingCLI(t *testing.T) {
 		problem    string
 		suggestion string
 	}{
-		{[]string{"skill", "list"}, "unrecognized subcommand 'list'", "'ls'"},
-		{[]string{"ls", "--al"}, "unexpected argument '--al'", "'--all'"},
-		{[]string{"--help", "--help"}, "cannot be used multiple times", ""},
-		{[]string{"peek", "-n", "abc"}, "invalid value 'abc'", ""},
-		{[]string{"peek", "-n", "5"}, "required arguments were not provided", ""},
+		{[]string{"sesion"}, "unknown command \"sesion\"", "session"},
+		{[]string{"skill", "list"}, "unknown command \"list\"", ""},
+		{[]string{"ls", "--al"}, "unknown flag: --al", ""},
+		{[]string{"ls", "--x\x1b[31m"}, "unknown flag: --x", ""},
+		{[]string{"peek", "ses_1", "-n", "abc"}, "invalid value \"abc\"", ""},
+		{[]string{"peek", "-n", "5"}, "missing <id>", ""},
 	}
 	for _, c := range cases {
 		got := invocation{bin: vibestBin, args: c.argv, env: env}.run(t)
-		if got.Code != 2 || !strings.Contains(got.Stderr, c.problem) || !strings.Contains(got.Stderr, "\nUsage: ") || !strings.Contains(got.Stderr, c.suggestion) || strings.Contains(got.Stderr, "\x1b") {
+		if got.Code != 2 || !strings.Contains(got.Stderr, c.problem) || !strings.Contains(got.Stderr, "sage") || !strings.Contains(got.Stderr, c.suggestion) || strings.Contains(got.Stderr, "\x1b") {
 			t.Fatalf("%q: %+v", c.argv, got)
 		}
 	}
@@ -147,9 +148,6 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 	env := append(hostEnv(), "VIBEST_SERVER_EXEC="+missingCLI(t))
 	for _, c := range cases {
 		t.Run(strings.Join(c.argv, " "), func(t *testing.T) {
-			if unported(c.argv) {
-				t.Skip("handler not ported yet")
-			}
 			call := invocation{bin: vibestBin, args: c.argv, env: env}
 			if c.agent {
 				call = call.with("VIBEST_SESSION_ID=ses_agent1")

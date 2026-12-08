@@ -260,7 +260,7 @@ func TestReadHelpAndUsageErrorsRenderNativelyWithoutTouchingSocket(t *testing.T)
 	h := newHarness(t, true)
 	for _, args := range [][]string{{"ls", "--help"}, {"ls", "-h"}, {"result", "--help"}, {"peek", "--help"}, {"project", "ls", "-h"}} {
 		out := h.run(t, args)
-		if out.Code != 0 || !strings.Contains(out.Stdout, "Usage: vibest") || out.Stderr != "" {
+		if out.Code != 0 || !strings.Contains(out.Stdout, "Usage:\n  vibest") || out.Stderr != "" {
 			t.Errorf("%q: %+v", args, out)
 		}
 	}
@@ -271,7 +271,7 @@ func TestReadHelpAndUsageErrorsRenderNativelyWithoutTouchingSocket(t *testing.T)
 
 func expectUsageError(t *testing.T, out outcome, args []string) {
 	t.Helper()
-	if out.Code != 2 || !strings.HasPrefix(out.Stderr, "error: ") || !strings.Contains(out.Stderr, "Usage: vibest") {
+	if out.Code != 2 || !strings.HasPrefix(out.Stderr, "Error: ") || !strings.Contains(out.Stderr, "Usage:\n  vibest") {
 		t.Errorf("%q: %+v", args, out)
 	}
 }

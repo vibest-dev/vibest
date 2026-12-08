@@ -38,11 +38,9 @@ var stopRefusalTags = []string{
 
 func serverCommand() *Command {
 	return &Command{
-		Name:                "server",
-		About:               "Start, stop, restart or inspect vibestd",
-		LongAbout:           "Start, stop, restart or inspect vibestd, the background process every vibest command talks to",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "server",
+		About:     "Start, stop, restart or inspect vibestd",
+		LongAbout: "Start, stop, restart or inspect vibestd, the background process every vibest command talks to",
 		Subcommands: []*Command{
 			{
 				Name:  "start",

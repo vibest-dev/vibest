@@ -4,11 +4,9 @@ import "github.com/vibest-dev/vibest/go/sock"
 
 func sessionCommand() *Command {
 	return &Command{
-		Name:                "session",
-		About:               "Messaging links between sessions",
-		LongAbout:           "Manage messaging links between sessions in a project",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "session",
+		About:     "Messaging links between sessions",
+		LongAbout: "Manage messaging links between sessions in a project",
 		Subcommands: []*Command{
 			{
 				Name:  "link",

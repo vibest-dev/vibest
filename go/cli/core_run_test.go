@@ -271,7 +271,7 @@ func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 
 func TestCompletionRendersSupportedShellsAndRejectsInvalidNatively(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	for shell, opening := range map[string]string{"bash": "###-begin-vibest-completions-###\n", "zsh": "#compdef vibest\n", "fish": "###-begin-vibest-completions-###\n"} {
+	for shell, opening := range map[string]string{"bash": "# bash completion V2 for vibest", "zsh": "#compdef vibest\n", "fish": "# fish completion for vibest"} {
 		out := h.run(t, []string{"completion", shell})
 		if out.Code != 0 || out.Stderr != "" || !strings.HasPrefix(out.Stdout, opening) {
 			t.Errorf("%s: %d %q", shell, out.Code, out.Stderr)
@@ -279,7 +279,7 @@ func TestCompletionRendersSupportedShellsAndRejectsInvalidNatively(t *testing.T)
 	}
 	for _, args := range [][]string{{"completion"}, {"completion", "tcsh"}, {"completion", "powershell"}} {
 		out := h.run(t, args)
-		if out.Code != 2 || !strings.Contains(out.Stderr, "error: ") {
+		if out.Code != 2 || !strings.Contains(out.Stderr, "Error: ") {
 			t.Errorf("%q: %+v", args, out)
 		}
 	}

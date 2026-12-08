@@ -17,11 +17,9 @@ import (
 
 func authCommand() *Command {
 	return &Command{
-		Name:                "auth",
-		About:               "Model provider integrations and saved keys",
-		LongAbout:           "manage integrations and credentials",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "auth",
+		About:     "Model provider integrations and saved keys",
+		LongAbout: "manage integrations and credentials",
 		Subcommands: []*Command{
 			{
 				Name:  "list",

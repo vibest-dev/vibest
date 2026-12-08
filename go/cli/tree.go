@@ -2,11 +2,9 @@ package cli
 
 func harnessCommand() *Command {
 	return &Command{
-		Name:                "harness",
-		About:               "Harnesses: list, models and setup",
-		LongAbout:           "The harnesses vibest runs",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "harness",
+		About:     "Harnesses: list, models and setup",
+		LongAbout: "The harnesses vibest runs",
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
@@ -39,11 +37,9 @@ func harnessCommand() *Command {
 
 func agentCommand() *Command {
 	return &Command{
-		Name:                "agent",
-		About:               "The agent definitions sessions run as",
-		LongAbout:           "The agent definitions sessions run as: the builtin ones, one per file in ~/.vibest/agents (<id>.md) and those plugins add",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "agent",
+		About:     "The agent definitions sessions run as",
+		LongAbout: "The agent definitions sessions run as: the builtin ones, one per file in ~/.vibest/agents (<id>.md) and those plugins add",
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
@@ -59,11 +55,9 @@ func agentCommand() *Command {
 
 func automationCommand() *Command {
 	return &Command{
-		Name:                "automation",
-		About:               "Scheduled and MCP event automations",
-		LongAbout:           "Manage scheduled and MCP event automations",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "automation",
+		About:     "Scheduled and MCP event automations",
+		LongAbout: "Manage scheduled and MCP event automations",
 		Subcommands: []*Command{
 			{
 				Name:  "create",

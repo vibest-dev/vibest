@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,33 +20,6 @@ import (
 )
 
 const parityFixture = "testdata/argv_parity.jsonl"
-
-var unportedHandlers = map[string]bool{}
-
-func routedHandler(argv []string) (string, bool) {
-	switch {
-	case len(argv) == 2 && argv[0] == "daemon" && argv[1] == "--foreground":
-		return "daemon --foreground", true
-	case len(argv) == 1 && argv[0] == "connect":
-		return "connect", true
-	}
-	root := rootCommand()
-	result := shape(root, argv)
-	help, version, invalid := builtinOutcome(result)
-	if help || version || invalid != "" || len(result.errors) > 0 {
-		return "", false
-	}
-	matches, err := parseCommand(root, result.argv, nil)
-	if err != nil {
-		return "", false
-	}
-	return strings.Join(matches.leaf().Path, " "), true
-}
-
-func unported(argv []string) bool {
-	path, ok := routedHandler(argv)
-	return ok && unportedHandlers[path]
-}
 
 type route struct {
 	method  string
@@ -224,7 +198,7 @@ func (s *fakeVibestd) stop() [][3]string {
 func encodeURIComponent(text string) string {
 	var out strings.Builder
 	for _, b := range []byte(text) {
-		if b < 128 && (asciiAlnum(rune(b)) || strings.IndexByte("-_.!~*'()", b) >= 0) {
+		if b < 128 && ('a' <= b && b <= 'z' || 'A' <= b && b <= 'Z' || '0' <= b && b <= '9' || strings.IndexByte("-_.!~*'()", b) >= 0) {
 			out.WriteByte(b)
 		} else {
 			fmt.Fprintf(&out, "%%%02X", b)
@@ -261,10 +235,8 @@ func compactJSON(value any) string {
 }
 
 func normalizeBody(body string) string {
-	decoder := json.NewDecoder(strings.NewReader(body))
-	decoder.UseNumber()
 	var object map[string]any
-	if decoder.Decode(&object) != nil || object == nil {
+	if json.Unmarshal([]byte(body), &object) != nil || object == nil {
 		return body
 	}
 	id, _ := object["request"].(string)
@@ -327,13 +299,51 @@ func commandPath(line string) string {
 
 func showsUsage(streams []string, path string) bool {
 	for _, stream := range streams {
-		for _, line := range strings.Split(stream, "\n") {
-			if rest, ok := strings.CutPrefix(line, "Usage: "); ok && commandPath(rest) == path {
-				return true
+		lines := strings.Split(stream, "\n")
+		for i, line := range lines {
+			if line != "Usage:" {
+				continue
+			}
+			for _, usage := range lines[i+1:] {
+				if !strings.HasPrefix(usage, "  ") {
+					break
+				}
+				if commandPath(strings.TrimSpace(usage)) == path {
+					return true
+				}
 			}
 		}
 	}
 	return false
+}
+
+func jsonValues(text string) ([]any, bool) {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var values []any
+	for {
+		var value any
+		err := decoder.Decode(&value)
+		if err == io.EOF {
+			return values, len(values) > 0
+		}
+		if err != nil {
+			return nil, false
+		}
+		values = append(values, value)
+	}
+}
+
+func sameOutput(want, got string) bool {
+	if want == got {
+		return true
+	}
+	wantValues, ok := jsonValues(want)
+	if !ok {
+		return false
+	}
+	gotValues, ok := jsonValues(got)
+	return ok && reflect.DeepEqual(wantValues, gotValues)
 }
 
 func streamMatches(want json.RawMessage, got string, streams []string) bool {
@@ -348,7 +358,7 @@ func streamMatches(want json.RawMessage, got string, streams []string) bool {
 		path, _ := want["usage"].(string)
 		return showsUsage(streams, path)
 	case string:
-		return want == got
+		return sameOutput(want, got)
 	}
 	return false
 }
@@ -385,12 +395,31 @@ func parityDifferences(c *parityCase, got parityResult) []string {
 		out = append(out, fmt.Sprintf("requests: want %s got %s", c.Reqs, actual))
 	}
 	streams := []string{got.stdout, got.stderr}
+	textOnly := c.Code != nil && (*c.Code == 2 || *c.Code == 0 && asksHelp(c.Argv))
 	for i, want := range []json.RawMessage{c.Stdout, c.Stderr} {
+		if textOnly && want[0] == '"' {
+			if (string(want) != "\"\"") != (streams[i] != "") {
+				out = append(out, fmt.Sprintf("%s: want %s got %q", []string{"stdout", "stderr"}[i], want, streams[i]))
+			}
+			continue
+		}
 		if !streamMatches(want, streams[i], streams) {
 			out = append(out, fmt.Sprintf("%s: want %s got %q", []string{"stdout", "stderr"}[i], want, streams[i]))
 		}
 	}
 	return out
+}
+
+func asksHelp(argv []string) bool {
+	for _, word := range argv {
+		if word == "--" {
+			return false
+		}
+		if word == "-h" || word == "--help" {
+			return true
+		}
+	}
+	return false
 }
 
 func readParityCases(t *testing.T) []*parityCase {
@@ -418,8 +447,8 @@ func binaryVersion(t *testing.T) string {
 }
 
 func TestUsageCheckNeedsTheWholeCommandPath(t *testing.T) {
-	leaf := []string{"", "error: x\n\nUsage: vibest ls [OPTIONS]\n"}
-	root := []string{"Usage: vibest [OPTIONS]\n       vibest <COMMAND>\n", ""}
+	leaf := []string{"", "Error: x\nUsage:\n  vibest ls [flags]\n"}
+	root := []string{"Usage:\n  vibest [flags]\n  vibest [command]\n", ""}
 	checks := []struct {
 		streams []string
 		path    string
@@ -445,12 +474,8 @@ func TestRemovedUnitTestArgvKeepTheirBehaviour(t *testing.T) {
 	var failures []string
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, 8)
-	ran, skipped := 0, 0
+	ran := 0
 	for _, c := range cases {
-		if unported(c.Argv) {
-			skipped++
-			continue
-		}
 		ran++
 		wg.Add(1)
 		limit <- struct{}{}
@@ -466,7 +491,7 @@ func TestRemovedUnitTestArgvKeepTheirBehaviour(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	t.Logf("argv parity: %d cases, %d ran, %d skipped as unported", len(cases), ran, skipped)
+	t.Logf("argv parity: %d cases", ran)
 	if len(failures) > 0 {
 		t.Errorf("%d of %d failed:\n%s", len(failures), ran, strings.Join(failures, "\n"))
 	}

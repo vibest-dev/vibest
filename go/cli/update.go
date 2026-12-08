@@ -36,7 +36,7 @@ func updateCommand() *Command {
 			{ID: "beta", Long: "beta", Help: "Update to the newest release, beta or stable", Action: SetTrue},
 			{ID: "stable", Long: "stable", Help: "Update to the newest stable release only", Action: SetTrue},
 			{ID: "yes", Long: "yes", Help: "Restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
-			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "RESTART_AGENTS_AFTER", Hide: true, AllowNegative: true, Validate: integerValue},
+			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "RESTART_AGENTS_AFTER", Hide: true, Validate: integerValue},
 		},
 		Run: updateRun,
 	}

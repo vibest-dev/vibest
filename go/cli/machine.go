@@ -11,11 +11,9 @@ import (
 
 func machineCommand() *Command {
 	return &Command{
-		Name:                "machine",
-		About:               "Machines vibestd reaches over ssh",
-		LongAbout:           "Machines this vibestd connects to over ssh, so vibest run --machine can run agents there. Only the user runs these",
-		SubcommandRequired:  true,
-		ArgRequiredElseHelp: true,
+		Name:      "machine",
+		About:     "Machines vibestd reaches over ssh",
+		LongAbout: "Machines this vibestd connects to over ssh, so vibest run --machine can run agents there. Only the user runs these",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
