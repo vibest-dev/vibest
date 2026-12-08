@@ -1,21 +1,30 @@
 package update
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
 func Processes() (string, error) {
-	out, err := exec.Command("ps", "axeww", "-o", "command=").Output()
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	marker := "vibest-ps-" + hex.EncodeToString(nonce)
+	ps := exec.Command("ps", "axeww", "-o", "pid=", "-o", "command=")
+	ps.Env = append(os.Environ(), "VIBEST_PS_MARKER="+marker)
+	out, err := ps.Output()
 	if err != nil {
 		return "", err
 	}
-	if len(strings.TrimSpace(string(out))) == 0 {
-		return "", errors.New("ps listed no process")
+	if !strings.Contains(string(out), marker) {
+		return "", errors.New("ps does not show the environment of processes")
 	}
 	return string(out), nil
 }
@@ -25,31 +34,39 @@ func PruneVersions(versionsDir string, keep []string, processes string) []string
 	if err != nil {
 		return nil
 	}
+	resolved, err := filepath.EvalSymlinks(versionsDir)
+	if err != nil {
+		return nil
+	}
+	pids := map[string]bool{}
+	for _, line := range strings.Split(processes, "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			pids[fields[0]] = true
+		}
+	}
 	var removed []string
 	for _, entry := range entries {
 		name := entry.Name()
-		dir := joinPath(versionsDir, name)
 		if strings.HasPrefix(name, ".") {
-			if !strings.HasPrefix(name, ".download.") || !downloadAbandoned(name) {
+			if !strings.HasPrefix(name, ".download.") || !downloadAbandoned(name, pids) {
 				continue
 			}
-		} else if contains(keep, name) || strings.Contains(processes, dir+"/") {
+		} else if contains(keep, name) || strings.Contains(processes, joinPath(versionsDir, name)+"/") || strings.Contains(processes, joinPath(resolved, name)+"/") {
 			continue
 		}
-		if os.RemoveAll(dir) == nil {
+		if os.RemoveAll(joinPath(versionsDir, name)) == nil {
 			removed = append(removed, name)
 		}
 	}
 	return removed
 }
 
-func downloadAbandoned(name string) bool {
-	pidText, _, found := strings.Cut(strings.TrimPrefix(name, ".download."), "-")
-	pid, err := strconv.Atoi(pidText)
-	if !found || err != nil || pid <= 0 {
+func downloadAbandoned(name string, running map[string]bool) bool {
+	pid, _, found := strings.Cut(strings.TrimPrefix(name, ".download."), "-")
+	if n, err := strconv.Atoi(pid); !found || err != nil || n <= 0 {
 		return false
 	}
-	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+	return !running[pid]
 }
 
 func contains(list []string, value string) bool {

@@ -89,7 +89,7 @@ if [ -z "$expected" ]; then
 fi
 
 mkdir -p "$share/versions" "$bin"
-work=$(mktemp -d "$share/versions/.download.$-XXXXXX")
+work=$(mktemp -d "$share/versions/.download.$$-XXXXXX")
 trap 'rm -rf "$work"; rm -f "$bin/.vibest.new"' EXIT
 curl -fsSL "$url/$archive" -o "$work/$archive"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -145,29 +145,37 @@ if [ "$("$bin/vibest" --version 2>/dev/null)" != "vibest v$version" ]; then
 fi
 
 # Keep this version, the one installed before it, and any a running process can still execute: vibestd runs its
-# bin/vibest, and each agent reaches its version through its environment (VIBEST_CLI, and that bin first on PATH) and
-# loaded its harness plugin from there (a deleted --plugin-dir unloads Claude's hooks). ps axeww lists each process's
-# arguments and environment, unabridged; when it cannot be read, nothing is removed. A download folder is removed only
-# when the process its name holds is gone. vibest update follows the same rule (go/update/prune.go).
+# bin/vibest, and each agent reaches its version through its environment (VIBEST_CLI, the canonical path, and that bin
+# first on PATH) and loaded its harness plugin from there (a deleted --plugin-dir unloads Claude's hooks). ps axeww lists
+# each process's pid, arguments and environment, unabridged; it is trusted only when the marker in its own environment
+# shows in its output (a ps that prints no environment, such as busybox's, shows arguments only), and otherwise nothing
+# is removed. A version matches through the versions directory as given and as resolved (pwd -P). A download folder is
+# removed only when the pid its name holds is not in that list. vibest update follows the same rule (go/update/prune.go).
 # ponytail: processes of this machine only; agents on a remote machine are not seen.
-if running=$(ps axeww -o command= 2>/dev/null) && [ -n "$running" ]; then
-  for old in "$share/versions"/* "$share/versions"/.download.*; do
-    name=$(basename "$old")
-    case "$name" in
-      .download.*)
-        pid=${name#.download.}
-        case "$pid" in *-*) pid=${pid%%-*} ;; *) continue ;; esac
-        case "$pid" in '' | *[!0-9]*) continue ;; esac
-        ps -p "$pid" >/dev/null 2>&1 && continue
-        ;;
-      *)
-        [ "$name" = "$version" ] || [ "$name" = "$previous" ] && continue
-        case "$running" in *"$old/"*) continue ;; esac
-        ;;
-    esac
-    rm -rf "$old" || true
-  done
-fi
+marker="vibest-ps-$$-$(date +%s)-$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')"
+running=$(VIBEST_PS_MARKER=$marker ps axeww -o pid= -o command= 2>/dev/null || true)
+versions_real=$(cd "$share/versions" && pwd -P)
+case "$running" in
+  *"$marker"*)
+    for old in "$share/versions"/* "$share/versions"/.download.*; do
+      [ -e "$old" ] || continue
+      name=$(basename "$old")
+      case "$name" in
+        .download.*)
+          pid=${name#.download.}
+          case "$pid" in *-*) pid=${pid%%-*} ;; *) continue ;; esac
+          case "$pid" in '' | *[!0-9]*) continue ;; esac
+          printf '%s\n' "$running" | awk '{ print $1 }' | grep -qx "$pid" && continue
+          ;;
+        *)
+          [ "$name" = "$version" ] || [ "$name" = "$previous" ] && continue
+          case "$running" in *"$old/"* | *"$versions_real/$name/"*) continue ;; esac
+          ;;
+      esac
+      rm -rf "$old" || true
+    done
+    ;;
+esac
 
 echo "vibest $version installed: $bin/vibest"
 case ":$PATH:" in
