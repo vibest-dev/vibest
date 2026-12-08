@@ -118,6 +118,7 @@ export interface BuildJob {
 }
 
 interface CompileOptions {
+  readonly entry?: string | undefined
   readonly out: string
   readonly archivePath: string
   readonly bytecode: boolean
@@ -148,7 +149,7 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
   if (options.jitPolicy !== undefined) compile.jitPolicy = options.jitPolicy
 
   const result = await Bun.build({
-    entrypoints: [path.join(cliDir, "src/main.ts")],
+    entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts")],
     tsconfig: path.join(cliDir, "tsconfig.json"),
     plugins: [embeddedAssetsPlugin(options.archivePath)],
     format: "esm",
@@ -201,6 +202,7 @@ const pruneArchives = (keep: string) => {
 export const buildBinaries = async (
   jobs: ReadonlyArray<BuildJob>,
   options: {
+    readonly entry?: string
     readonly noBytecode?: boolean
     readonly harnessesDir?: string
     readonly prebuiltHarnesses?: boolean
@@ -212,6 +214,7 @@ export const buildBinaries = async (
   try {
     for (const job of jobs) {
       const code = await compileBinary({
+        entry: options.entry,
         out: path.resolve(cliDir, job.outfile),
         archivePath,
         bytecode: !options.noBytecode,
