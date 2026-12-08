@@ -817,16 +817,11 @@ export const sessionSql = (
       JOIN process p ON p.session_id = s.id AND p.id = s.process_id
       WHERE p.runtime = ${runtime} AND p.terminal = ${canonicalTarget(target)} AND p.ended_at IS NULL`
 
-  const lastSessionAt = (runtime: string, target: TerminalTarget) =>
-    sql<{
-      sessionId: string
-    }>`SELECT session_id FROM process WHERE runtime = ${runtime} AND terminal = ${canonicalTarget(target)}
-      ORDER BY started_at DESC, rowid DESC LIMIT 1`.pipe(Effect.map((rows) => rows[0]?.sessionId))
-
-  const lastTerminal = (id: string) =>
-    sql<{ runtime: string; terminal: string }>`SELECT runtime, terminal FROM process
-      WHERE session_id = ${id} AND terminal IS NOT NULL
-      ORDER BY started_at DESC, rowid DESC LIMIT 1`.pipe(
+  const leftTerminal = (sessionId: string, process: number) =>
+    sql<{ runtime: string; terminal: string }>`SELECT p.runtime, p.terminal FROM process p
+      WHERE p.session_id = ${sessionId} AND p.id = ${process} AND p.terminal IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM process o
+          WHERE o.runtime = p.runtime AND o.terminal = p.terminal AND o.ended_at IS NULL)`.pipe(
       Effect.map((rows) =>
         rows[0] === undefined ? undefined : { runtime: rows[0].runtime, target: decodeTerminalJson(rows[0].terminal) },
       ),
@@ -935,9 +930,8 @@ export const sessionSql = (
     setStatus,
     liveSessionsAt,
     processesAt,
-    lastSessionAt,
-    lastTerminal,
     lastProjectTerminal,
+    leftTerminal,
     unusedId,
     fromCurrentHarness,
     canResumeConversation,

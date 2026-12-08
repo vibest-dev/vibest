@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest update: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent in its pane and then it in its pane on the same session and conversation, its inbox continues the execution, and messages still arrive",
+      "vibest update: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent and then it, each in a new pane, on the same session and conversation, its inbox continues the execution, and messages still arrive",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -196,7 +196,7 @@ const checks: ReadonlyArray<Check> = [
           session,
           cwd: repo,
           env: { PI_CODING_AGENT_DIR: agentDir },
-          processEnv: env,
+          processEnv: { ...env, PI_CODING_AGENT_DIR: agentDir },
           bin: wrapper,
           timeoutMs: 60_000,
         })
@@ -297,7 +297,7 @@ const checks: ReadonlyArray<Check> = [
           subRow(zero)?.harness_session_id === subBefore.harness_session_id,
           `the subagent's conversation changed: ${subBefore.harness_session_id} -> ${subRow(zero)?.harness_session_id}`,
         )
-        expect(paneOf(w, zero) === subPane, `the subagent's pane changed: ${subPane} -> ${paneOf(w, zero)}`)
+        expect(paneOf(w, zero) !== subPane, `the restarted subagent is still in its old pane ${subPane}`)
         let after = undefined as ReturnType<typeof entryId>
         await until(
           "the entry session restarted on this integration",
@@ -317,8 +317,8 @@ const checks: ReadonlyArray<Check> = [
         expect(!alive(before.pid!), `the old harness ${before.pid} still runs`)
         await until("the restarted entry session reports this integration", () => entryId()?.version !== old, 30_000)
         expect(
-          JSON.stringify(await address()) === JSON.stringify(addressBefore),
-          `the entry session's terminal changed: ${JSON.stringify(addressBefore)} -> ${JSON.stringify(await address())}`,
+          JSON.stringify(await address()) !== JSON.stringify(addressBefore),
+          `the restarted entry session is still in its old terminal ${JSON.stringify(addressBefore)}`,
         )
         await reached(
           "the continue notice of the interrupted execution, with the earlier executions",
@@ -356,7 +356,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent in place, in the same pane on the same conversation, as a new process; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -434,7 +434,7 @@ const checks: ReadonlyArray<Check> = [
           sessionRow(id)?.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${sessionRow(id)?.harness_session_id}`,
         )
-        expect(paneOf(w, id) === pane, `the subagent's pane changed: ${pane} -> ${paneOf(w, id)}`)
+        expect(paneOf(w, id) !== pane, `the restarted subagent is still in its old pane ${pane}`)
         expect(processOf() !== oldProcess, `the restarted subagent is still process ${oldProcess}`)
         const LATE = "a late reply from the harness the restart replaced"
 
@@ -486,7 +486,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest restarts an old Claude subagent in place during its first execution: it resumes the same conversation in the same pane and completes the execution",
+      "vibest server restart onto another vibest restarts an old Claude subagent during its first execution: it resumes the same conversation in a new pane and completes the execution",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const TASK = "first-execution-of-u6-claude"
@@ -524,22 +524,15 @@ const checks: ReadonlyArray<Check> = [
         const sessionRow = (id: string) =>
           row<Row>(w, `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE s.id = ?`, id)
 
+        const claudeVars = await claudeEnv(w, "crestart", model.url)
         await w.stopServer()
         await ok(["server", "start"])
-        await w.entry({ cwd: repo, session, processEnv: env })
+        await w.entry({ cwd: repo, session, processEnv: { ...env, ...claudeVars } })
 
         const id = (
           JSON.parse(
             await w.okViaEntry(
-              ensureRuntime([
-                "run",
-                "claude",
-                "--session",
-                session,
-                ...envArgs(await claudeEnv(w, "crestart", model.url)),
-                "--",
-                `Work on ${TASK}.`,
-              ]),
+              ensureRuntime(["run", "claude", "--session", session, ...envArgs(claudeVars), "--", `Work on ${TASK}.`]),
               { cwd: repo, env, bin: wrapper },
             ),
           ) as { id: string }
@@ -598,7 +591,7 @@ const checks: ReadonlyArray<Check> = [
           after?.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${after?.harness_session_id}`,
         )
-        expect(paneOf(w, id) === pane, `the subagent's pane changed: ${pane} -> ${paneOf(w, id)}`)
+        expect(paneOf(w, id) !== pane, `the restarted subagent is still in its old pane ${pane}`)
         expect(
           model.requests.some((q) => {
             const said = q.messages.map(text)
