@@ -301,3 +301,14 @@ test(
   }),
   { hooked: ["pi"] },
 )
+
+test(
+  "a message sent in the same millisecond as the stop, after it, starts the session again",
+  Effect.gen(function* () {
+    const { id, sessions, sessionStore } = yield* idleSession(yield* makeRepository)
+    assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
+    yield* sessions.send(id, "right after the stop")
+    yield* until(sessionStore.getSession(id), (s) => s?.process?.endReason == null && (s?.process?.id ?? 0) > 1)
+  }),
+  { hooked: ["pi"] },
+)

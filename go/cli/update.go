@@ -351,6 +351,8 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 		progress.stage("Verifying vibest " + latest + "…")
 		if version := probeVersionDisplay([]string{joinPath(stageDir, "bin/vibest")}); version != latest {
 			reason = "the vibest fetched reports " + version + ", not " + latest
+		} else {
+			reason = update.ServerStartFailure(joinPath(stageDir, "libexec/vibestd"), *platform, versionProbeTimeout)
 		}
 	}
 	if reason != "" {
