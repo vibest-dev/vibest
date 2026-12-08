@@ -124,12 +124,12 @@ const automation: ReadonlyArray<Check> = [
     id: "AUTO1",
     covers: ["AUTO4", "AUTO7"],
     title:
-      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event ledger, and the CLI pauses, resumes, updates and removes it",
+      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event log, and the CLI pauses, resumes, updates and removes it",
     run: async (w) => {
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
-      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/daemon/ping")
-      expect(ping.capabilities?.automation === true, `daemon ping capabilities: ${JSON.stringify(ping.capabilities)}`)
+      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
+      expect(ping.capabilities?.automation === true, `server.ping capabilities: ${JSON.stringify(ping.capabilities)}`)
 
       const at = await created(w, ["later", "--at", "in 2 hours", "--code", "return null"])
       const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--tz", "UTC", "--code", "return null"])
@@ -148,8 +148,8 @@ const automation: ReadonlyArray<Check> = [
         `updated code: ${JSON.stringify(await auto(w, at.id))}`,
       )
 
-      const ledger = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
-      expect(ledger === 0, `automation rows in the event ledger: ${ledger}`)
+      const logged = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
+      expect(logged === 0, `automation rows in the event log: ${logged}`)
       expect(runCount(w, cron.id) === 0, "cron row missing before restart")
 
       await w.stopServer()
@@ -382,7 +382,7 @@ const codemode: ReadonlyArray<Check> = [
       "mcp exec from the binary confines the script, calls a tool only when the script does, rolls back store on failure, and leaves no wasm asset",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/daemon/ping")
+      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.codemode === true, `codemode capability: ${JSON.stringify(ping.capabilities)}`)
       const declarations = JSON.stringify(await w.api("/api/codemode/declarations"))
       expect(declarations.includes("function"), `declarations: ${declarations.slice(0, 300)}`)
@@ -603,11 +603,11 @@ const harness: ReadonlyArray<Check> = [
 const machines: ReadonlyArray<Check> = [
   {
     id: "M15",
-    title: "vibest status and daemon ping report the machine kind from the environment, and it is not stored",
+    title: "vibest status and server.ping report the machine kind from the environment, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
         const status = await w.json<{ server: { machineKind?: string } }>(["status"])
-        const ping = await w.api<{ machineKind?: string }>("/api/daemon/ping")
+        const ping = await w.api<{ machineKind?: string }>("/api/server/ping")
 
         return { status: status.server.machineKind, ping: ping.machineKind }
       }

@@ -38,27 +38,28 @@ const workspaceImports = (directory: string) => {
   return names
 }
 
-test("go.mod's toolchain is the Go mise.toml pins", () => {
+test("go.work's toolchain is the Go mise.toml pins", () => {
   const mise = Bun.TOML.parse(fs.readFileSync(path.join(root, "mise.toml"), "utf8")) as Record<
     string,
     Record<string, string>
   >
 
-  const goMod = fs.readFileSync(path.join(root, "go.mod"), "utf8")
+  const goWork = fs.readFileSync(path.join(root, "go.work"), "utf8")
 
-  expect(goMod).toContain(`\ntoolchain go${mise.tools!.go!}\n`)
+  expect(goWork).toContain(`\ntoolchain go${mise.tools!.go!}\n`)
 })
 
 test("every key holds the tool versions mise.toml pins", () => {
   expect(Object.keys(dry.globalCacheInputs.files)).toContain("mise.toml")
 })
 
-test("the CLI build key holds the Go module and sources, not the tests go build never compiles", () => {
-  const inputs = Object.keys(task("@vibest/cli#build").inputs)
+test("the CLI build depends on the Go module's build, whose key holds the sources, not the tests go build never compiles", () => {
+  const inputs = Object.keys(task("go#build").inputs)
 
-  expect(inputs).toContain("../../go.mod")
-  expect(inputs).toContain("../../go/cli/cli.go")
-  expect(inputs.filter((file) => /^\.\.\/\.\.\/go\/.*(_test\.go|\/testdata\/)/.test(file))).toEqual([])
+  expect(task("@vibest/cli#build").dependencies).toContain("go#build")
+  expect(inputs).toContain("go.mod")
+  expect(inputs).toContain("cli/cli.go")
+  expect(inputs.filter((file) => /(_test\.go|(^|\/)testdata\/)/.test(file))).toEqual([])
 })
 
 test("every harness build depends on the workspace packages it bundles", () => {

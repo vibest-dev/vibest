@@ -146,7 +146,7 @@ func TestServerStartAndRestartEnforceUserOnlyAndHandleRunningAndStoppedStates(t 
 
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":4242,"instance":"inst_ok"}`
 	out, request := h.mockOne(t, []string{"server", "start"}, "200 OK", ping)
-	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/daemon/ping" || out.Stdout != "vibestd is running on "+h.sock+"\n" {
+	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "vibestd is running on "+h.sock+"\n" {
 		t.Fatalf("start when running: %+v %+v", out, request)
 	}
 }
@@ -156,7 +156,7 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	testkit.WriteExecutable(t, h.stub, "#!/bin/sh\nexit 0\n")
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":5555,"instance":"inst_1","command":["/old/bin/vibest"]}`
 	spawnLifecycleRouter(t, h.sock, func(_, route string) (string, string) {
-		if route == "/api/daemon/ping" {
+		if route == "/api/server/ping" {
 			return "200 OK", ping
 		}
 		return "500 Internal Server Error", `{"message":"unexpected"}`
@@ -199,11 +199,11 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch {
-		case route == "/api/daemon/ping" && stopped:
+		case route == "/api/server/ping" && stopped:
 			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"1.0.0","pid":2,"instance":"inst_new"}`
-		case route == "/api/daemon/ping":
+		case route == "/api/server/ping":
 			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"1.0.0","pid":1,"instance":"inst_old"}`
-		case method == "POST" && route == "/api/daemon/stop":
+		case method == "POST" && route == "/api/server/stop":
 			stopped, stopBody = true, "sent"
 			return "200 OK", `{"instance":"inst_old"}`
 		}
@@ -218,7 +218,7 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	_ = os.Remove(h.sock)
 	refused, _ := h.mockScript(t, []string{"server", "stop"},
 		ok200(`{"protocol":`+sock.Protocol+`,"version":"1.0.0","pid":1,"instance":"inst_old"}`),
-		reply("409 Conflict", `{"_tag":"DaemonStopping","method":"daemon.stop"}`))
+		reply("409 Conflict", `{"_tag":"ServerStopping","method":"server.stop"}`))
 	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "vibestd not stopped: ") {
 		t.Fatalf("refused: %+v", refused)
 	}

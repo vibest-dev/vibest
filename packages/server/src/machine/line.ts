@@ -2,7 +2,7 @@ import { withHeaders } from "@vibest/client/client"
 import { connectPipe, type PipeClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
-import type { DaemonStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
+import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { MachineIncompatible, type MachineState, MachineUnavailable } from "@vibest/schema/machine"
@@ -54,7 +54,7 @@ export type LineError =
   | Sse.SseError
   | InvalidRequestError
   | ProtocolRejected
-  | DaemonStopping
+  | ServerStopping
   | InvalidCaller
   | MachineDown
 
@@ -65,7 +65,7 @@ const LINE_TAGS: Record<LineError["_tag"], true> = {
   SseError: true,
   InvalidRequestError: true,
   ProtocolRejected: true,
-  DaemonStopping: true,
+  ServerStopping: true,
   InvalidCaller: true,
   MachineDown: true,
 }
@@ -173,7 +173,7 @@ export const opener = Effect.gen(function* () {
               MachineDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),
-              DaemonStopping: (e) => unavailable(`${name}: ${e.message}`),
+              ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
               InvalidCaller: (e) => unavailable(`${name}: ${e.message}`, "connected"),
             }),
           )
@@ -234,7 +234,7 @@ export const opener = Effect.gen(function* () {
       )
 
       const failed = (e: { readonly message: string }) => new MachineDown({ message: e.message })
-      const ping = yield* opening(client["server.server"]["daemon.ping"]()).pipe(Effect.mapError(failed))
+      const ping = yield* opening(client["server.server"]["server.ping"]()).pipe(Effect.mapError(failed))
 
       if (ping.generation !== GENERATION)
         return yield* new MachineDown({

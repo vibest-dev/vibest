@@ -1,6 +1,6 @@
 package api
 
-type PingResult = DaemonPingResponse
+type PingResult = ServerPingResponse
 type StoredEvent = EventSubscribeEvent
 type StoredEventDurable = EventSubscribeEventDurable
 type WatchEvent = WatchSubscribeEvent

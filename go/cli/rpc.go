@@ -134,7 +134,7 @@ func stopByHand(socket string, pid uint64, known bool) string {
 	if known {
 		pidText, unverified = strconv.FormatUint(pid, 10), ""
 	}
-	return "To replace it, check that `ps -p " + pidText + " -o command=` shows vibestd run by vibest (`…/bin/vibest` or `…/libexec/vibestd`, with `daemon --foreground` for an older vibest)" + unverified + ", stop it yourself with `kill -TERM " + pidText + "`, wait until `vibest server status` shows it not running on " + socket + ", then run: vibest server start"
+	return "To replace it, check that `ps -p " + pidText + " -o command=` shows vibestd run by vibest (`…/bin/vibest` or `…/libexec/vibestd`)" + unverified + ", stop it yourself with `kill -TERM " + pidText + "`, wait until `vibest server status` shows it not running on " + socket + ", then run: vibest server start"
 }
 
 func formatIncompatibleServer(socket string, ping api.PingResult) string {
@@ -175,7 +175,7 @@ func formatIncompatibleServer(socket string, ping api.PingResult) string {
 }
 
 func probePingResult(socket string) (api.PingResult, bool) {
-	response, err := sock.Get(socket, "/api/daemon/ping", nil, pingProbeTimeout)
+	response, err := sock.Get(socket, "/api/server/ping", nil, pingProbeTimeout)
 	if err != nil || !response.IsSuccess() {
 		return api.PingResult{}, false
 	}

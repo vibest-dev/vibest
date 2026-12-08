@@ -36,7 +36,7 @@ const OLD_PROJECT_TABLE = `CREATE TABLE project (
 
 const NEW_ID = (prefix: string) => new RegExp(`^${prefix}_[0-9a-f]{12}[0-9A-Za-z]{14}$`)
 
-const seedOldLedger = Effect.gen(function* () {
+const seedOldLog = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const bus = yield* Bus.Service
 
@@ -121,7 +121,7 @@ describe("20261129000000_opencode_ids", () => {
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
-        yield* seedOldLedger
+        yield* seedOldLog
 
         yield* open()
         assert.strictEqual(yield* inspectSchema(), "ready")

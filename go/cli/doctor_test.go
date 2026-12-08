@@ -86,7 +86,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	}
 	h := harnessWithHomeAndWorkdir(t)
 	routes := map[string]string{
-		"GET /api/daemon/ping":                         `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
+		"GET /api/server/ping":                         `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
 		"GET /api/harness":                             `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no-list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}]}`,
 		"GET /api/harness/claude/model":                `{"data":[{"id":"sonnet","name":"Sonnet","default":true}]}`,
 		"POST /api/runtime/doctor":                     `[{"kind":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}]`,

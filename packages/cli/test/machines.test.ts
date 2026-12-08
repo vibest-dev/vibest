@@ -94,9 +94,9 @@ describe("the remote caller", () => {
 
       for (const call of refused) assert.strictEqual(failureTag(yield* Effect.exit(as(call))), "InvalidCaller")
       assert.strictEqual(
-        failureTag(yield* Effect.exit(as(client["server.server"]["daemon.stop"]({ payload: { instance: "x" } })))),
+        failureTag(yield* Effect.exit(as(client["server.server"]["server.stop"]({ payload: { instance: "x" } })))),
         "Forbidden",
-        "daemon.stop is stable and refuses every caller but the user's CLI itself",
+        "server.stop is stable and refuses every caller but the user's CLI itself",
       )
 
       const other = yield* Effect.exit(

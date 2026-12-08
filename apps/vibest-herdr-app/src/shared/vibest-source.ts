@@ -11,7 +11,7 @@ import { applyFrame, emptyState } from "./watch-state.ts"
 
 const RETRY_MS = 3000
 
-interface Daemon {
+interface Server {
   readonly url: string
   readonly port: number
   readonly token: string
@@ -29,13 +29,13 @@ const vibestHome = async (): Promise<string> => {
   return config.home ?? `${home()}/.vibest`
 }
 
-const daemon = async (): Promise<Daemon | null> => {
+const server = async (): Promise<Server | null> => {
   const text = await readTextFile(`${await vibestHome()}/vibestd.pid`)
 
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }
 
-const auth = (d: Daemon) => ({
+const auth = (d: Server) => ({
   "vibest-token": d.token,
   "vibest-protocol": String(d.protocol),
 })
@@ -145,7 +145,7 @@ const call = async <T>(
 ): Promise<T | null> => {
   if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "", repository)
 
-  const d = await daemon()
+  const d = await server()
 
   if (!d) throw new Error("vibestd is not running")
 
@@ -279,7 +279,7 @@ export class VibestFeed {
   }
 
   async watch(cx: AsyncContext): Promise<void> {
-    const d = await daemon()
+    const d = await server()
 
     if (!d) return this.set(cx, { ...this.state, note: "vibestd is not running" })
 
