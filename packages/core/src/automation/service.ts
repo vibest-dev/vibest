@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { Identifier } from "@vibest/schema/identifier"
+import { NoSuchProject } from "@vibest/schema/project"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -26,7 +27,7 @@ import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
-import { locateProject, resolveProject } from "../project/identity.ts"
+import { knownProject, locateProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
@@ -62,7 +63,9 @@ const TIMER_KEY = "automation.next"
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
 export interface Interface {
-  readonly create: (input: Automation.CreateInput) => Effect.Effect<Automation.Info, Automation.InvalidError>
+  readonly create: (
+    input: Automation.CreateInput,
+  ) => Effect.Effect<Automation.Info, Automation.InvalidError | NoSuchProject>
   readonly list: (filter?: ListFilter) => Effect.Effect<ReadonlyArray<Automation.Info>>
   readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
@@ -130,21 +133,21 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
-  const projectOfDirectory = (directory: string): Effect.Effect<AutomationNotice.Project> =>
+  const projectOfDirectory = (directory: string): Effect.Effect<AutomationNotice.Project, NoSuchProject> =>
     locateProject(directory).pipe(
-      Effect.flatMap((located) => resolveProject(projectStore, located)),
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(Git.Service, git),
-      Effect.orElseSucceed(() => ({ id: directory, directory })),
+      Effect.mapError(() => new NoSuchProject({ project: directory })),
+      Effect.flatMap((located) => knownProject(projectStore, located)),
     )
 
-  const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string> =>
+  const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string, NoSuchProject> =>
     explicitProjectId !== undefined
       ? Effect.succeed(explicitProjectId)
       : projectOfDirectory(directory).pipe(Effect.map((project) => project.id))
 
-  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project> =>
+  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project, NoSuchProject> =>
     projectStore
       .projectDirectory(info.projectId)
       .pipe(
@@ -257,7 +260,7 @@ export const make = Effect.gen(function* () {
 
   const create = Effect.fn("Automation.create")(function* (
     input: Automation.CreateInput,
-  ): Effect.fn.Return<Automation.Info, Automation.InvalidError> {
+  ): Effect.fn.Return<Automation.Info, Automation.InvalidError | NoSuchProject> {
     const now = yield* Clock.currentTimeMillis
     const tzInput = "tz" in input.trigger ? input.trigger.tz : undefined
     const zone = yield* resolveZone(tzInput)

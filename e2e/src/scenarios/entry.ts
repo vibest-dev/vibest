@@ -231,7 +231,7 @@ const checks: ReadonlyArray<Check> = [
         return r.stdout.trim()
       }
 
-      const info = (cwd: string) => w.api<{ directory: string }>("/api/project/info", cwd).then((i) => i.directory)
+      const info = (cwd: string) => w.json<{ directory: string }>(["project", "add"], { cwd }).then((i) => i.directory)
       const shop = w.repository
       await fs.writeFile(path.join(shop, ".gitignore"), "vendor/\n")
       await git(shop, "add", ".gitignore")
