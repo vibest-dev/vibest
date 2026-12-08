@@ -926,7 +926,7 @@ export const transcript = async (w: World, cwd: string, claudeConfig = path.join
   const entries: Array<{ type?: string | undefined; raw: string; text: string }> = []
 
   for (const f of files)
-    for (const raw of (await fsPromises.readFile(path.join(dir, f), "utf8")).split("\n").filter(Boolean)) {
+    for (const raw of (await fsPromises.readFile(path.join(dir, f), "utf8")).split("\n").slice(0, -1).filter(Boolean)) {
       const e = JSON.parse(raw) as { type?: string; message?: { content?: Schema.Json } }
       const content = e.message?.content
 
