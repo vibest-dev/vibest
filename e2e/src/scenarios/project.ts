@@ -82,6 +82,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.freshServer()
+        await w.ok(["project", "add"], { cwd: repo })
         const info = await w.api<Info>("/api/project/info", repo)
         await fs.mkdir(info.memory, { recursive: true })
         await fs.writeFile(
@@ -203,6 +204,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"], { cwd: old })
       const info = await w.api<Info>("/api/project/info", old)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "a.md"), "kept across the move\n")
@@ -410,6 +412,7 @@ const checks: ReadonlyArray<Check> = [
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"], { cwd: repo })
       const info = await w.api<Info>("/api/project/info", repo)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "kept.md"), "kept across the archive\n")

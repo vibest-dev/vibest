@@ -267,7 +267,15 @@ const automation: ReadonlyArray<Check> = [
         const entryId = (await w.entryOf(m.repo))!
         await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo })
         await until("the entry session is busy", () => held, 60_000)
-        const prompt = await created(w, ["ping", "--every", "1 second", "--prompt", "auto-three", "--session", entryId])
+
+        const prompt = JSON.parse(
+          await w.ok(
+            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--session", entryId],
+            {
+              cwd: m.repo,
+            },
+          ),
+        ) as Auto
 
         const pendingRow = () =>
           row<{ request: string | null }>(
