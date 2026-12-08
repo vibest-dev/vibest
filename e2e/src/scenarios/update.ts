@@ -519,6 +519,7 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u21", older.link, env, model.url)
+        await installThisOver(w, root, older)
         const sub = agents.before.sub.id
 
         const executions = () =>
