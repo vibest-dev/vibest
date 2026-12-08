@@ -193,8 +193,6 @@ export const make = Effect.gen(function* () {
 
     yield* onHandover
     const r = yield* track(session.id)
-    yield* Ref.set(r.endedAt, undefined)
-    yield* Ref.set(r.blockedNotified, false)
     yield* sessionStore.setStatus(session.id, state)
 
     const missed = sessionStore.closeExecution(session.id, execution, "not_started")

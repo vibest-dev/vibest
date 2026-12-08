@@ -4,11 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
+# The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
 # Agent-tier checks (a real model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
 
 concurrency:
@@ -21,7 +23,7 @@ jobs:
     # suite. The host binary is an ELF.
     # This job does not execute the macOS binary or an installed linux package.
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -65,7 +67,7 @@ jobs:
 
   e2e-build:
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -90,18 +92,20 @@ jobs:
           {
             echo "### Gate checks the Linux e2e jobs leave out (.github/e2e-elsewhere)"
             awk '!/^#/ && NF { id = $1; kind = $3; $1 = $2 = $3 = ""; sub(/^ +/, "")
-              print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
+              print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating where the runner can" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
           } >> "$GITHUB_STEP_SUMMARY"
-      - run: tar -cf cli-build.tar packages/cli/dist
+      - run: bun script/pack.ts --target linux-x64 --packs "$RUNNER_TEMP/release/npm" --archives "$RUNNER_TEMP/release/github"
+        working-directory: packages/cli
+      - run: tar -cf cli-build.tar packages/cli/dist -C "$RUNNER_TEMP" release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cli-build
           path: cli-build.tar
           retention-days: 1
 
-  # pnpm e2e on this build, with real herdr, herdr-core and harnesses and only the model faked, one job per suite of
-  # areas (the suites of release.yml, e2e/test/suites.test.ts), one check at a time as there. --strict fails a skip:
-  # every gate check runs, except those .github/e2e-elsewhere names.
+  # pnpm verify's curl leg, as release.yml's: the curl install of e2e-build's archive, with real herdr, herdr-core and
+  # harnesses and only the model faked, one job per suite of areas (the suites of release.yml, e2e/test/suites.test.ts),
+  # one check at a time as there. --strict fails a skip: every gate check runs, except those .github/e2e-elsewhere names.
   e2e:
     name: e2e · ${{ matrix.suite.name }}
     needs: e2e-build
@@ -129,15 +133,48 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cli-build
-      - run: tar -xf cli-build.tar && rm cli-build.tar
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
       - uses: ./.github/actions/e2e-tools
       - run: >-
-          pnpm e2e --strict --jobs 1 --elsewhere "$(awk '!/^#/ && NF { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
+          pnpm run verify --stage e2e
+          --elsewhere "$(awk '!/^#/ && $2 == "all" { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
+          --leg curl --jobs 1
+          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           ${{ matrix.suite.areas }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: failure()
+        if: always()
         with:
           name: e2e-evidence-${{ matrix.suite.name }}
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # pnpm verify's npm leg, as release.yml's: the install and launch checks (NPM_CHECKS in tools/verify/src/verify.ts) on
+  # the npm install of e2e-build's tarballs.
+  e2e-npm:
+    name: e2e · npm
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
+      - uses: ./.github/actions/e2e-tools
+      - run: >-
+          pnpm run verify --stage e2e --leg npm --jobs 1
+          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-npm
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
@@ -159,17 +196,20 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cli-build
-      - run: tar -xf cli-build.tar && rm cli-build.tar
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
       - uses: ./.github/actions/e2e-tools
       - run: |
           ids=$(awk '!/^#/ && $3 == "deferred" { print $1 }' .github/e2e-elsewhere)
+          echo "### Deferred checks, run without gating" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$ids" ]; then echo "- none" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           pnpm e2e --jobs 1 $ids > "$RUNNER_TEMP/deferred.log" 2>&1 || true
           cat "$RUNNER_TEMP/deferred.log"
-          echo "### Deferred checks, run without gating" >> "$GITHUB_STEP_SUMMARY"
           for id in $ids; do
             if grep -q "^PASS [a-z-]*: $id " "$RUNNER_TEMP/deferred.log"; then
               echo "::warning::$id passes: its line in .github/e2e-elsewhere may be stale"
               echo "- $id passes: its line in .github/e2e-elsewhere may be stale" >> "$GITHUB_STEP_SUMMARY"
+            elif grep -q "^SKIP [a-z-]*: $id " "$RUNNER_TEMP/deferred.log"; then
+              echo "- $id not run here (skipped on this runner)" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "- $id still fails" >> "$GITHUB_STEP_SUMMARY"
             fi
@@ -188,7 +228,7 @@ jobs:
   e2e-macos:
     name: e2e · rex
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -207,11 +247,10 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: pnpm run build
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm e2e --strict --jobs 1 rex H19-rex
+      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: failure()
+        if: always()
         with:
           name: e2e-evidence-rex
           path: |
@@ -222,7 +261,7 @@ jobs:
 
   rust:
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
