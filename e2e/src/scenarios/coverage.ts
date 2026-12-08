@@ -8,7 +8,20 @@ import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
 import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
-import { alive, buildVersion, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
+import {
+  alive,
+  buildVersion,
+  expect,
+  herdr,
+  needs,
+  paneOf,
+  replyOf,
+  row,
+  runId,
+  Skip,
+  until,
+  type World,
+} from "../world.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
 import { piProject } from "./exits.ts"
@@ -557,32 +570,30 @@ const harness: ReadonlyArray<Check> = [
     covers: ["I16"],
     tier: "agent",
     title:
-      "grok starts with --no-leader, --trust and vibest's plugin dir, and the only write under ~/.grok is trusted_folders.toml",
+      "grok starts with --no-leader, --trust and vibest's plugin dir, and the only settings file it writes under ~/.grok (a .toml file, plugins/ or hooks/; its own runtime state, logs and caches aside) is trusted_folders.toml",
     run: async (w) => {
-      needs("grok", "herdr")
+      needs("grok", "herdr", "pi")
       const home = path.join(os.homedir(), ".grok")
       const before = await grokTree(home)
+      await w.entry()
+      const ran = { id: await runId(w, ["grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 }) }
 
-      const ran = JSON.parse(await w.ok(["run", "grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 })) as {
-        id: string
-      }
+      const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
 
-      const pid = row<{ pid: number | null }>(w, "SELECT pid FROM session WHERE id = ?", ran.id)?.pid
-      expect(pid !== undefined && pid !== null, `no pid for ${ran.id}`)
-      const args = await w.run(w.root, ["ps", "-p", String(pid), "-o", "command="])
-      expect(
-        args.stdout.includes("--no-leader") && args.stdout.includes("--trust") && args.stdout.includes("--plugin-dir"),
-        `grok argv: ${args.stdout}`,
-      )
+      const argv = async () =>
+        JSON.stringify(await herdr(socket, "pane.process_info", { pane_id: paneOf(w, ran.id)! }).catch(() => ({})))
+
+      const flagged = (s: string) => s.includes("--no-leader") && s.includes("--trust") && s.includes("--plugin-dir")
+      await until("grok's argv in its pane", async () => flagged(await argv()), 60_000).catch(async () => {
+        throw new Error(`grok argv: ${await argv()}`)
+      })
       const after = await grokTree(home)
-      const changed: Array<string> = []
-
-      for (const [file, mark] of after) if (before.get(file) !== mark) changed.push(file)
-      const removed = [...before.keys()].filter((file) => !after.has(file))
+      const setting = (file: string) => file.endsWith(".toml") || /^(plugins|hooks)\//.test(file)
+      const changed = [...after].flatMap(([file, mark]) => (setting(file) && before.get(file) !== mark ? [file] : []))
+      const removed = [...before.keys()].filter((file) => setting(file) && !after.has(file))
       expect(
-        removed.length === 0 &&
-          changed.every((file) => file === "trusted_folders.toml" || file.endsWith("/trusted_folders.toml")),
-        `~/.grok writes: ${changed.join(", ") || "(none)"} removed ${removed.join(", ")}`,
+        removed.length === 0 && changed.every((file) => file === "trusted_folders.toml"),
+        `~/.grok settings writes: ${changed.join(", ") || "(none)"} removed ${removed.join(", ")}`,
       )
       await w.vibest(["stop", ran.id]).catch(() => undefined)
     },
