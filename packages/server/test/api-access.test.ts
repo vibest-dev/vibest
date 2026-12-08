@@ -356,10 +356,14 @@ describe("vibest.sock access and endpoint coverage", () => {
         ...protocolHeaders(),
         "vibest-session-id": id,
       })
+      yield* withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
+        "vibest-protocol": "0",
+        "vibest-session-id": id,
+      })
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(
-            withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
+            withHeaders(bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }), {
               "vibest-protocol": "0",
               "vibest-session-id": id,
             }),

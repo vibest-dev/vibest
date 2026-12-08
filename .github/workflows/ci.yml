@@ -74,6 +74,7 @@ jobs:
       - run: bun packages/protocol/script/compat.ts
       - run: pnpm run format:check
       - run: pnpm run test
+      - run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
 
   e2e-build:
     if: >-
@@ -110,8 +111,11 @@ jobs:
             awk '!/^#/ && NF { id = $1; kind = $3; $1 = $2 = $3 = ""; sub(/^ +/, "")
               print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating where the runner can" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
           } >> "$GITHUB_STEP_SUMMARY"
-      - run: bun script/pack.ts --target linux-x64 --packs "$RUNNER_TEMP/release/npm" --archives "$RUNNER_TEMP/release/github"
-        working-directory: packages/cli
+      - run: pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --archives dist/github
+      - run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          mv packages/cli/dist/npm "$RUNNER_TEMP/release/npm"
+          mv packages/cli/dist/github "$RUNNER_TEMP/release/github"
       - run: tar -cf cli-build.tar packages/cli/dist -C "$RUNNER_TEMP" release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
