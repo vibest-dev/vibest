@@ -10,8 +10,8 @@ import type { Check } from "../check.ts"
 import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
 import { alive, compiledCli, expect, needs, until, type World } from "../world.ts"
 
-const MEMORY_BUDGET = 110 * 1024 * 1024
-const NATURAL_BUDGET = 160 * 1024 * 1024
+const MEMORY_BUDGET = 100 * 1024 * 1024
+const NATURAL_BUDGET = 120 * 1024 * 1024
 
 type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
 
@@ -302,7 +302,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd keeps to its memory budget: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, vibestd's footprint after a full collection stays under 110 MB, its footprint as read without a collection under 160 MB, and from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle)",
+      "D15 vibestd keeps to its memory budget: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, vibestd's footprint after a full collection stays under 100 MB, its footprint as read without a collection under 120 MB, and from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle)",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")

@@ -77,7 +77,7 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 ## D15. Memory budget
 
 vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
-messages and archived cycle after cycle, its footprint stays under 110 MB (160 MB as read without a collection), and from the second cycle on its live
+messages and archived cycle after cycle, its footprint stays under 100 MB (120 MB as read without a collection), and from the second cycle on its live
 objects and JavaScript heap stay level. The footprint is the memory vibestd itself dirtied: on macOS the physical
 footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
 Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
