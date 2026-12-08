@@ -8,7 +8,10 @@ import (
 	"testing"
 )
 
-const updateCorpusEnv = "VIBEST_CORPUS_UPDATE"
+const (
+	updateCorpusEnv = "VIBEST_CORPUS_UPDATE"
+	versionMark     = "<version>"
+)
 
 type corpusCase struct {
 	Args  []string `json:"args"`
@@ -172,6 +175,10 @@ func runAll(t *testing.T, bin string, cases []corpusCase) []outcome {
 
 func corpus(t *testing.T, fixture string, args [][]string) []corpusCase {
 	t.Helper()
+	version, err := packageVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if os.Getenv(updateCorpusEnv) == "1" {
 		cases := withColors(args)
 		for i, got := range runAll(t, vibestBin, cases) {
@@ -181,6 +188,7 @@ func corpus(t *testing.T, fixture string, args [][]string) []corpusCase {
 		if err != nil {
 			t.Fatal(err)
 		}
+		data = []byte(strings.ReplaceAll(string(data), version, versionMark))
 		if err := os.WriteFile(fixture, append(data, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -189,6 +197,7 @@ func corpus(t *testing.T, fixture string, args [][]string) []corpusCase {
 	if err != nil {
 		t.Fatalf("%v (write it with %s=1 go test ./go/cli/ after a deliberate change of the surface)", err, updateCorpusEnv)
 	}
+	data = []byte(strings.ReplaceAll(string(data), versionMark, version))
 	var cases []corpusCase
 	if err := json.Unmarshal(data, &cases); err != nil {
 		t.Fatal(err)

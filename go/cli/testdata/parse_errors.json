@@ -185,42 +185,42 @@
     "args": ["--version"],
     "color": false,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["--version"],
     "color": true,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["-v"],
     "color": false,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["-v"],
     "color": true,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["run", "-v"],
     "color": false,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["run", "-v"],
     "color": true,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
@@ -1025,14 +1025,14 @@
     "args": ["harness", "hook", "-v"],
     "color": false,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["harness", "hook", "-v"],
     "color": true,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
@@ -1249,14 +1249,14 @@
     "args": ["run", "--version=1"],
     "color": false,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["run", "--version=1"],
     "color": true,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
@@ -1277,14 +1277,14 @@
     "args": ["--no-version"],
     "color": false,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
     "args": ["--no-version"],
     "color": true,
     "code": 0,
-    "stdout": "vibest v0.0.2-dev\n",
+    "stdout": "vibest v<version>\n",
     "stderr": ""
   },
   {
