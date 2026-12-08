@@ -112,7 +112,7 @@ describe.concurrent("Logging.trim", () => {
               options?.flag !== "r+"
                 ? handle
                 : Object.assign(Object.create(handle) as FileSystem.File, {
-                    truncate: (length?: FileSystem.Size) =>
+                    truncate: (length?: Parameters<FileSystem.File["truncate"]>[0]) =>
                       Deferred.succeed(truncating, undefined).pipe(
                         Effect.andThen(Deferred.await(release)),
                         Effect.andThen(handle.truncate(length)),
