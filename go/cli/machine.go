@@ -28,7 +28,7 @@ func machineCommand() *Command {
 			{
 				Name:      "update",
 				About:     "Install this vibest's version on a machine over ssh and restart its vibestd; its agents keep running",
-				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest update does, and reconnect. The machine downloads the published release and checks its SHA-256 itself. Works when the machines cannot talk to each other",
+				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest update does, and reconnect. This machine sends the published release archive for that machine's platform over ssh, and that machine checks its SHA-256 against the release's before installing it. Works when the machines cannot talk to each other; a version with no published release is refused",
 				Args: []*Arg{
 					{ID: "name", ValueName: "NAME", Required: true},
 				},
@@ -264,7 +264,7 @@ func machineAdd(m *Matches) int {
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var added api.MachineAddResponse
 		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
-			offer := installOffer(target)
+			offer, at := installOffer(target)
 			if offer == "" {
 				return 1, err
 			}
@@ -276,7 +276,7 @@ func machineAdd(m *Matches) int {
 					return 1, err
 				}
 			}
-			if err := installOn(target); err != nil {
+			if err := installOn(target, at); err != nil {
 				return 1, bridgeError(err.Error())
 			}
 			if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {

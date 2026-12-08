@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"archive/tar"
 	"bytes"
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,22 +17,24 @@ import (
 	"github.com/vibest-dev/vibest/go/update"
 )
 
-const notInstalledThere = "vibest is not installed here"
-
 const loginPath = `l=$("$SHELL" -lc env </dev/null 2>/dev/null | sed -n "s/^PATH=//p" | tail -n 1); PATH=$HOME/.local/bin:${l:+$l:}$PATH; export PATH; `
 
-const probeScript = loginPath + `command -v vibest >/dev/null || { echo "` + notInstalledThere + `" >&2; exit 127; }; vibest --version`
+const probeScript = loginPath + `uname -s; uname -m; sysctl -n sysctl.proc_translated 2>/dev/null || echo 0; ` +
+	`if [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; then echo musl; else echo glibc; fi; ` +
+	`if command -v vibest >/dev/null; then vibest --version 2>/dev/null || echo broken; else echo missing; fi`
 
-const installScript = `set -e; ` + loginPath + `u=$1; i=$(curl -fsSL "$u/install.sh") || { echo "cannot read $u/install.sh" >&2; exit 1; }; ` +
-	`printf "%s\n" "$i" | VIBEST_DOWNLOAD_URL="$u" sh; b=$(cat "${VIBEST_INSTALL:-$HOME/.local/share/vibest}/bin"); ` +
-	`VIBEST_DOWNLOAD_URL="$u" "$b/vibest" update`
+const installScript = `set -e; n=$1; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; head -c "$n" > "$t/payload.tar"; ` +
+	`[ $(($(wc -c < "$t/payload.tar"))) -eq "$n" ] || { echo "the copy arrived incomplete; nothing was changed" >&2; exit 3; }; ` +
+	`tar -xf "$t/payload.tar" -C "$t"; VIBEST_DOWNLOAD_URL="file://$t" sh "$t/install.sh"`
+
+const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL:-$HOME/.local/share/vibest}/bin"); ` + handedOverEnv + `=$1 exec "$b/vibest" update`
 
 var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 
 func sshArgv(target string, person bool, script string, args ...string) []string {
-	argv := []string{"ssh", "-o", "BatchMode=yes"}
+	argv := []string{"-o", "BatchMode=yes"}
 	if person {
-		argv = []string{"ssh", "-t"}
+		argv = []string{"-t"}
 	}
 	host := target
 	if port := portTarget.FindStringSubmatch(target); port != nil {
@@ -49,25 +53,31 @@ func plainTarget(target string) bool {
 	})
 }
 
-type found struct {
-	version string
-	missing bool
+type there struct {
+	platform *update.PlatformTarget
+	version  string
 }
 
-func vibestThere(target string) (found, bool) {
-	command := exec.Command("ssh", sshArgv(target, false, probeScript)[1:]...)
+func (t there) missing() bool {
+	return t.version == ""
+}
+
+func probe(target string) (there, error) {
 	var stderr bytes.Buffer
+	command := exec.Command("ssh", sshArgv(target, false, probeScript)...)
 	command.Stderr = &stderr
 	out, err := command.Output()
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) && strings.Contains(stderr.String(), notInstalledThere) {
-		return found{missing: true}, true
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if err != nil || len(lines) < 5 {
+		return there{}, errors.New("MachineUpdateFailed: cannot reach " + target + " over ssh: " + strings.TrimSpace(stderr.String()))
 	}
+	facts := lines[len(lines)-5:]
+	platform, err := update.ResolvePlatformTarget(strings.ToLower(facts[0]), facts[1], facts[2] == "1", facts[3] == "musl")
 	if err != nil {
-		return found{}, false
+		return there{}, errors.New("MachineUpdateFailed: " + target + " runs " + facts[0] + " " + facts[1] + ", for which vibest has no build")
 	}
-	version, ok := update.ExtractVersionFromOutput(string(out))
-	return found{version: version}, ok
+	version, _ := update.ExtractVersionFromOutput(facts[4])
+	return there{platform: platform, version: version}, nil
 }
 
 func releaseURL() (string, error) {
@@ -90,42 +100,100 @@ func releaseURL() (string, error) {
 	default:
 		return url, nil
 	}
-	return "", errors.New("MachineUpdateFailed: vibest " + Version + " has no published release to install there (" + reason + "). A development build is not sent to another machine: install a release on both machines, or this build there by hand. Nothing was changed there")
+	return "", errors.New("MachineUpdateFailed: vibest " + Version + " has no published release to send there (" + reason + "). A development build is not sent to another machine, since no published SHA-256 vouches for it: install a release on both machines, or this build there by hand. Nothing was changed there")
 }
 
-func installOn(target string) error {
-	url, err := releaseURL()
+func payload(url string, platform *update.PlatformTarget) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "vibest-machine-")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	WriteStderrLine("Installing vibest " + Version + " on " + target + " from " + url + "…")
-	command := exec.Command("ssh", sshArgv(target, isInteractive(), installScript, url)[1:]...)
-	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stderr, os.Stderr
-	err = command.Run()
+	defer os.RemoveAll(dir)
+	config := update.ReleaseConfigFromEnv()
+	client := update.BuildHTTPClient(config.Timeout)
+	info := update.NewReleaseInfo(Version, update.ChannelOf(Version), url, platform)
+	archive, err := update.DownloadAndVerify(client, info.ArchiveURL, info.ChecksumsURL, info.ArchiveName, filepath.Join(dir, info.ArchiveName), func(update.DownloadProgress) {})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := update.DownloadFile(client, url+"/install.sh", filepath.Join(dir, "install.sh"), func(update.DownloadProgress) {}); err != nil {
+		return nil, err
+	}
+	sums := archive.SHA256 + "  " + info.ArchiveName + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(sums), 0o644); err != nil {
+		return nil, err
+	}
+	var packed bytes.Buffer
+	writer := tar.NewWriter(&packed)
+	for _, name := range []string{"install.sh", "SHA256SUMS", info.ArchiveName} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		if err := writer.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data))}); err != nil {
+			return nil, err
+		}
+		if _, err := writer.Write(data); err != nil {
+			return nil, err
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return packed.Bytes(), nil
+}
+
+func runThere(target string, person bool, stdin []byte, script string, args ...string) error {
+	command := exec.Command("ssh", sshArgv(target, person, script, args...)...)
+	command.Stdout, command.Stderr = os.Stderr, os.Stderr
+	command.Stdin = os.Stdin
+	if stdin != nil {
+		command.Stdin = bytes.NewReader(stdin)
+	}
+	err := command.Run()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return errors.New("MachineUpdateFailed: installing vibest " + Version + " on " + target + " exited " + strconv.Itoa(exitErr.ExitCode()) + "; what it said is above")
+		return errors.New("exited " + strconv.Itoa(exitErr.ExitCode()) + "; what it said is above")
 	}
 	if err != nil {
-		return errors.New("MachineUpdateFailed: cannot run ssh: " + err.Error())
+		return errors.New("cannot run ssh: " + err.Error())
 	}
 	return nil
 }
 
-func installOffer(target string) string {
+func installOn(target string, at there) error {
+	url, err := releaseURL()
+	if err != nil {
+		return err
+	}
+	WriteStderrLine("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
+	sent, err := payload(url, at.platform)
+	if err != nil {
+		return errors.New("MachineUpdateFailed: vibest " + Version + " for " + at.platform.ID + " could not be fetched here (" + err.Error() + "). Nothing was changed there")
+	}
+	if err := runThere(target, false, sent, installScript, strconv.Itoa(len(sent))); err != nil {
+		return errors.New("MachineUpdateFailed: installing vibest " + Version + " on " + target + " " + err.Error())
+	}
+	if err := runThere(target, isInteractive(), nil, takeOverScript, Version); err != nil {
+		return errors.New("MachineUpdateFailed: vibest " + Version + " is installed on " + target + ", but replacing its vibestd " + err.Error())
+	}
+	return nil
+}
+
+func installOffer(target string) (string, there) {
 	if !plainTarget(target) {
-		return ""
+		return "", there{}
 	}
-	there, ok := vibestThere(target)
+	at, err := probe(target)
 	switch {
-	case !ok:
-		return ""
-	case there.missing:
-		return target + " has no vibest"
-	case update.CompareVersions(there.version, Version) < 0:
-		return target + " runs vibest " + there.version + ", older than this vibest " + Version
+	case err != nil:
+		return "", at
+	case at.missing():
+		return target + " has no vibest", at
+	case update.CompareVersions(at.version, Version) < 0:
+		return target + " runs vibest " + at.version + ", older than this vibest " + Version, at
 	}
-	return ""
+	return "", at
 }
 
 type savedMachine struct {
@@ -158,10 +226,14 @@ func machineUpdate(m *Matches) int {
 		if target == "" {
 			return 1, bridgeError("UnknownMachine: unknown machine " + strconv.Quote(name) + "; vibest machine ls lists them")
 		}
-		if there, ok := vibestThere(target); ok && !there.missing && update.CompareVersions(there.version, Version) > 0 {
-			return 1, bridgeError("MachineUpdateFailed: " + name + " runs vibest " + there.version + ", newer than this vibest " + Version + "; update this machine instead (vibest update). Nothing was changed there")
+		at, err := probe(target)
+		if err != nil {
+			return 1, bridgeError(err.Error())
 		}
-		if err := installOn(target); err != nil {
+		if !at.missing() && update.CompareVersions(at.version, Version) > 0 {
+			return 1, bridgeError("MachineUpdateFailed: " + name + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this machine instead (vibest update). Nothing was changed there")
+		}
+		if err := installOn(target, at); err != nil {
 			return 1, bridgeError(err.Error())
 		}
 		var now connectedMachine

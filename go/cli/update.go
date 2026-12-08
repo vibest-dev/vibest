@@ -100,7 +100,8 @@ func runUpdate(request updateRequest) error {
 	if err != nil {
 		return err
 	}
-	if err := checkHandedOver(selfCmd); err != nil {
+	handedOver, err := checkHandedOver(selfCmd)
+	if err != nil {
 		return err
 	}
 	selfExe := selfCmd[0]
@@ -122,10 +123,11 @@ func runUpdate(request updateRequest) error {
 	} else if request.stable {
 		channel = update.Stable
 	}
-	switch method.Kind {
-	case update.InstallDevCheckout:
+	switch {
+	case handedOver:
+	case method.Kind == update.InstallDevCheckout:
 		WriteStdoutLine("this vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh; nothing to install.")
-	case update.InstallNpm:
+	case method.Kind == update.InstallNpm:
 		platform, err := detectedPlatform()
 		if err != nil {
 			return err
@@ -139,7 +141,7 @@ func runUpdate(request updateRequest) error {
 			progress.clear()
 			return handOver(*handover, request.yes)
 		}
-	case update.InstallCurl:
+	case method.Kind == update.InstallCurl:
 		platform, err := detectedPlatform()
 		if err != nil {
 			return err
@@ -265,13 +267,13 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 	return nil, errors.New("UpdateError: " + shown + " " + reason + ". " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(shown, reason) + " Once that is fixed, run vibest update again")
 }
 
-func checkHandedOver(selfCmd []string) error {
+func checkHandedOver(selfCmd []string) (bool, error) {
 	expected, ok := sock.NonEmptyEnv(handedOverEnv)
 	_ = os.Unsetenv(handedOverEnv)
 	if ok && expected != Version {
-		return errors.New("UpdateError: the package manager finished installing vibest " + expected + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it installed " + expected + " somewhere else. Nothing else was changed: vibestd was not touched")
+		return false, errors.New("UpdateError: the package manager finished installing vibest " + expected + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it installed " + expected + " somewhere else. Nothing else was changed: vibestd was not touched")
 	}
-	return nil
+	return ok, nil
 }
 
 func lowerASCIIBytes(text string) string {
