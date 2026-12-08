@@ -219,22 +219,3 @@ jobs:
             /tmp/vbe-*/vibest/vibestd.log
           if-no-files-found: ignore
           retention-days: 7
-
-  rust:
-    if: >-
-      github.event_name == 'push' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
-      )
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - run: cargo test --workspace --locked

@@ -357,6 +357,7 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - run: rustup toolchain install
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
