@@ -38,6 +38,16 @@ const twoRepositories = async (w: World) => {
 
 const VERSION_LITERAL = `"${pkg.version}"`
 
+const sameLength = (core: string, fill: string) => {
+  const room = pkg.version.length - core.length - 1
+  expect(room !== 0, `no version of ${pkg.version}'s length starts with ${core}`)
+
+  return room < 0 ? core : `${core}-${fill.repeat(room)}`
+}
+
+const OLDER = sameLength("0.0.0", "a")
+const NEWER = sameLength("9.9.9", "z")
+
 const otherRelease = async (w: World, version: string) =>
   buildPackagedVibest(w, path.join(w.root, `release-${version}-${crypto.randomUUID().slice(0, 8)}`), {
     patchServer: (bytes) => {
@@ -45,10 +55,9 @@ const otherRelease = async (w: World, version: string) =>
       const at = bytes.indexOf(from)
       expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
       bytes.write(`GENERATION = ${String(GENERATION - 1).padStart(String(GENERATION).length, "0")};`, at)
-      const to = `"${version}"`
-      expect(to.length === VERSION_LITERAL.length, `${version} is not as long as ${pkg.version}`)
 
-      for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1)) bytes.write(to, i)
+      for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1))
+        bytes.write(`"${version}"`, i)
     },
     patchCli: (bytes) => {
       const at = bytes.indexOf(pkg.version)
@@ -129,7 +138,7 @@ const checks: ReadonlyArray<Check> = [
       let s: Setup | undefined
 
       try {
-        const [newerBin, olderBin] = await Promise.all([otherRelease(w, "9.9.9-dev"), otherRelease(w, "0.0.0-dev")])
+        const [newerBin, olderBin] = await Promise.all([otherRelease(w, NEWER), otherRelease(w, OLDER)])
         s = await setup(w)
         await s.okA(["machine", "add", "mb", "b-host"])
 
@@ -205,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
       let release: ReturnType<typeof serve> | undefined
 
       try {
-        const [olderBin, newerBin] = await Promise.all([otherRelease(w, "0.0.0-dev"), otherRelease(w, "9.9.9-dev")])
+        const [olderBin, newerBin] = await Promise.all([otherRelease(w, OLDER), otherRelease(w, NEWER)])
         s = await setup(w)
         const root = await workDir(w, "m21")
         const tarball = await packThis(w, root)
@@ -259,7 +268,7 @@ const checks: ReadonlyArray<Check> = [
         const refused = await onA(["machine", "add", "mb", "b-host"])
         expect(
           refused.code !== 0 &&
-            refused.stderr.includes(`runs vibest 0.0.0-dev, older than this vibest ${buildVersion}`) &&
+            refused.stderr.includes(`runs vibest ${OLDER}, older than this vibest ${buildVersion}`) &&
             refused.stderr.includes("vibest machine add mb b-host --install"),
           `machine add to an older B: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
@@ -305,7 +314,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(unreadable, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
 
         for (const [bin, says] of [
-          [newerBin, `mb runs vibest 9.9.9-dev, newer than this vibest ${buildVersion}`],
+          [newerBin, `mb runs vibest ${NEWER}, newer than this vibest ${buildVersion}`],
           [unreadable, "cannot read the vibest version on b-host"],
         ] as const) {
           await fs.rm(link, { force: true })
