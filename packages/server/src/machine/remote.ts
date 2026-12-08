@@ -759,7 +759,7 @@ const make = Effect.gen(function* () {
                       Effect.map(view(info.name, rows.sessions), (sessions) => ({ machine: info, sessions })),
                     onFailure: (e) =>
                       Effect.succeed({
-                        machine: { ...info, state: "unreachable" as const, reason: e.message },
+                        machine: { ...info, state: "unreachable" as const, why: e.message },
                         sessions: [],
                       }),
                   }),

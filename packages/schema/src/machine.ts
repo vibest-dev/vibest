@@ -55,7 +55,7 @@ export class AlreadyAdded extends Schema.TaggedError<AlreadyAdded>()(
   }
 }
 
-export const MachineState = Schema.Literals(["connecting", "connected", "unreachable", "incompatible", "different"])
+export const MachineState = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
 
 export type MachineState = typeof MachineState.Type
 
@@ -110,7 +110,7 @@ export const MachineInfo = Schema.Struct({
   id: Schema.String,
   state: MachineState,
   since: Schema.Number,
-  reason: Schema.optional(Schema.String),
+  why: Schema.optional(Schema.String),
   connectedAt: Schema.Number,
   vibestd: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
@@ -122,7 +122,7 @@ export const MachineInfo = Schema.Struct({
 
 export type MachineInfo = typeof MachineInfo.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "reason", "kind"]))
+export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "why", "kind"]))
 
 export type ListedMachine = typeof ListedMachine.Type
 

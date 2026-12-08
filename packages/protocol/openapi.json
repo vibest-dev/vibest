@@ -2682,9 +2682,9 @@
                               "enum": [
                                 "connecting",
                                 "connected",
-                                "unreachable",
-                                "incompatible",
-                                "different"
+                                "needs_login",
+                                "needs_update",
+                                "unreachable"
                               ]
                             },
                             "since": {
@@ -2702,7 +2702,7 @@
                                 }
                               ]
                             },
-                            "reason": {
+                            "why": {
                               "anyOf": [
                                 {
                                   "type": "string"
@@ -15041,9 +15041,9 @@
                           "enum": [
                             "connecting",
                             "connected",
-                            "unreachable",
-                            "incompatible",
-                            "different"
+                            "needs_login",
+                            "needs_update",
+                            "unreachable"
                           ]
                         },
                         "since": {
@@ -15061,7 +15061,7 @@
                             }
                           ]
                         },
-                        "reason": {
+                        "why": {
                           "anyOf": [
                             {
                               "type": "string"
@@ -15805,9 +15805,9 @@
                         "enum": [
                           "connecting",
                           "connected",
-                          "unreachable",
-                          "incompatible",
-                          "different"
+                          "needs_login",
+                          "needs_update",
+                          "unreachable"
                         ]
                       },
                       "since": {
@@ -15825,7 +15825,7 @@
                           }
                         ]
                       },
-                      "reason": {
+                      "why": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -18631,9 +18631,9 @@
                                         "enum": [
                                           "connecting",
                                           "connected",
-                                          "unreachable",
-                                          "incompatible",
-                                          "different"
+                                          "needs_login",
+                                          "needs_update",
+                                          "unreachable"
                                         ]
                                       },
                                       "since": {
@@ -18651,7 +18651,7 @@
                                           }
                                         ]
                                       },
-                                      "reason": {
+                                      "why": {
                                         "anyOf": [
                                           {
                                             "type": "string"
@@ -19475,9 +19475,9 @@
                                       "enum": [
                                         "connecting",
                                         "connected",
-                                        "unreachable",
-                                        "incompatible",
-                                        "different"
+                                        "needs_login",
+                                        "needs_update",
+                                        "unreachable"
                                       ]
                                     },
                                     "since": {
@@ -19495,7 +19495,7 @@
                                         }
                                       ]
                                     },
-                                    "reason": {
+                                    "why": {
                                       "anyOf": [
                                         {
                                           "type": "string"

@@ -71,8 +71,8 @@ describe("vibest run --machine and remote sessions", () => {
           ["mc", "unreachable"],
         ],
       )
-      assert.isUndefined(listed.machines[0]!.reason)
-      assert.match(listed.machines[1]!.reason ?? "", /closed|refused/)
+      assert.isUndefined(listed.machines[0]!.why)
+      assert.match(listed.machines[1]!.why ?? "", /closed|refused/)
       assert.isNumber(listed.machines[1]!.since)
       assert.lengthOf(b.runs, 1)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -562,7 +562,7 @@ describe("vibest run --machine and remote sessions", () => {
           (rows) => rows[0]?.state === "unreachable",
         )
 
-        assert.include(down!.reason ?? "", "stopped answering")
+        assert.include(down!.why ?? "", "stopped answering")
         const after = (yield* Clock.currentTimeMillis) - held
         assert.isAtLeast(after, 15_000)
         assert.isBelow(after, 17_000)

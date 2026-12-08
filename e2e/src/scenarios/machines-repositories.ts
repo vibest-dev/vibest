@@ -134,7 +134,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
-          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; reason?: string }>)[0]
+          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; why?: string }>)[0]
 
         const bRuns = async (bin: string | undefined) => {
           await stopVibestd(s!.bEnv.VIBEST_HOME)
@@ -155,11 +155,11 @@ const checks: ReadonlyArray<Check> = [
 
         const shown = (advice: string) =>
           until(
-            `mb incompatible advising ${advice}`,
+            `mb needs_update advising ${advice}`,
             async () => {
               const now = await mb()
 
-              return now?.state === "incompatible" && now.reason?.includes(advice) === true
+              return now?.state === "needs_update" && now.why?.includes(advice) === true
             },
             60_000,
           )
@@ -277,7 +277,7 @@ const checks: ReadonlyArray<Check> = [
         expect(first?.state === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
         await runsOlder()
-        await until("mb incompatible", async () => (await listed())[0]?.state === "incompatible", 60_000)
+        await until("mb needs_update", async () => (await listed())[0]?.state === "needs_update", 60_000)
 
         const none = serve(new Map())
 

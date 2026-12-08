@@ -59,6 +59,8 @@ import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
 
+const DOWN: ReadonlySet<MachineState> = new Set(["needs_login", "needs_update", "unreachable"])
+
 const ADD_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
 export const RETRY_FIRST = Duration.millis(500)
@@ -99,9 +101,6 @@ interface View {
 
 const NONE: ReadonlyMap<string, Runtime.Terminal> = new Map()
 
-const differentMessage = (name: string, answered: string) =>
-  `${name} now answers as a different vibestd (${answered.slice(0, 8)}): its database was replaced or the target points elsewhere; remove the machine and add it again`
-
 const alreadyNamed = (name: string) =>
   `a machine named ${name} is already added; remove it first (vibest machine remove ${name})`
 
@@ -120,8 +119,7 @@ const MachineChanges = Data.taggedEnum<MachineChange>()
 type Entry = {
   readonly state: MachineState
   readonly since: number
-  readonly stop?: "mismatch" | "different" | undefined
-  readonly reason?: string | undefined
+  readonly why?: string | undefined
   readonly vibestd?: string | undefined
   readonly version?: string | undefined
   readonly kind?: MachineKind | undefined
@@ -248,26 +246,27 @@ const make = Effect.gen(function* () {
     entry: {
       readonly state: MachineState
       readonly since: number
-      readonly reason?: string | undefined
+      readonly why?: string | undefined
       readonly kind?: MachineKind | undefined
     },
   ): ListedMachine => ({
     name,
     state: entry.state,
     since: entry.since,
-    ...(entry.reason !== undefined && entry.state !== "connected" && { reason: entry.reason }),
+    ...(entry.why !== undefined && entry.state !== "connected" && { why: entry.why }),
     ...(entry.kind !== undefined && { kind: entry.kind }),
   })
 
   const set = (name: string, entry: Omit<Entry, "since">) =>
     Effect.gen(function* () {
       const before = entries.get(name)
-      const since = yield* Clock.currentTimeMillis
-      const updated: Entry = { ...entry, since }
+      const now = yield* Clock.currentTimeMillis
+      const stillDown = before !== undefined && DOWN.has(before.state) && DOWN.has(entry.state)
+      const updated: Entry = { ...entry, since: stillDown ? before.since : now }
       entries.set(name, updated)
 
-      if (before?.state !== entry.state || before.reason !== entry.reason)
-        yield* Effect.logInfo(`machine ${name}: ${entry.state}${entry.reason ? ` (${entry.reason})` : ""}`)
+      if (before?.state !== entry.state || before.why !== entry.why)
+        yield* Effect.logInfo(`machine ${name}: ${entry.state}${entry.why ? ` (${entry.why})` : ""}`)
 
       yield* PubSub.publish(
         changes,
@@ -329,14 +328,13 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
       const previous = entries.get(row.name)
-      yield* set(row.name, { state: "connecting", reason: previous?.reason, kind: previous?.kind })
+      yield* set(row.name, { state: "connecting", kind: previous?.kind })
       const opened = first?.opened ?? (yield* open(row.name, row.target))
 
       if (opened.hello.id !== row.remoteId)
         return yield* new MachineDown({
-          message: differentMessage(row.name, opened.hello.id),
+          message: `a different vibestd answers there (${opened.hello.id.slice(0, 8)})`,
           stop: "different",
-          answered: opened.hello.id,
         })
       yield* remoteStore.machineConnected(row.name)
       yield* heard(row.name, opened.hello.runtimes)
@@ -395,13 +393,10 @@ const make = Effect.gen(function* () {
 
       if (down.stop !== undefined) {
         yield* set(name, {
-          state: down.stop === "different" ? "different" : "incompatible",
-          reason: down.message,
-          stop: down.stop,
-          ...(down.stop !== "different" && was?.kind !== undefined && { kind: was.kind }),
+          state: down.stop === "different" ? "unreachable" : "needs_update",
+          why: down.message,
+          kind: down.stop === "different" ? undefined : was?.kind,
         })
-
-        if (down.stop === "different") return
 
         return yield* Effect.fail(false)
       }
@@ -409,7 +404,7 @@ const make = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       const steadyLinkLost = was?.state === "connected" && now - was.since >= Duration.toMillis(RETRY_RESET)
 
-      yield* set(name, { state: "unreachable", reason: down.message, kind: was?.kind })
+      yield* set(name, { state: "unreachable", why: down.message, kind: was?.kind })
 
       return yield* Effect.fail(steadyLinkLost)
     }).pipe(Effect.retry(RETRY), Effect.orDie)
@@ -446,14 +441,16 @@ const make = Effect.gen(function* () {
   const failed = (message: string) => new MachineFailed({ message })
 
   const unavailable = (name: string, entry: Entry | undefined) =>
-    entry?.stop === "mismatch"
-      ? new MachineIncompatible({ machine: name, message: entry.reason ?? `${name} runs another protocol` })
+    entry?.state === "needs_update"
+      ? new MachineIncompatible({ machine: name, message: entry.why ?? `${name} runs another vibest generation` })
       : new MachineUnavailable({
           machine: name,
           message:
             entry === undefined || entry.state === "connecting"
-              ? `still connecting to ${name}`
-              : `${name} is ${entry.state}${entry.reason ? `: ${entry.reason}` : ""}`,
+              ? `still connecting to ${name}; try again in a moment`
+              : entry.state === "needs_login"
+                ? `${name} needs a login typed by a person; in a terminal: vibest machine login ${name}`
+                : `${name} is unreachable: ${entry.why ?? "the connection failed"}; vibest machine ls shows when it comes back`,
         })
 
   const states = Effect.map(remoteStore.machines, (rows) =>
@@ -593,9 +590,6 @@ const make = Effect.gen(function* () {
         machine: name,
         machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
-    const entry = entries.get(name)
-
-    if (entry?.state === "different") return yield* unavailable(name, entry)
 
     return row
   })

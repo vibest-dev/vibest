@@ -353,13 +353,13 @@ describe("Watch with remote machines", () => {
       const offline = snapshot.machines.find((m) => m.name === "offline-box")
       assert.isDefined(offline)
       assert.strictEqual(offline!.state, "unreachable")
-      assert.isString(offline!.reason)
-      assert.isNotEmpty(offline!.reason)
+      assert.isString(offline!.why)
+      assert.isNotEmpty(offline!.why)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "incompatible remote machine (no watch.subscribe, then no generation) reports state incompatible with the advice",
+    "incompatible remote machine (no watch.subscribe, then no generation) reports state needs_update with the advice",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -373,26 +373,26 @@ describe("Watch with remote machines", () => {
         const snap = yield* watch.next(isSnapshot)
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
-        assert.strictEqual(oldBox!.state, "incompatible")
-        assert.include(oldBox!.reason ?? "", "which has no watch.subscribe")
+        assert.strictEqual(oldBox!.state, "needs_update")
+        assert.include(oldBox!.why ?? "", "which has no watch.subscribe")
 
         const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
         net.route("old-host", mismatchRemote.socket)
         yield* net.cutAll("old-host")
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({})),
-          (rows) => rows[0]?.state === "incompatible",
+          (rows) => rows[0]?.state === "needs_update",
         )
 
         const mismatched = yield* watch.next(
           (e): e is Extract<WatchEvent, { _tag: "Machine" }> =>
             Predicate.isTagged(e, "Machine") &&
             e.machine.name === "old-box" &&
-            e.machine.state === "incompatible" &&
-            (e.machine.reason ?? "").includes("generation none"),
+            e.machine.state === "needs_update" &&
+            (e.machine.why ?? "").includes("generation none"),
         )
 
-        assert.include(mismatched.machine.reason ?? "", `this machine ${GENERATION}`)
+        assert.include(mismatched.machine.why ?? "", `this machine ${GENERATION}`)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

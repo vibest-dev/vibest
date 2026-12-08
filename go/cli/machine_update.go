@@ -205,7 +205,7 @@ type savedMachine struct {
 
 type connectedMachine struct {
 	State   string  `json:"state"`
-	Reason  *string `json:"reason"`
+	Why     *string `json:"why"`
 	Version *string `json:"version"`
 }
 
@@ -247,7 +247,7 @@ func machineUpdate(m *Matches) int {
 			return 1, err
 		}
 		if now.State != "connected" {
-			return 1, bridgeError("MachineUpdateFailed: vibest " + Version + " is installed on " + name + ", which is " + now.State + ": " + valueOr(now.Reason, "no reason given"))
+			return 1, bridgeError("MachineUpdateFailed: vibest " + Version + " is installed on " + name + ", which is " + now.State + ": " + valueOr(now.Why, "no reason given"))
 		}
 		WriteStdoutLine(name + " now runs vibest " + valueOr(now.Version, Version) + "; connected")
 		return 0, nil

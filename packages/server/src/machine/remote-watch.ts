@@ -27,8 +27,8 @@ const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedM
   machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
-        state: "incompatible",
-        reason: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
+        state: "needs_update",
+        why: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
 

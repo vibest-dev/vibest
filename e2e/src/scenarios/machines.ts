@@ -11,7 +11,7 @@ import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvent
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
-type Machine = { name: string; id: string; state: string; reason?: string }
+type Machine = { name: string; id: string; state: string; why?: string }
 
 type Listed = {
   id: string
@@ -752,11 +752,15 @@ const checks: ReadonlyArray<Check> = [
         await fs.rename(path.join(s.bEnv.VIBEST_HOME, "identity.json"), path.join(s.b, "identity.json.old"))
         await fs.rm(path.join(w.root, "down"))
         await until(
-          "mb different",
-          async () => (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]?.state === "different",
+          "mb unreachable: a different vibestd",
+          async () => {
+            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
+
+            return m?.state === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
+          },
           60_000,
         )
-        await failed(["run", "--machine", "mb", "pi", "--", "x"], "now answers as a different vibestd")
+        await failed(["harness", "ls", "--machine", "mb"], "mb is unreachable: a different vibestd answers there")
       } finally {
         await s?.stop()
       }

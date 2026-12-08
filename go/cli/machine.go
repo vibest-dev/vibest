@@ -76,7 +76,7 @@ func transformMachineInfo(value any) (*sock.Object, bool) {
 	if !ok {
 		return nil, false
 	}
-	stripNullFields(machine, "reason", "vibestd", "version", "kind", "runtimes", "runtimesAt", "notes")
+	stripNullFields(machine, "why", "vibestd", "version", "kind", "runtimes", "runtimesAt", "notes")
 	runtimes, _ := machine.Get("runtimes")
 	if list, ok := runtimes.([]any); ok {
 		for _, item := range list {

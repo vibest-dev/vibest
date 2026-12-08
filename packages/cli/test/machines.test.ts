@@ -327,7 +327,7 @@ describe("machine add, ls and rm", () => {
         (r) => r[0]?.state === "unreachable",
       ))[0]!
 
-      assert.match(down.reason ?? "", /closed|refused/)
+      assert.match(down.why ?? "", /closed|refused/)
       net.route("b-host", b.layout.socket)
 
       const back = (yield* untilVirtual(
@@ -363,10 +363,10 @@ describe("machine add, ls and rm", () => {
 
       const down = (yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "unreachable" && (r[0].reason ?? "").includes("Welcome"),
+        (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("Welcome"),
       ))[0]!
 
-      assert.include(down.reason ?? "", "shell startup files")
+      assert.include(down.why ?? "", "shell startup files")
       net.banner("b-host", undefined)
 
       yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
@@ -396,7 +396,7 @@ describe("machine add, ls and rm", () => {
         yield* TestClock.adjust(1)
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({})),
-          (r) => r[0]?.reason?.includes(refused(attempt)) === true,
+          (r) => r[0]?.why?.includes(refused(attempt)) === true,
         )
         assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
         wait *= 2
@@ -404,41 +404,43 @@ describe("machine add, ls and rm", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("another vibestd behind the target is different: no retry until removed and added again", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      const c = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      net.route("b-host", c.layout.socket)
-      yield* net.cutAll("b-host")
+  it.effect(
+    "another vibestd behind the target is unreachable saying so, and A keeps retrying until removed and added again",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        const c = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        net.route("b-host", c.layout.socket)
+        yield* net.cutAll("b-host")
 
-      const different = (yield* untilVirtual(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "different",
-      ))[0]!
+        const different = (yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("a different vibestd"),
+        ))[0]!
 
-      assert.include(different.reason ?? "", `mb now answers as a different vibestd (${c.id.slice(0, 8)})`)
-      assert.strictEqual(different.id, b.id)
-      const dials = net.argv.length
-      yield* TestClock.adjust("10 minutes")
-      yield* yieldToIo
-      assert.strictEqual(net.argv.length, dials, "no retry")
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+        assert.strictEqual(different.why, `a different vibestd answers there (${c.id.slice(0, 8)})`)
+        assert.strictEqual(different.id, b.id)
+        const dials = net.argv.length
+        yield* TestClock.adjust("10 minutes")
+        yield* yieldToIo
+        assert.isAbove(net.argv.length, dials, "retried")
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
 
-      const readded = yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
-      )
+        const readded = yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
+        )
 
-      assert.strictEqual(readded.id, c.id)
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "connected" && r[0].id === c.id,
-      )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(readded.id, c.id)
+        yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "connected" && r[0].id === c.id,
+        )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
 
