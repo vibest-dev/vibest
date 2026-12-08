@@ -5,7 +5,8 @@ import { note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"
-import { cloneB, fakeSsh, noticesOf, sh, stopVibestd, subModel, vibestOn } from "./machines.ts"
+import { fakeSsh, sh } from "./fake-ssh.ts"
+import { cloneB, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
 type Listed = {
   id: string
@@ -273,12 +274,16 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(onB.length === 2, `the refused run left a session on B: ${onB.length}`)
 
-        const name = herdrPane(
-          s.bDb<{ terminal: string }>(
-            "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-            bRow!.id,
-          )?.terminal,
-        )!
+        const bPane = () =>
+          herdrPane(
+            s!.bDb<{ terminal: string | null }>(
+              "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+              bRow!.id,
+            )?.terminal,
+          )
+
+        await until("B's row has its pane", () => bPane() !== undefined, 60_000)
+        const name = bPane()!
 
         const shown = async () =>
           (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(

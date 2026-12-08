@@ -72,6 +72,12 @@ repository.
 `vibest ls` outside any project lists the sessions of every project. In a git repository that is no Project it lists
 nothing, and the CLI runs no git to find that out.
 
+## P13. Any characters in a path
+
+vibest works in a repository whose path has non-ASCII characters (Chinese, accented letters, emoji): `vibest project
+add` records that exact path, and commands run there find the same Project. A path travels in a request header as its
+UTF-8 bytes; vibestd reads each header value as UTF-8, whichever client sent it.
+
 ## P12. Archiving a Project
 
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),

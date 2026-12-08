@@ -104,10 +104,40 @@ const piHeaders = (sessionId: string, ctx: ExtensionContext, current?: string) =
 
 type Role = Layer.Layer<never, Config.ConfigError, Pi | ClientServices | FileSystem.FileSystem>
 
+const interruption = (initialExecution: number | undefined) =>
+  Effect.gen(function* () {
+    const bound = yield* Ref.make<number | undefined>(initialExecution)
+    const asked = yield* Ref.make<number | undefined>(undefined)
+    const aborted = yield* Ref.make<number | undefined>(undefined)
+
+    const settle = (ctx: ExtensionContext) =>
+      Effect.gen(function* () {
+        const execution = yield* Ref.get(asked)
+
+        if (execution === undefined || execution !== (yield* Ref.get(bound))) return
+
+        if (execution === (yield* Ref.get(aborted)) || ctx.isIdle()) return
+        yield* Ref.set(aborted, execution)
+        ctx.abort()
+      })
+
+    const interrupt = (execution: number, ctx: ExtensionContext) =>
+      Effect.andThen(Ref.set(asked, execution), settle(ctx))
+
+    const ended = Effect.gen(function* () {
+      if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
+    })
+
+    return { bound, settle, interrupt, ended }
+  })
+
+type Interruption = Effect.Success<ReturnType<typeof interruption>>
+
 const session = (
   sessionId: string,
   processId: Ref.Ref<string | undefined>,
   initialExecution: number | undefined,
+  interrupts: Interruption,
 ): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -116,7 +146,7 @@ const session = (
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
       const initialPending = yield* Ref.make<number | undefined>(initialExecution)
-      const bound = yield* Ref.make<number | undefined>(initialExecution)
+      const bound = interrupts.bound
 
       const prompt = (headers: Effect.Success<ReturnType<typeof piHeaders>>, event: string) =>
         hookCall(layout.socket, headers, (client) =>
@@ -127,6 +157,7 @@ const session = (
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
       yield* pi.handle("message_start", (e, ctx) =>
         Effect.gen(function* () {
+          yield* interrupts.settle(ctx)
           const message = e.message
 
           if (message.role !== "custom" || message.customType !== "vibest") return
@@ -140,6 +171,7 @@ const session = (
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
           if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+          yield* interrupts.settle(ctx)
         }),
       )
       yield* pi.handle("input", (e, ctx) =>
@@ -157,7 +189,11 @@ const session = (
 
           yield* Ref.set(bound, undefined)
           const event = encodeJson({ type: "input", text: e.text, source: e.source })
-          yield* prompt(headers, event)
+          const exit = yield* prompt(headers, event)
+          const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
+
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+          yield* interrupts.settle(ctx)
         }),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
@@ -165,6 +201,7 @@ const session = (
           if (!(yield* Ref.get(root)) || !ctx.isIdle()) return
           const { text, error } = yield* Ref.get(reply)
           yield* Ref.set(initialPending, undefined)
+          yield* interrupts.ended
           const execution = yield* Ref.getAndSet(bound, undefined)
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
@@ -237,7 +274,7 @@ const terminal = (sessionId: string): Role =>
     }),
   )
 
-const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>): Role =>
+const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
@@ -277,7 +314,11 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
             who,
             (client) =>
               client["server.inbox"]["inbox.subscribe"]().pipe(
-                Effect.flatMap((stream) => Stream.runForEach(stream, () => takeNext(ctx))),
+                Effect.flatMap((stream) =>
+                  Stream.runForEach(stream, (signal) =>
+                    signal.type === "interrupt" ? interrupts.interrupt(signal.execution, ctx) : takeNext(ctx),
+                  ),
+                ),
                 Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
               ),
             { start: false },
@@ -355,13 +396,15 @@ export const extension = Layer.unwrap(
       Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_EXECUTION"))),
     )
 
+    const interrupts = yield* interruption(initialExecution)
     const guard: Role = Layer.merge(Layer.effectDiscard(guarded(sessionId)), ready(sessionId, processId))
 
     return terminal(sessionId).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(session(sessionId, processId, initialExecution), inbox(sessionId, processId)).pipe(
-          Layer.provideMerge(guard),
-        ),
+        Layer.mergeAll(
+          session(sessionId, processId, initialExecution, interrupts),
+          inbox(sessionId, processId, interrupts),
+        ).pipe(Layer.provideMerge(guard)),
       ),
     )
   }),

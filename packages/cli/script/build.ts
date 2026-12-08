@@ -7,68 +7,42 @@ import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
 import { packFiles } from "../src/assets-archive.ts"
-import { detectPlatformTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
+import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
 import { skillFiles } from "./skill-files.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 const repoDir = path.resolve(cliDir, "../..")
 
-const cargoTargetRoot = () => {
-  const configured = process.env.CARGO_TARGET_DIR
+const GOARCH = { arm64: "arm64", x64: "amd64" } as const
 
-  return configured ? path.resolve(repoDir, configured) : path.join(repoDir, "target")
-}
-
-const rustBinaryPath = (native: boolean, target?: PlatformTarget) =>
-  native
-    ? path.join(cargoTargetRoot(), "release", "vibest")
-    : path.join(cargoTargetRoot(), target!.rustTarget, "release", "vibest")
-
-export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): number => {
+export const buildGoEntrypoint = (outfile: string, target?: PlatformTarget): number => {
   const resolvedOut = path.resolve(cliDir, outfile)
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true })
 
-  const hostTarget = detectPlatformTarget()
-  const targetId = target?.id ?? hostTarget
-  const native = target === undefined || target.id === hostTarget
-  const prebuiltDir = process.env.VIBEST_RUST_BINS_DIR
+  const platform = target ?? findTarget(detectPlatformTarget())!
+  const ldflags = ["-s", "-w", "-buildid=", `-X github.com/vibest-dev/vibest/go/cli.Version=${pkg.version}`]
 
-  if (prebuiltDir) {
-    const prebuiltBin = path.join(prebuiltDir, targetId, "vibest")
+  if (platform.libc === "musl") ldflags.push("-X github.com/vibest-dev/vibest/go/update.BuiltLibc=musl")
 
-    if (!fs.existsSync(prebuiltBin)) {
-      console.error(`build: VIBEST_RUST_BINS_DIR is set but missing prebuilt binary: ${prebuiltBin}`)
+  const built = Bun.spawnSync(
+    [
+      "go",
+      "build",
+      "-trimpath",
+      "-buildvcs=false",
+      `-ldflags=${ldflags.join(" ")}`,
+      "-o",
+      resolvedOut,
+      "./go/cmd/vibest",
+    ],
+    {
+      cwd: repoDir,
+      env: { ...process.env, CGO_ENABLED: "0", GOOS: platform.os, GOARCH: GOARCH[platform.cpu] },
+      stdio: ["inherit", "inherit", "inherit"],
+    },
+  )
 
-      return 1
-    }
-
-    fs.copyFileSync(prebuiltBin, resolvedOut)
-    fs.chmodSync(resolvedOut, 0o755)
-
-    return 0
-  }
-
-  const useZigbuild = !native && target.os === "linux" && Bun.which("cargo-zigbuild") !== null
-  const zigTarget = useZigbuild && target.libc === "glibc" ? `${target.rustTarget}.2.17` : target?.rustTarget
-
-  const argv = native
-    ? ["cargo", "build", "--release", "--package", "vibest"]
-    : useZigbuild
-      ? ["cargo", "zigbuild", "--release", "--package", "vibest", "--target", zigTarget!]
-      : ["cargo", "build", "--release", "--package", "vibest", "--target", target.rustTarget]
-
-  const built = Bun.spawnSync(argv, {
-    cwd: repoDir,
-    env: { ...process.env, VIBEST_VERSION: pkg.version },
-    stdio: ["inherit", "inherit", "inherit"],
-  })
-
-  if (built.exitCode !== 0) return built.exitCode
-
-  fs.copyFileSync(rustBinaryPath(native, target), resolvedOut)
-  fs.chmodSync(resolvedOut, 0o755)
-
-  return 0
+  return built.exitCode
 }
 
 const EXEC_ARGV = ["--smol", "--use-system-ca", "--no-warnings", "--"]
@@ -194,6 +168,36 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
   return 0
 }
 
+const ARCHIVE_READ_WINDOW_MS = 60 * 60 * 1000
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+const pruneArchives = (keep: string) => {
+  const dist = path.dirname(keep)
+
+  for (const name of fs.readdirSync(dist)) {
+    const file = path.join(dist, name)
+    const writer = /^vibest-assets-[0-9a-f]+\.bin\.(\d+)\.tmp$/.exec(name)?.[1]
+
+    const stale =
+      writer === undefined
+        ? /^vibest-assets-[0-9a-f]+\.bin$/.test(name) &&
+          file !== keep &&
+          Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > ARCHIVE_READ_WINDOW_MS
+        : !alive(Number(writer))
+
+    if (stale) fs.rmSync(file, { force: true })
+  }
+}
+
 export const buildBinaries = async (
   jobs: ReadonlyArray<BuildJob>,
   options: {
@@ -218,6 +222,8 @@ export const buildBinaries = async (
       if (code !== 0) return code
     }
 
+    pruneArchives(archivePath)
+
     return 0
   } finally {
     prepared.cleanup()
@@ -241,13 +247,13 @@ if (import.meta.main) {
   if (positionals.length === 0) {
     const cliCode = await buildBinaries([{ outfile: "dist/vibestd" }], {
       noBytecode: values["no-bytecode"],
-      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
       prebuiltHarnesses: prebuiltHarnesses !== undefined,
     })
 
     if (cliCode !== 0) process.exit(cliCode)
 
-    process.exit(buildRustEntrypoint("dist/vibest"))
+    process.exit(buildGoEntrypoint("dist/vibest"))
   }
 
   const [outfile, targetArg] = positionals
@@ -260,7 +266,7 @@ if (import.meta.main) {
 
   const exitCode = await buildBinaries([{ outfile: outfile!, target: matched?.bunTarget }], {
     noBytecode: values["no-bytecode"],
-    harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+    harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
     prebuiltHarnesses: prebuiltHarnesses !== undefined,
   })
 

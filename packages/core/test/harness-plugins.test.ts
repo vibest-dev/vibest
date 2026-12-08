@@ -5,7 +5,7 @@ import path from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
-import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
@@ -17,7 +17,7 @@ const plain: HarnessPlugin.HarnessDefinition = {
   binary: "sh",
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: [],
@@ -57,7 +57,42 @@ const pluginDirWith = (overrideExists: boolean) => {
   )
 }
 
+const besideBinary = (binary: string, folders: ReadonlyArray<string>) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-harness-beside-"))
+
+  for (const folder of folders) fs.mkdirSync(path.join(root, folder, "plain"), { recursive: true })
+
+  const layer = Harness.layer.pipe(
+    Layer.provide(memoryBus),
+    Layer.provideMerge(harnessesLayer([plain])),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => undefined)),
+    Layer.provideMerge(BunServices.layer),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: process.env.PATH ?? "" }))),
+    Layer.provide(Layer.succeed(VibestCommand, [path.join(root, binary)])),
+  )
+
+  return Effect.flatMap(Harness.Service, (harness) => harness.plugin("plain")).pipe(
+    Effect.map((dir) => path.relative(fs.realpathSync(root), fs.realpathSync(dir))),
+    Effect.provide(layer),
+  )
+}
+
 describe("harness plugin folder", () => {
+  it.effect(
+    "a source build finds its fresh dist/harnesses before a stale harnesses/ beside it; an install finds its harnesses/",
+    () =>
+      Effect.gen(function* () {
+        assert.strictEqual(
+          yield* besideBinary("cli/dist/vibest", ["cli/harnesses", "cli/dist/harnesses"]),
+          path.join("cli", "dist", "harnesses", "plain"),
+        )
+        assert.strictEqual(
+          yield* besideBinary("install/bin/vibest", ["install/harnesses"]),
+          path.join("install", "harnesses", "plain"),
+        )
+      }),
+  )
+
   it.effect("a VIBEST_HARNESSES that does not exist falls back to the embedded plugins", () =>
     Effect.gen(function* () {
       const { dir, embedded } = yield* pluginDirWith(false)

@@ -20,7 +20,7 @@ const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   binary: id,
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: [],

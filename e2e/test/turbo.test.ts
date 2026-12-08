@@ -38,16 +38,27 @@ const workspaceImports = (directory: string) => {
   return names
 }
 
+test("go.mod's toolchain is the Go mise.toml pins", () => {
+  const mise = Bun.TOML.parse(fs.readFileSync(path.join(root, "mise.toml"), "utf8")) as Record<
+    string,
+    Record<string, string>
+  >
+
+  const goMod = fs.readFileSync(path.join(root, "go.mod"), "utf8")
+
+  expect(goMod).toContain(`\ntoolchain go${mise.tools!.go!}\n`)
+})
+
 test("every key holds the tool versions mise.toml pins", () => {
   expect(Object.keys(dry.globalCacheInputs.files)).toContain("mise.toml")
 })
 
-test("the CLI build key holds the Rust toolchain and sources, not the integration tests cargo build never compiles", () => {
+test("the CLI build key holds the Go module and sources, not the tests go build never compiles", () => {
   const inputs = Object.keys(task("@vibest/cli#build").inputs)
 
-  expect(inputs).toContain("../../rust-toolchain.toml")
-  expect(inputs).toContain("../../crates/vibest/src/lib.rs")
-  expect(inputs.filter((file) => /^\.\.\/\.\.\/crates\/[^/]+\/tests\//.test(file))).toEqual([])
+  expect(inputs).toContain("../../go.mod")
+  expect(inputs).toContain("../../go/cli/cli.go")
+  expect(inputs.filter((file) => /^\.\.\/\.\.\/go\/.*(_test\.go|\/testdata\/)/.test(file))).toEqual([])
 })
 
 test("every harness build depends on the workspace packages it bundles", () => {
@@ -110,5 +121,10 @@ test("lint:root skips only whole folders, and each is linted by its workspace pa
           .filter((child) => holdsScripts(path.join(root, child)) && !linted.has(child)),
   )
 
-  expect(uncovered).toEqual([])
+  expect(
+    uncovered.map(
+      (folder) =>
+        `${folder} holds scripts and no lint task: a new package needs a lint script, or it is an untracked leftover of a moved or removed package`,
+    ),
+  ).toEqual([])
 })
