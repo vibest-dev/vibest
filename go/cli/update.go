@@ -214,6 +214,9 @@ func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, 
 	}
 	latest := found.Version()
 	if update.CompareVersions(Version, latest) < 0 {
+		if platform.LacksCxxRuntime(update.LibDirs) {
+			return nil, errors.New("UpdateError: vibest " + latest + " needs libstdc++ and libgcc on this musl system; install them with: " + update.MuslRuntimeFix + ", then run vibest update again. Nothing was installed")
+		}
 		return &found, nil
 	}
 	detail := ""

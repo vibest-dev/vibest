@@ -28,28 +28,6 @@ newest() {
     | sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 | tail -n 1 | cut -d' ' -f6
 }
 
-if [ -n "${VIBEST_DOWNLOAD_URL:-}" ]; then
-  url=$VIBEST_DOWNLOAD_URL
-else
-  releases=${VIBEST_RELEASES_URL:-https://github.com/vibest-dev/vibest/releases}
-  releases=${releases%/}
-  if [ "$channel" = stable ]; then
-    # GitHub's Latest release is the newest stable: betas are prereleases.
-    release=$(curl -fsSL "$releases/latest/download/version" 2>/dev/null | grep -x '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
-    if [ -z "$release" ]; then
-      echo "vibest: there is no stable release yet ($releases/latest/download/version names none); for the newest beta: curl -fsSL $releases/latest/download/install.sh | sh -s -- --beta" >&2
-      exit 1
-    fi
-  else
-    release=$(curl -fsSL "$releases.atom" | grep -o '/releases/tag/v[^"<[:space:]]*' | sed 's#.*/tag/v##' | newest)
-    if [ -z "$release" ]; then echo "vibest: $releases.atom lists no release" >&2; exit 1; fi
-  fi
-  url=$releases/download/v$release
-fi
-share=${VIBEST_INSTALL:-$HOME/.local/share/vibest}
-# The link directory an earlier install used, so `vibest update` (which sets only VIBEST_INSTALL) keeps it.
-bin=${VIBEST_BIN:-$(cat "$share/bin" 2>/dev/null || echo "$HOME/.local/bin")}
-
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
@@ -76,6 +54,40 @@ if [ "$os" = "linux" ]; then
 fi
 
 target="${os}-${cpu}${abi}"
+
+# Bun's musl build of vibestd links the C++ runtime dynamically; without it vibestd cannot start. vibest never installs
+# system packages: it names the command and stops before anything is downloaded.
+has_lib() {
+  for dir in /lib /usr/lib /usr/local/lib; do [ -e "$dir/$1" ] && return 0; done
+  return 1
+}
+if [ "$abi" = "-musl" ] && ! { has_lib libstdc++.so.6 && has_lib libgcc_s.so.1; }; then
+  echo "vibest: vibestd needs libstdc++ and libgcc on this musl system; install them with: apk add libstdc++ libgcc, then run this again. Nothing was installed" >&2
+  exit 1
+fi
+
+if [ -n "${VIBEST_DOWNLOAD_URL:-}" ]; then
+  url=$VIBEST_DOWNLOAD_URL
+else
+  releases=${VIBEST_RELEASES_URL:-https://github.com/vibest-dev/vibest/releases}
+  releases=${releases%/}
+  if [ "$channel" = stable ]; then
+    # GitHub's Latest release is the newest stable: betas are prereleases.
+    release=$(curl -fsSL "$releases/latest/download/version" 2>/dev/null | grep -x '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
+    if [ -z "$release" ]; then
+      echo "vibest: there is no stable release yet ($releases/latest/download/version names none); for the newest beta: curl -fsSL $releases/latest/download/install.sh | sh -s -- --beta" >&2
+      exit 1
+    fi
+  else
+    release=$(curl -fsSL "$releases.atom" | grep -o '/releases/tag/v[^"<[:space:]]*' | sed 's#.*/tag/v##' | newest)
+    if [ -z "$release" ]; then echo "vibest: $releases.atom lists no release" >&2; exit 1; fi
+  fi
+  url=$releases/download/v$release
+fi
+share=${VIBEST_INSTALL:-$HOME/.local/share/vibest}
+# The link directory an earlier install used, so `vibest update` (which sets only VIBEST_INSTALL) keeps it.
+bin=${VIBEST_BIN:-$(cat "$share/bin" 2>/dev/null || echo "$HOME/.local/bin")}
+
 
 archive=vibest-$target.tar.gz
 if ! sums=$(curl -fsSL "$url/SHA256SUMS"); then

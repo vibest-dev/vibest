@@ -534,6 +534,15 @@ jobs:
             expect 2 "vibestd takes no arguments; start it with vibest server start"
           done
           exit "$failed"
+      - name: Run install.sh in plain Alpine and expect the one line naming apk add libstdc++ libgcc
+        run: |
+          set +e
+          said=$(docker run --rm -v "$RUNNER_TEMP/release/github:/release" -e VIBEST_DOWNLOAD_URL=file:///release alpine:3.22 sh /release/install.sh 2>&1)
+          status=$?
+          set -e
+          printf '%s\nexit status %s\n' "$said" "$status"
+          test "$status" = 1
+          test "$said" = "vibest: vibestd needs libstdc++ and libgcc on this musl system; install them with: apk add libstdc++ libgcc, then run this again. Nothing was installed"
 
   publish:
     needs: [plan, build, darwin, linux, typecheck, test, e2e, e2e-npm]
