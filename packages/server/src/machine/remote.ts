@@ -26,12 +26,25 @@ import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
 import type { AgentFrom } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
-import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
+import {
+  Cause,
+  Context,
+  Data,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Predicate,
+  Result,
+  Stream,
+} from "effect"
 import { Digest } from "effect/crypto"
 
 import { MachineRejected, unrejected } from "./line.ts"
@@ -76,7 +89,7 @@ const refusedOnAnotherMachine = (input: RunPayload) =>
     input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
   ].filter((line) => line !== undefined)
 
-type Away = { readonly machine: ListedMachine; readonly sessions: ReadonlyArray<SessionInfo> }
+const LIST_BOUND = Duration.seconds(3)
 
 const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
@@ -741,33 +754,28 @@ const make = Effect.gen(function* () {
 
       const each = yield* Effect.forEach(
         yield* machines.states,
-        ({ info, link }): Effect.Effect<Away> =>
-          link === undefined || !Predicate.isTagged(scope, "Project")
-            ? Effect.succeed({ machine: info, sessions: [] })
+        (info) =>
+          !Predicate.isTagged(scope, "Project")
+            ? Effect.succeed([])
             : machines
-                .askLink(
-                  link,
+                .ask(
+                  info.name,
                   "session.list",
                   (client) =>
                     client["server.session"]["session.list"]({ query: stopped === undefined ? {} : { stopped } }),
-                  scope.id,
-                  REMOTE_BY_USER,
+                  { project: scope.id, by: REMOTE_BY_USER },
                 )
                 .pipe(
-                  Effect.matchEffect({
-                    onSuccess: (rows) =>
-                      Effect.map(view(info.name, rows.sessions), (sessions) => ({ machine: info, sessions })),
-                    onFailure: (e) =>
-                      Effect.succeed({
-                        machine: { ...info, state: "unreachable" as const, why: e.message },
-                        sessions: [],
-                      }),
-                  }),
+                  Effect.map((rows) => rows.sessions),
+                  Effect.timeoutOption(LIST_BOUND),
+                  Effect.map(Option.getOrElse(() => [])),
+                  Effect.orElseSucceed(() => []),
+                  Effect.flatMap((rows) => view(info.name, rows)),
                 ),
         { concurrency: "unbounded" },
       )
 
-      return { sessions: each.flatMap((e) => e.sessions), machines: each.map((e) => e.machine) }
+      return { sessions: each.flat(), machines: yield* machines.states }
     }),
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {

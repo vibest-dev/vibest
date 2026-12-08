@@ -455,14 +455,14 @@ const make = Effect.gen(function* () {
         ...(connected && entry.version !== undefined && { version: entry.version }),
       }
 
-      return { info, link: connected ? entry.link : undefined }
+      return info
     }),
   )
 
   const listing = Effect.flatMap(states, (rows) =>
     Effect.forEach(
       rows,
-      ({ info }) =>
+      (info) =>
         Effect.gen(function* () {
           const seen = there.get(info.name)
 
@@ -763,7 +763,6 @@ const make = Effect.gen(function* () {
     ask,
 
     answer,
-    askLink,
   }
 })
 

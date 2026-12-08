@@ -78,6 +78,23 @@ describe("vibest run --machine and remote sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("List gives each machine 3 s: a silent one holds nothing up and keeps its line state", () =>
+    Effect.gen(function* () {
+      const { net, a, asEntry } = yield* twoMachines()
+      yield* Effect.forEach(net.routes.get("b-host")!.pipes, (p) => p.hold, { discard: true })
+      const listing = yield* Effect.forkChild(asEntry(a.raw["server.session"]["session.list"]({ query: {} })))
+      yield* TestClock.adjust("2999 millis")
+      yield* yieldToIo
+      assert.isUndefined(listing.pollUnsafe(), "waits up to 3 s")
+      yield* TestClock.adjust("1 millis")
+      const listed = yield* Fiber.join(listing)
+      assert.deepStrictEqual(
+        listed.machines.map((m) => [m.name, m.state]),
+        [["mb", "connected"]],
+      )
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect(
     "B finds a checkout cloned with another URL form; A resolves its own ssh alias; B's refusal names the URL",
     () =>
