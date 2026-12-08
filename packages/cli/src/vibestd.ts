@@ -70,7 +70,6 @@ const runForeground = () =>
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
-        yield* Platform.restoreNormalJitPolicy
 
         return yield* Serve.run(Platform.server, replacements)
       }),

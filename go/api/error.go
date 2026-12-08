@@ -121,7 +121,7 @@ func FormatTaggedErrorMessage(tag string, object *sock.Object) (string, bool) {
 	case "NoSuchAttention":
 		return formatWith(object, "ref", "no attention item %s in this project")
 	case "NoSuchProject":
-		return formatWith(object, "project", "no project %s on this machine")
+		return formatWith(object, "project", "no project %s on this machine; run vibest in its folder to start one")
 	case "ServerStopping":
 		return formatWith(object, "method", "vibestd is stopping to be replaced; %s was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)")
 	case "ServerBusy":

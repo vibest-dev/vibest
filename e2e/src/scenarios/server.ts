@@ -7,7 +7,11 @@ import { Predicate } from "effect"
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { alive, compiledCli, expect, until, type World } from "../world.ts"
+import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
+import { alive, compiledCli, expect, needs, until, type World } from "../world.ts"
+
+const MEMORY_BUDGET = 100 * 1024 * 1024
+const NATURAL_BUDGET = 120 * 1024 * 1024
 
 type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
 
@@ -293,6 +297,57 @@ const checks: ReadonlyArray<Check> = [
       const doctor = await w.vibest(["doctor"])
       const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
       expect(/\d+ {2}GET \/api\/server\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
+    },
+  },
+  {
+    id: "D15",
+    title:
+      "D15 vibestd keeps to its memory budget: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, vibestd's footprint after a full collection stays under 100 MB, its footprint as read without a collection under 120 MB, and from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle)",
+    run: async (w, evidence) => {
+      needs("pi", "hc")
+      const binary = path.join(w.root, "vibestd-probed")
+      await buildProbed(binary)
+      const meter = await Meter.create(w, binary)
+      const work = await workload(w, meter)
+
+      try {
+        await settle(w, work.repo)
+        await meter.sample("entry session")
+        const ends: Array<Sample> = []
+
+        for (let c = 1; c <= 5; c++) {
+          const ids = await work.start(3)
+          await settle(w, work.repo)
+          await work.send(ids, 2)
+          await work.archive(ids)
+          await settle(w, work.repo)
+          ends.push(await meter.sample(`cycle ${c}`))
+        }
+
+        await fs.writeFile(path.join(evidence, "D15-memory.json"), JSON.stringify(meter.samples, null, 1))
+        const steady = ends.slice(1)
+        const objects = growth(steady.map((s) => s.objects))
+        const heap = growth(steady.map((s) => s.heap))
+        const last = ends.at(-1)!
+
+        const shown = meter.samples.map(
+          (s) =>
+            `${s.label}: ${mb(s.footprint)} MB (${mb(s.natural)} MB before collection), heap ${mb(s.heap)} MB, ${s.objects} objects`,
+        )
+
+        expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
+        expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
+        expect(
+          last.footprint <= MEMORY_BUDGET,
+          `vibestd's footprint after the workload is ${mb(last.footprint)} MB, over ${mb(MEMORY_BUDGET)} MB: ${shown.join("; ")}`,
+        )
+        expect(
+          Math.max(...meter.samples.map((s) => s.natural)) <= NATURAL_BUDGET,
+          `vibestd's footprint without a collection reached ${mb(Math.max(...meter.samples.map((s) => s.natural)))} MB, over ${mb(NATURAL_BUDGET)} MB: ${shown.join("; ")}`,
+        )
+      } finally {
+        await work.stop()
+      }
     },
   },
 ]

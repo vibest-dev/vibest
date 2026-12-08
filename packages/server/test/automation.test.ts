@@ -1,5 +1,4 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -37,7 +36,7 @@ describe("vibestd /api/automation endpoints", () => {
       Effect.gen(function* () {
         const layout = yield* Layout
         const { sql } = yield* Database.Service
-        const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-auto-srv-"))
+        const workDir = yield* makeRepository
         const counterScript = path.join(workDir, "counter.mjs")
         const countFile = path.join(workDir, "count.txt")
         fs.writeFileSync(counterScript, makeFakeCounterMcp(countFile), "utf8")
@@ -45,6 +44,8 @@ describe("vibestd /api/automation endpoints", () => {
         try {
           const rawClient = yield* connect(layout.socket)
           const client = authed(rawClient, cliHeaders(workDir))
+
+          yield* client["server.project"]["project.open"]({ payload: {} })
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)

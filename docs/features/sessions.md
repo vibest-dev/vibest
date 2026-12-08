@@ -191,6 +191,7 @@ project and print JSON `{edges}`:
 - `vibest session unlink` takes the same forms to remove edges.
 
 Linking and unlinking are idempotent. Self-loops, archived sessions, and sessions from another project are refused.
+From a git repository that is no Project, `vibest session link` and `unlink` answer `NoSuchProject` and record nothing (P14).
 A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
 directly with `vibest send`.
 

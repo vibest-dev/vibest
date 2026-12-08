@@ -1,4 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
+import { NoSuchProject } from "@vibest/schema/project"
 import { MoveRefused } from "@vibest/schema/session"
 import { Effect, FileSystem, Path } from "effect"
 
@@ -66,6 +67,17 @@ export const resolveProject = Effect.fn("Project.resolveProject")(function* (
   const id = yield* projectStore.createProject(located.root, located.repositories)
 
   return { id, directory: located.root }
+})
+
+export const knownProject = Effect.fn("Project.knownProject")(function* (
+  projectStore: ProjectStore.Interface,
+  located: Located,
+) {
+  const found = yield* projectStore.projectAt(located.root)
+
+  if (found === undefined) return yield* new NoSuchProject({ project: located.root })
+
+  return { id: found.id, directory: found.directory ?? located.root }
 })
 
 const resolveThroughExistingAncestor = Effect.fn("Project.resolveThroughExistingAncestor")(function* (target: string) {

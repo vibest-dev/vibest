@@ -11,7 +11,7 @@ import { actorOf } from "./issue.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { scope, resolveAt, userDirectory } = yield* CallerChecks.Service
+    const { scope, knownAt, userDirectory } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const sessions = yield* Session.Service
 
@@ -27,7 +27,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.reply", ({ params, payload }) =>
         Effect.gen(function* () {
-          const project = yield* resolveAt(yield* userDirectory("attention.reply", payload.directory))
+          const project = yield* knownAt(yield* userDirectory("attention.reply", payload.directory))
           const item = yield* attention.get(project.id, params.ref)
 
           if (item.resolvedAt !== null)

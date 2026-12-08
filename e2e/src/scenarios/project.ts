@@ -14,7 +14,7 @@ import {
   subagentFolder,
   type Step,
 } from "../fake-model.ts"
-import { needs, replyOf, binary, expect, row, runId, until } from "../world.ts"
+import { needs, replyOf, binary, expect, row, runId, until, vibestd } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memory: string; artifacts: string }
@@ -82,6 +82,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.freshServer()
+        await w.ok(["project", "add"], { cwd: repo })
         const info = await w.api<Info>("/api/project/info", repo)
         await fs.mkdir(info.memory, { recursive: true })
         await fs.writeFile(
@@ -203,6 +204,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"], { cwd: old })
       const info = await w.api<Info>("/api/project/info", old)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "a.md"), "kept across the move\n")
@@ -301,6 +303,52 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "P14",
+    title:
+      "only opening registers a Project: issue, attention, ls --issue, session link and unlink, automation create, project info and search from a git repository that is no Project answer NoSuchProject and record nothing; after vibest project add the same issue ls works",
+    run: async (w) => {
+      needs("git")
+      await w.ok(["server", "start"])
+      const repo = await newRepository(w, "p14-no-project")
+      const cwd = { cwd: repo }
+      const projects = () => row<{ n: number }>(w, "SELECT COUNT(*) AS n FROM project")?.n ?? 0
+      const before = projects()
+
+      const calls: ReadonlyArray<ReadonlyArray<string>> = [
+        ["issue", "create", "x"],
+        ["issue", "update", "1", "--status", "done"],
+        ["issue", "ls"],
+        ["issue", "get", "1"],
+        ["attention", "open", "x"],
+        ["attention", "reply", "att_x", "--", "hi"],
+        ["attention", "resolve", "att_x"],
+        ["attention", "ls"],
+        ["ls", "--issue", "1"],
+        ["session", "link", "ses_a", "ses_b"],
+        ["session", "unlink", "ses_a", "ses_b"],
+        ["automation", "create", "p14", "--every", "1 hour", "--code", "return null"],
+      ]
+
+      for (const argv of calls) {
+        const ran = await w.vibest(argv, cwd)
+        expect(
+          ran.code !== 0 && ran.stderr.includes("NoSuchProject") && ran.stderr.includes("run vibest in its folder"),
+          `vibest ${argv.join(" ")} in a repository that is no project: ${ran.code} ${ran.stderr}${ran.stdout}`,
+        )
+      }
+
+      for (const urlPath of ["/api/project/info", "/api/project/search?query=x"]) {
+        const reply = (await vibestd(w, repo, "GET", urlPath)) as { error?: { _tag?: string } }
+        expect(reply.error?._tag === "NoSuchProject", `GET ${urlPath}: ${JSON.stringify(reply)}`)
+      }
+
+      expect(projects() === before, `a project was recorded: ${projects()} projects, were ${before}`)
+      await w.ok(["project", "add"], cwd)
+      expect(projects() === before + 1, `vibest project add recorded ${projects() - before} projects`)
+      expect((await w.json<Array<unknown>>(["issue", "ls"], cwd)).length === 0, "issue ls after project add")
+    },
+  },
+  {
     id: "P9",
     title:
       "vibest project create through vibestd: relative --from against the CLI directory; an agent is refused; a non-empty target is left untouched",
@@ -364,6 +412,7 @@ const checks: ReadonlyArray<Check> = [
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"], { cwd: repo })
       const info = await w.api<Info>("/api/project/info", repo)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "kept.md"), "kept across the archive\n")
