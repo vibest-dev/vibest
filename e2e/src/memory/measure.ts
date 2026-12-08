@@ -32,7 +32,7 @@ type Probed = {
 export const buildProbed = async (out: string) => {
   const code = await buildBinaries([{ outfile: out }], {
     entry: path.join(import.meta.dirname, "probed-vibestd.ts"),
-    harnessesDir: path.join(checkout, "packages/cli/harnesses"),
+    harnessesDir: path.join(checkout, "packages/cli/dist/harnesses"),
     prebuiltHarnesses: true,
   })
 
