@@ -42,6 +42,7 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
 
 export default class Agents extends View {
   now: number
+  startedAt: number
   feed: SharedVibestState
   cx: AsyncContext
   tab: InspectorTab
@@ -60,6 +61,7 @@ export default class Agents extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
+    this.startedAt = this.now
     this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
@@ -109,7 +111,7 @@ export default class Agents extends View {
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
 
-    if (!mayRead(this.feed.state, this.feed.lease, member, Date.now())) return
+    if (!mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now())) return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { LEASE_MS, leaseHeld, leaseStep, parseLease } from "./watch-lease.ts"
+import { LEASE_MS, leaseHeld, leaseRenewedSince, leaseStep, parseLease } from "./watch-lease.ts"
 
 describe("watch lease", () => {
   const now = 1_000_000
@@ -21,6 +21,14 @@ describe("watch lease", () => {
     expect(leaseHeld({ owner: "a", at: now - LEASE_MS }, now)).toBe(true)
     expect(leaseHeld({ owner: "a", at: now - 3 * LEASE_MS }, now)).toBe(false)
     expect(leaseHeld(null, now)).toBe(false)
+  })
+
+  it("counts a lease as this run's only once its holder has renewed it since this view started", () => {
+    const started = now - 5_000
+
+    expect(leaseRenewedSince({ owner: "a", at: now - 1_000 }, started, now)).toBe(true)
+    expect(leaseRenewedSince({ owner: "a", at: now - 9_000 }, started, now)).toBe(false)
+    expect(leaseRenewedSince(null, started, now)).toBe(false)
   })
 
   it("reads a stored lease, and nothing from an empty or partial one", () => {

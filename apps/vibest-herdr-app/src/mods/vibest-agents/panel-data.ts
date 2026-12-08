@@ -7,7 +7,7 @@ import type {
   VibestIssueStatus,
   VibestProjectInfo,
 } from "../../shared/vibest-source.ts"
-import { leaseHeld, type WatchLease } from "../../shared/watch-lease.ts"
+import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
@@ -46,8 +46,14 @@ export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): Pro
 const isListed = (state: VibestState, member: MachineMember): boolean =>
   state.projects.some((p) => p.id === member.project.id && p.machine === member.machine)
 
-export const mayRead = (state: VibestState, lease: WatchLease | null, member: MachineMember, now: number): boolean =>
-  state.note === "" && leaseHeld(lease, now) && member.machine === LOCAL && isListed(state, member)
+export const mayRead = (
+  state: VibestState,
+  lease: WatchLease | null,
+  member: MachineMember,
+  since: number,
+  now: number,
+): boolean =>
+  state.note === "" && leaseRenewedSince(lease, since, now) && member.machine === LOCAL && isListed(state, member)
 
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,

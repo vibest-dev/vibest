@@ -20,6 +20,9 @@ export type LeaseStep = "take" | "keep" | "yield" | "wait"
 export const leaseHeld = (lease: WatchLease | null, now: number): boolean =>
   lease !== null && now - lease.at <= STALE_MS
 
+export const leaseRenewedSince = (lease: WatchLease | null, since: number, now: number): boolean =>
+  lease !== null && lease.at >= since && leaseHeld(lease, now)
+
 export const leaseStep = (lease: WatchLease | null, self: string, owning: boolean, now: number): LeaseStep => {
   if (lease !== null && lease.owner === self) return "keep"
 

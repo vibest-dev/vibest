@@ -137,9 +137,9 @@ describe("panel-data", () => {
     const lease = { owner: "a", at: now }
     const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
-    expect(mayRead(live, lease, local!, now)).toBe(true)
-    expect(mayRead(live, lease, remote!, now)).toBe(false)
-    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now)).toBe(false)
+    expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
+    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
   })
 
   it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
@@ -148,10 +148,11 @@ describe("panel-data", () => {
     const lease = { owner: "a", at: now }
     const cached = { ...emptyState(""), projects: [local!.project] }
 
-    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now)).toBe(false)
-    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now)).toBe(false)
-    expect(mayRead(cached, null, local!, now)).toBe(false)
-    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now)).toBe(false)
+    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead(cached, null, local!, now - 1, now)).toBe(false)
+    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now - 1, now)).toBe(false)
+    expect(mayRead(cached, { owner: "a", at: now - 5_000 }, local!, now - 1_000, now)).toBe(false)
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {
