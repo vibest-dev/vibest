@@ -75,10 +75,6 @@ func envValue(name string) *string {
 }
 
 func (h CallerHeaders) HeaderList() (sock.Headers, error) {
-	var cwd *string
-	if h.Cwd != nil {
-		cwd = new(sock.EncodeURIComponent(*h.Cwd))
-	}
 	entries := []struct {
 		name  string
 		value *string
@@ -90,7 +86,7 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{HeaderRepository, h.Repository},
 		{HeaderHarness, h.Harness},
 		{HeaderHarnessSessionId, h.HarnessSessionID},
-		{HeaderCwd, cwd},
+		{HeaderCwd, h.Cwd},
 		{HeaderRuntime, h.Runtime},
 		{HeaderPluginVersion, h.PluginVersion},
 		{HeaderProcess, h.Process},
@@ -115,7 +111,7 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 func isVisibleHeaderValue(value string) bool {
 	for i := 0; i < len(value); i++ {
 		b := value[i]
-		if (b < 0x20 && b != '\t') || b >= 0x7f {
+		if (b < 0x20 && b != '\t') || b == 0x7f {
 			return false
 		}
 	}

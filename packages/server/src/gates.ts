@@ -32,6 +32,7 @@ import {
   REPOSITORY_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
+import { decodeHeaderValue } from "@vibest/schema/header"
 import { ID, SessionPrefix } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
@@ -45,7 +46,7 @@ export type Read = (name: string) => string | undefined
 export const reader =
   (headers: Headers.Headers): Read =>
   (name) =>
-    Option.getOrUndefined(Headers.get(headers, name))
+    Option.getOrUndefined(Option.map(Headers.get(headers, name), decodeHeaderValue))
 
 export const processOf = (read: Read) => {
   const process = Number(read(PROCESS_HEADER))
@@ -152,7 +153,7 @@ export const resolveCaller = (
     const read = reader(headers)
     const kind = Headers.get(headers, CALLER_HEADER)
     const sessionId = Headers.get(headers, SESSION_HEADER)
-    const repository = Headers.get(headers, REPOSITORY_HEADER)
+    const repository = read(REPOSITORY_HEADER)
     const bad = (message: string) => new InvalidCaller({ method, message })
 
     if (Option.isNone(kind))
@@ -189,18 +190,17 @@ export const resolveCaller = (
     if (kind.value === "cli") {
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims cli and a session id`)
 
-      if (Option.isNone(repository) || repository.value.trim() === "")
+      if (repository === undefined || repository.trim() === "")
         return yield* bad(`${method} claims cli without a repository`)
 
-      return Callers.Cli({ repositoryRoot: repository.value })
+      return Callers.Cli({ repositoryRoot: repository })
     }
 
     if (kind.value === "session") {
       if (Option.isNone(sessionId) || sessionId.value.trim() === "")
         return yield* bad(`${method} claims session without a session id`)
 
-      if (Option.isSome(repository) && repository.value.trim() === "")
-        return yield* bad(`${method} has an empty repository`)
+      if (repository !== undefined && repository.trim() === "") return yield* bad(`${method} has an empty repository`)
       const who = yield* identify(sessionStore, read)
 
       if (Predicate.isTagged(who, "NoSession"))
@@ -217,7 +217,7 @@ export const resolveCaller = (
       return Callers.Session({
         sessionId: who.row.id,
         projectId: who.row.projectId,
-        ...(Option.isSome(repository) && { repositoryRoot: repository.value }),
+        ...(repository !== undefined && { repositoryRoot: repository }),
       })
     }
 

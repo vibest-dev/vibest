@@ -33,7 +33,7 @@ func TestSessionCallerEmitsFullSessionIdentityHeaders(t *testing.T) {
 		"vibest-harness":    "pi",
 		"vibest-runtime":    "hc",
 		"vibest-process":    "99",
-		"vibest-cwd":        "%2Ftmp%2Fmy%20repo%2F%E4%B8%AD%E6%96%87",
+		"vibest-cwd":        "/tmp/my repo/中文",
 		"vibest-repository": "/tmp/my repo/中文",
 	} {
 		if got := headerOf(headers, name); got != want {

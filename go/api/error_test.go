@@ -44,9 +44,16 @@ func TestFormatsDomainTaggedErrors(t *testing.T) {
 	}
 }
 
-func TestInvalidHeaderReadsLikeRust(t *testing.T) {
-	_, err := CLIHeaders("/tmp/中文").HeaderList()
-	if err == nil || err.Error() != "invalid HTTP header \"vibest-repository\" = \"/tmp/中文\"" {
+func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
+	headers, err := CLIHeaders("/tmp/中文").HeaderList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, _ := headers.Get(HeaderRepository); value != "/tmp/中文" {
+		t.Fatalf("repository %q", value)
+	}
+	_, err = CLIHeaders("/tmp/a\x1bb").HeaderList()
+	if err == nil || err.Error() != "invalid HTTP header \"vibest-repository\" = \"/tmp/a\\u{1b}b\"" {
 		t.Fatalf("got %v", err)
 	}
 }

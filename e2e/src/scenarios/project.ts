@@ -408,6 +408,32 @@ const checks: ReadonlyArray<Check> = [
       }
     },
   },
+  {
+    id: "P13",
+    title:
+      "P13 vibest works in a repository whose path has non-ASCII characters: project add records that path, and an issue created there is listed there",
+    run: async (w) => {
+      const repo = await newRepository(w, path.join("p13", "项目 café 🙂"))
+      const added = await w.json<{ projectId: string; directory: string }>(["project", "add"], { cwd: repo })
+      expect(
+        added.directory === repo,
+        `project add recorded ${JSON.stringify(added.directory)}, not ${JSON.stringify(repo)}`,
+      )
+
+      const listed = (await w.json<Array<{ id: string; directory: string }>>(["project", "ls"])).find(
+        (p) => p.id === added.projectId,
+      )
+
+      expect(listed?.directory === repo, `project ls: ${JSON.stringify(listed)}`)
+
+      const created = await w.json<{ id: string }>(["issue", "create", "non-ASCII path"], { cwd: repo })
+      const issues = await w.json<Array<{ id: string }>>(["issue", "ls"], { cwd: repo })
+      expect(
+        issues.some((issue) => issue.id === created.id),
+        `issue ls in the same repository: ${JSON.stringify(issues)}`,
+      )
+    },
+  },
 ]
 
 export default checks
