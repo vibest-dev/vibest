@@ -70,7 +70,7 @@ const seedTaskBoard = Effect.gen(function* () {
 
 describe("20261203000000_issue", () => {
   it.effect(
-    "renames the task board to issue: tables, columns, indexes, board ids and ledger facts; text that mentions an old id stays",
+    "renames the task board to issue: tables, columns, indexes, board ids and logged facts; text that mentions an old id stays",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
@@ -92,9 +92,9 @@ describe("20261203000000_issue", () => {
           [],
         )
 
-        const ledger = yield* sql<{ type: string; data: string }>`SELECT type, data FROM event ORDER BY position`
+        const logged = yield* sql<{ type: string; data: string }>`SELECT type, data FROM event ORDER BY position`
         assert.deepStrictEqual(
-          ledger.map((row) => row.type),
+          logged.map((row) => row.type),
           [
             "project.created.1",
             "project.issue.created.1",
@@ -103,11 +103,11 @@ describe("20261203000000_issue", () => {
             "project.attention.resolved.1",
           ],
         )
-        const data = ledger.map((row) => row.data).join("\n")
+        const data = logged.map((row) => row.data).join("\n")
         assert.notInclude(data, "taskId")
         assert.notInclude(data, `"${OLD}"`)
         assert.include(data, ARTIFACT)
-        assert.include(ledger[4]!.data, '"reason":"issue_closed"')
+        assert.include(logged[4]!.data, '"reason":"issue_closed"')
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )

@@ -21,9 +21,9 @@ pnpm eval --out /path/to/output-dir --timeout 420   # Write JSON/MD/HTML reports
 
 ## Stories
 
-| ID   | Story                                                   | Real MCPs                         | Primary Capability Under Test                                                                             |
-| ---- | ------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `S1` | Hono v4 `hono/jwt` Bearer Auth Upgrade                  | `context7` (remote HTTP)          | Autonomous live-doc lookup (`alg: "HS256"` requirement) + passing `bun test`                              |
-| `S2` | Production 504 Gateway Triage & Incident Archival       | `filesystem`, `memory`            | External >100 KiB log CodeMode / `ToolOutput` handling + root-cause synthesis + graph writeback           |
-| `S3` | 8-Region Settlement & SLA Breach Reconciliation         | `billing_ledger` (HTTP), `sla_kb` | Multi-region remote MCP + graph aggregation via CodeMode without context bloat; cent-exact JSON output    |
-| `S4` | Silent Standing Probe Monitor with Live Fault Injection | `probe_fs` (`filesystem`)         | 0-token CodeMode gate (`5m` schedule): stays silent when healthy, delivers alert when live fault injected |
+| ID   | Story                                                   | Real MCPs                          | Primary Capability Under Test                                                                             |
+| ---- | ------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `S1` | Hono v4 `hono/jwt` Bearer Auth Upgrade                  | `context7` (remote HTTP)           | Autonomous live-doc lookup (`alg: "HS256"` requirement) + passing `bun test`                              |
+| `S2` | Production 504 Gateway Triage & Incident Archival       | `filesystem`, `memory`             | External >100 KiB log CodeMode / `ToolOutput` handling + root-cause synthesis + graph writeback           |
+| `S3` | 8-Region Settlement & SLA Breach Reconciliation         | `billing_records` (HTTP), `sla_kb` | Multi-region remote MCP + graph aggregation via CodeMode without context bloat; cent-exact JSON output    |
+| `S4` | Silent Standing Probe Monitor with Live Fault Injection | `probe_fs` (`filesystem`)          | 0-token CodeMode gate (`5m` schedule): stays silent when healthy, delivers alert when live fault injected |
