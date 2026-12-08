@@ -22,18 +22,21 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 ## Help
 
-`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `crates/vibest/src/grammar.rs`
-reads the words first (`--no-<flag>`, boolean words after a switch, aliases, `--` and help/version anywhere) and hands
-clap a plain argument list; clap checks it and writes help and usage errors in its own layout. `crates/vibest/src/completions` writes the bash, zsh and fish scripts from the same command tree; a flag already
-given is not offered again unless it repeats. A usage error exits 2. Its stderr is clap's error, which names what was wrong and suggests a misspelled command or flag. When that text has no usage line, the command's usage line is added: clap omits it, and an agent needs it. Nothing is coloured when the output is not a terminal, which is clap's own rule. Control characters in a usage error are escaped, so a crafted argument cannot write an escape sequence to the terminal. `crates/vibest/tests/help_facts.rs` checks that every command, flag, alias and description is on its page, not the layout. The root page ends with PATHS and FOR AI AGENTS. `-h` prints the same full page as `--help`, because grammar prints the long help for either, and the help flag says "Print help" for both. `-h`/`--help` and `-v`/`--version` work on
-every command and anywhere before `--`, help first; a repeated one, or one given a value that is not a boolean word, is a
-usage error. There is no `help` subcommand. A command that is one vibestd call is generated: `crates/vibest/build.rs` reads
-`packages/protocol/openapi.json` and turns each operation's `x-cli` extension (written as `described(…, { cli })` next
+`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `go/cli/cobra.go` turns the
+command tree into [cobra](https://github.com/spf13/cobra) commands with [pflag](https://github.com/spf13/pflag) flags:
+help, usage errors, command suggestions and the bash, zsh and fish completion scripts are cobra's own, with its
+layout and wording. A switch is turned on by its name and off with `--<switch>=false`; a repeated flag that takes one
+value keeps the last; a positional that starts with `-` goes after `--`. A usage error exits 2 with cobra's error and
+the command's usage on stderr; control characters in it are escaped, so a crafted argument cannot write an escape
+sequence to the terminal. `-h`/`--help` works on every command and `help <command>` prints the same page;
+`-v`/`--version` is on the root only. `go/cli/help_facts_test.go` checks that every command, flag, alias and
+description is on its page, not the layout. The root page has PATHS and FOR AI AGENTS before the command list. A command that is one vibestd call is generated: `packages/protocol/script/gen-go.ts` reads
+`packages/protocol/openapi.json` and writes `go/cli/endpoints.gen.go`, which turns each operation's `x-cli` extension (written as `described(…, { cli })` next
 to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
 path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. Query values
 are encoded like `encodeURIComponent`. `output: "array"` or `"object"` refuses a reply of another JSON shape and an
 empty reply is refused, both with exit 1; a removal does not read the reply. The other
-commands are clap types in `crates/vibest/src/cli.rs` and their command modules.
+commands are declared in the command tree in `go/cli/tree.go`, each with its handler in its own file of `go/cli`.
 `packages/cli/test/help-and-skills.test.ts` checks the root page (`connect` hidden since another machine's vibestd
 runs it, the paths and the agent section last).
 
@@ -138,12 +141,13 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 Only the user. Another machine's vibestd is reached over ssh.
 
-| Command                              | For                                                                                                            |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `vibest machine add <name> <target>` | Connect once and keep the machine. `<target>` is `user@host`, `user@host:port`, or a Host from the ssh config. |
-| `vibest machine ls`                  | Connection, runtimes, whether this machine shows their terminals, and their load. JSON.                        |
-| `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results. |
-| `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                            |
+| Command                              | For                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `vibest machine add <name> <target>` | Connect once and keep the machine. `<target>` is `user@host`, `user@host:port`, or a Host from the ssh config.      |
+| `vibest machine ls`                  | Connection, runtimes, whether this machine shows their terminals, and their load. JSON.                             |
+| `vibest machine update <name>`       | Install this vibest's version there over ssh, restart its vibestd, reconnect. `add --install` does it while adding. |
+| `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results.      |
+| `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                                 |
 
 `vibest run --machine` starts a session there. The session keeps one id on both machines, and this machine knows where each of its sessions runs, so `send`, `result`, `peek`, `interrupt`, `stop`, `archive` and `session link` take the id alone. `ls` takes no id; its list includes sessions on other machines. `--machine` remains on `run`, `handoff`, `project clone`, `harness ls` and `agent ls`.
 

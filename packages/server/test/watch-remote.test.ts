@@ -5,6 +5,7 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
+import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { WatchLagged } from "@vibest/protocol/errors"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
@@ -17,12 +18,11 @@ import {
   ProtocolMiddleware,
   RemoteCallsMiddleware,
 } from "@vibest/protocol/middleware"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { HarnessInfo } from "@vibest/schema/session"
-import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
@@ -111,7 +111,7 @@ const remoteHarness = (listedAt: number): HarnessInfo => ({
 })
 
 const fakeRemoteSocket = (options: {
-  readonly protocol: number
+  readonly generation?: number | undefined
   readonly version: string
   readonly remoteWatch?: boolean
   readonly harnesses?: () => ReadonlyArray<HarnessInfo>
@@ -128,10 +128,8 @@ const fakeRemoteSocket = (options: {
         .handle("daemon.ping", () =>
           Effect.succeed({
             version: options.version,
-            protocol: options.protocol,
-            capabilities: {
-              ...(options.remoteWatch === true && { remoteWatch: true }),
-            },
+            ...(options.generation !== undefined && { generation: options.generation }),
+            remote: [...REMOTE_CALLS].filter((op) => options.remoteWatch === true || op !== "watch.subscribe"),
           }),
         )
         .handle("daemon.stop", () => Effect.die("unused"))
@@ -324,7 +322,7 @@ describe("Watch with remote machines", () => {
       const asked = yield* Deferred.make<void>()
 
       const remote = yield* fakeRemoteSocket({
-        protocol: PROTOCOL,
+        generation: GENERATION,
         version: "0.0.2-dev",
         remoteWatch: true,
         watch: () => Stream.unwrap(Deferred.succeed(asked, undefined).pipe(Effect.as(Stream.never))),
@@ -345,7 +343,7 @@ describe("Watch with remote machines", () => {
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* makeStack(net)
-      const remote = yield* fakeRemoteSocket({ protocol: PROTOCOL, version: "0.0.2-dev", remoteWatch: true })
+      const remote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", remoteWatch: true })
       net.route("offline-host", remote.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "offline-box", target: "offline-host" } }))
 
@@ -368,13 +366,13 @@ describe("Watch with remote machines", () => {
   )
 
   it.effect(
-    "incompatible remote machine (no remoteWatch capability and protocol mismatch) reports state incompatible",
+    "incompatible remote machine (no watch.subscribe, then no generation) reports state incompatible with the advice",
     () =>
       Effect.gen(function* () {
         const net = new Net()
         const a = yield* makeStack(net)
 
-        const oldRemote = yield* fakeRemoteSocket({ protocol: PROTOCOL, version: "0.0.1-old", remoteWatch: false })
+        const oldRemote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.1-old", remoteWatch: false })
         net.route("old-host", oldRemote.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
 
@@ -383,9 +381,9 @@ describe("Watch with remote machines", () => {
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
         assert.strictEqual(oldBox!.state, "incompatible")
-        assert.include(oldBox!.reason ?? "", "run vibest update on old-box")
+        assert.include(oldBox!.reason ?? "", "which has no watch.subscribe")
 
-        const mismatchRemote = yield* fakeRemoteSocket({ protocol: PROTOCOL - 1, version: "0.0.0-mismatch" })
+        const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
         net.route("old-host", mismatchRemote.socket)
         yield* net.cutAll("old-host")
         yield* untilVirtual(
@@ -398,10 +396,10 @@ describe("Watch with remote machines", () => {
             Predicate.isTagged(e, "Machine") &&
             e.machine.name === "old-box" &&
             e.machine.state === "incompatible" &&
-            (e.machine.reason ?? "").includes("protocol"),
+            (e.machine.reason ?? "").includes("generation none"),
         )
 
-        assert.include(mismatched.machine.reason ?? "", "vibest update")
+        assert.include(mismatched.machine.reason ?? "", `this machine ${GENERATION}`)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -418,7 +416,7 @@ describe("Watch with remote machines", () => {
         let watchAttempts = 0
 
         const remote = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           watch: () => {
@@ -494,7 +492,7 @@ describe("Watch with remote machines", () => {
         let watchAttempts = 0
 
         const flaky = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           watch: () => {
@@ -525,7 +523,7 @@ describe("Watch with remote machines", () => {
         })
 
         const gone = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           watch: () =>
@@ -601,7 +599,7 @@ describe("Watch with remote machines", () => {
         let watches = 0
 
         const remote = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           harnesses: () => [remoteHarness(++reads)],

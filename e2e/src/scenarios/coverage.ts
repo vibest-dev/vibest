@@ -71,7 +71,7 @@ const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/e
 const base = {
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["ctrl-c"],
+  interrupt: { keys: ["ctrl-c"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: ["--"],
@@ -660,7 +660,7 @@ export default Plugin.define({
         integration: ${JSON.stringify(bin)},
         ownSessionId: false,
         systemPromptInPrompt: false,
-        interruptKeys: ["ctrl-c"],
+        interrupt: { keys: ["ctrl-c"] },
         delivery: "typed",
         ready: "runtime",
         promptArgs: ["--"],

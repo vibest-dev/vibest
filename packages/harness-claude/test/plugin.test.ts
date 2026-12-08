@@ -65,6 +65,7 @@ const host = (env: Record<string, string> = SESSION) => {
   const submitted: string[] = []
   const statuses: Array<string | undefined> = []
   const after: Array<{ ms: number; fn: () => void; cancelled: boolean }> = []
+  const aborted: Array<string | undefined> = []
 
   const state = {
     conversation: "c1",
@@ -101,6 +102,7 @@ const host = (env: Record<string, string> = SESSION) => {
       },
     },
     ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
+    turn: { abort: async (input: { turnId?: string }) => void aborted.push(input.turnId) },
     process: { run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }) },
     clock: {
       after: (ms: number, fn: () => void) => {
@@ -119,8 +121,10 @@ const host = (env: Record<string, string> = SESSION) => {
     hooks,
     catches,
     requests,
+    $,
     submitted,
     statuses,
+    aborted,
     state,
     paths: () =>
       requests.flatMap((r) => {
@@ -190,6 +194,67 @@ const inbox = (r: Request, takes: Array<Answer>): Answer =>
     : r.url.endsWith("/take")
       ? (takes.shift() ?? { status: 204 })
       : { status: 204 })
+
+describe("Claude plugin interrupt", () => {
+  const interrupting = (h: ReturnType<typeof host>, typed: Array<number>) => {
+    const state = { interrupt: undefined as number | undefined }
+
+    h.state.answer = (r) =>
+      accepted(r) ??
+      (r.url.endsWith("/wait")
+        ? {
+            status: 200,
+            body: state.interrupt === undefined ? { ready: false } : { ready: false, interrupt: state.interrupt },
+          }
+        : r.url.endsWith("/hook/claude/prompt") && typed.length > 0
+          ? { status: 200, body: { execution: typed.shift()! } }
+          : { status: 204 })
+
+    return state
+  }
+
+  it("aborts the turn of the execution the interrupt names once, though vibestd answers it on every wait", async () => {
+    const h = host()
+    const vibestd = interrupting(h, [5])
+    await h.start()
+    await h.prompt("typed by the person", { kind: "composer" })
+    await h.turnStart("typed by the person", "t1")
+    vibestd.interrupt = 5
+    await h.tick()
+    await h.tick()
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, ["t1"])
+  })
+
+  it("an interrupt for an execution that has ended aborts nothing in the turn that starts after it", async () => {
+    const h = host()
+    const vibestd = interrupting(h, [5, 6])
+    await h.start()
+    await h.prompt("first", { kind: "composer" })
+    await h.turnStart("first", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    await h.prompt("second", { kind: "composer" })
+    await h.turnStart("second", "t2")
+    vibestd.interrupt = 5
+    await h.tick()
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, [])
+  })
+
+  it("an interrupt for the launch execution that arrives before its turn starts aborts that turn when it starts", async () => {
+    const h = host({ ...SESSION, VIBEST_EXECUTION: "9" })
+    const vibestd = interrupting(h, [])
+    await h.start()
+    vibestd.interrupt = 9
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, [], "no turn runs yet")
+    vibestd.interrupt = undefined
+    await h.turnStart("the launch task", "t0")
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, ["t0"])
+  })
+})
 
 describe("Claude plugin requests", () => {
   it("does nothing outside VIBEST: no take, no report, tool calls pass", async () => {
@@ -372,6 +437,7 @@ describe("Claude plugin inbox", () => {
       origin: "vibest",
       ids: [1],
     })
+    await h.turnStart(first, "t1")
     await h.tick()
     assert.lengthOf(
       h.requests.filter((r) => r.url.endsWith("/take")),
@@ -416,7 +482,7 @@ describe("Claude plugin inbox", () => {
     const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
     assert.deepStrictEqual(prompts(), [{ hook_event_name: "PromptSubmit", text: "typed now", origin: "composer" }])
     await h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )
@@ -454,7 +520,7 @@ describe("Claude plugin inbox", () => {
     await h.start()
     await h.turnStart("first", "t1")
     await h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "withdrawn", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )
@@ -505,7 +571,7 @@ describe("Claude plugin inbox", () => {
     const started = new Promise<void>((resolve) => (release = resolve))
 
     const entering = h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "typed", origin: { kind: "composer" } },
       async (e: HookEvent) => {
         await started
@@ -632,7 +698,7 @@ describe("Claude plugin inbox", () => {
     await h.prompt("QUESTION", { kind: "composer" })
     await h.turnStart("QUESTION", "t1")
     await h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "BATCH", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )

@@ -16,7 +16,7 @@ import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import type { Machines } from "@vibest/server/machine/machines"
-import { Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
+import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
@@ -28,6 +28,7 @@ export { served }
 type Pipes = {
   readonly cut: Effect.Effect<void>
   readonly hold: Effect.Effect<void>
+  readonly open: { on: boolean }
 }
 
 type Route = {
@@ -35,6 +36,23 @@ type Route = {
   banner?: string
   exit?: { readonly code: number; readonly stderr: string }
   readonly pipes: Array<Pipes>
+  rewrites?: Array<Rewrite>
+}
+
+export interface Rewrite {
+  readonly toServer: boolean
+  readonly from: string
+  readonly to: string
+}
+
+const rewritten = (rewrites: ReadonlyArray<Rewrite>, toServer: boolean, chunk: Uint8Array) => {
+  const active = rewrites.filter((r) => r.toServer === toServer)
+
+  if (active.length === 0) return chunk
+  const text = Buffer.from(chunk).toString("latin1")
+  const next = active.reduce((acc, r) => acc.replaceAll(r.from, r.to), text)
+
+  return next === text ? chunk : new Uint8Array(Buffer.from(next, "latin1"))
 }
 
 const closed = () => new Socket.SocketError({ reason: new Socket.SocketReadError({ cause: new Error("pipe closed") }) })
@@ -64,6 +82,22 @@ export class Net {
     if (text === undefined) delete route.banner
     else route.banner = text
     this.routes.set(host, route)
+  }
+
+  rewrite(host: string, rewrite: Rewrite) {
+    if (rewrite.from.length !== rewrite.to.length) throw new Error("a rewrite keeps the frame length")
+    const route = this.routes.get(host) ?? { pipes: [] }
+    const rewrites = (route.rewrites ??= [])
+    rewrites.push(rewrite)
+    this.routes.set(host, route)
+
+    return () => {
+      rewrites.splice(rewrites.indexOf(rewrite), 1)
+    }
+  }
+
+  open(host: string) {
+    return (this.routes.get(host)?.pipes ?? []).filter((p) => p.open.on).length
   }
 
   cutAll(host: string) {
@@ -105,9 +139,11 @@ export class Net {
         })
 
         const cut = yield* Deferred.make<void>()
+        const open = { on: true }
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            open.on = false
             Deferred.doneUnsafe(cut, Exit.void)
             clientToServer.destroy()
             serverToClient.destroy()
@@ -115,9 +151,14 @@ export class Net {
         )
 
         const held = { on: false }
+
+        const toServer = (chunk: Uint8Array | string) =>
+          chunk instanceof Uint8Array ? rewritten(route.rewrites ?? [], true, chunk) : chunk
+
         route.pipes.push({
           cut: Deferred.succeed(cut, undefined).pipe(Effect.asVoid),
           hold: Effect.sync(() => (held.on = true)),
+          open,
         })
         const failOnCut = Deferred.await(cut).pipe(Effect.andThen(Effect.fail(closed())))
 
@@ -126,14 +167,25 @@ export class Net {
             pull: Effect.suspend(() =>
               held.on
                 ? Effect.never
-                : r.pull.pipe(Effect.flatMap((chunk) => (held.on ? Effect.never : Effect.succeed(chunk)))),
+                : r.pull.pipe(
+                    Effect.flatMap((chunk) =>
+                      held.on
+                        ? Effect.never
+                        : Effect.succeed(
+                            Arr.map(chunk, (part) =>
+                              part instanceof Uint8Array ? rewritten(route.rewrites ?? [], false, part) : part,
+                            ),
+                          ),
+                    ),
+                  ),
             ).pipe(Effect.raceFirst(failOnCut)),
             upgrade: r.upgrade,
           })),
           writer: Effect.map(inner.writer, (w) => ({
-            write: (chunk: Uint8Array | string | Socket.CloseEvent) => (held.on ? Effect.void : w.write(chunk)),
+            write: (chunk: Uint8Array | string | Socket.CloseEvent) =>
+              held.on ? Effect.void : w.write(chunk instanceof Uint8Array ? toServer(chunk) : chunk),
             writeAll: (chunks: readonly [Uint8Array | string, ...Array<Uint8Array | string>]) =>
-              held.on ? Effect.void : w.writeAll(chunks),
+              held.on ? Effect.void : w.writeAll([toServer(chunks[0]), ...chunks.slice(1).map(toServer)]),
           })),
         })
 

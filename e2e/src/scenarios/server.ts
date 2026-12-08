@@ -256,9 +256,15 @@ const checks: ReadonlyArray<Check> = [
       await fs.writeFile(log, `HEAD-LOG-TRIM-MARKER\n${line.repeat(lines)}TAIL-LOG-TRIM-MARKER\n`)
       expect((await fs.stat(log)).size > LOG_MAX_BYTES, "the planted log is not over the trim point")
       await w.ok(["server", "start"])
-      await until("vibestd wrote after the trim", async () =>
-        (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
-      )
+      await until("vibestd wrote after the trim", async () => {
+        const text = await fs.readFile(log, "utf8").catch(() => "")
+
+        return (
+          text.includes("level=") &&
+          !text.includes("HEAD-LOG-TRIM-MARKER") &&
+          Buffer.byteLength(text) <= LOG_KEEP_BYTES + 256 * 1024
+        )
+      })
       const after = await fs.readFile(log, "utf8")
       expect(!after.includes("HEAD-LOG-TRIM-MARKER"), "the head of the large log survived the start")
       expect(after.includes("TAIL-LOG-TRIM-MARKER"), "the tail of the large log was dropped")

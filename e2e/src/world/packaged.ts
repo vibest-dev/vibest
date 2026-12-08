@@ -38,10 +38,20 @@ const buildServer = async (
   }
 }
 
-const buildCli = async (bin: string, from: string) => {
+const buildCli = async (w: World, dir: string, bin: string, from: string, patchCli?: (bytes: Buffer) => void) => {
   await fs.mkdir(path.dirname(bin), { recursive: true })
   await fs.copyFile(from, bin)
   await fs.chmod(bin, 0o755)
+
+  if (patchCli === undefined) return
+  const bytes = Buffer.from(await fs.readFile(bin))
+  patchCli(bytes)
+  await fs.writeFile(bin, bytes)
+
+  if (process.platform === "darwin") {
+    const signed = await w.run(dir, ["codesign", "--force", "-s", "-", bin])
+    expect(signed.code === 0, `codesign: ${outputOf(signed)}`)
+  }
 }
 
 export const buildPackagedVibest = async (
@@ -50,6 +60,7 @@ export const buildPackagedVibest = async (
   options: {
     readonly harnessesDir?: string
     readonly patchServer?: (bytes: Buffer) => void
+    readonly patchCli?: (bytes: Buffer) => void
   } = {},
 ) => {
   const bin = path.join(dir, "bin", "vibest")
@@ -57,7 +68,7 @@ export const buildPackagedVibest = async (
 
   await Promise.all([
     buildServer(w, dir, vibestd, options.harnessesDir ?? harnesses, options.patchServer),
-    buildCli(bin, compiled),
+    buildCli(w, dir, bin, compiled, options.patchCli),
   ])
 
   return bin
