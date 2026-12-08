@@ -19,7 +19,7 @@ func ErrnoOf(err error) (syscall.Errno, bool) {
 
 func OSErrorText(err error) string {
 	if errno, ok := ErrnoOf(err); ok {
-		return RustErrnoText(errno)
+		return ErrnoText(errno)
 	}
 	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		return "failed to fill whole buffer"
@@ -31,7 +31,7 @@ func OSErrorText(err error) string {
 	return err.Error()
 }
 
-func RustErrnoText(errno syscall.Errno) string {
+func ErrnoText(errno syscall.Errno) string {
 	text := errno.Error()
 	if text != "" && text[0] >= 'a' && text[0] <= 'z' {
 		text = string(text[0]-'a'+'A') + text[1:]

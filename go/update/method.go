@@ -246,10 +246,10 @@ func ProbeBinaryVersion(argv []string, timeout time.Duration) (string, error) {
 
 func spawnErrorText(err error) string {
 	if errors.Is(err, exec.ErrNotFound) {
-		return sock.RustErrnoText(syscall.ENOENT)
+		return sock.ErrnoText(syscall.ENOENT)
 	}
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EISDIR) {
-		return sock.RustErrnoText(syscall.EACCES)
+		return sock.ErrnoText(syscall.EACCES)
 	}
 	return sock.OSErrorText(err)
 }

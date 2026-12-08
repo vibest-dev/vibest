@@ -33,7 +33,7 @@ func isValidPath(path string) bool {
 	return true
 }
 
-func parseRustUint(text string, base int) (uint64, error) {
+func parseUint(text string, base int) (uint64, error) {
 	if strings.HasPrefix(text, "+") && len(text) > 1 && text[1] != '+' && text[1] != '-' {
 		text = text[1:]
 	}
@@ -291,7 +291,7 @@ func readOneResponseHead(reader *bufio.Reader) (*responseHead, error) {
 	if len(parts) < 2 {
 		return nil, httpError("missing HTTP status code")
 	}
-	status, err := parseRustUint(parts[1], 10)
+	status, err := parseUint(parts[1], 10)
 	if err != nil || status > 0xffff {
 		return nil, httpError("invalid HTTP status code: " + parts[1])
 	}
@@ -364,7 +364,7 @@ func streamChunkedBody(reader *bufio.Reader, sink *responseSink) (bool, error) {
 			return false, err
 		}
 		hex := strings.TrimSpace(strings.SplitN(sizeLine, ";", 2)[0])
-		size, err := parseRustUint(hex, 16)
+		size, err := parseUint(hex, 16)
 		if err != nil {
 			return false, httpError("invalid chunk size: " + hex)
 		}

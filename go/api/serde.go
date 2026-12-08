@@ -860,7 +860,7 @@ func (r *serdeReader) compound(open byte, visit func() error) error {
 }
 
 func stringUnexpected(text string) string {
-	return "string " + rustDebugString(text)
+	return "string " + debugQuote(text)
 }
 
 func boolUnexpected(value bool) string {

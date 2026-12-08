@@ -383,7 +383,7 @@ func (e *ApiError) Error() string {
 	case ErrInvalidURL:
 		return "invalid URL: " + e.Detail
 	case ErrInvalidHeader:
-		return "invalid HTTP header " + rustDebugString(e.Name) + " = " + rustDebugString(e.Value)
+		return "invalid HTTP header " + debugQuote(e.Name) + " = " + debugQuote(e.Value)
 	case ErrSerialize:
 		return "failed to serialize " + e.Context + ": " + e.Source.Error()
 	case ErrDecode:
@@ -407,7 +407,7 @@ func (e *ApiError) Error() string {
 	return e.Detail
 }
 
-func rustDebugString(text string) string {
+func debugQuote(text string) string {
 	var out strings.Builder
 	out.WriteByte('"')
 	for _, r := range text {

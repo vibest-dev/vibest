@@ -302,7 +302,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	config := update.ReleaseConfigFromEnv()
 	httpClient := update.BuildHTTPClient(config.Timeout)
 	binDir := resolveCurlBinDir(shareDir)
-	versionsDir := joinRustPath(shareDir, "versions")
+	versionsDir := joinPath(shareDir, "versions")
 	notWritable := func(dir, fix string, err error) error {
 		return errors.New("UpdateError: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest update again; or install vibest again where you can write: " + reinstallLine + ". Nothing was installed")
 	}
@@ -318,9 +318,9 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	if err := checkWritable(binDir); err != nil {
 		return nil, nil, notWritable(binDir, makeWritable(binDir, false), err)
 	}
-	stageDir := joinRustPath(tempDir, "stage")
+	stageDir := joinPath(tempDir, "stage")
 	progress.stage("Downloading vibest " + latest + "…")
-	archivePath := joinRustPath(tempDir, info.ArchiveName)
+	archivePath := joinPath(tempDir, info.ArchiveName)
 	lastPercent, reported := uint64(0), false
 	report := func(state update.DownloadProgress) {
 		if state.TotalBytes == 0 {
@@ -347,7 +347,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	}
 	if reason == "" {
 		progress.stage("Verifying vibest " + latest + "…")
-		if version := probeVersionDisplay([]string{joinRustPath(stageDir, "bin/vibest")}); version != latest {
+		if version := probeVersionDisplay([]string{joinPath(stageDir, "bin/vibest")}); version != latest {
 			reason = "the vibest fetched reports " + version + ", not " + latest
 		}
 	}
@@ -359,7 +359,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 		return nil, nil, errors.New("UpdateError: installing vibest " + latest + " failed (" + err.Error() + "); vibestd not touched")
 	}
 	progress.say("vibest " + latest + " installed (was " + Version + ")")
-	target := &serverTarget{version: latest, command: []string{joinRustPath(joinRustPath(joinRustPath(joinRustPath(shareDir, "versions"), latest), "bin"), "vibest")}}
+	target := &serverTarget{version: latest, command: []string{joinPath(joinPath(joinPath(joinPath(shareDir, "versions"), latest), "bin"), "vibest")}}
 	return target, &rollback{shareDir: shareDir, binDir: binDir, previousBin: selfCmd[0]}, nil
 }
 
@@ -370,15 +370,15 @@ func installedEntry(install update.PackageInstall) (string, error) {
 		if err != nil {
 			return "", errors.New(install.Program + " " + strings.Join(install.Bin.Args, " ") + " did not say where it links vibest (" + err.Error() + ")")
 		}
-		dir = joinRustPath(strings.TrimSpace(answer), install.Bin.Then)
+		dir = joinPath(strings.TrimSpace(answer), install.Bin.Then)
 	}
-	return joinRustPath(dir, "vibest"), nil
+	return joinPath(dir, "vibest"), nil
 }
 
 func installedVibest(method update.InstallMethod, selfExe string) (string, bool) {
 	switch method.Kind {
 	case update.InstallCurl:
-		return joinRustPath(resolveCurlBinDir(method.ShareDir), "vibest"), true
+		return joinPath(resolveCurlBinDir(method.ShareDir), "vibest"), true
 	case update.InstallNpm:
 		platform, err := update.DetectPlatformTarget()
 		if err != nil {
@@ -409,7 +409,7 @@ func execProgram(program string, argv, env []string) error {
 
 func lookPathInList(program, pathList string) string {
 	for _, dir := range filepath.SplitList(pathList) {
-		candidate := joinRustPath(dir, program)
+		candidate := joinPath(dir, program)
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
 			return candidate
 		}
@@ -424,7 +424,7 @@ type rollback struct {
 }
 
 func (r *rollback) link() string {
-	return joinRustPath(r.binDir, "vibest")
+	return joinPath(r.binDir, "vibest")
 }
 
 func (r *rollback) byHand() string {
@@ -450,7 +450,7 @@ func (r *rollback) undo(old *api.PingResult, home string) string {
 	return "Rolled back: " + link + " links to vibest " + Version + " again, and " + described(ping) + " runs again"
 }
 
-func joinRustPath(base, name string) string {
+func joinPath(base, name string) string {
 	switch {
 	case strings.HasPrefix(name, "/"), base == "":
 		return name
@@ -504,7 +504,7 @@ func createTempUpdateDir(parent string) (string, error) {
 	if err := os.MkdirAll(parent, 0o777); err != nil {
 		return "", err
 	}
-	dir := joinRustPath(parent, fmt.Sprintf(".download.%d-%d", os.Getpid(), time.Now().UnixNano()))
+	dir := joinPath(parent, fmt.Sprintf(".download.%d-%d", os.Getpid(), time.Now().UnixNano()))
 	if err := os.Mkdir(dir, 0o777); err != nil {
 		return "", err
 	}
@@ -515,7 +515,7 @@ func checkWritable(dir string) error {
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return err
 	}
-	probe := joinRustPath(dir, fmt.Sprintf(".vibest.probe.%d", os.Getpid()))
+	probe := joinPath(dir, fmt.Sprintf(".vibest.probe.%d", os.Getpid()))
 	file, err := os.OpenFile(probe, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		return err
@@ -544,7 +544,7 @@ func resolveCurlBinDir(shareDir string) string {
 	if explicit, ok := sock.NonEmptyEnv("VIBEST_BIN"); ok {
 		return explicit
 	}
-	if recorded, err := os.ReadFile(joinRustPath(shareDir, "bin")); err == nil && utf8.Valid(recorded) {
+	if recorded, err := os.ReadFile(joinPath(shareDir, "bin")); err == nil && utf8.Valid(recorded) {
 		if trimmed := strings.TrimSpace(string(recorded)); trimmed != "" {
 			return trimmed
 		}
@@ -553,12 +553,12 @@ func resolveCurlBinDir(shareDir string) string {
 	if !ok {
 		home = "."
 	}
-	return joinRustPath(joinRustPath(home, ".local"), "bin")
+	return joinPath(joinPath(home, ".local"), "bin")
 }
 
 func childSpawnFailure(err error) string {
 	if errors.Is(err, exec.ErrNotFound) {
-		return sock.RustErrnoText(syscall.ENOENT)
+		return sock.ErrnoText(syscall.ENOENT)
 	}
 	return sock.OSErrorText(err)
 }
@@ -614,7 +614,7 @@ func runCaptured(program string, args []string, env []update.EnvVar) (string, er
 }
 
 func takeUpdateLock(home string, progress *progressLine) (*os.File, bool, error) {
-	path := joinRustPath(home, "update.lock")
+	path := joinPath(home, "update.lock")
 	failed := func(err error) error {
 		return errors.New("UpdateError: could not lock " + path + ": " + sock.OSErrorText(err))
 	}

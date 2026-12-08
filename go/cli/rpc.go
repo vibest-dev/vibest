@@ -341,7 +341,7 @@ func transportFailure(err error) string {
 		case syscall.EINVAL:
 			code = "EINVAL"
 		}
-		return code + ": " + sock.RustErrnoText(errno)
+		return code + ": " + sock.ErrnoText(errno)
 	}
 	return "ECONNRESET: socket hang up"
 }
