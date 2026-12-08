@@ -454,6 +454,8 @@ export function register(on: On) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
       running = undefined
+
+      if (interruptFor === bound) interruptFor = undefined
       queued.splice(
         0,
         queued.length,

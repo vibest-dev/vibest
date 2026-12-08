@@ -264,6 +264,7 @@ const integration = (ctx: Context, sessionId: string) =>
             ctx.session.context({ sessionID: event.data.sessionID }),
           ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
 
+          if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
           const execution = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
           yield* report("hook.executionEnd", {

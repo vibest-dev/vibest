@@ -124,7 +124,11 @@ const interruption = (initialExecution: number | undefined) =>
     const interrupt = (execution: number, ctx: ExtensionContext) =>
       Effect.andThen(Ref.set(asked, execution), settle(ctx))
 
-    return { bound, settle, interrupt }
+    const ended = Effect.gen(function* () {
+      if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
+    })
+
+    return { bound, settle, interrupt, ended }
   })
 
 type Interruption = Effect.Success<ReturnType<typeof interruption>>
@@ -197,6 +201,7 @@ const session = (
           if (!(yield* Ref.get(root)) || !ctx.isIdle()) return
           const { text, error } = yield* Ref.get(reply)
           yield* Ref.set(initialPending, undefined)
+          yield* interrupts.ended
           const execution = yield* Ref.getAndSet(bound, undefined)
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
