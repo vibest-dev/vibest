@@ -56,7 +56,7 @@ func TestMcpAddPayloadValidatesMutuallyExclusiveInputs(t *testing.T) {
 		t.Errorf("neither kind: %q", problem)
 	}
 	remote, _ := mcpAddPayload(mcpAddOptions{url: new("https://mcp.example.com"), bearerToken: new("secret"), idleTimeout: new(int64(1000)), exposure: new(api.McpExposureModeDirect)})
-	if got, want := sock.JSON(remote), `{"type":"remote","url":"https://mcp.example.com","bearerToken":"secret","exposure":"direct","idleTimeoutMs":1000.0}`; got != want {
+	if got, want := sock.JSON(remote), `{"type":"remote","url":"https://mcp.example.com","bearerToken":"secret","exposure":"direct","idleTimeoutMs":1000}`; got != want {
 		t.Errorf("remote %s", got)
 	}
 	local, _ := mcpAddPayload(mcpAddOptions{args: []string{"npx", "srv"}, cwd: new("/tmp"), exposure: new(api.McpExposureModeSkill)})

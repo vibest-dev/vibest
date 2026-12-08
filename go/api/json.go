@@ -7,15 +7,9 @@ import (
 	"reflect"
 	"strings"
 	"sync"
-
-	"github.com/vibest-dev/vibest/go/sock"
 )
 
 type Float float64
-
-func (f Float) MarshalJSON() ([]byte, error) {
-	return []byte(sock.FormatFloat(float64(f))), nil
-}
 
 type fieldSpec struct {
 	index    int

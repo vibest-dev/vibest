@@ -185,7 +185,7 @@ func FormatTaggedErrorMessage(tag string, object *sock.Object) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		return fmt.Sprintf("the prompt is %s bytes; another machine takes at most %d bytes (1 MiB)", sock.FormatNumber(string(number)), promptMaxBytes), true
+		return fmt.Sprintf("the prompt is %s bytes; another machine takes at most %d bytes (1 MiB)", string(number), promptMaxBytes), true
 	}
 	message, ok := stringField(object, "message")
 	if !ok || message == "" {

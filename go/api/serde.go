@@ -227,7 +227,7 @@ func (n serdeNumber) unexpected() string {
 	case 'i':
 		return "integer `" + strconv.FormatInt(n.i, 10) + "`"
 	}
-	return "floating point `" + sock.FormatFloat(n.f) + "`"
+	return "floating point `" + serdeFloat(n.f) + "`"
 }
 
 func floatNumber(f float64, err error) (serdeNumber, error) {
@@ -1777,4 +1777,44 @@ func setAny(v reflect.Value, raw []byte) error {
 	}
 	v.Set(reflect.ValueOf(value))
 	return nil
+}
+
+func serdeFloat(f float64) string {
+	if f != f || f > 1.7976931348623157e308 || f < -1.7976931348623157e308 {
+		return "null"
+	}
+	sci := strconv.FormatFloat(f, 'e', -1, 64)
+	sign := ""
+	if strings.HasPrefix(sci, "-") {
+		sign = "-"
+		sci = sci[1:]
+	}
+	mantissa, expText, _ := strings.Cut(sci, "e")
+	exp, _ := strconv.Atoi(expText)
+	digits := strings.Replace(mantissa, ".", "", 1)
+	if digits == "0" {
+		return sign + "0.0"
+	}
+	length := len(digits)
+	kk := exp + 1
+	k := kk - length
+	switch {
+	case k >= 0 && kk <= 16:
+		return sign + digits + strings.Repeat("0", k) + ".0"
+	case kk > 0 && kk <= 16:
+		return sign + digits[:kk] + "." + digits[kk:]
+	case kk > -5 && kk <= 0:
+		return sign + "0." + strings.Repeat("0", -kk) + digits
+	case length == 1:
+		return sign + digits + "e" + exponent(kk-1)
+	default:
+		return sign + digits[:1] + "." + digits[1:] + "e" + exponent(kk-1)
+	}
+}
+
+func exponent(e int) string {
+	if e > 0 {
+		return "+" + strconv.Itoa(e)
+	}
+	return strconv.Itoa(e)
 }

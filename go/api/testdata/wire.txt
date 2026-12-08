@@ -41,9 +41,9 @@ vibest-cwd: %2Ftmp%2Fa%20b
 content-type: application/json
 accept: */*
 host: vibest
-content-length: 9
+content-length: 7
 
-{"k":1.0}
+{"k":1}
 =====
 POST /api/pe HTTP/1.1
 vibest-protocol: 27

@@ -13,9 +13,9 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		input  string
 		want   string
 	}{
-		{"PingResult", func() any { return new(PingResult) }, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"z":true,"events":true,"mcp":false},"extra":1}`, `{"protocol":22.0,"version":"0.0.2-dev","pid":1234.0,"instance":"inst_1","capabilities":{"events":true,"mcp":false,"z":true}}`},
+		{"PingResult", func() any { return new(PingResult) }, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"z":true,"events":true,"mcp":false},"extra":1}`, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":false,"z":true}}`},
 		{"PingResult", func() any { return new(PingResult) }, `{"protocol":1}`, ""},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.5,"x<>&"]}}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`},
 		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
 		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
 		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
@@ -27,7 +27,7 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"McpStatus", func() any { return new(McpStatus) }, `{"status":"connected","extra":1}`, `{"status":"connected"}`},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","status":"failed"}`, `{"status":"failed","error":"boom"}`},
 		{"WatchEvent", func() any { return new(WatchEvent) }, `{"_tag":"MachineRemoved","name":"mini"}`, `{"_tag":"MachineRemoved","name":"mini"}`},
-		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3.0}`},
+		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":true}`, `{"key":"k","op":"eq","value":true}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"bogus","value":true}`, ""},

@@ -83,7 +83,7 @@ func QueryPairs(query any) [][2]string {
 		case bool:
 			pairs = append(pairs, [2]string{key, strconv.FormatBool(v)})
 		case json.Number:
-			pairs = append(pairs, [2]string{key, sock.FormatNumber(string(v))})
+			pairs = append(pairs, [2]string{key, string(v)})
 		default:
 			pairs = append(pairs, [2]string{key, sock.JSON(v)})
 		}
