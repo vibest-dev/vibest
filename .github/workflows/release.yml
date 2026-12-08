@@ -536,10 +536,10 @@ jobs:
             expect 2 "vibestd takes no arguments; start it with vibest server start"
           done
           exit "$failed"
-      - name: Run install.sh in plain Alpine and expect the one line saying vibestd cannot start, naming apk add libstdc++ libgcc
+      - name: Run install.sh in Alpine with curl and without libstdc++, and expect the one line saying vibestd cannot start, naming apk add libstdc++ libgcc
         run: |
           set +e
-          said=$(docker run --rm -v "$RUNNER_TEMP/release/github:/release" -e VIBEST_DOWNLOAD_URL=file:///release alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh /release/install.sh 2>&1)
+          said=$(docker run --rm -v "$RUNNER_TEMP/release/github:/release" -e VIBEST_DOWNLOAD_URL=file:///release alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'apk add -q --no-cache curl >/dev/null && ! test -e /usr/lib/libstdc++.so.6 && sh /release/install.sh' 2>&1)
           status=$?
           set -e
           printf '%s\nexit status %s\n' "$said" "$status"
