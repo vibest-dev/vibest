@@ -105,6 +105,15 @@ export type Taken = typeof Taken.Type
 
 export const Accepted = Schema.Struct({ execution: Schema.Number })
 
+export const InboxSignal = Schema.Union([
+  Schema.Struct({ type: Schema.tag("wake") }),
+  Schema.Struct({ type: Schema.tag("interrupt") }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
+
+export type InboxSignal = typeof InboxSignal.Type
+
+export const InboxWaited = Schema.Struct({ ready: Schema.Boolean, interrupt: Schema.optionalKey(Schema.Literal(true)) })
+
 export type HarnessId = string
 
 export const addPluginHint =

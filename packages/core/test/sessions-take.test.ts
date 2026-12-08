@@ -93,13 +93,34 @@ describe.concurrent("an idle session takes its next batch", () => {
     "a wait answers ready at once for a takeable batch, holds while a claim is open, and gives up after 25 s",
     Effect.gen(function* () {
       const { inbox, entryId } = yield* entryAsked
-      assert.isTrue(yield* inbox.wait(entryId, undefined))
+      assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
       yield* inbox.take(entryId, undefined)
       const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
       yield* TestClock.adjust("24 seconds")
       assert.isUndefined(held.pollUnsafe())
       yield* TestClock.adjust("2 seconds")
-      assert.isFalse(yield* Fiber.join(held))
+      assert.isUndefined(yield* Fiber.join(held))
+    }),
+  )
+
+  test(
+    "a held wait answers interrupt while vibestd interrupts the session, a wait begun during the interrupt answers it at once, and a wait after it holds again",
+    Effect.gen(function* () {
+      const { inbox, entryId } = yield* entryAsked
+      yield* inbox.take(entryId, undefined)
+      const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
+      yield* TestClock.adjust("1 second")
+      assert.isUndefined(held.pollUnsafe())
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* inbox.interrupt(entryId)
+          assert.strictEqual(yield* Fiber.join(held), "interrupt")
+          assert.strictEqual(yield* inbox.wait(entryId, undefined), "interrupt")
+        }),
+      )
+      const after = yield* Effect.forkChild(inbox.wait(entryId, undefined))
+      yield* TestClock.adjust("26 seconds")
+      assert.isUndefined(yield* Fiber.join(after))
     }),
   )
 

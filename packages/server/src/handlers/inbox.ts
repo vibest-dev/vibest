@@ -25,7 +25,9 @@ export const InboxHandler = HttpApiBuilder.group(VibestApi, "server.inbox", (han
           const { sessionId } = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
 
-          return { ready: yield* inbox.wait(sessionId, processOf(reader(request.headers))) }
+          const waited = yield* inbox.wait(sessionId, processOf(reader(request.headers)))
+
+          return { ready: waited === "ready", ...(waited === "interrupt" && { interrupt: true as const }) }
         }),
       )
       .handle("inbox.subscribe", () => Effect.map(AgentCaller, ({ sessionId }) => inbox.stream(sessionId)))

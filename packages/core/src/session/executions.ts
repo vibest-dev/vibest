@@ -7,6 +7,7 @@ import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
+import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import {
   agentState,
@@ -62,6 +63,7 @@ export const make = Effect.gen(function* () {
   const harnesses = yield* Harnesses.Service
   const bus = yield* Bus.Service
   const { track } = yield* SessionLive.Service
+  const inbox = yield* Inbox.Service
 
   const reportedStatus = (id: string) =>
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
@@ -112,9 +114,14 @@ export const make = Effect.gen(function* () {
     terminal: Terminal,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
-    const keys = adapter?.interruptKeys
+    const interrupt = adapter?.interrupt
     const clearKeys = adapter?.clearKeys
-    const stop = keys === undefined ? Effect.void : h.send(terminal, { keys }).pipe(Effect.ignore)
+
+    const stop =
+      interrupt === undefined || interrupt === "integration"
+        ? Effect.void
+        : h.send(terminal, { keys: interrupt.keys }).pipe(Effect.ignore)
+
     const open = yield* sessionStore.openExecution(session.id)
 
     const ownInput =
@@ -129,6 +136,8 @@ export const make = Effect.gen(function* () {
         return state !== undefined && state !== "working" && state !== "blocked"
       }),
     )
+
+    if (interrupt === "integration") yield* inbox.interrupt(session.id)
 
     const stopped = yield* awaitEvent(
       stop.pipe(
@@ -162,7 +171,7 @@ export const make = Effect.gen(function* () {
         )
 
     return stopped
-  })
+  }, Effect.scoped)
 
   const prompt = Effect.fn("Executions.prompt")(function* (
     h: Runtime,
@@ -371,5 +380,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node],
+  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node, Inbox.node],
 })

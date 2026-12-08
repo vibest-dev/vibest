@@ -62,7 +62,7 @@ export const pi: Harness.HarnessDefinition = {
   binary: "pi",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   delivery: "pull",
   promptArgs: ["--"],
   ready: "integration",
