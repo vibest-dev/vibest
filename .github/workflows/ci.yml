@@ -92,7 +92,7 @@ jobs:
             awk '!/^#/ && NF { id = $1; kind = $3; $1 = $2 = $3 = ""; sub(/^ +/, "")
               print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
           } >> "$GITHUB_STEP_SUMMARY"
-      - run: tar -cf cli-build.tar packages/cli/dist packages/cli/harnesses
+      - run: tar -cf cli-build.tar packages/cli/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cli-build
