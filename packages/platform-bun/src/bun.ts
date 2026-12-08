@@ -317,12 +317,6 @@ const openLibc = () => {
 
 const LOCK_EX_NB = 2 | 4
 
-export const restoreNormalJitPolicy = Effect.sync(() => {
-  const unsafe = Bun.unsafe
-
-  if (Predicate.hasProperty(unsafe, "setJITPolicy") && Predicate.isFunction(unsafe.setJITPolicy)) unsafe.setJITPolicy(1)
-})
-
 const lockFailed = (file: string) => (cause: unknown) => new LockFailed({ file, message: messageOf(cause) })
 
 export const lock: Host["lock"] = (file) =>

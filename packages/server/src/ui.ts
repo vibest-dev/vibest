@@ -14,7 +14,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
-import { AdmissionLive, CallerGuardsLive } from "./gates.ts"
+import { AdmissionLive, CallerGuardsLive, RemoteCallsLive } from "./gates.ts"
 import * as Listing from "./listing.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
@@ -183,6 +183,7 @@ const uiLayer = Layer.unwrap(
       Layer.provide(UiCallerMiddlewareLive),
       Layer.provide(UiProtocolMiddlewareLive),
       Layer.provide(AdmissionLive),
+      Layer.provide(RemoteCallsLive),
       Layer.provide(schemaErrorLayer),
       Layer.merge(uiAuthLayer),
       Layer.merge(defectResponseLayer),

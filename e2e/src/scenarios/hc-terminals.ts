@@ -45,7 +45,7 @@ export default Plugin.define({
         integration: ${JSON.stringify(integration)},
         ownSessionId: false,
         systemPromptInPrompt: false,
-        interruptKeys: ["esc"],
+        interrupt: { keys: ["esc"] },
         delivery: "typed",
         ready: "runtime",
         promptArgs: ["--"],

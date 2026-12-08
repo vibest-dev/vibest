@@ -10,7 +10,13 @@ import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effe
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
-import { AdmissionLive, CallerGuardsLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
+import {
+  AdmissionLive,
+  CallerGuardsLive,
+  CallerMiddlewareLive,
+  ProtocolMiddlewareLive,
+  RemoteCallsLive,
+} from "./gates.ts"
 import { AgentHandler } from "./handlers/agent.ts"
 import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
@@ -89,6 +95,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(CallerMiddlewareLive),
   Layer.provide(AdmissionLive),
   Layer.provide(ProtocolMiddlewareLive),
+  Layer.provide(RemoteCallsLive),
   Layer.provide(schemaErrorLayer),
   Layer.merge(defectResponseLayer),
   Layer.merge(redactResponseLayer),

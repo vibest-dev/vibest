@@ -49,6 +49,13 @@ export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware
   },
 ) {}
 
+export class RemoteCallsMiddleware extends HttpApiMiddleware.Service<RemoteCallsMiddleware>()(
+  "vibest/RemoteCallsMiddleware",
+  {
+    error: [InvalidCaller, ProtocolRejected],
+  },
+) {}
+
 export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMiddleware>()(
   "vibest/AdmissionMiddleware",
   {

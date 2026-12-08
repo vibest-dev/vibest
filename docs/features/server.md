@@ -62,7 +62,7 @@ than the deadline.
 
 ## D12. Log file
 
-vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way every hour. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
+vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way before the first lines it writes after each hour; no line vibestd writes is lost or cut by a trim. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
 
 ## D13. Stopping the server
 
@@ -73,6 +73,15 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 ## D14. Request counts
 
 `vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
+
+## D15. Memory budget
+
+vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
+messages and archived cycle after cycle, its footprint stays under 100 MB (120 MB as read without a collection), and from the second cycle on its live
+objects and JavaScript heap stay level. The footprint is the memory vibestd itself dirtied: on macOS the physical
+footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
+Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
+calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.
 
 ## D16. Heap snapshot
 

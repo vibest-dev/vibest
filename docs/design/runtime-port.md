@@ -183,7 +183,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). A harness definition's `clearKeys` are sent in one case only: right after `interruptKeys`, once the
+  a retype). A harness definition's `clearKeys` are sent in one case only: right after the interrupt keys of a definition that interrupts by keys, once the
   interrupt took, when vibest typed that execution's input itself (vibestd remembers, in memory, the execution it
   opened with a launch prompt or typed a message or retype into; the harness echoing that text as a submitted prompt
   does not change it), because the harness may draw the cancelled prompt back into the box (grok does when the

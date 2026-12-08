@@ -105,6 +105,8 @@ const integration = (ctx: Context, sessionId: string) =>
       const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION")))
       const bound = yield* Ref.make<number | undefined>(undefined)
       const busy = yield* Ref.make(false)
+      const asked = yield* Ref.make<number | undefined>(undefined)
+      const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
 
       const claim = Effect.gen(function* () {
@@ -173,6 +175,25 @@ const integration = (ctx: Context, sessionId: string) =>
         }).pipe(Effect.ignore),
       )
 
+      const settle = Effect.gen(function* () {
+        const execution = yield* Ref.get(asked)
+        const session = yield* Ref.get(current)
+
+        if (execution === undefined || execution !== (yield* Ref.get(bound)) || session === undefined) return
+
+        if (execution === (yield* Ref.get(interrupted)) || !(yield* Ref.get(busy))) return
+        yield* Ref.set(interrupted, execution)
+        yield* Effect.tryPromise(() => ctx.session.interrupt({ sessionID: session })).pipe(Effect.ignore)
+      })
+
+      const bindAnswer = (exit: Exit.Exit<unknown, unknown>) =>
+        Effect.gen(function* () {
+          const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
+
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+          yield* settle
+        })
+
       const configuredModel = Effect.tryPromise(() =>
         ctx.model.default({ location: { directory: ctx.location.directory } }),
       ).pipe(
@@ -205,10 +226,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (Option.isSome(delivered)) {
             yield* Ref.set(bound, undefined)
-            const exit = yield* report("hook.prompt", { type: "accepted", ids: delivered.value.ids })
-            const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
-
-            if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+            yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", ids: delivered.value.ids }))
 
             return
           }
@@ -227,24 +245,26 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* Ref.set(busy, true)
             yield* pinLaunchModel(event.sessionID)
             yield* report("hook.prompt", { type: "accepted", execution: first })
+            yield* settle
 
             return
           }
 
           if (!(yield* Ref.getAndSet(busy, true))) yield* Ref.set(bound, undefined)
-          yield* report("hook.prompt", { type: "input", text: event.prompt.text })
+          yield* bindAnswer(yield* report("hook.prompt", { type: "input", text: event.prompt.text }))
         })
 
       const ended = (event: ExecutionEvent) =>
         Effect.gen(function* () {
           if (event.data.sessionID !== (yield* Ref.get(current))) return
 
-          if (!EXECUTION_ENDS.includes(event.type)) return yield* Ref.set(busy, true)
+          if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
 
           const messages = yield* Effect.tryPromise(() =>
             ctx.session.context({ sessionID: event.data.sessionID }),
           ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
 
+          if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
           const execution = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
           yield* report("hook.executionEnd", {
@@ -309,7 +329,13 @@ const integration = (ctx: Context, sessionId: string) =>
         (client) =>
           client["server.inbox"]
             ["inbox.subscribe"]()
-            .pipe(Effect.flatMap((stream) => Stream.runForEach(stream, () => takeNext))),
+            .pipe(
+              Effect.flatMap((stream) =>
+                Stream.runForEach(stream, (signal) =>
+                  signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.execution), settle) : takeNext,
+                ),
+              ),
+            ),
         { start: false },
       ).pipe(
         Effect.retry({

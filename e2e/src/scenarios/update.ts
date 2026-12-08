@@ -72,7 +72,7 @@ export const serve = (routes: Map<string, () => Response>) => {
 export const sha256 = async (file: string) =>
   new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
 
-const packThis = async (w: World, root: string) => {
+export const packThis = async (w: World, root: string) => {
   const files = path.join(root, "this-release")
   await copyCompiled(files)
   const tarball = path.join(root, archive)
@@ -600,7 +600,7 @@ const checks: ReadonlyArray<Check> = [
       expect(extracted.code === 0, `tar: ${out(extracted)}`)
       await fs.writeFile(
         path.join(unpacked, "libexec", "vibestd"),
-        "#!/bin/sh\necho 'vibestd: cannot open the catalog' >&2\nexit 1\n",
+        '#!/bin/sh\nif [ "$#" -gt 0 ]; then echo "vibestd takes no arguments" >&2; exit 2; fi\necho "vibestd: cannot open the catalog" >&2\nexit 1\n',
         { mode: 0o755 },
       )
       const broken = path.join(root, "broken", archive)

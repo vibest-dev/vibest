@@ -39,6 +39,7 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
           return yield* machines.reading(machine)
         }),
       )
+      .handle("machine.connect", ({ params: { name } }) => UserCaller.use(() => machines.connect(name)))
       .handle("machine.remove", ({ params: { name } }) => UserCaller.use(() => remote.remove(name)))
   }),
 )

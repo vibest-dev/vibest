@@ -115,7 +115,9 @@ const make = Effect.gen(function* () {
       return
     }
 
-    yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
+    const execution = yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
+
+    return execution === undefined ? undefined : { execution }
   })
 
   const ready = Effect.fn("Integration.ready")(function* (
