@@ -133,14 +133,8 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 }
 
-func TestProjectCloneStreamsSSEProgressAndHandlesCapabilityAndFailures(t *testing.T) {
+func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	h := newHarness(t, false)
-	noCap, requests := h.mockScript(t, []string{"project", "clone", "https://example.com/repo.git"}, ok200(pingWith("0.0.1", `"projectClone":false`)))
-	configWant(t, noCap, 1, "", "ProjectCloneFailed: this vibestd does not clone projects; run vibest update\n")
-	if len(requests) != 1 {
-		t.Fatalf("requests %+v", requests)
-	}
-
 	cloneServer := func(sse string) chan []testkit.Request {
 		return configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
 			if request.Route == "/api/daemon/ping" {

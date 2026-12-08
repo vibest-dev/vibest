@@ -127,7 +127,7 @@ func statusRun(m *Matches) int {
 		WriteStderrLine(notice)
 	}
 	var load any
-	if hasLoad, _ := member(member(ping, "capabilities"), "load").(bool); hasLoad {
+	if ping != nil {
 		if cwd, ok := currentDirectory(); ok {
 			load = fetchLoad(socket, cwd)
 		}

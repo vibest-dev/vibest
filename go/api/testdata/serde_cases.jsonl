@@ -85,9 +85,9 @@
 {"type":"DaemonPingResponse","input":"{\"version\":\"v\",\"unknown\":[1","want":"ERR EOF while parsing a list at line 1 column 27"}
 {"type":"DaemonPingResponse","input":"[\"v\"]","want":"ERR invalid type: string \"v\", expected f64 at line 1 column 4"}
 {"type":"DaemonPingResponse","input":"[1,\"v\"]","want":"OK"}
-{"type":"DaemonPingResponse","input":"[]","want":"ERR invalid length 1, expected struct DaemonPingResponse with 10 elements at line 1 column 2"}
+{"type":"DaemonPingResponse","input":"[]","want":"ERR invalid length 1, expected struct DaemonPingResponse with 12 elements at line 1 column 2"}
 {"type":"DaemonPingResponse","input":"[null,\"v\"]","want":"OK"}
-{"type":"DaemonPingResponse","input":"[1.5,\"v\",null,null,null,null,null,null,null,null,1]","want":"ERR trailing characters at line 1 column 50"}
+{"type":"DaemonPingResponse","input":"[1.5,\"v\",null,null,null,null,null,null,null,null,null,null,1]","want":"ERR trailing characters at line 1 column 60"}
 {"type":"DaemonPingResponse","input":"[1.5,\"v\",null,null,null,null,null,null,null,null]","want":"OK"}
 {"type":"DaemonPingResponse","input":"[1.5,\"v\",null,null,null,null,null,null,null,null,]","want":"ERR trailing comma at line 1 column 50"}
 {"type":"DaemonPingResponse","input":"\"str\"","want":"ERR invalid type: string \"str\", expected struct DaemonPingResponse at line 1 column 5"}

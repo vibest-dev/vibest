@@ -19,21 +19,16 @@ const HeaderRemoteProject = "vibest-remote-project"
 const HeaderRemoteBy = "vibest-remote-by"
 const HeaderRemoteByUser = "user"
 
-const CapabilityAgents = "agents"
 const CapabilityAutomation = "automation"
 const CapabilityCodemode = "codemode"
 const CapabilityEvents = "events"
 const CapabilityHarnessSetup = "harnessSetup"
 const CapabilityHttp = "http"
-const CapabilityLoad = "load"
 const CapabilityMcp = "mcp"
-const CapabilityProjectClone = "projectClone"
 const CapabilityProjects = "projects"
-const CapabilityRemoteWatch = "remoteWatch"
 const CapabilityRequests = "requests"
 const CapabilityStop = "stop"
 const CapabilityWatch = "watch"
-const CapabilityWorktrees = "worktrees"
 
 type Endpoint struct {
 	ID     string
@@ -4791,6 +4786,8 @@ type DaemonPingResponse struct {
 	Command      []string                         `json:"command,omitzero"`
 	StartedAt    *Float                           `json:"startedAt,omitzero"`
 	Capabilities map[string]bool                  `json:"capabilities,omitzero"`
+	Generation   *Float                           `json:"generation,omitzero"`
+	Remote       []string                         `json:"remote,omitzero"`
 }
 
 func (v DaemonPingResponse) MarshalJSON() ([]byte, error) {

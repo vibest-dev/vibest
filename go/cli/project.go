@@ -122,9 +122,6 @@ func projectClone(m *Matches) int {
 	}
 	payload := api.ProjectCloneRequest{Url: url, Directory: directory, Machine: machine}
 	return runVibest(func(client *api.Client, ping api.PingResult) (int, error) {
-		if !pingHasCapability(ping, api.CapabilityProjectClone) {
-			return 1, bridgeError("ProjectCloneFailed: this vibestd does not clone projects; run vibest update")
-		}
 		stream, err := client.PostSSE(api.EndpointProjectClone.Path, payload)
 		if err != nil {
 			return 1, err

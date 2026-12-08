@@ -42,8 +42,6 @@ func machineCommand() *Command {
 	}
 }
 
-const noLoadHere = "this vibestd cannot read machine load; run vibest server restart"
-
 func stripMachineNoteNulls(notes any) bool {
 	return stripEachNulls(notes, "plugin", "fix")
 }
@@ -123,14 +121,8 @@ func fetchMachineLoad(caller CallerContext, name string) machineLoad {
 	return classifyLoadResponse(response)
 }
 
-func enrichMachines(caller CallerContext, readsLoad bool, machines []*sock.Object) ([]any, error) {
+func enrichMachines(caller CallerContext, machines []*sock.Object) ([]any, error) {
 	out := make([]any, len(machines))
-	if !readsLoad {
-		for i, machine := range machines {
-			out[i] = machine.Set("loadError", noLoadHere)
-		}
-		return out, nil
-	}
 	names := make([]string, len(machines))
 	for i, machine := range machines {
 		name, _ := machine.Get("name")
@@ -161,8 +153,7 @@ func enrichMachines(caller CallerContext, readsLoad bool, machines []*sock.Objec
 }
 
 func listMachines(caller CallerContext) ([]any, error) {
-	ping, err := ensureServer(socketPath(), false)
-	if err != nil {
+	if _, err := ensureServer(socketPath(), false); err != nil {
 		return nil, err
 	}
 	body, err := requestAt(caller, "GET", "/api/machine")
@@ -180,7 +171,7 @@ func listMachines(caller CallerContext) ([]any, error) {
 			return nil, errors.New("InvalidResponse: unexpected machine payload")
 		}
 	}
-	return enrichMachines(caller, pingHasCapability(ping, api.CapabilityLoad), machines)
+	return enrichMachines(caller, machines)
 }
 
 func machineLs(m *Matches) int {

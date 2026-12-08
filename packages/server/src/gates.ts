@@ -23,6 +23,8 @@ import {
   PLUGIN_VERSION_HEADER,
   PROCESS_HEADER,
   PROJECT_HEADER,
+  GENERATION,
+  GENERATION_HEADER,
   PROTOCOL_HEADER,
   protocolMismatch,
   REMOTE_BY_HEADER,
@@ -134,6 +136,23 @@ export const noteOpen = (sessionStore: SessionStore.Interface, read: Read, sessi
 export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, version: string) =>
   Effect.gen(function* () {
     yield* noteIntegration(sessionStore, read)
+
+    if (read(CALLER_HEADER) === "remote") {
+      const generation = read(GENERATION_HEADER)
+
+      if (generation === String(GENERATION)) return undefined
+
+      return {
+        sent: generation ?? null,
+        mismatch: {
+          protocol: GENERATION,
+          version,
+          message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
+          action: "vibest update",
+        },
+      }
+    }
+
     const sent = read(PROTOCOL_HEADER)
 
     if (sent === String(PROTOCOL)) return undefined

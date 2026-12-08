@@ -179,9 +179,6 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		ui.WriteStderr(notice)
 	}
 	agentNamed := cmd.Agent != nil
-	if agentNamed && !pingHasCapability(ping, api.CapabilityAgents) {
-		return entryOutcome{}, errors.New(launchFailed("this vibestd does not take --agent; run vibest update"))
-	}
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	onboarded := false
 	if err != nil {

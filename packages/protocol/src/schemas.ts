@@ -72,6 +72,8 @@ export const PingResult = Schema.Struct({
   update: Schema.optional(UpdateStatus),
   ...ServerIdentity.fields,
   capabilities: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
+  generation: Schema.optional(Schema.Number),
+  remote: Schema.optional(Schema.Array(Schema.String)),
 })
 
 export type Ping = typeof PingResult.Type
