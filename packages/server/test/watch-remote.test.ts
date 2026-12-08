@@ -22,7 +22,7 @@ import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Effect, Layer, Predicate, Queue, Stream } from "effect"
+import { Deferred, Effect, Layer, Predicate, Queue, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
@@ -310,7 +310,31 @@ describe("Watch with remote machines", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("offline or hung remote machine never blocks local Watch Snapshot", () =>
+  it.effect("a connected remote machine whose Watch never answers does not block the local Snapshot", () =>
+    Effect.gen(function* () {
+      const net = new Net()
+      const a = yield* makeStack(net)
+      const asked = yield* Deferred.make<void>()
+
+      const remote = yield* fakeRemoteSocket({
+        protocol: PROTOCOL,
+        version: "0.0.2-dev",
+        remoteWatch: true,
+        watch: () => Stream.unwrap(Deferred.succeed(asked, undefined).pipe(Effect.as(Stream.never))),
+      })
+
+      net.route("hung-host", remote.socket)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: "hung-host" } }))
+      yield* Deferred.await(asked)
+
+      const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+      const snapshot = yield* watch.next(isSnapshot)
+
+      assert.strictEqual(snapshot.machines.find((m) => m.name === "hung-box")?.state, "connected")
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("an offline remote machine never blocks the local Watch Snapshot", () =>
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* makeStack(net)

@@ -73,6 +73,31 @@ describe("sends from sessions", () => {
     ),
   )
 
+  it.effect("a held send repeated with its request id is stored once, also after it was acked", () =>
+    memory(
+      Effect.gen(function* () {
+        const { db } = yield* setup
+        const remoteId = "11111111-1111-4111-8111-111111111111"
+        const request = "22222222-2222-4222-8222-222222222222"
+        yield* db.remote.noteRemote({ id: remoteId, name: "remote-b" })
+
+        yield* db.remote.holdSend({ remoteId, recipient: B, content: "first", request })
+        yield* db.remote.holdSend({ remoteId, recipient: B, content: "again", request })
+        assert.deepStrictEqual(
+          (yield* db.remote.heldFor(remoteId)).map((row) => row.content),
+          ["first"],
+        )
+
+        yield* db.remote.holdSend({ remoteId, recipient: B, content: "other", request: X })
+        assert.lengthOf(yield* db.remote.heldFor(remoteId), 2)
+
+        yield* db.remote.ackOutbox(remoteId, [request, X])
+        yield* db.remote.holdSend({ remoteId, recipient: B, content: "late", request })
+        assert.lengthOf(yield* db.remote.heldFor(remoteId), 0)
+      }),
+    ),
+  )
+
   it.effect("an outbound transfer id is not proof that the same id was received", () =>
     memory(
       Effect.gen(function* () {

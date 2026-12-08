@@ -261,5 +261,5 @@ if (failedLegs.length) {
 }
 
 console.log(
-  `\nverify: passed.${elsewhere ? ` Not run here, for another machine's verify to prove: ${elsewhere.split(",").join(" ")}.` : ""}`,
+  `\nverify: passed.${elsewhere ? ` Not run (left out with --elsewhere): ${elsewhere.split(",").join(" ")}.` : ""}`,
 )
