@@ -1,5 +1,13 @@
 package cli
 
+import (
+	"strings"
+	"time"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
+)
+
 func projectCommand() *Command {
 	return &Command{
 		Name:                "project",
@@ -64,26 +72,159 @@ func projectCommand() *Command {
 	}
 }
 
+const projectCreateTimeout = 300 * time.Second
+
+func projectLs(m *Matches) int {
+	if refusedToAgent("project ls") {
+		return 1
+	}
+	route := "/api/project/list?all=false"
+	if m.Flag("all") {
+		route = "/api/project/list?all=true"
+	}
+	return executeGetJSONLine(route, expectArray)
+}
+
 func projectCreate(m *Matches) int {
-	return notPorted(m)
+	if refusedToAgent("project create") {
+		return 1
+	}
+	directory, _ := m.Value("directory")
+	payload := api.ProjectCreateRequest{Directory: directory, From: m.Values("from")}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var created api.ProjectCreateResponse
+		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
+			return 1, err
+		}
+		for _, folder := range created.Folders {
+			if len(folder.Uncommitted) == 0 {
+				continue
+			}
+			lines := make([]string, len(folder.Uncommitted))
+			for i, line := range folder.Uncommitted {
+				lines[i] = "  " + line
+			}
+			WriteStderrLine("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
+		}
+		return printJSON(created)
+	})
 }
 
 func projectClone(m *Matches) int {
-	return notPorted(m)
+	url, _ := m.Value("url")
+	machine := m.Optional("machine")
+	directory := m.Optional("dir")
+	if directory != nil && machine == nil {
+		resolved, ok := resolveFromCwd(*directory)
+		if !ok {
+			WriteStderrLine(noCurrentDir)
+			return 1
+		}
+		directory = &resolved
+	}
+	payload := api.ProjectCloneRequest{Url: url, Directory: directory, Machine: machine}
+	return runVibest(func(client *api.Client, ping api.PingResult) (int, error) {
+		if !pingHasCapability(ping, api.CapabilityProjectClone) {
+			return 1, bridgeError("ProjectCloneFailed: this vibestd does not clone projects; run vibest update")
+		}
+		stream, err := client.PostSSE(api.EndpointProjectClone.Path, payload)
+		if err != nil {
+			return 1, err
+		}
+		defer stream.Close()
+		var last *api.ProjectCloneStep
+		for {
+			var step api.ProjectCloneStep
+			more, err := stream.Next(&step)
+			if err != nil {
+				return 1, err
+			}
+			if !more {
+				break
+			}
+			if step.Progress != nil {
+				WriteStderrLine(step.Progress.Progress)
+			}
+			last = &step
+		}
+		if last == nil || last.ProjectId == nil {
+			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
+		}
+		return printJSON(cloneOutput(last.ProjectId.ProjectId, last.ProjectId.Directory, machine))
+	})
+}
+
+func cloneOutput(projectID, directory string, machine *string) *sock.Object {
+	out := sock.NewObject().Set("projectId", projectID).Set("directory", directory)
+	if machine != nil {
+		out.Set("machine", *machine)
+	}
+	return out
 }
 
 func projectAdd(m *Matches) int {
-	return notPorted(m)
+	if refusedToAgent("project add") {
+		return 1
+	}
+	directory, _ := m.Value("directory")
+	root, ok := resolveFromCwd(directory)
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	return runVibestWithHeaders(api.CLIHeaders(root), true, func(client *api.Client, _ api.PingResult) (int, error) {
+		var opened api.ProjectOpenResponse
+		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{}, &opened); err != nil {
+			return 1, err
+		}
+		return printJSON(opened)
+	})
 }
 
 func projectMove(m *Matches) int {
-	return notPorted(m)
+	if refusedToAgent("project move") {
+		return 1
+	}
+	old, _ := m.Value("old_directory")
+	from, ok := resolveFromCwd(old)
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var moved api.ProjectMoveResponse
+		if err := client.PostJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from}, &moved); err != nil {
+			return 1, err
+		}
+		for _, command := range moved.Manual {
+			WriteStderrLine("a worktree of yours still names the old place; to repair it, run: " + command)
+		}
+		return printJSON(moved)
+	})
 }
 
 func projectArchive(m *Matches) int {
-	return notPorted(m)
-}
-
-func projectLs(m *Matches) int {
-	return notPorted(m)
+	if refusedToAgent("project archive") {
+		return 1
+	}
+	project, _ := m.Value("project")
+	if !isProjectPrefix(project) {
+		resolved, ok := resolveFromCwd(project)
+		if !ok {
+			WriteStderrLine(noCurrentDir)
+			return 1
+		}
+		project = resolved
+	}
+	payload := api.ProjectArchiveRequest{Project: project, Force: new(m.Flag("force"))}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var archived api.ProjectArchiveResponse
+		if err := client.PostJSON(api.EndpointProjectArchive.Path, payload, &archived); err != nil {
+			return 1, err
+		}
+		for _, worktree := range archived.KeptWorktrees {
+			WriteStderrLine("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
+		}
+		return printJSON(archived)
+	})
 }

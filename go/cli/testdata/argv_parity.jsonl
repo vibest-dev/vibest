@@ -149,7 +149,7 @@
 {"test":"renders_root_and_subcommand_help_with_and_without_color","argv":["ls","--help"],"code":0,"stdout":{"usage":"vibest ls"},"stderr":"","requests":[]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["--version"],"code":0,"stdout":"vibest v$VERSION\n","stderr":"","requests":[]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["-v"],"code":0,"stdout":"vibest v$VERSION\n","stderr":"","requests":[]}
-{"test":"classify_dispatches_fast_paths_and_guardrails","argv":["connect"],"code":0,"stdout":"VBHTTP01","stderr":"","requests":[]}
+{"test":"classify_dispatches_fast_paths_and_guardrails","argv":["connect"],"code":0,"stdout":"VBHTTP01","stderr":"","requests":[["","",""]]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["harness","hook","/api/hook/ready","vibest-harness: pi"],"code":0,"stdout":"{\"ok\":true}","stderr":"","requests":[["POST","/api/hook/ready",""]]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["result","ses_1"],"code":0,"stdout":"{\"title\":\"Build\",\"id\":\"ses_1\",\"agent\":\"general\",\"status\":\"idle\",\"task\":\"do it\",\"reply\":\"done\",\"harness\":\"pi\",\"machine\":null}\n","stderr":"","requests":[["GET","/api/session/ses_1",""]]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["peek","ses_1","-n","25"],"code":0,"stdout":"line one\nline two\n","stderr":"terminal here: pane=p1 runtime=herdr\nnot shown here: tab 2\n","requests":[["GET","/api/session/ses_1/peek?lines=25",""]]}

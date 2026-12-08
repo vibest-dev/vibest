@@ -1,5 +1,14 @@
 package cli
 
+import (
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
+)
+
 func machineCommand() *Command {
 	return &Command{
 		Name:                "machine",
@@ -35,14 +44,233 @@ func machineCommand() *Command {
 	}
 }
 
-func machineAdd(m *Matches) int {
-	return notPorted(m)
+const noLoadHere = "this vibestd cannot read machine load; run vibest server restart"
+
+func stripMachineNoteNulls(notes any) bool {
+	return stripEachNulls(notes, "plugin", "fix")
+}
+
+func stripEachNulls(items any, keys ...string) bool {
+	list, ok := items.([]any)
+	if !ok {
+		return true
+	}
+	for _, item := range list {
+		entry, ok := item.(*sock.Object)
+		if !ok {
+			return false
+		}
+		stripNullFields(entry, keys...)
+	}
+	return true
+}
+
+func transformMachineInfo(value any) (*sock.Object, bool) {
+	machine, ok := value.(*sock.Object)
+	if !ok {
+		return nil, false
+	}
+	stripNullFields(machine, "reason", "vibestd", "version", "kind", "runtimes", "runtimesAt", "notes")
+	runtimes, _ := machine.Get("runtimes")
+	if list, ok := runtimes.([]any); ok {
+		for _, item := range list {
+			runtime, ok := item.(*sock.Object)
+			if !ok {
+				return nil, false
+			}
+			stripNullFields(runtime, "reason")
+			if here, ok := runtime.Get("here"); ok {
+				if here, ok := here.(*sock.Object); ok {
+					stripNullFields(here, "as", "note")
+				}
+			}
+		}
+	}
+	notes, _ := machine.Get("notes")
+	if !stripMachineNoteNulls(notes) {
+		return nil, false
+	}
+	return machine, true
+}
+
+type machineLoad struct {
+	load  any
+	err   string
+	fatal string
+}
+
+func classifyLoadResponse(response *sock.Response) machineLoad {
+	if response.IsSuccess() {
+		value, err := sock.ParseJSON(response.Body)
+		if _, ok := value.(*sock.Object); err == nil && ok {
+			return machineLoad{load: value}
+		}
+		return machineLoad{err: "malformed load response"}
+	}
+	failure := api.ApiErrorFromResponse(response.Status, response.Body)
+	switch {
+	case failure.IsProtocolRejected():
+		return machineLoad{fatal: apiErrorLine(failure)}
+	case failure.Kind == api.ErrTagged:
+		return machineLoad{err: failure.Tagged.Message}
+	}
+	return machineLoad{err: fmt.Sprintf("HTTP %d", response.Status)}
+}
+
+func fetchMachineLoad(caller CallerContext, name string) machineLoad {
+	response, err := socketRequest(caller, "GET", buildQuery("/api/machine/load", queryParam{"machine", &name}))
+	if err != nil {
+		return machineLoad{err: err.Error()}
+	}
+	return classifyLoadResponse(response)
+}
+
+func enrichMachines(caller CallerContext, readsLoad bool, machines []*sock.Object) ([]any, error) {
+	out := make([]any, len(machines))
+	if !readsLoad {
+		for i, machine := range machines {
+			out[i] = machine.Set("loadError", noLoadHere)
+		}
+		return out, nil
+	}
+	names := make([]string, len(machines))
+	for i, machine := range machines {
+		name, _ := machine.Get("name")
+		text, ok := name.(string)
+		if !ok {
+			return nil, errors.New("InvalidResponse: machine entry missing name")
+		}
+		names[i] = text
+	}
+	loads := make([]machineLoad, len(machines))
+	var wait sync.WaitGroup
+	for i, name := range names {
+		wait.Go(func() { loads[i] = fetchMachineLoad(caller, name) })
+	}
+	wait.Wait()
+	for i, machine := range machines {
+		switch result := loads[i]; {
+		case result.fatal != "":
+			return nil, errors.New(result.fatal)
+		case result.load != nil:
+			machine.Set("load", result.load)
+		default:
+			machine.Set("loadError", result.err)
+		}
+		out[i] = machine
+	}
+	return out, nil
+}
+
+func listMachines(caller CallerContext) ([]any, error) {
+	ping, err := ensureServer(socketPath(), false)
+	if err != nil {
+		return nil, err
+	}
+	body, err := requestAt(caller, "GET", "/api/machine")
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := sock.ParseJSON(body)
+	items, ok := parsed.([]any)
+	if err != nil || !ok {
+		return nil, errors.New("InvalidResponse: malformed machine list")
+	}
+	machines := make([]*sock.Object, len(items))
+	for i, item := range items {
+		if machines[i], ok = transformMachineInfo(item); !ok {
+			return nil, errors.New("InvalidResponse: unexpected machine payload")
+		}
+	}
+	return enrichMachines(caller, pingHasCapability(ping, api.CapabilityLoad), machines)
 }
 
 func machineLs(m *Matches) int {
-	return notPorted(m)
+	if refusedToAgent("machine ls") {
+		return 1
+	}
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	machines, err := listMachines(caller)
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	writeJSONLine(machines)
+	return 0
+}
+
+func formatRemoveResponse(name string, value any) (any, bool) {
+	response, ok := value.(*sock.Object)
+	if !ok {
+		return nil, false
+	}
+	notes, _ := response.Remove("notes")
+	list, ok := notes.([]any)
+	if !ok || !stripMachineNoteNulls(list) {
+		return nil, false
+	}
+	return sock.NewObject().Set("removed", name).Set("notes", list), true
 }
 
 func machineRemove(m *Matches) int {
-	return notPorted(m)
+	if refusedToAgent("machine remove") {
+		return 1
+	}
+	name, _ := m.Value("name")
+	if name == "" {
+		WriteStderrLine("InvalidInput: machine name must not be empty")
+		return 1
+	}
+	return executeJSON("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil, func(value any) bool {
+		formatted, ok := formatRemoveResponse(name, value)
+		return ok && writeJSONLine(formatted)
+	})
+}
+
+func machineAddedLine(added api.MachineAddResponse) string {
+	prefix := []rune(added.Id)
+	if len(prefix) > 8 {
+		prefix = prefix[:8]
+	}
+	return "added " + added.Name + ": vibestd " + added.Vibestd + " (" + string(prefix) + "), vibest " + added.Version + "; connected"
+}
+
+func machineNoteLine(note api.MachineAddResponseNotesItem) string {
+	line := "note"
+	if note.Plugin != nil {
+		line += " (" + *note.Plugin + ")"
+	}
+	line += ": " + note.Message
+	if note.Fix != nil {
+		line += "; fix: " + *note.Fix
+	}
+	return line
+}
+
+func machineAdd(m *Matches) int {
+	if refusedToAgent("machine add") {
+		return 1
+	}
+	name, _ := m.Value("name")
+	if name == "" {
+		WriteStderrLine("InvalidInput: machine name must not be empty")
+		return 1
+	}
+	target, _ := m.Value("target")
+	payload := api.MachineAddRequest{Name: name, Target: target}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var added api.MachineAddResponse
+		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
+			return 1, err
+		}
+		WriteStdoutLine(machineAddedLine(added))
+		for _, note := range added.Notes {
+			WriteStdoutLine(machineNoteLine(note))
+		}
+		return 0, nil
+	})
 }

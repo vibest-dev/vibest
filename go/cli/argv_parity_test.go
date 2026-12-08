@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -19,72 +20,7 @@ import (
 
 const parityFixture = "testdata/argv_parity.jsonl"
 
-var unportedHandlers = map[string]bool{
-	"":                    true,
-	"agent ls":            true,
-	"archive":             true,
-	"attention ls":        true,
-	"attention open":      true,
-	"attention reply":     true,
-	"attention resolve":   true,
-	"auth list":           true,
-	"automation create":   true,
-	"automation get":      true,
-	"automation ls":       true,
-	"automation pause":    true,
-	"automation remove":   true,
-	"automation resume":   true,
-	"automation run-now":  true,
-	"automation update":   true,
-	"connect":             true,
-	"daemon --foreground": true,
-	"doctor":              true,
-	"handoff":             true,
-	"harness ls":          true,
-	"harness models":      true,
-	"harness setup":       true,
-	"interrupt":           true,
-	"issue create":        true,
-	"issue get":           true,
-	"issue ls":            true,
-	"issue update":        true,
-	"ls":                  true,
-	"machine add":         true,
-	"machine ls":          true,
-	"machine remove":      true,
-	"mcp add":             true,
-	"mcp call":            true,
-	"mcp exec":            true,
-	"mcp ls":              true,
-	"mcp read":            true,
-	"mcp remove":          true,
-	"mcp search":          true,
-	"onboard":             true,
-	"peek":                true,
-	"project add":         true,
-	"project archive":     true,
-	"project clone":       true,
-	"project create":      true,
-	"project ls":          true,
-	"project move":        true,
-	"result":              true,
-	"run":                 true,
-	"secret get":          true,
-	"secret list":         true,
-	"secret read":         true,
-	"secret rm":           true,
-	"secret set":          true,
-	"secret write":        true,
-	"send":                true,
-	"server status":       true,
-	"server stop":         true,
-	"session link":        true,
-	"session unlink":      true,
-	"skill get":           true,
-	"skill ls":            true,
-	"status":              true,
-	"stop":                true,
-}
+var unportedHandlers = map[string]bool{}
 
 func routedHandler(argv []string) (string, bool) {
 	switch {
@@ -425,13 +361,27 @@ func decodeJSON(raw []byte) any {
 	return value
 }
 
+func requestSet(c *parityCase, requests any) any {
+	list, ok := requests.([]any)
+	if !ok || len(c.Argv) == 0 || c.Argv[0] != "doctor" {
+		return requests
+	}
+	keyed := make([]string, len(list))
+	for i, request := range list {
+		encoded, _ := json.Marshal(request)
+		keyed[i] = string(encoded)
+	}
+	sort.Strings(keyed)
+	return keyed
+}
+
 func parityDifferences(c *parityCase, got parityResult) []string {
 	var out []string
 	if c.Code == nil || *c.Code != got.code {
 		out = append(out, fmt.Sprintf("code: want %s got %d", codeText(c.Code), got.code))
 	}
 	actual, _ := json.Marshal(got.requests)
-	if !reflect.DeepEqual(decodeJSON(c.Reqs), decodeJSON(actual)) {
+	if !reflect.DeepEqual(requestSet(c, decodeJSON(c.Reqs)), requestSet(c, decodeJSON(actual))) {
 		out = append(out, fmt.Sprintf("requests: want %s got %s", c.Reqs, actual))
 	}
 	streams := []string{got.stdout, got.stderr}

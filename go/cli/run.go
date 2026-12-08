@@ -1,8 +1,15 @@
 package cli
 
 import (
+	"encoding/base64"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 func runCommand() *Command {
@@ -33,8 +40,164 @@ func runCommand() *Command {
 	}
 }
 
+const (
+	fileCap          = 10 * 1024 * 1024
+	noCallingSession = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal"
+)
+
 func runRun(m *Matches) int {
-	return notPorted(m)
+	if _, ok := sock.AgentSessionFromEnv(); !ok {
+		WriteStderrLine(noCallingSession)
+		return 1
+	}
+	words := m.Values("words")
+	prompt, ok := readTextInput(words[len(words)-1], "prompt")
+	if !ok {
+		return 1
+	}
+	cwd, err := syscall.Getwd()
+	if err != nil {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	attachments, err := readAttachments(cwd, m.Values("files"))
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	callerEnv := map[string]string{}
+	for _, entry := range os.Environ() {
+		key, value, _ := strings.Cut(entry, "=")
+		callerEnv[key] = value
+	}
+	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (api.SessionRunResponse, error) {
+		return attemptRun(client, m, prompt, attachments, requestID, callerEnv)
+	})
+	if !ok {
+		return 1
+	}
+	return writeSerializedJSON(runOutput(ran))
+}
+
+func readAttachments(cwd string, files []string) ([]api.SessionRunRequestFilesItem, error) {
+	out := make([]api.SessionRunRequestFilesItem, 0, len(files))
+	for _, file := range files {
+		resolved := resolveLexicalPath(cwd, file)
+		info, err := os.Stat(resolved)
+		if err != nil {
+			return nil, errors.New("FileInput: cannot read --file " + file + ": " + sock.OSErrorText(err))
+		}
+		if !info.Mode().IsRegular() {
+			return nil, errors.New("FileInput: --file " + file + " is not a regular file")
+		}
+		if info.Size() > fileCap {
+			return nil, errors.New("FileInput: --file " + file + " is larger than 10 MiB")
+		}
+		data, err := os.ReadFile(resolved)
+		if err != nil {
+			return nil, errors.New("FileInput: cannot read --file " + file + ": " + sock.OSErrorText(err))
+		}
+		out = append(out, api.SessionRunRequestFilesItem{Name: lossyString([]byte(filepath.Base(resolved))), Content: base64.StdEncoding.EncodeToString(data)})
+	}
+	return out, nil
+}
+
+func isSingleWord(text string) bool {
+	return text != "" && !strings.ContainsFunc(text, isJSWhitespace)
+}
+
+func runEnv(raws []string) map[string]string {
+	if len(raws) == 0 {
+		return nil
+	}
+	env := map[string]string{}
+	for _, raw := range raws {
+		key, value, _ := strings.Cut(raw, "=")
+		env[key] = value
+	}
+	return env
+}
+
+func sessionRefs[T any](ids []string, item func(string) T) []T {
+	var out []T
+	for _, id := range ids {
+		out = append(out, item(id))
+	}
+	return out
+}
+
+func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) api.SessionRunRequest {
+	request := api.SessionRunRequest{
+		Name:           m.Optional("title"),
+		Prompt:         prompt,
+		Provider:       m.Optional("provider"),
+		Model:          m.Optional("model"),
+		Env:            runEnv(m.Values("envs")),
+		Agent:          m.Optional("agent"),
+		CallerEnv:      callerEnv,
+		RuntimeSession: m.Optional("session"),
+		Worktree:       m.Optional("worktree"),
+		Split:          m.Optional("split"),
+		Runtime:        m.Optional("runtime"),
+		Request:        optional(requestID),
+		Machine:        m.Optional("machine"),
+		Project:        m.Optional("project"),
+		Issue:          m.Optional("issue"),
+		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunRequestFromItem {
+			return api.SessionRunRequestFromItem{Id: id}
+		}),
+		To: sessionRefs(m.Values("to"), func(id string) api.SessionRunRequestToItem {
+			return api.SessionRunRequestToItem{Id: id}
+		}),
+		With: sessionRefs(m.Values("with"), func(id string) api.SessionRunRequestWithItem {
+			return api.SessionRunRequestWithItem{Id: id}
+		}),
+	}
+	if words := m.Values("words"); len(words) == 2 {
+		request.Harness = &words[0]
+	}
+	if len(files) > 0 {
+		request.Files = files
+	}
+	return request
+}
+
+func runOutput(ran api.SessionRunResponse) *sock.Object {
+	out := sock.NewObject().Set("id", ran.Id)
+	if ran.Machine != nil {
+		out.Set("machine", *ran.Machine)
+	}
+	var notes []any
+	for _, note := range ran.Notes {
+		notes = append(notes, note.Message)
+	}
+	if len(notes) > 0 {
+		out.Set("notes", notes)
+	}
+	return out
+}
+
+func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {
+	var ran api.SessionRunResponse
+	if len(m.Values("words")) < 2 && isSingleWord(prompt) {
+		var choices api.HarnessListResponse
+		if err := client.GetJSON(api.EndpointHarnessList.Path, &choices); err != nil {
+			return ran, err
+		}
+		for _, choice := range choices.Data {
+			if choice.Id == prompt {
+				return ran, validationError("EmptyInput: the prompt is missing: " + prompt + " is a harness; give the prompt after it")
+			}
+		}
+	}
+	payload := buildRunRequest(m, prompt, attachments, requestID, callerEnv)
+	err := client.WithoutTimeout().PostJSON(api.EndpointSessionRun.Path, payload, &ran)
+	return ran, err
 }
 
 func parseEnv(raw string) error {

@@ -1,13 +1,18 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/connect"
 	"github.com/vibest-dev/vibest/go/hook"
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 func connectCommand() *Command {
@@ -41,12 +46,59 @@ func Main(args []string) int {
 	return Run(args)
 }
 
+func currentExeError(err error) string {
+	return "vibest: could not locate current executable: " + sock.OSErrorText(err)
+}
+
 func execVibestd() int {
-	return notPortedText("daemon --foreground")
+	selfExe, err := api.CanonicalCurrentExe()
+	if err != nil {
+		WriteStderrLine(currentExeError(err))
+		return 127
+	}
+	override, _ := api.VibestdExecOverride()
+	target, err := api.ResolveVibestdExecFrom(selfExe, override)
+	if err != nil {
+		WriteStderrLine("vibest: " + err.Error())
+		return 127
+	}
+	env := os.Environ()
+	if os.Getenv("VIBEST_CLI") == "" {
+		env = append(env, "VIBEST_CLI="+selfExe)
+	}
+	err = syscall.Exec(target, []string{selfExe}, env)
+	WriteStderrLine("vibest: failed to exec " + target + ": " + sock.OSErrorText(err))
+	if errors.Is(err, syscall.ENOENT) {
+		return 127
+	}
+	return 126
 }
 
 func runConnect() int {
-	return notPortedText("connect")
+	if refusedToAgent("connect") {
+		return 1
+	}
+	err := connect.Run(os.Stdin, os.Stdout)
+	var connectErr *connect.Error
+	if errors.As(err, &connectErr) && connectErr.Kind == connect.ServerUnavailable {
+		err = startThenConnect()
+	}
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	return 0
+}
+
+func startThenConnect() error {
+	options, err := api.ServerOptionsFromEnv()
+	if err != nil {
+		return err
+	}
+	if _, err := api.EnsureServer(options); err != nil {
+		return err
+	}
+	return connect.Run(os.Stdin, os.Stdout)
 }
 
 func runHarnessHook(tail []string) int {

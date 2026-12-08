@@ -1,10 +1,15 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 var groups = map[string][2]string{
@@ -159,6 +164,369 @@ func graft(parent *Command, path []string, leaf *Command) {
 	graft(group, path[1:], leaf)
 }
 
+type endpointRequest struct {
+	method string
+	path   string
+	query  string
+	body   *sock.Object
+}
+
+type callAnswer struct {
+	value   any
+	present bool
+}
+
+func paramValue(param Param, m *Matches) (any, bool, bool) {
+	switch {
+	case param.Kind == KindBool:
+		return true, m.Flag(param.Field), true
+	case param.Kind == KindInt:
+		number, ok := m.Int(param.Field)
+		return json.Number(strconv.FormatInt(number, 10)), ok, true
+	case param.List:
+		raws := m.Values(param.Field)
+		if len(raws) == 0 {
+			return nil, false, true
+		}
+		items := make([]any, len(raws))
+		for i, raw := range raws {
+			item, ok := textValue(param, raw)
+			if !ok {
+				return nil, false, false
+			}
+			items[i] = item
+		}
+		return items, true, true
+	}
+	raw, present := m.Value(param.Field)
+	if !present {
+		return nil, false, true
+	}
+	value, ok := textValue(param, raw)
+	return value, true, ok
+}
+
+func textValue(param Param, raw string) (any, bool) {
+	if param.Stdin {
+		return readTextInput(raw, param.Name)
+	}
+	return raw, true
+}
+
+func queryText(value any) string {
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return sock.JSON(value)
+}
+
+func buildRequest(endpoint *Endpoint, m *Matches) (endpointRequest, bool) {
+	request := endpointRequest{method: endpoint.Method, path: endpoint.Path}
+	if endpoint.HasBody {
+		request.body = sock.NewObject()
+	}
+	for _, param := range endpoint.Params {
+		value, present, ok := paramValue(param, m)
+		if !ok {
+			return request, false
+		}
+		if !present && param.Default != nil {
+			value, _ = sock.ParseJSON([]byte(*param.Default))
+			present = true
+		}
+		if !present {
+			continue
+		}
+		switch param.Place {
+		case PlacePath:
+			request.path = strings.ReplaceAll(request.path, "{"+param.Field+"}", sock.EncodeURIComponent(queryText(value)))
+		case PlaceQuery:
+			items, isList := value.([]any)
+			if !isList {
+				items = []any{value}
+			}
+			for _, item := range items {
+				if request.query == "" {
+					request.query = "?"
+				} else {
+					request.query += "&"
+				}
+				request.query += param.Field + "=" + sock.EncodeURIComponent(queryText(item))
+			}
+		case PlaceBody:
+			if request.body != nil {
+				request.body.Set(param.Field, value)
+			}
+		}
+	}
+	return request, true
+}
+
+func ordered(order []string, body *sock.Object) *sock.Object {
+	out := sock.NewObject()
+	for _, field := range order {
+		if value, ok := body.Get(field); ok {
+			out.Set(field, value)
+		}
+	}
+	return out
+}
+
+func (r endpointRequest) orderedBody(endpoint *Endpoint, requestID string) any {
+	if r.body == nil {
+		return nil
+	}
+	body := ordered(r.body.Keys(), r.body)
+	if requestID != "" {
+		body.Set("request", requestID)
+	}
+	return ordered(endpoint.Body, body)
+}
+
+func send(client *api.Client, endpoint *Endpoint, request endpointRequest, requestID string) (callAnswer, error) {
+	value, present, err := client.Call(request.method, request.path+request.query, nil, request.orderedBody(endpoint, requestID))
+	return callAnswer{value, present}, err
+}
+
+func queued(path string, value any) (any, error) {
+	var sent api.SessionSendResponse
+	if err := json.Unmarshal([]byte(sock.JSON(value)), &sent); err != nil {
+		return nil, errors.New("failed to decode JSON response for " + path + ": " + err.Error())
+	}
+	out := sock.NewObject().Set("id", sent.Id)
+	if sent.Machine != nil {
+		out.Set("machine", *sent.Machine)
+	}
+	out.Set("queued", true)
+	var notes []any
+	for _, note := range sent.Notes {
+		notes = append(notes, note.Message)
+	}
+	if len(notes) > 0 {
+		out.Set("notes", notes)
+	}
+	return out, nil
+}
+
+func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
+	if endpoint.Preflight || endpoint.Output == OutputQueued {
+		return "failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
+	}
+	return malformedResponse
+}
+
+func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got callAnswer) int {
+	if endpoint.Output == OutputRemoved {
+		var id any
+		for _, param := range endpoint.Params {
+			if param.Place == PlacePath {
+				if value, ok := m.Value(param.Field); ok {
+					id = value
+				}
+				break
+			}
+		}
+		writeJSONLine(sock.NewObject().Set("removed", id))
+		return 0
+	}
+	if !got.present {
+		WriteStderrLine(emptyAnswer(endpoint, request))
+		return 1
+	}
+	value, ok := got.value, true
+	switch endpoint.Output {
+	case OutputArray:
+		_, ok = value.([]any)
+	case OutputObject:
+		_, ok = value.(*sock.Object)
+	case OutputTitled:
+		value, ok = titled(value)
+	case OutputSessions:
+		value, ok = titleSessions(value)
+	case OutputQueued:
+		shaped, err := queued(request.path, value)
+		if err != nil {
+			WriteStderrLine(err.Error())
+			return 1
+		}
+		value = shaped
+	case OutputTerminal:
+		return printTerminal(value)
+	}
+	if !ok {
+		WriteStderrLine(unexpectedPayload)
+		return 1
+	}
+	writeJSONLine(value)
+	return 0
+}
+
+func titled(value any) (any, bool) {
+	fields, ok := value.(*sock.Object)
+	if !ok {
+		return nil, false
+	}
+	name, ok := fields.Get("name")
+	if !ok {
+		return nil, false
+	}
+	out := sock.NewObject().Set("title", name)
+	for _, key := range fields.Keys() {
+		if key != "name" {
+			field, _ := fields.Get(key)
+			out.Set(key, field)
+		}
+	}
+	return out, true
+}
+
+func titleSessions(value any) (any, bool) {
+	object, ok := value.(*sock.Object)
+	if !ok {
+		return nil, false
+	}
+	raw, _ := object.Get("sessions")
+	sessions, ok := raw.([]any)
+	if !ok {
+		return nil, false
+	}
+	renamed := make([]any, len(sessions))
+	for i, session := range sessions {
+		if renamed[i], ok = titled(session); !ok {
+			return nil, false
+		}
+	}
+	object.Set("sessions", renamed)
+	return object, true
+}
+
+func terminalTarget(target *sock.Object) string {
+	keys := slices.Clone(target.Keys())
+	slices.Sort(keys)
+	if len(keys) == 1 {
+		value, _ := target.Get(keys[0])
+		return value.(string)
+	}
+	parts := make([]string, len(keys))
+	for i, key := range keys {
+		value, _ := target.Get(key)
+		parts[i] = key + "=" + value.(string)
+	}
+	return strings.Join(parts, " ")
+}
+
+func printTerminal(value any) int {
+	notes, text, ok := terminalLines(value)
+	if !ok {
+		WriteStderrLine(unexpectedPayload)
+		return 1
+	}
+	for _, note := range notes {
+		WriteStderrLine(note)
+	}
+	WriteStdoutLine(text)
+	return 0
+}
+
+func member(value any, key string) any {
+	object, _ := value.(*sock.Object)
+	got, _ := object.Get(key)
+	return got
+}
+
+func terminalLines(value any) ([]string, string, bool) {
+	if _, ok := value.(*sock.Object); !ok {
+		return nil, "", false
+	}
+	text, ok := member(value, "text").(string)
+	if !ok {
+		return nil, "", false
+	}
+	var notes []string
+	if terminal := member(value, "terminal"); terminal != nil {
+		if _, ok := terminal.(*sock.Object); !ok {
+			return nil, "", false
+		}
+		if member(terminal, "machine") == nil {
+			target, ok := member(terminal, "target").(*sock.Object)
+			if !ok {
+				return nil, "", false
+			}
+			for _, key := range target.Keys() {
+				if item, _ := target.Get(key); !isString(item) {
+					return nil, "", false
+				}
+			}
+			if target.Len() > 0 {
+				notes = append(notes, "terminal here: "+terminalTarget(target))
+			}
+		}
+	}
+	if view := member(value, "view"); view != nil {
+		shown, ok := view.(string)
+		if !ok {
+			return nil, "", false
+		}
+		notes = append(notes, "not shown here: "+shown)
+	}
+	return notes, text, true
+}
+
+func isString(value any) bool {
+	_, ok := value.(string)
+	return ok
+}
+
 func endpointRun(endpoint *Endpoint, m *Matches) int {
-	return notPorted(m)
+	request, ok := buildRequest(endpoint, m)
+	if !ok {
+		return 1
+	}
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	got, ok := endpointCall(endpoint, request, caller)
+	if !ok {
+		return 1
+	}
+	return printEndpoint(endpoint, request, m, got)
+}
+
+func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerContext) (callAnswer, bool) {
+	switch {
+	case endpoint.RequestID:
+		return withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (callAnswer, error) {
+			return send(client, endpoint, request, requestID)
+		})
+	case endpoint.Preflight:
+		client, _, err := connectAPI(caller)
+		if err != nil {
+			dispatchConnectError(err)
+			return callAnswer{}, false
+		}
+		got, err := send(client, endpoint, request, "")
+		if err == nil {
+			return got, true
+		}
+		if apiErr, ok := asAPIError(err); ok && apiErr.Kind == api.ErrDecode {
+			WriteStderrLine(apiErr.Error())
+		} else {
+			WriteStderrLine(rawErrorLine(err))
+		}
+		return callAnswer{}, false
+	case endpoint.Output == OutputRemoved:
+		if err := callIgnoringAnswer(caller, request.method, request.path, nil); err != nil {
+			WriteStderrLine(err.Error())
+			return callAnswer{}, false
+		}
+		return callAnswer{}, true
+	}
+	value, present, err := callAutostart(caller, request.method, request.path+request.query, request.orderedBody(endpoint, ""))
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return callAnswer{}, false
+	}
+	return callAnswer{value, present}, true
 }
