@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import type { NoSuchProject } from "@vibest/schema/project"
 import { Effect } from "effect"
 
 import type { AttentionStore } from "../attention/store.ts"
@@ -40,7 +41,7 @@ export const pausedText = (info: Automation.Info, reason: string): string =>
 export interface Deps {
   readonly sessions: Session.Interface
   readonly attention: AttentionStore.Interface
-  readonly projectOf: (info: Automation.Info) => Effect.Effect<Project>
+  readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, NoSuchProject>
   readonly entryOf: (projectId: string) => Effect.Effect<string | undefined>
 }
 
