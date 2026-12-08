@@ -6,6 +6,6 @@ export const terminalFont = (): string => String(settings().font ?? "")
 
 export const terminalFontSize = (): number => Number(settings().font_size ?? HERDR_TERMINAL_SIZE)
 
-export const TEXT = (): number => 16
+export const TEXT = (): number => 14
 
-export const SMALL = (): number => 14
+export const SMALL = (): number => 12
