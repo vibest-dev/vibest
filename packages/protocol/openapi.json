@@ -1,5 +1,5 @@
 {
-  "protocol": 29,
+  "protocol": 28,
   "generation": 1,
   "capabilities": {
     "http": true,
@@ -181,7 +181,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "29"
+      "version": "28"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -8159,6 +8159,16 @@
                         "$ref": "#/components/schemas/InvalidCallerEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                   }
                 }
               }
