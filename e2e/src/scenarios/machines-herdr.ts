@@ -274,12 +274,16 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(onB.length === 2, `the refused run left a session on B: ${onB.length}`)
 
-        const name = herdrPane(
-          s.bDb<{ terminal: string }>(
-            "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-            bRow!.id,
-          )?.terminal,
-        )!
+        const bPane = () =>
+          herdrPane(
+            s!.bDb<{ terminal: string | null }>(
+              "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+              bRow!.id,
+            )?.terminal,
+          )
+
+        await until("B's row has its pane", () => bPane() !== undefined, 60_000)
+        const name = bPane()!
 
         const shown = async () =>
           (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
