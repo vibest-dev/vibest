@@ -52,7 +52,7 @@ export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware
 export class RemoteCallsMiddleware extends HttpApiMiddleware.Service<RemoteCallsMiddleware>()(
   "vibest/RemoteCallsMiddleware",
   {
-    error: [InvalidCaller],
+    error: [InvalidCaller, ProtocolRejected],
   },
 ) {}
 

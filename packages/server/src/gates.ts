@@ -134,25 +134,30 @@ export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
 export const noteOpen = (sessionStore: SessionStore.Interface, read: Read, sessionId: string) =>
   read(SESSION_HEADER) === sessionId ? Effect.asVoid(identify(sessionStore, read)) : Effect.void
 
+const generationMismatch = (read: Read, version: string) => {
+  const generation = read(GENERATION_HEADER)
+
+  if (generation === String(GENERATION)) return undefined
+
+  return {
+    sent: generation ?? null,
+    mismatch: {
+      protocol: GENERATION,
+      version,
+      message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
+      action: "vibest update",
+    },
+  }
+}
+
+const protocolRejected = (method: string, rejected: NonNullable<ReturnType<typeof generationMismatch>>) =>
+  new ProtocolRejected({ ...rejected.mismatch, method, callerProtocol: rejected.sent })
+
 export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, version: string) =>
   Effect.gen(function* () {
     yield* noteIntegration(sessionStore, read)
 
-    if (read(CALLER_HEADER) === "remote") {
-      const generation = read(GENERATION_HEADER)
-
-      if (generation === String(GENERATION)) return undefined
-
-      return {
-        sent: generation ?? null,
-        mismatch: {
-          protocol: GENERATION,
-          version,
-          message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
-          action: "vibest update",
-        },
-      }
-    }
+    if (read(CALLER_HEADER) === "remote") return generationMismatch(read, version)
 
     const sent = read(PROTOCOL_HEADER)
 
@@ -270,21 +275,31 @@ const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effe
     yield* sessionStore.noteIntegration(sessionId, integration, processOf(read))
   })
 
-export const RemoteCallsLive = Layer.succeed(
+export const RemoteCallsLive = Layer.effect(
   RemoteCallsMiddleware,
-  RemoteCallsMiddleware.of((effect, { endpoint }) =>
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest
+  Effect.gen(function* () {
+    const { version } = yield* App.Service
 
-      if (reader(request.headers)(CALLER_HEADER) === "remote" && !REMOTE_CALLS.has(endpoint.identifier))
-        return yield* new InvalidCaller({
-          method: endpoint.identifier,
-          message: `a remote vibestd may not call ${endpoint.identifier}`,
-        })
+    return RemoteCallsMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const read = reader((yield* HttpServerRequest.HttpServerRequest).headers)
 
-      return yield* effect
-    }),
-  ),
+        if (read(CALLER_HEADER) !== "remote") return yield* effect
+
+        const rejected = generationMismatch(read, version)
+
+        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
+
+        if (!REMOTE_CALLS.has(endpoint.identifier))
+          return yield* new InvalidCaller({
+            method: endpoint.identifier,
+            message: `a remote vibestd may not call ${endpoint.identifier}`,
+          })
+
+        return yield* effect
+      }),
+    )
+  }),
 )
 
 export const ProtocolMiddlewareLive = Layer.effect(
@@ -298,12 +313,7 @@ export const ProtocolMiddlewareLive = Layer.effect(
         const request = yield* HttpServerRequest.HttpServerRequest
         const rejected = yield* checkProtocol(sessionStore, reader(request.headers), version)
 
-        if (rejected)
-          return yield* new ProtocolRejected({
-            ...rejected.mismatch,
-            method: endpoint.identifier,
-            callerProtocol: rejected.sent,
-          })
+        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
 
         return yield* effect
       }),

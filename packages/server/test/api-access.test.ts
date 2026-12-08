@@ -6,7 +6,13 @@ import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
-import { REPOSITORY_HEADER, remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import {
+  GENERATION,
+  GENERATION_HEADER,
+  REPOSITORY_HEADER,
+  remoteHeaders,
+  sessionHeaders,
+} from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
@@ -286,6 +292,12 @@ describe("vibest.sock access and endpoint coverage", () => {
         ([m]) => !REMOTE_CALLS.has(m) && !STABLE_CALLS.has(m),
       ))
         assert.strictEqual(yield* refusal(call), `InvalidCaller: a remote vibestd may not call ${method}`, method)
+      const otherGeneration = authed(bare, { ...remoteHeaders(remoteId), [GENERATION_HEADER]: String(GENERATION + 1) })
+
+      for (const [method, call] of [...protectedCalls(otherGeneration), ...openCalls(otherGeneration)].filter(
+        ([m]) => !STABLE_CALLS.has(m),
+      ))
+        assert.strictEqual(failureTag(yield* Effect.exit(call)), "ProtocolRejected", method)
       assert.isTrue(REMOTE_CALLS.has("daemon.ping"))
       assert.match(
         yield* refusal(remote["server.server"]["daemon.stop"]({ payload: { instance: "x" } })),
