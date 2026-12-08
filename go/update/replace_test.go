@@ -65,7 +65,7 @@ func TestExtractTarGzAcceptsDotRootDirAndRejectsSymlinksHardlinksAndTraversal(t 
 	}
 }
 
-func TestExtractTarGzSetsModeAndMtimeLikeTarCrate(t *testing.T) {
+func TestExtractTarGzSetsModeAndMtime(t *testing.T) {
 	temp := testkit.TempDir(t)
 	archive := temp + "/modes.tar.gz"
 	writeArchive(t, archive, []tarEntry{
@@ -277,7 +277,7 @@ func TestDetectsShadowedAndUnreadableVibestBinariesOnPath(t *testing.T) {
 	}
 }
 
-func TestDebugStringMatchesRustDebug(t *testing.T) {
+func TestDebugStringEscapes(t *testing.T) {
 	cases := map[string]string{
 		"plain":         "\"plain\"",
 		"a\"b\\c":       "\"a\\\"b\\\\c\"",
