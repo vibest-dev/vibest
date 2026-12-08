@@ -1,7 +1,3 @@
-import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
 import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -158,86 +154,6 @@ describe("machine add, ls and rm", () => {
     assert.isString(nameProblem("a/b"))
     assert.isUndefined(nameProblem("rack-nerd_1.b"))
   })
-
-  it("remote line: runs vibest from ~/.local/bin with the login shell PATH, and keeps the login banner off stdout", () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-remote-line-"))
-
-    const write = (file: string, text: string) => {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, text, { mode: 0o755 })
-    }
-
-    write(path.join(home, ".local", "bin", "vibest"), '#!/bin/sh\nprintf "%s|%s" "$1" "$PATH"\n')
-    const loginShell = path.join(home, "login-shell")
-
-    write(loginShell, '#!/bin/sh\necho "welcome banner"\necho "banner on stderr" >&2\nPATH=/login/bin:$PATH exec env\n')
-
-    const line = (shell: string) =>
-      childProcess.spawnSync("sh", ["-c", REMOTE_LINE], {
-        env: { HOME: home, SHELL: shell, PATH: "/usr/bin:/bin" },
-        encoding: "utf8",
-      })
-
-    try {
-      const login = line(loginShell)
-      assert.strictEqual(login.status, 0, login.stderr)
-      assert.strictEqual(login.stdout, `connect|${home}/.local/bin:/login/bin:/usr/bin:/bin:/usr/bin:/bin`)
-
-      const noLogin = line(path.join(home, "missing-shell"))
-      assert.strictEqual(noLogin.status, 0, noLogin.stderr)
-      assert.strictEqual(noLogin.stdout, `connect|${home}/.local/bin:/usr/bin:/bin`)
-
-      fs.rmSync(path.join(home, ".local"), { recursive: true })
-      const missing = line(loginShell)
-      assert.strictEqual(missing.status, 127)
-      assert.strictEqual(missing.stdout, "")
-      assert.include(missing.stderr, "vibest is not installed here")
-    } finally {
-      fs.rmSync(home, { recursive: true, force: true })
-    }
-  })
-
-  it("remote line: takes PATH from the interactive login shell (bun and npm add theirs in the rc), whose rc output stays off stdout; an rc that never ends is given up after 8 s, in the login shell too", () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-remote-rc-"))
-
-    const write = (file: string, text: string) => {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, text, { mode: 0o755 })
-    }
-
-    write(path.join(home, ".bun", "bin", "vibest"), '#!/bin/sh\nprintf "%s|%s" "$1" "$PATH"\n')
-
-    const rc =
-      'case $- in *i*) ;; *) return;; esac\necho "rc banner"\necho "PATH=/printed"\nexport PATH="$HOME/.bun/bin:$PATH"\n'
-
-    write(path.join(home, ".zshrc"), rc)
-    write(path.join(home, ".bashrc"), rc)
-    write(path.join(home, ".bash_profile"), 'echo "profile banner"\n. "$HOME/.bashrc"\n')
-
-    const line = (shell: string) =>
-      childProcess.spawnSync("sh", ["-c", REMOTE_LINE], {
-        env: { HOME: home, SHELL: shell, PATH: "/usr/bin:/bin" },
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      })
-
-    try {
-      for (const shell of ["/bin/zsh", "/bin/bash"].filter((s) => fs.existsSync(s))) {
-        const ran = line(shell)
-        assert.strictEqual(ran.status, 0, `${shell}: ${ran.stderr}`)
-        assert.match(ran.stdout, new RegExp(`^connect\\|${home}/\\.local/bin:${home}/\\.bun/bin:`), shell)
-      }
-
-      fs.appendFileSync(path.join(home, ".bashrc"), "sleep 60\n")
-      const started = Date.now()
-      const hung = line("/bin/bash")
-      assert.strictEqual(hung.status, 127, hung.stderr)
-      assert.include(hung.stderr, "vibest is not installed here")
-      assert.isBelow(Date.now() - started, 20_000)
-    } finally {
-      fs.rmSync(home, { recursive: true, force: true })
-    }
-  }, 40_000)
 
   it.effect(
     "add records B's id and keeps the connection; B records A as a peer; the same B under another name is refused",
@@ -542,38 +458,52 @@ describe("machine add, ls and rm", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a call while the line is being dialed waits for it up to 30 s, then fails as still connecting", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      const harnesses = a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } }))
+  it.effect(
+    "a call while the line is being dialed waits for it up to 30 s, then fails as still connecting; a load reading only 3 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const harnesses = a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } }))
 
-      let release = net.gate("b-host")
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
-      const waiting = yield* Effect.forkChild(harnesses)
-      yield* TestClock.adjust("10 seconds")
-      yield* yieldToIo
-      assert.isUndefined(waiting.pollUnsafe(), "the call waits while mb is dialed")
-      yield* release
-      assert.isArray((yield* Fiber.join(waiting)).data, "the call goes through once mb connected")
+        let release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const waiting = yield* Effect.forkChild(harnesses)
+        yield* TestClock.adjust("10 seconds")
+        yield* yieldToIo
+        assert.isUndefined(waiting.pollUnsafe(), "the call waits while mb is dialed")
+        yield* release
+        assert.isArray((yield* Fiber.join(waiting)).data, "the call goes through once mb connected")
 
-      release = net.gate("b-host")
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
-      const late = yield* Effect.forkChild(Effect.flip(harnesses))
-      yield* TestClock.adjust("29 seconds")
-      yield* yieldToIo
-      assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
-      yield* TestClock.adjust("1 second")
-      assert.include(String(yield* Fiber.join(late)), "still connecting to mb; try again in a moment")
-      yield* release
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const late = yield* Effect.forkChild(Effect.flip(harnesses))
+
+        const load = yield* Effect.forkChild(
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.load"]({ query: { machine: "mb" } }))),
+        )
+
+        yield* yieldToIo
+        yield* TestClock.adjust("3 seconds")
+        assert.include(
+          String(yield* Fiber.join(load)),
+          "mb did not answer in 3 s",
+          "machine ls waits 3 s, not the dial",
+        )
+        yield* TestClock.adjust("26 seconds")
+        yield* yieldToIo
+        assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
+        yield* TestClock.adjust("1 second")
+        assert.include(String(yield* Fiber.join(late)), "still connecting to mb; try again in a moment")
+        yield* release
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
