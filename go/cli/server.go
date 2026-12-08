@@ -454,7 +454,11 @@ func classifyStopReply(err error, replyTimeout time.Duration) (string, *replaceF
 }
 
 func sendStopRequest(client *api.Client, oldInstance string, replyTimeout time.Duration) (string, *replaceFailed) {
-	stopClient := client.WithHeaders(api.CLIHeaders(nil)).WithTimeout(replyTimeout)
+	headers := api.CLIHeaders(nil)
+	if cwd, ok := currentDirectory(); ok {
+		headers.OlderRepository = &cwd
+	}
+	stopClient := client.WithHeaders(headers).WithTimeout(replyTimeout)
 	var reply api.DaemonStopResponse
 	err := stopClient.PostJSON(api.EndpointDaemonStop.Path, api.DaemonStopRequest{Instance: oldInstance}, &reply)
 	return classifyStopReply(err, replyTimeout)

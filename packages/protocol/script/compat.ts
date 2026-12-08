@@ -457,9 +457,10 @@ const flags = (operation: Operation, doc: Contract) => {
   const cli = operation["x-cli"]
   const body = members(bodies(operation.requestBody).get("application/json") ?? {}, doc)[0]?.properties ?? {}
 
-  const fields = [...(operation.parameters ?? []).map(({ name }) => name), ...Object.keys(body)].filter(
-    (field) => field !== "request" && !(cli?.hide ?? []).includes(field) && !(cli?.args ?? []).includes(field),
-  )
+  const fields = [
+    ...(operation.parameters ?? []).filter((parameter) => parameter.in !== "header").map(({ name }) => name),
+    ...Object.keys(body),
+  ].filter((field) => field !== "request" && !(cli?.hide ?? []).includes(field) && !(cli?.args ?? []).includes(field))
 
   return fields.flatMap((field) => {
     const entry = cli?.fields?.[field]

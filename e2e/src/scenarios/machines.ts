@@ -676,7 +676,8 @@ const checks: ReadonlyArray<Check> = [
         expect(added.code === 0, `second A machine add: ${added.stderr}`)
         const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n
         expect(remotes === 2, `B's remote rows: ${remotes}`)
-        const listed = await w.run(w.repository, [binary, "ls"], { env: a2 })
+        const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
+        const listed = await w.run(outside, [binary, "ls"], { env: a2 })
         expect(listed.code === 0 && !listed.stdout.includes(id8), `second A's ls: ${listed.stdout}${listed.stderr}`)
         const got = await w.run(w.repository, [binary, "result", id8], { env: a2 })
         expect(got.code !== 0, `second A reached the first's session: ${got.stdout}`)
