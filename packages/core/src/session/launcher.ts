@@ -358,16 +358,6 @@ export const make = Effect.gen(function* () {
         : undefined
     })
 
-  const ownTerminal = Effect.fn("Launcher.ownTerminal")(function* (session: SessionRow) {
-    const recorded = yield* sessionStore.lastTerminal(session.id)
-
-    if (recorded === undefined) return undefined
-
-    return (yield* sessionStore.lastSessionAt(recorded.runtime, recorded.target)) === session.id
-      ? recorded.target
-      : undefined
-  })
-
   const terminalLocked =
     (session: SessionRow) =>
     <A, E, R>(effect: Effect.Effect<A, E, R>) => {
@@ -406,7 +396,7 @@ export const make = Effect.gen(function* () {
       Effect.as(sessionStore.placeProcess(session.id, terminal, candidate), terminal)
 
     const fresh = Effect.flatMap(opening, place)
-    const left = reuse ? yield* sessionStore.lastTerminal(session.id) : undefined
+    const left = reuse ? yield* sessionStore.ownTerminal(session.id) : undefined
 
     if (left === undefined || left.runtime !== h.id) return yield* fresh
     const target = left.target
@@ -605,7 +595,6 @@ export const make = Effect.gen(function* () {
     republish,
     recount,
     openTerminal,
-    ownTerminal,
     terminalLocked,
     show,
     locate,

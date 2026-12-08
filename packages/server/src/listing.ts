@@ -7,7 +7,7 @@ import { Project } from "@vibest/core/project"
 import { projectActivity, unseenDone } from "@vibest/core/project/activity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
-import { Runtimes } from "@vibest/core/runtime/registry"
+import { Runtimes, terminalLives } from "@vibest/core/runtime/registry"
 import { type SessionView, Session } from "@vibest/core/session"
 import { resolveEdgeRefs } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
@@ -50,6 +50,7 @@ export const toInfo = (
   brief: SessionBrief | undefined,
   waiting: boolean,
   issues: ReadonlyArray<string>,
+  terminal: Terminal | null,
 ): SessionInfo => ({
   id: session.id,
   name: session.name,
@@ -65,7 +66,7 @@ export const toInfo = (
   executionState: executionStateOf(session),
   projectId: session.projectId,
   runtime: session.choice.runtime,
-  terminal: exitedAt(session) !== null ? null : terminalOf(session),
+  terminal,
   worktree: session.worktree,
   repositoryRoot: session.repositoryRoot ?? null,
   git: session.git ?? null,
@@ -130,6 +131,23 @@ export const sessionListing = (deps: {
       return repositories
     })
 
+  const shownTerminal = (session: SessionView) =>
+    Effect.gen(function* () {
+      if (exitedAt(session) === null) return terminalOf(session)
+
+      if (archived(session)) return null
+      const owned = yield* sessionStore.ownTerminal(session.id)
+
+      if (owned === undefined) return null
+
+      const lives = yield* runtimes.route(owned.runtime).pipe(
+        Effect.flatMap((rt) => terminalLives(rt, owned.target)),
+        Effect.orElseSucceed(() => false),
+      )
+
+      return lives ? owned : null
+    })
+
   const listedRows = (rows: ReadonlyArray<SessionView>, shown: ReadonlyMap<string, SessionInfo>) =>
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
@@ -142,7 +160,7 @@ export const sessionListing = (deps: {
           const brief = briefs.get(row.id)
 
           const info = {
-            ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
+            ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? [], yield* shownTerminal(row)),
             task: taskForLs(brief?.task ?? null),
           }
 
@@ -278,14 +296,18 @@ export const sessionListing = (deps: {
     Effect.gen(function* () {
       const rows = yield* sessionStore.listSessions()
       const wanted = canonicalTarget(target)
+      const owner = yield* sessionStore.lastSessionAt(runtime, target)
 
-      return rows
-        .filter((row) => {
-          const t = terminalOf(row)
+      return [
+        ...rows
+          .filter((row) => {
+            const t = terminalOf(row)
 
-          return t !== null && t.runtime === runtime && canonicalTarget(t.target) === wanted
-        })
-        .map((row) => row.id)
+            return t !== null && t.runtime === runtime && canonicalTarget(t.target) === wanted
+          })
+          .map((row) => row.id),
+        ...(owner === undefined ? [] : [owner]),
+      ]
     })
 
   const watchDeltas = (events: ReadonlyArray<BusEvent>) =>
@@ -324,7 +346,7 @@ export const sessionListing = (deps: {
       ]
     })
 
-  return { listed, onIssue, watched, snapshotProjects, watchDeltas }
+  return { listed, onIssue, watched, snapshotProjects, watchDeltas, shownTerminal }
 }
 
 export type Interface = ReturnType<typeof sessionListing>

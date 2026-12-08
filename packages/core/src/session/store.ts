@@ -655,7 +655,7 @@ export const make = Effect.gen(function* () {
 
     lastSessionAt: Effect.fn("SessionStore.lastSessionAt")(session.lastSessionAt, Effect.orDie),
 
-    lastTerminal: Effect.fn("SessionStore.lastTerminal")(session.lastTerminal, Effect.orDie),
+    ownTerminal: Effect.fn("SessionStore.ownTerminal")(session.ownTerminal, Effect.orDie),
 
     lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")(session.lastProjectTerminal, Effect.orDie),
 

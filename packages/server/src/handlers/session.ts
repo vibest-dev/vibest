@@ -361,6 +361,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               (yield* sessionStore.sessionBriefs([resolved])).get(resolved),
               (yield* sessionStore.waitQueue(resolved)).length > 0,
               (yield* issueStore.refsOf([resolved])).get(resolved) ?? [],
+              yield* listing.shownTerminal(row),
             )
 
             return {

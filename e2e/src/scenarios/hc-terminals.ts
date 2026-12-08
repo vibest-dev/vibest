@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, holdsSlowMessageModel, type Message, piDir, reply, sseHeaders, text } from "../fake-model.ts"
-import { expect, needs, row, rows, SESSIONS, until } from "../world.ts"
+import { expect, needs, row, rows, SESSIONS, until, vibestdWatchEvents } from "../world.ts"
 import { addressOf, isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
@@ -59,11 +59,13 @@ export default Plugin.define({
 
 type Process = { terminal: string | null; pid: number | null; ready: number | null; ended: number | null }
 
+type Shown = { readonly target: { readonly address?: string } } | null
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit starts again in the terminal the exit left at its shell, opening no second one, and vibest archive closes the terminal of a session whose harness already exited",
+      "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit starts again in the terminal the exit left at its shell, opening no second one, vibest archive closes the terminal of a session whose harness already exited, and Watch reports an exited session's terminal until that terminal ends",
     run: async (w) => {
       needs("pi", "hc")
       const model = holdsSlowMessageModel()
@@ -91,6 +93,29 @@ const checks: ReadonlyArray<Check> = [
         throw new Error(`${what}: ${e.message}\nterminals:\n${await core.screens()}\nvibestd.log:\n${log.slice(-4000)}`)
       }
 
+      let watch: Awaited<ReturnType<typeof vibestdWatchEvents>> | undefined
+
+      const shown = (id: string) => {
+        const latest = (watch?.events ?? [])
+          .map((e) => (e as { session?: { id: string; exitedAt: number | null; terminal: Shown } }).session)
+          .findLast((s) => s?.id === id)
+
+        return latest === undefined
+          ? undefined
+          : { exited: latest.exitedAt !== null, address: latest.terminal?.target.address ?? null }
+      }
+
+      const showsAfterExit = (id: string, address: string) =>
+        until(
+          `Watch shows ${id}'s terminal ${address} after its harness exited`,
+          () => {
+            const s = shown(id)
+
+            return s?.exited === true && s.address === address
+          },
+          30_000,
+        ).catch((e: Error) => failing(`report (${JSON.stringify(shown(id))})`, e))
+
       const exitOf = async (id: string) => {
         const pid = current(id)?.pid
         expect(pid !== null && pid !== undefined, `${id} reported no harness pid`)
@@ -112,6 +137,7 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc },
           timeoutMs: 60_000,
         })
+        watch = await vibestdWatchEvents(w, repo)
 
         const run = (marker: string) =>
           w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)], { cwd: repo, timeoutMs: 90_000 })
@@ -126,6 +152,7 @@ const checks: ReadonlyArray<Check> = [
         const name = (await core.get(first)).name
         await exitOf(a)
         expect(await live(first), `the exited harness left no shell in ${first}, so nothing here reproduces`)
+        await showsAfterExit(a, first)
         const terminals = (await core.terminals()).length
 
         await w.okViaEntry(["send", a, "--", ask("two")], { cwd: repo })
@@ -159,6 +186,22 @@ const checks: ReadonlyArray<Check> = [
           )),
           `vibest archive kept the worktree ${worktree}: ${said}`,
         )
+
+        const c = (JSON.parse(await run("four")) as { id: string }).id
+        await until("the third subagent ready", () => (current(c)?.ready ?? null) !== null, 90_000).catch((e: Error) =>
+          failing("third start", e),
+        )
+        const third = terminalOf(c)
+        await exitOf(c)
+        expect(await live(third), `the exited harness left no shell in ${third}, so nothing here reproduces`)
+        await showsAfterExit(c, third)
+        const killed = await core.hc("kill", third)
+        expect(killed.code === 0, `hc kill ${third}: ${killed.stderr}${killed.stdout}`)
+        await until(
+          `Watch shows ${c} with no terminal once ${third} ended`,
+          () => shown(c)?.address === null,
+          30_000,
+        ).catch((e: Error) => failing(`ended terminal (${JSON.stringify(shown(c))})`, e))
 
         const hungBeforeReady = async (marker: string) => {
           const known = new Set(rows<{ id: string }>(w, "SELECT id FROM session").map((r) => r.id))
@@ -231,6 +274,7 @@ const checks: ReadonlyArray<Check> = [
           `${b} is not recorded as exited`,
         )
       } finally {
+        watch?.close()
         model.stop()
         await w.stopServer()
         await core.stop()

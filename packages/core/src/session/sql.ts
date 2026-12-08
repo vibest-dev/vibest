@@ -819,6 +819,13 @@ export const sessionSql = (
       ),
     )
 
+  const ownTerminal = (id: string) =>
+    Effect.flatMap(lastTerminal(id), (recorded) =>
+      recorded === undefined
+        ? Effect.succeed(undefined)
+        : Effect.map(lastSessionAt(recorded.runtime, recorded.target), (last) => (last === id ? recorded : undefined)),
+    )
+
   const lastProjectTerminal = (projectId: string, runtime: string) =>
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
@@ -923,7 +930,7 @@ export const sessionSql = (
     liveSessionsAt,
     processesAt,
     lastSessionAt,
-    lastTerminal,
+    ownTerminal,
     lastProjectTerminal,
     unusedId,
     fromCurrentHarness,

@@ -240,6 +240,14 @@ export const alive = Effect.fn("Runtimes.alive")((h: Runtime, terminal: Terminal
   ),
 )
 
+export const terminalLives = Effect.fn("Runtimes.terminalLives")(
+  (h: Runtime, terminal: Terminal): Effect.Effect<boolean> =>
+    h.process(terminal).pipe(
+      Effect.as(true),
+      Effect.catchTag("RuntimeError", (error) => Effect.succeed(error.code !== "not_found")),
+    ),
+)
+
 export const peekHint = (id: string) => `to see its terminal, run: vibest peek ${id}`
 
 export const paneTail = Effect.fn("Runtimes.paneTail")((h: Runtime, terminal: Terminal | undefined, lines = 30) =>

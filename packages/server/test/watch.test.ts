@@ -4,6 +4,7 @@ import http from "node:http"
 import { assert, describe } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
 import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
+import { terminalOf } from "@vibest/core/database/rows"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
@@ -604,7 +605,7 @@ describe("Watch", () => {
   )
 
   test(
-    "exited unarchived sessions report null terminal and are excluded from Snapshot project.activity",
+    "exited unarchived sessions report the terminal they still own and are excluded from Snapshot project.activity",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
@@ -631,7 +632,7 @@ describe("Watch", () => {
       const exitedChild = snapshot.sessions.find((s) => s.id === childId)
       assert.isDefined(exitedChild)
       assert.isNotNull(exitedChild?.exitedAt)
-      assert.isNull(exitedChild?.terminal)
+      assert.deepStrictEqual(exitedChild?.terminal, terminalOf((yield* sessionStore.getSession(childId))!))
 
       const project = snapshot.projects.find((p) => p.id === exitedChild?.projectId)
       assert.strictEqual(project?.activity, "idle")

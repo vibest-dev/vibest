@@ -39,7 +39,7 @@ export const make = Effect.gen(function* () {
   const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
-  const { notice, recount, ownTerminal, terminalLocked } = yield* Launcher.Service
+  const { notice, recount, terminalLocked } = yield* Launcher.Service
   const { interruptAgent } = yield* Executions.Service
   const { locked } = locks
   const logged = Reactor.logFailure
@@ -63,7 +63,7 @@ export const make = Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
       const h = session.process === null ? undefined : yield* live(session)
       const recorded = terminalOf(session)
-      const owned = yield* ownTerminal(session)
+      const owned = (yield* sessionStore.ownTerminal(id))?.target
       const reasons: Array<string> = []
       const seen = owned === undefined || h === undefined ? ("absent" as const) : yield* agentState(h, owned)
       const working = busyOf(seen)

@@ -35,4 +35,6 @@ A session has at most one terminal. A harness still running when its ready timeo
 sent a message after its harness exited starts again in the terminal the exit left at its shell, under the same name,
 and opens a new one only when that terminal is gone;
 `vibest archive` closes the session's terminal even when its harness had already exited, so the worktree is not kept for
-the shell left in it.
+the shell left in it. After its harness exits, a session still reports the terminal it left at the shell (in Watch and
+the session listing), until that terminal ends, the session is archived or another session takes it; Watch then reports
+the session with no terminal.

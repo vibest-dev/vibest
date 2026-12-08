@@ -483,15 +483,18 @@ export const make = (deps: {
 
     const process: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["process"] = (terminal) =>
       get(terminal).pipe(
-        Effect.map((t) => {
+        Effect.flatMap((t) => {
           if (t.state !== "live")
-            return t.exit_code === null || t.exit_code === undefined
-              ? { running: false }
-              : { running: false, exitCode: t.exit_code }
+            return Effect.fail(
+              new RuntimeApi.RuntimeError({
+                code: "not_found",
+                message: `terminal ${formatHcTerminal(terminal)} has finished`,
+              }),
+            )
 
-          if (!atShell(t.foreground)) return { running: true }
-
-          return { running: shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs) }
+          return Effect.succeed({
+            running: !atShell(t.foreground) || shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs),
+          })
         }),
       )
 
