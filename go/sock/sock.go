@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var Protocol = "26"
+var Protocol = "27"
 
 func NonEmptyEnv(name string) (string, bool) {
 	value := os.Getenv(name)

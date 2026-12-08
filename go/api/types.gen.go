@@ -2439,6 +2439,53 @@ func (v *HarnessUnavailableEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type InboxSignalWake struct{}
+
+func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InboxSignalWake) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type InboxSignalInterrupt struct {
+	Execution Float `json:"execution"`
+}
+
+func (v InboxSignalInterrupt) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InboxSignalInterrupt) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type InboxSignal struct {
+	Wake      *InboxSignalWake
+	Interrupt *InboxSignalInterrupt
+}
+
+func (v InboxSignal) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Wake != nil:
+		return marshalTagged("type", "wake", v.Wake)
+	case v.Interrupt != nil:
+		return marshalTagged("type", "interrupt", v.Interrupt)
+	}
+	return nil, emptyEnum("InboxSignal")
+}
+
+func (v InboxSignal) serdeEnum() serdeEnum {
+	return serdeEnum{name: "InboxSignal", tag: "type", variants: []string{"wake", "interrupt"}}
+}
+
+func (v *InboxSignal) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type InboxSignalEncoded = string
+
 type IntegrationAttemptEncodedMode string
 
 const IntegrationAttemptEncodedModeAuto IntegrationAttemptEncodedMode = "auto"
@@ -5007,8 +5054,6 @@ func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type InboxSubscribeEvent = *struct{}
-
 type InboxTakeResponseDetailItemSenderAgent struct {
 	Session string  `json:"session"`
 	Agent   *string `json:"agent,omitzero"`
@@ -5113,7 +5158,8 @@ func (v *InboxTakeResponse) UnmarshalJSON(data []byte) error {
 }
 
 type InboxWaitResponse struct {
-	Ready bool `json:"ready"`
+	Ready     bool   `json:"ready"`
+	Interrupt *Float `json:"interrupt,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

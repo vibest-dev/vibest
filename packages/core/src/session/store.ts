@@ -871,12 +871,12 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) {
-              yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
-              yield* allocateExecution(sql, publish, id, at, typed)
-            } else yield* noteInput(id, open, typed)
+            if (open !== undefined) yield* noteInput(id, open, typed)
+            else yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
 
-            yield* setStatus(id, "working")
+            const execution = open ?? (yield* allocateExecution(sql, publish, id, at, typed))
+
+            return yield* Effect.as(setStatus(id, "working"), execution)
           }),
         ).pipe(Effect.orDie),
     ),

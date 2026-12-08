@@ -307,7 +307,8 @@ export const make = Effect.gen(function* () {
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
-    yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
+
+    return yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
   })
 
   const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
