@@ -250,7 +250,7 @@ fn ensure_server_auto_starts_natively_for_cli_never_for_agent_or_status() {
 
     write_executable(
         &vibestd_script,
-        &r#"#!/usr/bin/env python3
+        r#"#!/usr/bin/env python3
 import os, socket, sys
 
 home = os.environ["VIBEST_HOME"]
@@ -267,7 +267,7 @@ srv.bind(sock_path)
 srv.listen(8)
 srv.settimeout(5.0)
 
-ping_body = b'{"protocol":PROTOCOL,"version":"0.0.2-dev","capabilities":{"requests":true}}'
+ping_body = b'{"protocol":27,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"sessions":[],"machines":[]}'
 sub_body = b'[]'
 
@@ -295,8 +295,7 @@ try:
         conn.close()
 finally:
     srv.close()
-"#
-        .replace("PROTOCOL", &PROTOCOL.to_string()),
+"#,
     );
 
     let status_out = Command::new(BIN)
