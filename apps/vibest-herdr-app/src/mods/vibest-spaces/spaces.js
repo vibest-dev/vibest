@@ -936,6 +936,7 @@ export default class Spaces extends View {
           .flex_1()
           .min_h(0)
           .px(collapsed ? 0 : 4)
+          .gap(4)
           .pb(16)
           .overflow_y_scrollbar()
           .track_scroll(this.scroll)
