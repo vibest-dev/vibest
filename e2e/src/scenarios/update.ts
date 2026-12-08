@@ -231,6 +231,22 @@ const olderInstall = async (w: World, root: string) => {
   return { link: path.join(bin, "vibest"), share, bin }
 }
 
+const installThisOver = async (w: World, root: string, older: Awaited<ReturnType<typeof olderInstall>>) => {
+  await packThis(w, root)
+  const script = path.join(checkout, "packages", "cli", "install.sh")
+
+  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: older.share, VIBEST_BIN: older.bin },
+    timeoutMs: 120_000,
+  })
+
+  expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
+  expect(
+    (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
+    `${older.link} does not point at ${buildVersion}`,
+  )
+}
+
 const olderAgents = async (w: World, tag: string, link: string, env: Record<string, string>, modelUrl: string) => {
   const session = `${w.herdrSession}-${tag}`
   const repo = await project(w, tag)
@@ -424,19 +440,7 @@ const checks: ReadonlyArray<Check> = [
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u11", older.link, env, model.url)
 
-        await packThis(w, root)
-        const script = path.join(checkout, "packages", "cli", "install.sh")
-
-        const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
-          env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: older.share, VIBEST_BIN: older.bin },
-          timeoutMs: 120_000,
-        })
-
-        expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
-        expect(
-          (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
-          `${older.link} does not point at ${buildVersion}`,
-        )
+        await installThisOver(w, root, older)
 
         const pty = [
           "python3",
@@ -469,7 +473,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, and restarts its agents in their panes on the same sessions and conversations",
+      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in their panes on the same sessions and conversations",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -479,6 +483,7 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u12", older.link, env, model.url)
+        await installThisOver(w, root, older)
 
         const updated = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
