@@ -216,9 +216,6 @@ func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, 
 	}
 	latest := found.Version()
 	if update.CompareVersions(Version, latest) < 0 {
-		if platform.LacksCxxRuntime(update.LibDirs) {
-			return nil, errors.New("UpdateError: vibest " + latest + " needs libstdc++ and libgcc on this musl system; install them with: " + update.MuslRuntimeFix + ", then run vibest update again. Nothing was installed")
-		}
 		return &found, nil
 	}
 	detail := ""
@@ -354,6 +351,8 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 		progress.stage("Verifying vibest " + latest + "…")
 		if version := probeVersionDisplay([]string{joinPath(stageDir, "bin/vibest")}); version != latest {
 			reason = "the vibest fetched reports " + version + ", not " + latest
+		} else {
+			reason = update.ServerStartFailure(joinPath(stageDir, "libexec/vibestd"), *platform, versionProbeTimeout)
 		}
 	}
 	if reason != "" {

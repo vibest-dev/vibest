@@ -55,17 +55,6 @@ fi
 
 target="${os}-${cpu}${abi}"
 
-# Bun's musl build of vibestd links the C++ runtime dynamically; without it vibestd cannot start. vibest never installs
-# system packages: it names the command and stops before anything is downloaded.
-has_lib() {
-  for dir in /lib /usr/lib /usr/local/lib; do [ -e "$dir/$1" ] && return 0; done
-  return 1
-}
-if [ "$abi" = "-musl" ] && ! { has_lib libstdc++.so.6 && has_lib libgcc_s.so.1; }; then
-  echo "vibest: vibestd needs libstdc++ and libgcc on this musl system; install them with: apk add libstdc++ libgcc, then run this again. Nothing was installed" >&2
-  exit 1
-fi
-
 if [ -n "${VIBEST_DOWNLOAD_URL:-}" ]; then
   url=$VIBEST_DOWNLOAD_URL
 else
@@ -118,6 +107,18 @@ mkdir "$tmp"
 tar -xzf "$work/$archive" -C "$tmp"
 version=$("$tmp/bin/vibest" --version | sed 's/^vibest v//')
 case "$version" in ''|*/*|.*) echo "vibest: the downloaded binary reports no version" >&2; exit 1 ;; esac
+# vibestd refuses an argument with its usage line and exit status 2 once it has started; anything else means it cannot
+# start here (a musl loader missing libstdc++, say), so nothing is installed.
+started=0
+said=$("$tmp/libexec/vibestd" --version 2>&1) || started=$?
+if [ "$started" != 2 ]; then
+  first=$(printf '%s\n' "$said" | sed -n '1p')
+  if [ -z "$first" ]; then first="exit status $started"; fi
+  needs=""
+  if [ "$abi" = "-musl" ]; then needs="; on musl it needs libstdc++ and libgcc (on Alpine: apk add libstdc++ libgcc)"; fi
+  echo "vibest: vibestd cannot start on this system ($first)$needs. Nothing was installed" >&2
+  exit 1
+fi
 
 dir="$share/versions/$version"
 # A version directory is never changed once it exists; one that differs from this download (files missing or changed;
