@@ -499,8 +499,10 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
-      - name: Build an Alpine image with libstdc++ and libgcc for the musl vibestd
-        run: printf 'FROM alpine:3.22\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
+      - name: Pull plain Alpine and build an Alpine image with libstdc++ and libgcc for the musl vibestd
+        run: |
+          docker pull -q alpine:3.22
+          printf 'FROM alpine:3.22\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
       - name: Start each binary
         run: |
           failed=0
