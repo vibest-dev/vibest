@@ -146,4 +146,53 @@ describe("runtime-rex against a fake Rex connection", () => {
         assert.strictEqual(yield* exits, 1)
       }).pipe(Effect.scoped),
   )
+
+  it.live(
+    "a job's own child caught before its exec reads as a shell under the login shell: still running, no exit",
+    () =>
+      Effect.gen(function* () {
+        const pushed = yield* Queue.unbounded<Pushed>()
+
+        let foreground = { name: "pi" }
+        const ancestors = [{ name: "-zsh" }, { name: "login" }]
+
+        const connection: Connection = {
+          revision: 31,
+          pushed: Stream.fromQueue(pushed),
+          call: (method) => {
+            if (method === "session.attach_all") return Effect.succeed({ sessions: [] })
+
+            if (method === "block.method") return Effect.succeed({ last_exit: null, foreground, ancestors })
+
+            return Effect.succeed({})
+          },
+        }
+
+        const runtime = yield* make({
+          connect: Effect.succeed(connection),
+          socket: "/fake/server.sock",
+          scope: yield* Effect.scope,
+          shell: "/bin/sh",
+        })
+
+        const seen = yield* Ref.make<ReadonlyArray<VibestPlugin.Runtime.RuntimeEvent>>([])
+        yield* runtime.events.pipe(
+          Stream.runForEach((event) => Ref.update(seen, (events) => [...events, event])),
+          Effect.forkScoped,
+        )
+
+        assert.deepStrictEqual(yield* runtime.process(terminal), { running: true })
+        yield* Queue.offer(pushed, processChanged("pi"))
+        yield* Effect.sleep("50 millis")
+        foreground = { name: "zsh" }
+        yield* Queue.offer(pushed, processChanged("zsh"))
+        yield* Effect.sleep("50 millis")
+
+        assert.deepStrictEqual(yield* runtime.process(terminal), { running: true })
+        assert.deepStrictEqual(
+          (yield* Ref.get(seen)).filter((e) => e.type === "exited"),
+          [],
+        )
+      }).pipe(Effect.scoped),
+  )
 })

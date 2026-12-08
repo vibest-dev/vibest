@@ -72,11 +72,18 @@ export interface Foreground {
   readonly script?: string | undefined
 }
 
-export const atShell = (foreground: Foreground | null | undefined): boolean =>
+const shellLike = (foreground: Foreground | null | undefined): boolean =>
   foreground !== null &&
   foreground !== undefined &&
   foreground.script === undefined &&
   INTERACTIVE_SHELLS.has(programName(foreground.name))
+
+export const atShell = (process: {
+  readonly foreground?: Foreground | null | undefined
+  readonly ancestors?: ReadonlyArray<{ readonly name: string }> | undefined
+}): boolean =>
+  shellLike(process.foreground) &&
+  (process.ancestors ?? []).every((ancestor) => LOGIN_WRAPPERS.has(programName(ancestor.name)))
 
 const beforeTheProgram = (foreground: Foreground | null | undefined) =>
   foreground === null || foreground === undefined || LOGIN_WRAPPERS.has(programName(foreground.name))
@@ -151,6 +158,7 @@ const ForegroundSchema = Schema.Struct({ name: Schema.String, script: Schema.opt
 const Process = Schema.Struct({
   last_exit: Schema.NullOr(Schema.Struct({ exit_code: Schema.Number })),
   foreground: Schema.optional(Schema.NullOr(ForegroundSchema)),
+  ancestors: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String }))),
 })
 
 const Formatted = Schema.Struct({
@@ -259,14 +267,17 @@ export const make = (deps: {
       if (beforeTheProgram(foreground)) return Effect.void
       const key = keyOf(terminal)
 
-      if (!atShell(foreground)) {
+      if (!shellLike(foreground)) {
         busy.add(key)
         typedAt.delete(key)
 
         return Effect.void
       }
 
-      return busy.has(key) ? exited(terminal) : wake(key)
+      return withConnection((connection) => processOf(connection, terminal)).pipe(
+        Effect.flatMap((p) => (!atShell(p) ? Effect.void : busy.has(key) ? exited(terminal) : wake(key))),
+        Effect.ignore,
+      )
     }
 
     const onBlockEvent = (sessionId: string, event: typeof BlockEvent.Type) => {
@@ -633,7 +644,7 @@ export const make = (deps: {
                 if (beforeTheProgram(p.foreground)) return { running: true }
                 const key = keyOf(terminal)
 
-                if (!atShell(p.foreground)) {
+                if (!atShell(p)) {
                   busy.add(key)
                   known.set(key, terminal)
                   typedAt.delete(key)
@@ -680,7 +691,7 @@ export const make = (deps: {
                 message: `the program of ${formatRexTerminal(terminal)} has ended and left no shell`,
               })
 
-            if (atShell(p.foreground)) return
+            if (atShell(p)) return
             yield* Deferred.await(back).pipe(
               Effect.timeoutOrElse({
                 duration: SHELL_WAIT,
