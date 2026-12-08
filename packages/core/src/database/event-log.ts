@@ -5,7 +5,7 @@ import type { SqlClient } from "effect/sql"
 import { Bus } from "../bus.ts"
 import { PlatformNode } from "../effect/platform.ts"
 
-export * as Ledger from "./ledger.ts"
+export * as EventLog from "./event-log.ts"
 
 export type ProjectorLayer = Layer.Layer<never, never, Bus.Service | SqlClient.SqlClient>
 

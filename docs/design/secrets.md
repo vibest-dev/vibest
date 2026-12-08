@@ -32,7 +32,7 @@ and refreshes it on every write. vibestd opens the store when it starts; when it
 store fails with an error naming the file and the way back, so a lost key never stops vibestd or an update but nothing
 uses the store as if it were empty. While the store is locked, only values vibestd already holds are redacted (none
 after a restart); every secret command tells the user, and what the user sends is the user's own choice. MCP OAuth tokens are ordinary `oauth` credentials of the server's integration. Logins
-and secrets record no ledger fact.
+and secrets record no event.
 
 `VIBEST_SECRETS_KEY` is read once when the store opens and then removed from vibestd's environment, so MCP stdio
 servers and `!command` values never inherit it; every harness launch (entry, start, resume) starts with it set empty, which also overrides a
