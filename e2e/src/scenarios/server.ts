@@ -299,7 +299,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D16",
     title:
-      "D16 server heap-dump writes a valid owner-only V8 heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller, refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable), and refuses an agent",
+      "D16 server heap-dump writes a valid owner-only V8 heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller and refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable)",
     run: async (w) => {
       await w.ok(["server", "start"])
       const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
@@ -372,14 +372,6 @@ const checks: ReadonlyArray<Check> = [
         )
         expect((await fs.readFile(wanted)).equals(before), "the existing snapshot was overwritten")
         await fs.rm(wanted)
-      }
-
-      {
-        const agent = await w.vibest(["server", "heap-dump"], {
-          env: { VIBEST_SESSION_ID: "ses_0000000000000000000000000" },
-        })
-
-        expect(agent.code !== 0, `heap-dump as an agent exited 0: ${agent.stdout}`)
       }
     },
   },

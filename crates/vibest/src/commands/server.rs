@@ -18,7 +18,7 @@ use vibest_api::{
 use vibest_update::{UpdateError, probe_binary_version, shell_quote};
 
 use crate::VERSION;
-use crate::caller::check_user_only;
+use crate::caller::{CallerContext, check_user_only};
 use crate::commands::server::replace::{
     ReplaceOutcome, STOP_OBSERVE_TIMEOUT, STOP_REPLY_TIMEOUT, ServerTarget, left_message,
     replace_server, send_stop_request, wait_for_old_stop,
@@ -47,7 +47,7 @@ pub enum ServerCommand {
     Restart,
     #[command(
         about = "Write vibestd's JavaScript heap snapshot to a new file and print its path",
-        long_about = "Write vibestd's JavaScript heap snapshot in V8's format (open it in Chrome DevTools: Memory, Load) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. Do not run it while agents are working: vibestd answers nothing while the snapshot is taken (about 2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap; 5 to 12 seconds and 2.5 to 3 GB for 250 MB), and meanwhile agents' tool calls are refused, a turn can be marked lost or not started and its reply not collected, a message being delivered can fail, and this machine's links to other machines can drop and reconnect. The files are large and nothing deletes them: delete them yourself when done. Only the user runs it."
+        long_about = "Write vibestd's JavaScript heap snapshot in V8's format (open it in Chrome DevTools: Memory, Load) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. Do not run it while agents are working: vibestd answers nothing while the snapshot is taken (about 2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap; 5 to 12 seconds and 2.5 to 3 GB for 250 MB), and meanwhile agents' tool calls are refused, a turn can be marked lost or not started and its reply not collected, a message being delivered can fail, and this machine's links to other machines can drop and reconnect. The files are large and nothing deletes them: delete them yourself when done."
     )]
     HeapDump {
         #[arg(
@@ -144,13 +144,8 @@ fn run_stop() -> ExitCode {
 }
 
 fn run_heap_dump(file: Option<&Path>) -> ExitCode {
-    if let Err(message) = check_user_only("server heap-dump") {
-        write_stderr_line(&message);
-        return ExitCode::FAILURE;
-    }
-
     let result = block_on(async {
-        let cwd = env::current_dir().map_err(|error| format!("current directory: {error}"))?;
+        let caller = CallerContext::from_env().ok_or("current directory: unavailable")?;
         let path = file
             .map(|file| {
                 std::path::absolute(file)
@@ -170,7 +165,7 @@ fn run_heap_dump(file: Option<&Path>) -> ExitCode {
             ));
         }
         let reply = client
-            .with_headers(CallerHeaders::cli(cwd.to_string_lossy().into_owned()))
+            .with_headers(caller.to_api_headers())
             .with_timeout(HEAP_DUMP_TIMEOUT)
             .post_json::<DebugHeapDumpRequest, DebugHeapDumpResponse>(
                 endpoints::DEBUG_HEAP_DUMP.path,

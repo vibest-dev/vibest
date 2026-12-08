@@ -180,7 +180,7 @@
       "user",
       "remote"
     ],
-    "debug.heapDump": "cli"
+    "debug.heapDump": "agent"
   },
   "openapi": {
     "openapi": "3.1.0",
@@ -19411,16 +19411,16 @@
               }
             },
             "403": {
-              "description": "Forbidden | InvalidCaller",
+              "description": "InvalidCaller | Forbidden",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
                       }
                     ]
                   }
@@ -19515,6 +19515,52 @@
           "required": [
             "_tag",
             "id",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "ForbiddenEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Forbidden"
+              ]
+            },
+            "method": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "method",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "InvalidCallerEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidCaller"
+              ]
+            },
+            "method": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "method",
             "message"
           ],
           "additionalProperties": false
@@ -19662,52 +19708,6 @@
           },
           "required": [
             "_tag",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "InvalidCallerEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "InvalidCaller"
-              ]
-            },
-            "method": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "method",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "ForbiddenEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "Forbidden"
-              ]
-            },
-            "method": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "method",
             "message"
           ],
           "additionalProperties": false
