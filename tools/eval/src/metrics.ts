@@ -74,7 +74,7 @@ const RequestCounts = Schema.Array(
 export const parseRequestCounts = (json: string): ReadonlyArray<HttpRequestCount> => {
   try {
     return Schema.decodeUnknownSync(RequestCounts)(JSON.parse(json)).filter(
-      (r) => r.route !== "/api/daemon/ping" && r.route !== "/api/server/requests" && r.route !== "/api/session",
+      (r) => r.route !== "/api/server/ping" && r.route !== "/api/server/requests" && r.route !== "/api/session",
     )
   } catch {
     return []

@@ -50,7 +50,7 @@ func TestClassifyResponseFormatsDirectAndComputedTaggedErrors(t *testing.T) {
 		{404, `{"_tag":"NoSuchAttention","ref":"att_1"}`, "NoSuchAttention: no attention item att_1 in this project"},
 		{409, `{"_tag":"AmbiguousAttention","prefix":"att_a","matches":["att_a1","att_a2"]}`, "AmbiguousAttention: att_a matches att_a1, att_a2; retry with more characters of the attention id"},
 		{404, `{"_tag":"NoSuchProject","project":"/tmp/missing"}`, "NoSuchProject: no project /tmp/missing on this machine; run vibest in its folder to start one"},
-		{503, `{"_tag":"DaemonStopping","method":"session.send"}`, "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)"},
+		{503, `{"_tag":"ServerStopping","method":"session.send"}`, "ServerStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)"},
 		{422, `{"_tag":"NoCallingSession"}`, "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal"},
 		{400, `{"_tag":"FutureError","code":123}`, "FutureError"},
 		{500, `{"message":"internal boom"}`, "HTTP 500: internal boom"},

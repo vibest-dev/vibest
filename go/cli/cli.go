@@ -34,7 +34,7 @@ func Main(args []string) int {
 		}
 	}
 	switch {
-	case len(args) == 2 && args[0] == "daemon" && args[1] == "--foreground":
+	case len(args) == 2 && args[0] == "server" && args[1] == "--foreground":
 		return execVibestd()
 	case len(args) == 1 && args[0] == "connect":
 		return runConnect()

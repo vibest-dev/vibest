@@ -9,7 +9,7 @@ import (
 
 func TestDecodeErrorsMatchSerdeJSON(t *testing.T) {
 	targets := map[string]func() any{
-		"DaemonPingResponse":    func() any { return new(DaemonPingResponse) },
+		"ServerPingResponse":    func() any { return new(ServerPingResponse) },
 		"MachineAddResponse":    func() any { return new(MachineAddResponse) },
 		"ProjectOpenResponse":   func() any { return new(ProjectOpenResponse) },
 		"RuntimeDoctorResponse": func() any { return new(RuntimeDoctorResponse) },
@@ -27,7 +27,7 @@ func TestDecodeErrorsMatchSerdeJSON(t *testing.T) {
 		"GenerateNative":        func() any { return new(GenerateNative) },
 		"HarnessListing":        func() any { return new(HarnessListing) },
 		"AttentionInfo":         func() any { return new(AttentionInfo) },
-		"DaemonStopRequest":     func() any { return new(DaemonStopRequest) },
+		"ServerStopRequest":     func() any { return new(ServerStopRequest) },
 		"Value":                 func() any { return new(any) },
 	}
 	file, err := os.Open("testdata/serde_cases.jsonl")

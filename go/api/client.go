@@ -93,7 +93,7 @@ func QueryPairs(query any) [][2]string {
 
 func (c *Client) Ping() (PingResult, error) {
 	var ping PingResult
-	err := c.do("GET", EndpointDaemonPing.Path, nil, nil, PingTimeout, &ping)
+	err := c.do("GET", EndpointServerPing.Path, nil, nil, PingTimeout, &ping)
 	return ping, err
 }
 

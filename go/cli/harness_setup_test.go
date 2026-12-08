@@ -127,7 +127,7 @@ func TestHarnessSetupRefusesAgentsAndSaysWhenNothingNeedsSetup(t *testing.T) {
 			request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
 			status, body := "404 Not Found", "{}"
 			switch {
-			case request.Route == "/api/daemon/ping":
+			case request.Route == "/api/server/ping":
 				status, body = "200 OK", `{"protocol":`+sock.Protocol+`,"version":"`+Version+`"}`
 			case strings.HasPrefix(request.Route, "/api/harness/setup"):
 				status, body = "200 OK", "[]"

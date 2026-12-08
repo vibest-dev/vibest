@@ -164,7 +164,7 @@ func TestAnArgumentThatIsNotUTF8Exits2BeforeAnyFastPath(t *testing.T) {
 	bad := "\xff"
 	env := append(hostEnv(), "VIBEST_HOME="+testkit.TempDir(t), "VIBEST_SERVER_EXEC=/usr/bin/true")
 	for _, argv := range [][]string{
-		{"daemon", "--foreground", bad},
+		{"server", "--foreground", bad},
 		{"connect", bad},
 		{"harness", "hook", bad},
 		{"-v", bad},
