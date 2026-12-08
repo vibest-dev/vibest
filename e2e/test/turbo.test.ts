@@ -38,6 +38,16 @@ const workspaceImports = (directory: string) => {
   return names
 }
 
+test("go.mod's toolchain is the Go mise.toml pins", () => {
+  const mise = Bun.TOML.parse(fs.readFileSync(path.join(root, "mise.toml"), "utf8")) as Record<
+    string,
+    Record<string, string>
+  >
+  const goMod = fs.readFileSync(path.join(root, "go.mod"), "utf8")
+
+  expect(goMod).toContain(`\ntoolchain go${mise.tools!.go!}\n`)
+})
+
 test("every key holds the tool versions mise.toml pins", () => {
   expect(Object.keys(dry.globalCacheInputs.files)).toContain("mise.toml")
 })

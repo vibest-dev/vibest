@@ -112,6 +112,34 @@
       "inputs": ["e2e/src/**"],
       "outputs": [],
       "cache": true
+    },
+    "@vibest/go#lint": {
+      "dependsOn": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/go.mod",
+        "$TURBO_ROOT$/go.sum",
+        "$TURBO_ROOT$/skills/**",
+        "$TURBO_ROOT$/packages/schema/src/version.ts",
+        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/protocol/openapi.json"
+      ],
+      "outputs": []
+    },
+    "@vibest/go#test": {
+      "dependsOn": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/go.mod",
+        "$TURBO_ROOT$/go.sum",
+        "$TURBO_ROOT$/skills/**",
+        "$TURBO_ROOT$/packages/schema/src/version.ts",
+        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/protocol/openapi.json"
+      ],
+      "outputs": []
     }
   }
 }
