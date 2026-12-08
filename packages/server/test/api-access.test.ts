@@ -1,11 +1,11 @@
 import { assert, describe } from "@effect/vitest"
-import { protocolHeaders } from "@vibest/client/client"
+import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS, REMOTE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
-import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { REPOSITORY_HEADER, remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
@@ -99,6 +99,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["machine.add", c["server.machine"]["machine.add"]({ payload: { name: "m", target: "h" } })],
         ["machine.load", c["server.machine"]["machine.load"]({ query: {} })],
         ["machine.list", c["server.machine"]["machine.list"]({})],
+        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { name: "m" } })],
         ["machine.remove", c["server.machine"]["machine.remove"]({ params: { name: "m" } })],
         [
           "remote.sessionSync",
@@ -242,6 +243,15 @@ describe("vibest.sock access and endpoint coverage", () => {
                 onSome: (e) => `${e._tag}: ${"message" in e ? String(e.message) : ""}`,
               })
             : "success",
+        )
+
+      const garbled = authed(bare, { ...cliHeaders(repo), [REPOSITORY_HEADER]: `${repo}/\xff` })
+
+      for (const [method, call] of protectedCalls(garbled).filter(([m]) => m !== "daemon.stop"))
+        assert.strictEqual(
+          yield* refusal(call),
+          `InvalidCaller: ${method}: the ${REPOSITORY_HEADER} header is not UTF-8`,
+          method,
         )
 
       const elsewhere = yield* projectOf(yield* makeRepository)

@@ -72,7 +72,7 @@ export const serve = (routes: Map<string, () => Response>) => {
 export const sha256 = async (file: string) =>
   new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
 
-const packThis = async (w: World, root: string) => {
+export const packThis = async (w: World, root: string) => {
   const files = path.join(root, "this-release")
   await copyCompiled(files)
   const tarball = path.join(root, archive)
