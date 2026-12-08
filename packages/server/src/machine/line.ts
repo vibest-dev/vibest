@@ -36,6 +36,7 @@ const LINE_CALLS = ["remote.hello", "remote.outbox", "remote.ack"]
 export class MachineDown extends Schema.TaggedError<MachineDown>()("MachineDown", {
   message: Schema.String,
   stop: Schema.optional(Schema.Literals(["mismatch", "different"])),
+  held: Schema.optional(Schema.Boolean),
 }) {}
 
 export const exitReason = (name: string, exit: PipeExit) => {

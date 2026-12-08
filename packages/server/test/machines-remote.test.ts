@@ -562,7 +562,7 @@ describe("vibest run --machine and remote sessions", () => {
           (rows) => rows[0]?.state === "unreachable",
         )
 
-        assert.include(down!.why ?? "", "stopped answering")
+        assert.include(down!.why ?? "", "Connection timed out", "dialed again at once")
         const after = (yield* Clock.currentTimeMillis) - held
         assert.isAtLeast(after, 15_000)
         assert.isBelow(after, 17_000)

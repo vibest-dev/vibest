@@ -373,35 +373,37 @@ describe("machine add, ls and rm", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a cut connection is retried on the ladder: 0.5 s, then twice as long each time", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
-      net.fail("b-host", 255, refused(0))
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "unreachable")
-      let wait = Duration.toMillis(RETRY_FIRST)
+  it.effect(
+    "a cut connection is dialed again at once, then retried on herdr-core's ladder: 250 ms doubling to 30 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
+        net.fail("b-host", 255, refused(0))
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "unreachable")
+        let wait = Duration.toMillis(RETRY_FIRST)
 
-      for (let attempt = 1; attempt <= 5; attempt++) {
-        const dials = net.argv.length
-        net.fail("b-host", 255, refused(attempt))
-        yield* TestClock.adjust(wait - 1)
-        yield* yieldToIo
-        assert.strictEqual(net.argv.length, dials, `no dial before ${wait} ms`)
-        yield* TestClock.adjust(1)
-        yield* until(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
-          (r) => r[0]?.why?.includes(refused(attempt)) === true,
-        )
-        assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
-        wait *= 2
-      }
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        for (let attempt = 1; attempt <= 9; attempt++) {
+          const dials = net.argv.length
+          net.fail("b-host", 255, refused(attempt))
+          yield* TestClock.adjust(wait - 1)
+          yield* yieldToIo
+          assert.strictEqual(net.argv.length, dials, `no dial before ${wait} ms`)
+          yield* TestClock.adjust(1)
+          yield* until(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (r) => r[0]?.why?.includes(refused(attempt)) === true,
+          )
+          assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
+          wait = Math.min(wait * 2, 30_000)
+        }
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(

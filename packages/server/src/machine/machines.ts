@@ -8,7 +8,6 @@ import type { MachineRow } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { type Runtime } from "@vibest/plugin/effect"
-import { Host } from "@vibest/plugin/host"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import {
   AlreadyAdded,
@@ -40,7 +39,6 @@ import {
   Option,
   Predicate,
   PubSub,
-  Schedule,
   Scope,
   Stream,
 } from "effect"
@@ -63,25 +61,8 @@ const DOWN: ReadonlySet<MachineState> = new Set(["needs_login", "needs_update", 
 
 const ADD_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
-export const RETRY_FIRST = Duration.millis(500)
-const RETRY_MAX = Duration.seconds(120)
-const RETRY_RESET = Duration.seconds(60)
-const BACKOFF = Host.reconnectSchedule({ first: RETRY_FIRST, max: RETRY_MAX })
-
-export const RETRY = Schedule.fromStep(
-  Effect.map(Schedule.toStep(BACKOFF), (initial) => {
-    let step = initial
-
-    return (now: number, steadyLinkLost: boolean) =>
-      steadyLinkLost
-        ? Effect.flatMap(Schedule.toStep(BACKOFF), (fresh) => {
-            step = fresh
-
-            return fresh(now, steadyLinkLost)
-          })
-        : step(now, steadyLinkLost)
-  }),
-)
+export const RETRY_FIRST = Duration.millis(250)
+const RETRY_MAX = Duration.seconds(30)
 
 export const REPAIR_PAUSE = Duration.seconds(30)
 
@@ -327,8 +308,6 @@ const make = Effect.gen(function* () {
   const connection = (row: MachineRow, first: First | undefined) =>
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
-      const previous = entries.get(row.name)
-      yield* set(row.name, { state: "connecting", kind: previous?.kind })
       const opened = first?.opened ?? (yield* open(row.name, row.target))
 
       if (opened.hello.id !== row.remoteId)
@@ -376,39 +355,38 @@ const make = Effect.gen(function* () {
         ),
       )
 
-      return yield* new MachineDown({ message: reason })
+      return yield* new MachineDown({ message: reason, held: true })
     }).pipe(Effect.scoped)
 
-  const supervise = (name: string, first: First | undefined): Effect.Effect<void> => {
-    let given = first
+  const supervise = (name: string, first: First | undefined) =>
+    Effect.gen(function* () {
+      let given = first
+      let backoff = RETRY_FIRST
+      yield* set(name, { state: "connecting", kind: entries.get(name)?.kind })
 
-    return Effect.gen(function* () {
-      const row = given?.row ?? (yield* remoteStore.machineNamed(name))
+      for (;;) {
+        const row = given?.row ?? (yield* remoteStore.machineNamed(name))
 
-      if (row === undefined) return
-      const down = yield* connection(row, given).pipe(Effect.flip)
-      given = undefined
+        if (row === undefined) return
+        const down = yield* connection(row, given).pipe(Effect.flip)
+        given = undefined
+        const kind = entries.get(name)?.kind
 
-      const was = entries.get(name)
+        if (down.held === true) {
+          backoff = RETRY_FIRST
+          yield* set(name, { state: "connecting", kind })
+          continue
+        }
 
-      if (down.stop !== undefined) {
         yield* set(name, {
-          state: down.stop === "different" ? "unreachable" : "needs_update",
+          state: down.stop === "mismatch" ? "needs_update" : "unreachable",
           why: down.message,
-          kind: down.stop === "different" ? undefined : was?.kind,
+          kind: down.stop === "different" ? undefined : kind,
         })
-
-        return yield* Effect.fail(false)
+        yield* Effect.sleep(backoff)
+        backoff = Duration.min(Duration.times(backoff, 2), RETRY_MAX)
       }
-
-      const now = yield* Clock.currentTimeMillis
-      const steadyLinkLost = was?.state === "connected" && now - was.since >= Duration.toMillis(RETRY_RESET)
-
-      yield* set(name, { state: "unreachable", why: down.message, kind: was?.kind })
-
-      return yield* Effect.fail(steadyLinkLost)
-    }).pipe(Effect.retry(RETRY), Effect.orDie)
-  }
+    })
 
   const stop = (name: string) =>
     Effect.suspend(() => {
