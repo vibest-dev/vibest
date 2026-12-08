@@ -99,6 +99,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["machine.add", c["server.machine"]["machine.add"]({ payload: { name: "m", target: "h" } })],
         ["machine.load", c["server.machine"]["machine.load"]({ query: {} })],
         ["machine.list", c["server.machine"]["machine.list"]({})],
+        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { name: "m" } })],
         ["machine.remove", c["server.machine"]["machine.remove"]({ params: { name: "m" } })],
         [
           "remote.sessionSync",

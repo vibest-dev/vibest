@@ -88,6 +88,7 @@ var EndpointMachineList = Endpoint{ID: "machine.list", Method: "GET", Path: "/ap
 var EndpointMachineAdd = Endpoint{ID: "machine.add", Method: "POST", Path: "/api/machine", SSE: false}
 var EndpointMachineLoad = Endpoint{ID: "machine.load", Method: "GET", Path: "/api/machine/load", SSE: false}
 var EndpointMachineRemove = Endpoint{ID: "machine.remove", Method: "DELETE", Path: "/api/machine/{name}", SSE: false}
+var EndpointMachineConnect = Endpoint{ID: "machine.connect", Method: "POST", Path: "/api/machine/{name}/connect", SSE: false}
 var EndpointMcpList = Endpoint{ID: "mcp.list", Method: "GET", Path: "/api/mcp", SSE: false}
 var EndpointMcpSearch = Endpoint{ID: "mcp.search", Method: "GET", Path: "/api/mcp/search", SSE: false}
 var EndpointMcpTools = Endpoint{ID: "mcp.tools", Method: "GET", Path: "/api/mcp/tools", SSE: false}
@@ -196,6 +197,7 @@ var AllEndpoints = []Endpoint{
 	EndpointMachineAdd,
 	EndpointMachineLoad,
 	EndpointMachineRemove,
+	EndpointMachineConnect,
 	EndpointMcpList,
 	EndpointMcpSearch,
 	EndpointMcpTools,
@@ -5513,6 +5515,122 @@ func (v MachineRemoveResponse) MarshalJSON() ([]byte, error) {
 }
 
 func (v *MachineRemoveResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponseState string
+
+const MachineConnectResponseStateConnecting MachineConnectResponseState = "connecting"
+const MachineConnectResponseStateConnected MachineConnectResponseState = "connected"
+const MachineConnectResponseStateUnreachable MachineConnectResponseState = "unreachable"
+const MachineConnectResponseStateIncompatible MachineConnectResponseState = "incompatible"
+const MachineConnectResponseStateDifferent MachineConnectResponseState = "different"
+
+func (v MachineConnectResponseState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineConnectResponseState", variants: []string{"connecting", "connected", "unreachable", "incompatible", "different"}}
+}
+
+func (v *MachineConnectResponseState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponseKind string
+
+const MachineConnectResponseKindServer MachineConnectResponseKind = "server"
+const MachineConnectResponseKindCloud MachineConnectResponseKind = "cloud"
+const MachineConnectResponseKindLinux MachineConnectResponseKind = "linux"
+const MachineConnectResponseKindDesktop MachineConnectResponseKind = "desktop"
+const MachineConnectResponseKindLaptop MachineConnectResponseKind = "laptop"
+const MachineConnectResponseKindMacMini MachineConnectResponseKind = "mac-mini"
+const MachineConnectResponseKindMacStudio MachineConnectResponseKind = "mac-studio"
+
+func (v MachineConnectResponseKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineConnectResponseKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+}
+
+func (v *MachineConnectResponseKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponseRuntimesItemStatus string
+
+const MachineConnectResponseRuntimesItemStatusOnline MachineConnectResponseRuntimesItemStatus = "online"
+const MachineConnectResponseRuntimesItemStatusOffline MachineConnectResponseRuntimesItemStatus = "offline"
+const MachineConnectResponseRuntimesItemStatusBlocked MachineConnectResponseRuntimesItemStatus = "blocked"
+
+func (v MachineConnectResponseRuntimesItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineConnectResponseRuntimesItemStatus", variants: []string{"online", "offline", "blocked"}}
+}
+
+func (v *MachineConnectResponseRuntimesItemStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponseRuntimesItemHere struct {
+	Visible bool    `json:"visible"`
+	As      *string `json:"as,omitzero"`
+	Note    *string `json:"note,omitzero"`
+}
+
+func (v MachineConnectResponseRuntimesItemHere) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineConnectResponseRuntimesItemHere) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponseRuntimesItem struct {
+	Kind   string                                   `json:"kind"`
+	Status MachineConnectResponseRuntimesItemStatus `json:"status"`
+	Reason *string                                  `json:"reason,omitzero"`
+	Here   MachineConnectResponseRuntimesItemHere   `json:"here"`
+}
+
+func (v MachineConnectResponseRuntimesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineConnectResponseRuntimesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponseNotesItem struct {
+	Plugin  *string `json:"plugin,omitzero"`
+	Message string  `json:"message"`
+	Fix     *string `json:"fix,omitzero"`
+	At      Float   `json:"at"`
+}
+
+func (v MachineConnectResponseNotesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineConnectResponseNotesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineConnectResponse struct {
+	Name        string                               `json:"name"`
+	Target      string                               `json:"target"`
+	Id          string                               `json:"id"`
+	State       MachineConnectResponseState          `json:"state"`
+	Since       Float                                `json:"since"`
+	Reason      *string                              `json:"reason,omitzero"`
+	ConnectedAt Float                                `json:"connectedAt"`
+	Vibestd     *string                              `json:"vibestd,omitzero"`
+	Version     *string                              `json:"version,omitzero"`
+	Kind        *MachineConnectResponseKind          `json:"kind,omitzero"`
+	Runtimes    []MachineConnectResponseRuntimesItem `json:"runtimes,omitzero"`
+	RuntimesAt  *Float                               `json:"runtimesAt,omitzero"`
+	Notes       []MachineConnectResponseNotesItem    `json:"notes,omitzero"`
+}
+
+func (v MachineConnectResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineConnectResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

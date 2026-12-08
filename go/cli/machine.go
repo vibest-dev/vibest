@@ -21,8 +21,18 @@ func machineCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", Help: "The name --machine uses", ValueName: "NAME", Required: true},
 					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "TARGET", Required: true},
+					{ID: "install", Long: "install", Help: "When vibest is missing there or older than this one, install this version there without asking (without a terminal, add fails instead)", Action: SetTrue},
 				},
 				Run: machineAdd,
+			},
+			{
+				Name:      "update",
+				About:     "Install this vibest's version on a machine over ssh and restart its vibestd; its agents keep running",
+				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest update does, and reconnect. This machine sends the published release archive for that machine's platform over ssh, and that machine checks its SHA-256 against the release's before installing it. Works when the machines cannot talk to each other; a version with no published release is refused",
+				Args: []*Arg{
+					{ID: "name", ValueName: "NAME", Required: true},
+				},
+				Run: machineUpdate,
 			},
 			{
 				Name:  "ls",
@@ -254,7 +264,28 @@ func machineAdd(m *Matches) int {
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var added api.MachineAddResponse
 		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
-			return 1, err
+			offer, at := installOffer(target)
+			if offer == "" {
+				return 1, err
+			}
+			url, urlErr := releaseURL()
+			if urlErr != nil {
+				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; " + urlErr.Error())
+			}
+			if !m.Flag("install") {
+				if !isInteractive() {
+					return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest machine add " + name + " " + target + " --install installs vibest " + Version + " there")
+				}
+				if !askConfirm(offer+". Install vibest "+Version+" there?", true) {
+					return 1, err
+				}
+			}
+			if err := installOn(target, at, url); err != nil {
+				return 1, bridgeError(err.Error())
+			}
+			if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
+				return 1, err
+			}
 		}
 		WriteStdoutLine(machineAddedLine(added))
 		for _, note := range added.Notes {

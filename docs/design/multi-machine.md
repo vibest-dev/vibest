@@ -79,7 +79,7 @@ Exposure:
 
 `vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
 this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
-naming the older side: `run vibest update on <name>`, `update this machine`, or `install one release on both
+naming the older side: `run vibest machine update <name>`, `update this machine`, or `install one release on both
 machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
@@ -98,16 +98,38 @@ that vibestd's harnesses and runtimes find what a login terminal finds. It then 
 "vibest is not installed on <name>". A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
 
-`Machines` keeps one connection per row, started when vibestd starts and when a machine is added; the child is spawned
-by the platform layer (`MachineTransport`). Each connect runs `Ping`, then `Remote.Hello`, whose id must equal the row's
-`remote_id`, then writes `connected_at`. A drop is retried on herdr's ladder, 0.5 s doubling to 120 s, reset after
-60 s connected. A protocol mismatch or a different vibestd stops the retries until vibestd restarts or the machine is
-added again: "<name> now answers as a different vibestd (<id8>): its database was replaced or the target points
-elsewhere; remove the machine and add it again". `remote_id` is never updated in place. Connection state
-(`connecting | connected | unreachable | different`, since, reason) is memory only, one entry per row.
+### Updating B from A
 
-Known limits: `vibest machine rename` and a "connect now" command are not built; a machine that stays unreachable
-notifies nobody.
+`vibest machine update <name>` (user only) follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
+156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
+vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
+does not answer, and B needs only ssh, sh, tar and curl, not a working vibest nor a network. In order:
+
+1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl and `vibest --version`; `update.ResolvePlatformTarget`
+   turns the first four into B's release target. A B on a newer vibest is refused here, and so is one whose version
+   cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
+   failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
+2. A downloads this version's release archive for B's target with `update.DownloadAndVerify` (checked against the
+   release's `SHA256SUMS`, as `vibest update` does) and the release's `install.sh`. vibest is a version folder
+   (`bin/vibest`, `libexec/vibestd`, harness plugins), so what travels is that archive, never A's own files, even when
+   B's platform is A's: the archive is what the published SHA-256 vouches for. A version with no published release (a
+   development build; A reads `<release>/version` first) is refused before anything is sent: no published SHA-256
+   vouches for it, and a checksum A computed itself would only say the bytes arrived as A sent them.
+3. A second ssh call carries a tar of `install.sh`, `SHA256SUMS` and the archive on its stdin to a short sh script that
+   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with
+   `VIBEST_DOWNLOAD_URL=file://<dir>`. install.sh checks the archive's SHA-256 on B before unpacking (a missing line
+   fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
+   link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
+   installs exactly the published bytes even if A's copy or the transfer were damaged.
+4. A third ssh call runs the new vibest's `vibest update` with `VIBEST_UPDATE_INSTALLED=<version>`, the variable a
+   package-manager handover already sets: it skips looking for a release and replaces B's vibestd the way a local
+   update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
+   answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
+5. A reconnects at once: `machine.connect` (`POST /api/machine/{name}/connect`) restarts the supervisor without its
+   backoff and answers once the machine leaves `connecting` (within 30 s).
+
+`vibest machine add --install` runs the same steps when add fails and the probe finds no vibest or an older one; in a
+terminal add asks first, without one it fails naming `--install`.
 
 ## B: agents for another machine
 
