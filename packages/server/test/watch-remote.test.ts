@@ -365,7 +365,12 @@ describe("Watch with remote machines", () => {
         const net = new Net()
         const a = yield* makeStack(net)
 
-        const oldRemote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.1-old", remoteWatch: false })
+        const oldRemote = yield* fakeRemoteSocket({
+          generation: GENERATION,
+          version: "0.0.0-alpha",
+          remoteWatch: false,
+        })
+
         net.route("old-host", oldRemote.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
 
@@ -374,7 +379,7 @@ describe("Watch with remote machines", () => {
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
         assert.strictEqual(oldBox!.state, "needs_update")
-        assert.include(oldBox!.why ?? "", "which has no watch.subscribe")
+        assert.include(oldBox!.why ?? "", "which has no watch.subscribe; run vibest machine update old-box")
 
         const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
         net.route("old-host", mismatchRemote.socket)

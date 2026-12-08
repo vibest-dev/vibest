@@ -264,7 +264,7 @@ export const opener = Effect.gen(function* () {
           name,
           offered,
           version: ping.version,
-          advice: advice(name, ping.version, here, saved),
+          advice: advice(name, ping.version, here),
         } satisfies Link,
       }
     })
