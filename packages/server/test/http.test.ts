@@ -6,6 +6,7 @@ import { Inbox } from "@vibest/core/inbox"
 import { Project } from "@vibest/core/project"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { agy as agyHarness } from "@vibest/plugin-harnesses"
 import { sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
@@ -25,24 +26,11 @@ import {
 } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { nextProcess } from "@vibest/testkit/sessions-helpers"
-import { Effect, Layer, Predicate, type Schema, type Scope } from "effect"
+import { Effect, Layer, type Scope } from "effect"
 
-const agy = {
-  ...AGY,
-  guardCall: (event: Schema.JsonObject) => {
-    const toolCall = Predicate.isObject(event.toolCall) ? (event.toolCall as Schema.JsonObject) : undefined
+const shipped = agyHarness(() => "")
 
-    if (!toolCall || toolCall.name !== "run_command") return undefined
-    const args = Predicate.isObject(toolCall.args) ? (toolCall.args as Schema.JsonObject) : {}
-
-    return {
-      tool_name: "Bash",
-      tool_input: { command: Predicate.isString(args.CommandLine) ? args.CommandLine : "" },
-      ...(Predicate.isString(event.cwd) && { cwd: event.cwd }),
-    }
-  },
-  guardAnswer: (reason: string | undefined) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
-}
+const agy = { ...AGY, guardCall: shipped.guardCall!, guardAnswer: shipped.guardAnswer! }
 
 const servedHttp = () =>
   Server.layer.pipe(
@@ -211,7 +199,7 @@ describe("vibestd's unified HTTP API", () => {
   )
 
   test(
-    "/api/hook/<harness>/guard runs guardInputOf and formats allow/deny through adapter.guardAnswer for claude and agy",
+    "/api/hook/<harness>/guard runs guardInputOf and answers allow/deny in each harness's own format, with agy's shipped adapter",
     Effect.gen(function* () {
       const { call, key, repo, sessions, worker } = yield* project
 

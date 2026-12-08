@@ -6,7 +6,8 @@ import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { binary, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
-import { fakeSsh, setup, sh, stopVibestd, type Setup } from "./machines.ts"
+import { fakeSsh, sh } from "./fake-ssh.ts"
+import { setup, stopVibestd, type Setup } from "./machines.ts"
 
 const git = async (w: World, cwd: string, ...args: ReadonlyArray<string>) => {
   const r = await w.run(cwd, ["git", ...args])

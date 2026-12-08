@@ -18,6 +18,12 @@ const withSession = Effect.gen(function* () {
   return db
 })
 
+const replies = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+  sql<{ id: number; reply: string | null }>`SELECT id, reply FROM execution WHERE session_id = ${S} ORDER BY id`.pipe(
+    Effect.orDie,
+  ),
+)
+
 const harnessEnd = (status: "completed" | "failed" | "interrupted", at: number, reply = "", execution?: number) => ({
   harness: "pi" as const,
   at,
@@ -149,58 +155,72 @@ describe("execution lifecycle", () => {
       }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
-  it.effect("a repeated end is idempotent, and a queued send still counts after its outbox row is deleted", () =>
-    Effect.gen(function* () {
-      const db = yield* withSession
-      const sql = yield* SqlClient.SqlClient
-      const execution = (yield* db.session.startExecution(S, 5)).execution
-      yield* db.session.acceptExecution(S, execution)
-      assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("completed", 6, "once", execution)), "completed")
-      assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("completed", 7, "once", execution)), "completed")
-      assert.strictEqual(
-        (yield* sql<{
-          n: number
-        }>`SELECT count(*) AS n FROM event WHERE aggregate_id = ${S} AND type = 'session.execution.succeeded.1'`)[0]?.n,
-        1,
-      )
+  it.effect(
+    "a repeated end is idempotent; a queued remote send counts for its execution, still after it is acknowledged and the session archived, and a notice does not",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* withSession
+        const sql = yield* SqlClient.SqlClient
+        const execution = (yield* db.session.startExecution(S, 5)).execution
+        yield* db.session.acceptExecution(S, execution)
+        assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("completed", 6, "once", execution)), "completed")
+        assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("completed", 7, "once", execution)), "completed")
+        assert.strictEqual(
+          (yield* sql<{
+            n: number
+          }>`SELECT count(*) AS n FROM event WHERE aggregate_id = ${S} AND type = 'session.execution.succeeded.1'`)[0]
+            ?.n,
+          1,
+        )
 
-      const again = (yield* db.session.startExecution(S, 8)).execution
-      const bus = yield* Bus.Service
-      yield* bus.transaction(
-        bus.publish(
-          MachineEvent.OutboxQueued,
-          {
-            id: "66666666-6666-4666-8666-666666666661",
-            remoteId: "55555555-5555-4555-8555-555555555555",
-            session: S,
-            kind: "send",
-            content: "remote",
-            execution: again,
-          },
-          { at: 9 },
-        ),
-      )
-      assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
-      yield* bus.transaction(
-        bus.publish(
-          MachineEvent.OutboxQueued,
-          {
-            id: "66666666-6666-4666-8666-666666666662",
-            remoteId: "55555555-5555-4555-8555-555555555555",
-            session: S,
-            content: "a notice",
-          },
-          { at: 10 },
-        ),
-      )
-      assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
-      yield* db.session.archive(S)
-      assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
-      assert.strictEqual(
-        (yield* sql<{ n: number }>`SELECT count(*) AS n FROM outbox WHERE session_id = ${S} AND kind = 'send'`)[0]?.n,
-        1,
-      )
-    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+        const again = (yield* db.session.startExecution(S, 8)).execution
+        const bus = yield* Bus.Service
+        yield* bus.transaction(
+          bus.publish(
+            MachineEvent.OutboxQueued,
+            {
+              id: "66666666-6666-4666-8666-666666666661",
+              remoteId: "55555555-5555-4555-8555-555555555555",
+              session: S,
+              kind: "send",
+              content: "remote",
+              execution: again,
+            },
+            { at: 9 },
+          ),
+        )
+        assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
+        yield* bus.transaction(
+          bus.publish(
+            MachineEvent.OutboxQueued,
+            {
+              id: "66666666-6666-4666-8666-666666666662",
+              remoteId: "55555555-5555-4555-8555-555555555555",
+              session: S,
+              content: "a notice",
+              execution: again,
+            },
+            { at: 10 },
+          ),
+        )
+        assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
+        yield* bus.transaction(
+          bus.publish(
+            MachineEvent.OutboxAcked,
+            { remoteId: "55555555-5555-4555-8555-555555555555", ids: ["66666666-6666-4666-8666-666666666661"] },
+            { at: 11 },
+          ),
+        )
+        assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
+        yield* db.session.archive(S)
+        assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
+        assert.strictEqual(
+          (yield* sql<{
+            n: number
+          }>`SELECT count(*) AS n FROM outbox WHERE session_id = ${S} AND kind = 'send' AND acked_at = 11`)[0]?.n,
+          1,
+        )
+      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
   it.effect("a lost execution's delayed answer does not complete the successor or allocate another", () =>
@@ -331,5 +351,43 @@ describe("execution lifecycle", () => {
           eventsBeforeReplay,
         )
       }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+  )
+
+  it.effect(
+    "an end before the open execution is accepted belongs to earlier activity: it neither closes it nor opens another",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* withSession
+        yield* db.session.patchLive(S, { ready: 1, pid: 4242 })
+        const { execution } = yield* db.session.startExecution(S, 5)
+        assert.isUndefined(
+          yield* db.session.endObserved(S, { ...harnessEnd("completed", 6, "background"), needsReady: true }),
+        )
+        assert.strictEqual(yield* db.session.openExecution(S), execution)
+        yield* db.session.acceptExecution(S, execution)
+        assert.strictEqual(
+          yield* db.session.endObserved(S, { ...harnessEnd("completed", 7, "mine"), needsReady: true }),
+          "completed",
+        )
+        assert.deepStrictEqual(yield* replies, [{ id: execution, reply: "mine" }])
+      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+  )
+
+  it.effect("a start or end report from an earlier process of the session is dropped", () =>
+    Effect.gen(function* () {
+      const db = yield* withSession
+      yield* db.session.endProcess(S, "exited")
+      yield* db.session.startProcess(S, { harness: "pi", runtime: "herdr" })
+      const current = (yield* db.session.currentProcessId(S))!
+      const earlier = current - 1
+      const { execution } = yield* db.session.startExecution(S, 5)
+      yield* db.session.acceptExecution(S, execution)
+      assert.isUndefined(yield* db.session.endObserved(S, harnessEnd("completed", 6, "old"), earlier))
+      assert.strictEqual(yield* db.session.openExecution(S), execution)
+      assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("completed", 7, "new"), current), "completed")
+      yield* db.session.startObserved(S, "typed into the old process", 8, earlier)
+      assert.isUndefined(yield* db.session.openExecution(S))
+      assert.deepStrictEqual(yield* replies, [{ id: execution, reply: "new" }])
+    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 })

@@ -1,6 +1,7 @@
 import path from "node:path"
 
-import { Predicate } from "effect"
+import { normalized } from "../shared.mjs"
+import { specifierOf } from "./shared.mjs"
 
 const allowed = {
   util: [],
@@ -63,17 +64,9 @@ const isTestFile = (file) =>
 const permits = (entry, source) =>
   entry.startsWith("=") ? source === entry.slice(1) : source === entry || source.startsWith(`${entry}/`)
 
-export const specifierOf = (source) => {
-  if (Predicate.isString(source?.value)) return source.value
-
-  if (source?.type === "TemplateLiteral" && source.expressions.length === 0) return source.quasis[0].value.cooked
-
-  return undefined
-}
-
 export const packageImports = {
   create(context) {
-    const file = context.filename.replaceAll("\\", "/")
+    const file = normalized(context)
     const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/(?:src|fakes)\//.exec(file)
     const allowTestkit = isTestFile(file)
 
