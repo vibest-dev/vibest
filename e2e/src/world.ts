@@ -15,6 +15,7 @@ import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
+  herdrServers,
   stopHcSocketsUnder,
   stopOwners,
   stopRecordedServer,
@@ -707,6 +708,12 @@ export class World {
       this.herdrSession,
     )
 
+    const servers = names
+      .flatMap((name) => herdrServers(path.join(sessionsDir, name, "herdr.sock"), name))
+      .map((pid) => ({ pid, started: startedAt(pid) }))
+
+    const exited = () => servers.every(({ pid, started }) => !alive(pid) || startedAt(pid) !== started)
+
     try {
       await step(() => this.stopServer())
       await step(() => stopRecordedServer(this.root))
@@ -723,6 +730,7 @@ export class World {
       )
       await step(() => this.killStarted())
       await step(() => stopOwners(this.root))
+      await step(() => until("this world's herdr servers to exit", exited, 10_000))
 
       for (const name of names) {
         await step(() => run(["session", "delete", name]).then(() => undefined))
