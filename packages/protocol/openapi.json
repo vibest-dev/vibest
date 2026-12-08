@@ -7562,9 +7562,18 @@
                         "type": "boolean"
                       },
                       "interrupt": {
-                        "type": "boolean",
-                        "enum": [
-                          true
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
                         ]
                       }
                     },
@@ -25220,10 +25229,26 @@
                   "enum": [
                     "interrupt"
                   ]
+                },
+                "execution": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
                 }
               },
               "required": [
-                "type"
+                "type",
+                "execution"
               ],
               "additionalProperties": false
             }

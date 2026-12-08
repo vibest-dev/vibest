@@ -631,7 +631,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S4",
     title:
-      "after vibest interrupt stops a Pi subagent's held execution, which sends and notifies nothing, the next vibest send starts an execution whose answer arrives",
+      "after vibest interrupt stops a Pi subagent's held execution, which sends and notifies nothing, a vibest send right after it starts exactly one execution whose answer arrives",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -678,6 +678,7 @@ const checks: ReadonlyArray<Check> = [
           JSON.stringify(executions.map((t) => t.status)) === '["interrupted","completed"]',
           `the subagent's executions: ${JSON.stringify(executions)}`,
         )
+        expect(model.asked("next") === 1, `the send after the interrupt reached the model ${model.asked("next")} times`)
         expectFacts(w, sub, [
           "session.execution.allocated",
           "session.execution.interrupted",

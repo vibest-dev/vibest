@@ -329,11 +329,14 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   `typed` (agy, grok). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
   plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
   for the next batch with `take` only while its session is idle. The subscription stream carries `wake` and `interrupt`,
-  and a held `inbox.wait` answers `interrupt` the same way: while `vibest interrupt` (or archive, stop or steer) waits
-  for a session whose definition says `interrupt: "integration"`, vibestd puts one interrupt on every stream and wait
-  that session holds, and on one it opens meanwhile; the integration stops the running turn, and vibestd confirms by the
-  interrupted execution end as for keys. An integration that holds neither gets nothing, and the interrupt fails as
-  "did not stop".
+  and a held `inbox.wait` answers `interrupt` the same way. The interrupt names the execution it is for: while
+  `vibest interrupt` (or archive, stop or steer) waits for a session whose definition says `interrupt: "integration"`,
+  vibestd tells each stream and wait that session holds, and one it opens meanwhile while that execution is still the
+  open one, at most once per process. The integration aborts only the turn of that execution and ignores an interrupt
+  for any other; it learns each turn's execution from the answer to its prompt report (`{ execution }`, for a typed
+  prompt as for a taken batch). An interrupt that arrives before its execution's turn has started is kept and stops that
+  turn when it starts. vibestd confirms by the interrupted execution end as for keys; an integration that holds neither
+  a stream nor a wait, or a turn that never starts, gives "did not stop".
   Any other harness is typed through herdr `agent.prompt`. Entry sessions and run sessions follow the same rule.
   `take` runs in one transaction: with an execution open or a claim outstanding it answers empty; otherwise it claims
   the batch (`delivering`, no execution) and returns it with its ids. A claim is not an execution. The integration
@@ -1013,7 +1016,8 @@ classic `Stop`, `StopFailure`, `UserPromptSubmit` and `PreToolUse`: Claude fires
 and `prompt.submit` names its origin. `turn.complete` carries no API error kind (`StopFailure`'s `rate_limit`, ...),
 so a Claude usage limit is a failed result without failure kind `limit`. Claude's definition interrupts by the integration:
 the plugin holds `inbox.wait` during turns as well (re-held every 25 s, inside the hooks module's 30 s fetch limit), and on
-its `interrupt` answer ends the running turn with `$.turn.abort`. That turn's `aborted` end and an Esc's both map to one
+its `interrupt` answer ends the turn of the named execution with `$.turn.abort` (the launch execution's turn at its
+`turn.start` when the interrupt came first). That turn's `aborted` end and an Esc's both map to one
 interrupted execution; the typed fallback after Claude refuses a plugin submit stays, because a person's Esc still causes
 that refusal.
 
@@ -1060,8 +1064,8 @@ prompts. The plugin reports ready and its pid, maps the `prompt` hook to accepte
 `session.execution.succeeded`, `failed` (naming the error) and `interrupted` with the last reply, judges each tool call
 in `execute.before` (fail-closed, a refusal throws so the tool does not run), and takes delivered messages from the
 inbox with `ctx.session.prompt` (pull delivery). Prompts of a child session (OpenCode's subagents) are ignored. Its
-definition interrupts by the integration: on an `interrupt` from its inbox stream the plugin calls `ctx.session.interrupt` for
-the session it follows (no key, so OpenCode's `Esc Esc` take-back, which reverts the prompt and races the next delivery, is
+definition interrupts by the integration: on an `interrupt` from its inbox stream for the execution it is running the plugin calls
+`ctx.session.interrupt` for the session it follows (no key, so OpenCode's `Esc Esc` take-back, which reverts the prompt and races the next delivery, is
 not used). The plugin's TUI part (`tui.mjs`, same folder) submits the launch's `--prompt` itself: OpenCode 2.4.5's
 TUI can leave a resumed session's `--prompt` in the input box unsent. It dispatches `prompt.submit` only while the shown
 route is the launch's session, the focused editor is OpenCode's prompt holding exactly that text, and the location's agents
@@ -1289,7 +1293,7 @@ per Project. See [session requests](server.md#session-requests).
 
 | Route                                   | Answer                                  | What                                                                                                      |
 | --------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `POST /api/inbox/wait`                  | `{ ready, interrupt? }`                 | held until a batch can be taken, vibestd interrupts the session, or 25 s pass (Inbox.wait); takes nothing |
+| `POST /api/inbox/wait`                  | `{ ready, interrupt?: execution }`      | held until a batch can be taken, vibestd interrupts the session, or 25 s pass (Inbox.wait); takes nothing |
 | `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)                                  |
 | `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement                                 |
 | `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement                                            |

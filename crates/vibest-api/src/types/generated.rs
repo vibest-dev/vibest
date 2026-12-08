@@ -2115,7 +2115,7 @@ pub enum InboxSignal {
     #[serde(rename = "wake")]
     Wake,
     #[serde(rename = "interrupt")]
-    Interrupt,
+    Interrupt { execution: f64 },
 }
 
 pub type InboxSignalEncoded = String;
@@ -3817,7 +3817,7 @@ pub struct InboxTakeResponse {
 pub struct InboxWaitResponse {
     pub ready: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub interrupt: Option<bool>,
+    pub interrupt: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

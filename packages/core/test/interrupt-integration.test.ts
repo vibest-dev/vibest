@@ -18,14 +18,18 @@ describe.concurrent("interrupt by the integration", () => {
       const terminal = (yield* herdr.terminalOf(id))?.id
 
       const signal = yield* Effect.forkChild(
-        inbox.stream(id).pipe(
+        inbox.stream(id, undefined).pipe(
           Stream.filter((s) => s.type === "interrupt"),
           Stream.runHead,
         ),
       )
 
       const stop = yield* Effect.forkChild(sessions.interrupt(id))
-      assert.isTrue(Option.isSome(yield* Fiber.join(signal)))
+      const told = yield* Fiber.join(signal)
+      assert.deepStrictEqual(Option.getOrUndefined(told), {
+        type: "interrupt",
+        execution: (yield* sessionStore.openExecution(id))!,
+      })
       yield* writeEnd(id, "pi", { text: "", aborted: true })
       yield* herdr.endExecution(id)
       yield* Fiber.join(stop)

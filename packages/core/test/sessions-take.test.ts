@@ -104,23 +104,34 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a held wait answers interrupt while vibestd interrupts the session, a wait begun during the interrupt answers it at once, and a wait after it holds again",
+    "an interrupt names its execution and reaches each process once: a held wait answers it, the same process's next wait holds, another process's wait gets it while that execution is open, and none once it has ended",
     Effect.gen(function* () {
-      const { inbox, entryId } = yield* entryAsked
-      yield* inbox.take(entryId, undefined)
-      const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
+      const { inbox, entryId, sessionStore } = yield* entryAsked
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+      const held = yield* Effect.forkChild(inbox.wait(entryId, 1))
       yield* TestClock.adjust("1 second")
       assert.isUndefined(held.pollUnsafe())
+
+      const holds = (process: number) =>
+        Effect.gen(function* () {
+          const again = yield* Effect.forkChild(inbox.wait(entryId, process))
+          yield* TestClock.adjust("1 second")
+          assert.isUndefined(again.pollUnsafe())
+          yield* Fiber.interrupt(again)
+        })
+
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* inbox.interrupt(entryId)
-          assert.strictEqual(yield* Fiber.join(held), "interrupt")
-          assert.strictEqual(yield* inbox.wait(entryId, undefined), "interrupt")
+          yield* inbox.interrupt(entryId, execution)
+          assert.deepStrictEqual(yield* Fiber.join(held), { interrupt: execution })
+          yield* holds(1)
+          assert.deepStrictEqual(yield* inbox.wait(entryId, 2), { interrupt: execution })
+          yield* holds(2)
+          yield* sessionStore.closeExecution(entryId, execution, "interrupted", {})
+          yield* holds(3)
         }),
       )
-      const after = yield* Effect.forkChild(inbox.wait(entryId, undefined))
-      yield* TestClock.adjust("26 seconds")
-      assert.isUndefined(yield* Fiber.join(after))
     }),
   )
 

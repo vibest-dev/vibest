@@ -136,6 +136,8 @@ export function register(on: On) {
   let retyped: Taken | undefined
   let initialPending: number | undefined
   let initialBoundRead = false
+  let interruptFor: number | undefined
+  let abortedFor: number | undefined
 
   const ensureInitialBound = async (host: Host) => {
     if (initialBoundRead) return
@@ -241,8 +243,11 @@ export function register(on: On) {
     if (waited.status === 409) return false
     answered(host, waited, "wait")
 
-    if (member(waited.body, "interrupt") === true) {
-      await abortRunning(host)
+    const interrupt = member(waited.body, "interrupt")
+
+    if (Predicate.isNumber(interrupt)) {
+      interruptFor = interrupt
+      await abortInterrupted(host)
 
       return true
     }
@@ -264,10 +269,23 @@ export function register(on: On) {
     return true
   }
 
-  const abortRunning = async (host: Host) => {
+  const abortInterrupted = async (host: Host) => {
     const turn = running
+    const execution = interruptFor
 
-    if (turn !== undefined && turn !== LAUNCH_TURN) await host.abort(turn).catch(() => undefined)
+    if (execution === undefined || execution !== bound || execution === abortedFor) return
+
+    if (turn === undefined || turn === LAUNCH_TURN) return
+    abortedFor = execution
+    await host.abort(turn).catch(() => undefined)
+  }
+
+  const bind = (host: Host) => (body: Json | undefined) => {
+    const execution = member(body, "execution")
+
+    if (!Predicate.isNumber(execution)) return
+    bound = execution
+    void abortInterrupted(host)
   }
 
   const ask = async (host: Host) => {
@@ -293,11 +311,7 @@ export function register(on: On) {
     inOrder(() => {
       bound = undefined
 
-      return report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        text,
-        origin,
-      })
+      return report(host, hookRoute("claude", "prompt"), { hook_event_name: "PromptSubmit", text, origin }, bind(host))
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
@@ -311,11 +325,7 @@ export function register(on: On) {
         host,
         hookRoute("claude", "prompt"),
         { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.ids },
-        (body) => {
-          const execution = member(body, "execution")
-
-          if (Predicate.isNumber(execution)) bound = execution
-        },
+        bind(host),
       )
     })
   }
@@ -385,6 +395,7 @@ export function register(on: On) {
 
   on("turn.start", async ($, e, next) => {
     running = e.turnId
+    void abortInterrupted(nativeHost($))
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
     if (started.length > 0) {

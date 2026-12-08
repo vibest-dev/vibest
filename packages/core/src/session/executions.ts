@@ -137,7 +137,7 @@ export const make = Effect.gen(function* () {
       }),
     )
 
-    if (interrupt === "integration") yield* inbox.interrupt(session.id)
+    if (interrupt === "integration" && open !== undefined) yield* inbox.interrupt(session.id, open)
 
     const stopped = yield* awaitEvent(
       stop.pipe(

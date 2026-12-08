@@ -196,30 +196,63 @@ const inbox = (r: Request, takes: Array<Answer>): Answer =>
       : { status: 204 })
 
 describe("Claude plugin interrupt", () => {
-  it("the held inbox wait answering interrupt aborts the running turn, aborts nothing at idle, and stays held while a turn runs", async () => {
-    const h = host()
-    let interrupt = false
+  const interrupting = (h: ReturnType<typeof host>, typed: Array<number>) => {
+    const state = { interrupt: undefined as number | undefined }
 
     h.state.answer = (r) =>
       accepted(r) ??
       (r.url.endsWith("/wait")
-        ? { status: 200, body: interrupt ? { ready: false, interrupt: true } : { ready: false } }
-        : { status: 204 })
+        ? {
+            status: 200,
+            body: state.interrupt === undefined ? { ready: false } : { ready: false, interrupt: state.interrupt },
+          }
+        : r.url.endsWith("/hook/claude/prompt") && typed.length > 0
+          ? { status: 200, body: { execution: typed.shift()! } }
+          : { status: 204 })
 
+    return state
+  }
+
+  it("aborts the turn of the execution the interrupt names once, though vibestd answers it on every wait", async () => {
+    const h = host()
+    const vibestd = interrupting(h, [5])
     await h.start()
-    interrupt = true
+    await h.prompt("typed by the person", { kind: "composer" })
+    await h.turnStart("typed by the person", "t1")
+    vibestd.interrupt = 5
     await h.tick()
-    assert.deepStrictEqual(h.aborted, [], "nothing runs, so nothing is aborted")
-    await h.turnStart("typed by the person", "t7")
-    const waits = h.requests.filter((r) => r.url.endsWith("/wait")).length
     await h.tick()
-    assert.deepStrictEqual(h.aborted, ["t7"])
-    assert.isAbove(h.requests.filter((r) => r.url.endsWith("/wait")).length, waits, "the wait is held during the turn")
-    assert.lengthOf(
-      h.requests.filter((r) => r.url.endsWith("/take")),
-      0,
-      "an interrupt takes nothing",
-    )
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, ["t1"])
+  })
+
+  it("an interrupt for an execution that has ended aborts nothing in the turn that starts after it", async () => {
+    const h = host()
+    const vibestd = interrupting(h, [5, 6])
+    await h.start()
+    await h.prompt("first", { kind: "composer" })
+    await h.turnStart("first", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    await h.prompt("second", { kind: "composer" })
+    await h.turnStart("second", "t2")
+    vibestd.interrupt = 5
+    await h.tick()
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, [])
+  })
+
+  it("an interrupt for the launch execution that arrives before its turn starts aborts that turn when it starts", async () => {
+    const h = host({ ...SESSION, VIBEST_EXECUTION: "9" })
+    const vibestd = interrupting(h, [])
+    await h.start()
+    vibestd.interrupt = 9
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, [], "no turn runs yet")
+    vibestd.interrupt = undefined
+    await h.turnStart("the launch task", "t0")
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, ["t0"])
   })
 })
 

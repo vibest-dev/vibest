@@ -271,7 +271,7 @@ describe("pi-vibest", () => {
   )
 
   it.effect(
-    "Subagent: an interrupt on its inbox stream aborts the running turn and nothing while Pi is idle",
+    "Subagent: an interrupt aborts only the execution it names, once, and waits for that execution's turn to run",
     () =>
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
@@ -285,31 +285,31 @@ describe("pi-vibest", () => {
         )
         let idle = true
         let aborts = 0
+        const ctx = { ...tuiStart, isIdle: () => idle, abort: () => void aborts++ }
 
         const s = yield* session({
           VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
           VIBEST_CLI: "vibest",
+          VIBEST_EXECUTION: "3",
         })
 
-        yield* s.emit(
-          "session_start",
-          { reason: "startup" },
-          { ...tuiStart, isIdle: () => idle, abort: () => void aborts++ },
-        )
-        yield* Effect.scoped(Effect.andThen(inbox.interrupt(id), TestClock.withLive(Effect.sleep("300 millis"))))
-        assert.strictEqual(aborts, 0)
+        const interrupt = (execution: number) =>
+          Effect.scoped(Effect.andThen(inbox.interrupt(id, execution), TestClock.withLive(Effect.sleep("300 millis"))))
+
+        yield* s.emit("session_start", { reason: "startup" }, ctx)
+        yield* TestClock.withLive(Effect.sleep("300 millis"))
+        yield* interrupt(3)
+        assert.strictEqual(aborts, 0, "the launch execution's turn has not started")
         idle = false
-        yield* Effect.scoped(
-          Effect.andThen(
-            inbox.interrupt(id),
-            until(
-              Effect.sync(() => aborts),
-              (n) => n === 1,
-            ),
-          ),
-        )
+        yield* s.emit("message_start", { message: { role: "user", content: "the launch task" } }, ctx)
+        assert.strictEqual(aborts, 1, "aborted as its turn starts")
+        yield* interrupt(3)
+        assert.strictEqual(aborts, 1, "once")
+        yield* interrupt(4)
+        yield* s.emit("message_start", { message: { role: "assistant", content: "" } }, ctx)
+        assert.strictEqual(aborts, 1, "not another execution")
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     15_000,
   )
