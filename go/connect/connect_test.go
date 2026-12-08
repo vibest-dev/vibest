@@ -296,7 +296,7 @@ func TestStaleSocketReturnsServerUnavailableWithoutStdout(t *testing.T) {
 	}
 	listener.SetUnlinkOnClose(false)
 	listener.Close()
-	expectUnavailable(t, syscall.ECONNREFUSED, "vibestd unavailable: Connection refused (os error 61)")
+	expectUnavailable(t, syscall.ECONNREFUSED, fmt.Sprintf("vibestd unavailable: Connection refused (os error %d)", int(syscall.ECONNREFUSED)))
 }
 
 func TestAgentSessionEnvIsRefusedWithoutStdout(t *testing.T) {
