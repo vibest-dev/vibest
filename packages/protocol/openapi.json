@@ -8129,16 +8129,6 @@
                 }
               }
             },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            },
             "422": {
               "description": "HarnessUnavailable",
               "content": {
