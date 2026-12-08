@@ -11,5 +11,9 @@ runs:
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version: 1.4.4
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache-dependency-path: go.mod
     - run: pnpm install --frozen-lockfile --prefer-offline
       shell: bash

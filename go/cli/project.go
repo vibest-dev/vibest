@@ -1,0 +1,228 @@
+package cli
+
+import (
+	"strings"
+	"time"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
+)
+
+func projectCommand() *Command {
+	return &Command{
+		Name:      "project",
+		About:     "Projects: create, clone, add, move, archive, ls",
+		LongAbout: "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
+		Subcommands: []*Command{
+			{
+				Name:  "create",
+				About: "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin. Only the user runs this",
+				Args: []*Arg{
+					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "DIRECTORY", Required: true},
+					{ID: "from", Long: "from", Help: "A git repository to copy in, as a folder named after it. Repeat for each repository", ValueName: "FROM", Action: Append, Required: true},
+				},
+				Run: projectCreate,
+			},
+			{
+				Name:  "clone",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --dir, or the repository name under cloneDirectory in vibest.json (default ~/code) of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
+				Args: []*Arg{
+					{ID: "url", ValueName: "URL", Required: true},
+					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "MACHINE"},
+					{ID: "dir", Long: "dir", Help: "The folder to clone into; with --machine a relative folder is under that machine's cloneDirectory", ValueName: "DIR"},
+				},
+				Run: projectClone,
+			},
+			{
+				Name:  "add",
+				About: "Record a checkout as a project without opening an entry session, so another machine can run agents in it. Only the user runs this",
+				Args: []*Arg{
+					{ID: "directory", ValueName: "DIRECTORY", Defaults: []string{"."}},
+				},
+				Run: projectAdd,
+			},
+			{
+				Name:  "move",
+				About: "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's. Only the user runs this",
+				Args: []*Arg{
+					{ID: "old_directory", ValueName: "OLD_DIRECTORY", Required: true},
+				},
+				Run: projectMove,
+			},
+			{
+				Name:  "archive",
+				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
+				Args: []*Arg{
+					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or its directory. Default: here", ValueName: "PROJECT", Defaults: []string{"."}},
+					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},
+				},
+				Run: projectArchive,
+			},
+			{
+				Name:  "ls",
+				About: "The projects on this machine as JSON: id, directory and archivedAt. --all includes archived projects. Only the user runs this",
+				Args: []*Arg{
+					{ID: "all", Long: "all", Help: "Include archived projects", Action: SetTrue},
+				},
+				Run: projectLs,
+			},
+		},
+	}
+}
+
+const projectCreateTimeout = 300 * time.Second
+
+func projectLs(m *Matches) int {
+	if refusedToAgent("project ls") {
+		return 1
+	}
+	route := "/api/project/list?all=false"
+	if m.Flag("all") {
+		route = "/api/project/list?all=true"
+	}
+	return executeGetJSONLine(route, expectArray)
+}
+
+func projectCreate(m *Matches) int {
+	if refusedToAgent("project create") {
+		return 1
+	}
+	directory, _ := m.Value("directory")
+	payload := api.ProjectCreateRequest{Directory: directory, From: m.Values("from")}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var created api.ProjectCreateResponse
+		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
+			return 1, err
+		}
+		for _, folder := range created.Folders {
+			if len(folder.Uncommitted) == 0 {
+				continue
+			}
+			lines := make([]string, len(folder.Uncommitted))
+			for i, line := range folder.Uncommitted {
+				lines[i] = "  " + line
+			}
+			WriteStderrLine("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
+		}
+		return printJSON(created)
+	})
+}
+
+func projectClone(m *Matches) int {
+	url, _ := m.Value("url")
+	machine := m.Optional("machine")
+	directory := m.Optional("dir")
+	if directory != nil && machine == nil {
+		resolved, ok := resolveFromCwd(*directory)
+		if !ok {
+			WriteStderrLine(noCurrentDir)
+			return 1
+		}
+		directory = &resolved
+	}
+	payload := api.ProjectCloneRequest{Url: url, Directory: directory, Machine: machine}
+	return runVibest(func(client *api.Client, ping api.PingResult) (int, error) {
+		if !pingHasCapability(ping, api.CapabilityProjectClone) {
+			return 1, bridgeError("ProjectCloneFailed: this vibestd does not clone projects; run vibest update")
+		}
+		stream, err := client.PostSSE(api.EndpointProjectClone.Path, payload)
+		if err != nil {
+			return 1, err
+		}
+		defer stream.Close()
+		var last *api.ProjectCloneStep
+		for {
+			var step api.ProjectCloneStep
+			more, err := stream.Next(&step)
+			if err != nil {
+				return 1, err
+			}
+			if !more {
+				break
+			}
+			if step.Progress != nil {
+				WriteStderrLine(step.Progress.Progress)
+			}
+			last = &step
+		}
+		if last == nil || last.ProjectId == nil {
+			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
+		}
+		return printJSON(cloneOutput(last.ProjectId.ProjectId, last.ProjectId.Directory, machine))
+	})
+}
+
+func cloneOutput(projectID, directory string, machine *string) *sock.Object {
+	out := sock.NewObject().Set("projectId", projectID).Set("directory", directory)
+	if machine != nil {
+		out.Set("machine", *machine)
+	}
+	return out
+}
+
+func projectAdd(m *Matches) int {
+	if refusedToAgent("project add") {
+		return 1
+	}
+	directory, _ := m.Value("directory")
+	root, ok := resolveFromCwd(directory)
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	return runVibestWithHeaders(api.CLIHeaders(root), true, func(client *api.Client, _ api.PingResult) (int, error) {
+		var opened api.ProjectOpenResponse
+		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{}, &opened); err != nil {
+			return 1, err
+		}
+		return printJSON(opened)
+	})
+}
+
+func projectMove(m *Matches) int {
+	if refusedToAgent("project move") {
+		return 1
+	}
+	old, _ := m.Value("old_directory")
+	from, ok := resolveFromCwd(old)
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var moved api.ProjectMoveResponse
+		if err := client.PostJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from}, &moved); err != nil {
+			return 1, err
+		}
+		for _, command := range moved.Manual {
+			WriteStderrLine("a worktree of yours still names the old place; to repair it, run: " + command)
+		}
+		return printJSON(moved)
+	})
+}
+
+func projectArchive(m *Matches) int {
+	if refusedToAgent("project archive") {
+		return 1
+	}
+	project, _ := m.Value("project")
+	if !isProjectPrefix(project) {
+		resolved, ok := resolveFromCwd(project)
+		if !ok {
+			WriteStderrLine(noCurrentDir)
+			return 1
+		}
+		project = resolved
+	}
+	payload := api.ProjectArchiveRequest{Project: project, Force: new(m.Flag("force"))}
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		var archived api.ProjectArchiveResponse
+		if err := client.PostJSON(api.EndpointProjectArchive.Path, payload, &archived); err != nil {
+			return 1, err
+		}
+		for _, worktree := range archived.KeptWorktrees {
+			WriteStderrLine("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
+		}
+		return printJSON(archived)
+	})
+}

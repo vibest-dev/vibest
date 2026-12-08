@@ -5,7 +5,7 @@ import util from "node:util"
 
 import pkg from "../package.json" with { type: "json" }
 import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
-import { buildBinaries, buildRustEntrypoint } from "./build.ts"
+import { buildBinaries, buildGoEntrypoint } from "./build.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 
@@ -68,9 +68,9 @@ try {
     const binPath = path.join(pkgDir, "bin", "vibest")
     fs.chmodSync(cliPath, 0o755)
 
-    const rustCode = buildRustEntrypoint(binPath, t)
+    const goCode = buildGoEntrypoint(binPath, t)
 
-    if (rustCode !== 0) process.exit(rustCode)
+    if (goCode !== 0) process.exit(goCode)
     fs.copyFileSync(licensePath, path.join(pkgDir, "LICENSE"))
 
     const manifest = {
