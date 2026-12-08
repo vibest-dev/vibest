@@ -6,8 +6,21 @@ import { secretName } from "./user-env.ts"
 
 const CI_SECRETS = ["FX_TCPA_KEY", "VIBEST_E2E_GLM_URL", "GEMINI_API_KEY"]
 
+const addressForms = (url: string | undefined) => {
+  const parsed = url === undefined ? null : URL.parse(url)
+
+  return parsed === null ? [] : [parsed.origin, parsed.host, parsed.hostname]
+}
+
+const ciValues = () =>
+  [...CI_SECRETS.flatMap((name) => process.env[name] ?? []), ...addressForms(process.env.VIBEST_E2E_GLM_URL)].filter(
+    (value) => value.length >= 6,
+  )
+
+export const ciSecretIn = (text: string) => ciValues().filter((value) => text.includes(value))
+
 const secrets = (login: Readonly<Record<string, string>>) => [
-  ...CI_SECRETS.flatMap((name) => process.env[name] ?? []).filter((value) => value.length >= 6),
+  ...ciValues(),
   ...(process.env.VIBEST_E2E_ENV ?? "")
     .split("\n")
     .map((l) => l.trim())

@@ -57,8 +57,9 @@ skills and prints `core`, and an unknown name or a path such as `../core` fails 
 
 A grok session vibest starts loads vibest's hooks from `--plugin-dir`, with `--no-leader` so grok's background
 service does not drop them; grok 2.0 loads only the folder's hooks, so vibest's skills are not in the session (an agent
-reads them with `vibest skill get <name>`). The only write to `~/.grok` is grok's own record of the worktree's trust in
-`~/.grok/trusted_folders.toml`, made by `--trust`. Its guard hook is fail-closed and answers deny itself
+reads them with `vibest skill get <name>`). The only grok settings file that changes in `~/.grok` (a `.toml` file,
+`plugins/` or `hooks/`) is grok's own record of the worktree's trust in `~/.grok/trusted_folders.toml`, made by
+`--trust`; grok keeps its own runtime state, logs and caches there as always. Its guard hook is fail-closed and answers deny itself
 when vibestd cannot be reached; asked to run a direct `curl --unix-socket` request to `vibest.sock`, it does not run.
 
 ## R6. Pi's guard

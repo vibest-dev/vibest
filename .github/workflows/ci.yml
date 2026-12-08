@@ -13,9 +13,9 @@ permissions:
 
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
-# The agent tier (a real harness on a real model) runs in e2e · agent and e2e · rex on push to main, nightly and on
-# demand, never on a pull request; its steps read the repository secrets FX_TCPA_KEY, VIBEST_E2E_GLM_URL and
-# GEMINI_API_KEY and do not run, saying so in the job summary, while those are not set.
+# The agent tier (a real harness on a real model) runs in e2e · agent and e2e · rex agent on main only (push, nightly,
+# on demand), never on a pull request; its steps read FX_TCPA_KEY, VIBEST_E2E_GLM_URL and GEMINI_API_KEY from the
+# agent-tier environment and do not run, saying so in the job summary, while those are not set.
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
@@ -185,14 +185,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The agent tier on e2e-build's curl install: a real harness on a real model. Never on a pull request (a fork's run gets
-  # no secrets, and a model's variance must not block a merge), and not a required check. Each step reads only its own
-  # secrets; while they are not set it does not run and says so in the job summary. Only the redacted evidence is
-  # uploaded (e2e/world/redact.ts redacts these secrets), never vibestd.log.
+  # The agent tier on e2e-build's curl install: a real harness on a real model. Only on main (push, nightly, on demand),
+  # never on a pull request or another branch, and not a required check. Its secrets live in the agent-tier environment,
+  # which only main may use; each step reads only its own, and while they are not set it does not run and says so in the
+  # job summary. Only H17's evidence is uploaded (no secret is in its env). A step with a secret uploads nothing and
+  # prints only its PASS/FAIL lines: e2e/world/redact.ts redacts the secrets and the address's origin, host and hostname,
+  # and the run fails on a leak, but a screen can wrap the address inside its host name, which neither catches.
   e2e-agent:
     name: e2e · agent
     needs: e2e-build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment: agent-tier
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -210,18 +213,30 @@ jobs:
         run: |
           if pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" H17; then echo "- H17: passed" >> "$GITHUB_STEP_SUMMARY"
           else echo "- H17: FAILED" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-agent-h17
+          path: e2e/evidence
+          if-no-files-found: ignore
+          retention-days: 7
       - name: H21, OpenCode on GLM 5.4
         env:
           FX_TCPA_KEY: ${{ secrets.FX_TCPA_KEY }}
           VIBEST_E2E_GLM_URL: ${{ secrets.VIBEST_E2E_GLM_URL }}
         run: |
           if [ -z "$FX_TCPA_KEY" ] || [ -z "$VIBEST_E2E_GLM_URL" ]; then
-            echo "::warning::H21 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set"
-            echo "- H21: not run, the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::H21 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set in the agent-tier environment"
+            echo "- H21: not run, the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set in the agent-tier environment" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" H21; then echo "- H21: passed" >> "$GITHUB_STEP_SUMMARY"
-          else echo "- H21: FAILED" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
+          bun -e 'const u = new URL(process.env.VIBEST_E2E_GLM_URL); for (const v of [u.origin, u.host, u.hostname]) console.log("::add-mask::" + v)'
+          ok=0
+          pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" H21 > "$RUNNER_TEMP/agent.log" 2>&1 || ok=1
+          grep -E '^(PASS|FAIL|SKIP|NOT RUN|RERUN) ' "$RUNNER_TEMP/agent.log" || true
+          rm "$RUNNER_TEMP/agent.log"
+          if [ $ok = 0 ]; then echo "- H21: passed" >> "$GITHUB_STEP_SUMMARY"
+          else echo "- H21: FAILED (run it locally for the detail)" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
       # Not yet known to run without a sign-in: if agy asks for one with the key set, H9-H14 go on .github/e2e-elsewhere.
       - name: H9-H14, agy on Gemini (trial, not gating)
         continue-on-error: true
@@ -229,19 +244,73 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::warning::agy (H9-H14) not run: the secret GEMINI_API_KEY is not set"
-            echo "- agy (H9-H14): not run, the secret GEMINI_API_KEY is not set" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::agy (H9-H14) not run: the secret GEMINI_API_KEY is not set in the agent-tier environment"
+            echo "- agy (H9-H14): not run, the secret GEMINI_API_KEY is not set in the agent-tier environment" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" H9 H10 H11 H12 H13 H14; then echo "- agy (H9-H14): passed" >> "$GITHUB_STEP_SUMMARY"
-          else echo "- agy (H9-H14): FAILED" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+          ok=0
+          pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" H9 H10 H11 H12 H13 H14 > "$RUNNER_TEMP/agent.log" 2>&1 || ok=1
+          grep -E '^(PASS|FAIL|SKIP|NOT RUN|RERUN) ' "$RUNNER_TEMP/agent.log" || true
+          rm "$RUNNER_TEMP/agent.log"
+          if [ $ok = 0 ]; then echo "- agy (H9-H14): passed" >> "$GITHUB_STEP_SUMMARY"
+          else echo "- agy (H9-H14): FAILED (run it locally for the detail)" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
+
+  # The agent tier's Rex checks, a real Pi on GLM 5.4, in a macOS job of their own so the required e2e · rex stays the
+  # gate and a model's variance never turns it red. Same rules as e2e · agent; it uploads nothing.
+  e2e-rex-agent:
+    name: e2e · rex agent
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment: agent-tier
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: The secrets
+        id: secrets
+        env:
+          FX_TCPA_KEY: ${{ secrets.FX_TCPA_KEY }}
+          VIBEST_E2E_GLM_URL: ${{ secrets.VIBEST_E2E_GLM_URL }}
+        run: |
+          if [ -n "$FX_TCPA_KEY" ] && [ -n "$VIBEST_E2E_GLM_URL" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::RX3 RX4 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set in the agent-tier environment"
+            echo "- RX3 RX4: not run, the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set in the agent-tier environment" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.secrets.outputs.set == 'true'
         with:
-          name: e2e-evidence-agent
-          path: e2e/evidence
-          if-no-files-found: ignore
-          retention-days: 7
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: steps.secrets.outputs.set == 'true'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.secrets.outputs.set == 'true'
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: steps.secrets.outputs.set == 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: steps.secrets.outputs.set == 'true'
+      - uses: ./.github/actions/e2e-tools
+        if: steps.secrets.outputs.set == 'true'
+      - name: RX3, RX4, Rex with a real Pi
+        if: steps.secrets.outputs.set == 'true'
+        env:
+          FX_TCPA_KEY: ${{ secrets.FX_TCPA_KEY }}
+          VIBEST_E2E_GLM_URL: ${{ secrets.VIBEST_E2E_GLM_URL }}
+        run: |
+          if [ -z "$FX_TCPA_KEY" ] || [ -z "$VIBEST_E2E_GLM_URL" ]; then
+            echo "::warning::RX3 RX4 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set in the agent-tier environment"
+            echo "- RX3 RX4: not run, the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set in the agent-tier environment" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bun -e 'const u = new URL(process.env.VIBEST_E2E_GLM_URL); for (const v of [u.origin, u.host, u.hostname]) console.log("::add-mask::" + v)'
+          ok=0
+          pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 RX3 RX4 > "$RUNNER_TEMP/agent.log" 2>&1 || ok=1
+          grep -E '^(PASS|FAIL|SKIP|NOT RUN|RERUN) ' "$RUNNER_TEMP/agent.log" || true
+          rm "$RUNNER_TEMP/agent.log"
+          if [ $ok = 0 ]; then echo "- RX3 RX4: passed" >> "$GITHUB_STEP_SUMMARY"
+          else echo "- RX3 RX4: FAILED (run it locally for the detail)" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
 
   # The deferred checks of .github/e2e-elsewhere (known defects no gate runs), run without gating, so that one that passes
   # again is seen: the job summary says pass or fail for each, and a pass is a warning that its line may be stale.
@@ -310,7 +379,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/darwin" rex
+      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -318,29 +387,6 @@ jobs:
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
-          if-no-files-found: ignore
-          retention-days: 7
-      # The agent tier's Rex checks, a real Pi on GLM 5.4, after the evidence above is uploaded: only their redacted
-      # evidence is uploaded, never vibestd.log.
-      - name: RX3, RX4, Rex with a real Pi
-        if: github.event_name != 'pull_request'
-        env:
-          FX_TCPA_KEY: ${{ secrets.FX_TCPA_KEY }}
-          VIBEST_E2E_GLM_URL: ${{ secrets.VIBEST_E2E_GLM_URL }}
-        run: |
-          echo "### Agent tier" >> "$GITHUB_STEP_SUMMARY"
-          if [ -z "$FX_TCPA_KEY" ] || [ -z "$VIBEST_E2E_GLM_URL" ]; then
-            echo "::warning::RX3 RX4 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set"
-            echo "- RX3 RX4: not run, the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/darwin" RX3 RX4; then echo "- RX3 RX4: passed" >> "$GITHUB_STEP_SUMMARY"
-          else echo "- RX3 RX4: FAILED" >> "$GITHUB_STEP_SUMMARY"; exit 1; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always() && github.event_name != 'pull_request'
-        with:
-          name: e2e-evidence-rex-agent
-          path: e2e/evidence
           if-no-files-found: ignore
           retention-days: 7
 

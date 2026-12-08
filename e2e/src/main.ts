@@ -55,7 +55,7 @@ import {
   Skip,
   World,
 } from "./world.ts"
-import { privateIn, redactor } from "./world/redact.ts"
+import { ciSecretIn, privateIn, redactor } from "./world/redact.ts"
 import { capture } from "./world/user-env.ts"
 
 const areas = {
@@ -397,7 +397,9 @@ const leaked = (
       .map(async (e) => {
         const file = path.join(e.parentPath, e.name)
 
-        return privateIn(await fs.readFile(file, "utf8")).length > 0 ? [path.relative(evidence, file)] : []
+        const text = await fs.readFile(file, "utf8")
+
+        return privateIn(text).length > 0 || ciSecretIn(text).length > 0 ? [path.relative(evidence, file)] : []
       }),
   )
 ).flat()
@@ -407,7 +409,9 @@ const invariants = [
   ...(typedIntoHistory.length
     ? [`commands typed in this run's worlds reached the user's shell history: ${typedIntoHistory.join(", ")}`]
     : []),
-  ...(leaked.length ? [`evidence holds a user model, provider or account value: ${leaked.join(", ")}`] : []),
+  ...(leaked.length
+    ? [`evidence holds a user model, provider or account value or a CI secret: ${leaked.join(", ")}`]
+    : []),
   ...(stillRunning.length > 0 ? [`processes still alive: ${stillRunning.join("; ")}`] : []),
 ]
 

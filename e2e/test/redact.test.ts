@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { copyEvidence, privateIn, redactor, redactWith } from "../src/world/redact.ts"
+import { ciSecretIn, copyEvidence, privateIn, redactor, redactWith } from "../src/world/redact.ts"
 
 test("evidence loses the user's model value but keeps longer names that contain it", () => {
   const text = JSON.stringify({
@@ -35,7 +35,7 @@ test("copied pty evidence is redacted and otherwise kept byte for byte", async (
 test("the CI secrets of the agent tier, the provider address among them, are redacted from evidence", async () => {
   const planted = {
     FX_TCPA_KEY: "planted-key-0123",
-    VIBEST_E2E_GLM_URL: "https://planted.invalid/api/anthropic",
+    VIBEST_E2E_GLM_URL: "https://planted-glm.invalid:8443/api/anthropic",
     GEMINI_API_KEY: "planted-gemini-4567",
   }
 
@@ -52,6 +52,18 @@ test("the CI secrets of the agent tier, the provider address among them, are red
 
     for (const out of outs) for (const value of Object.values(planted)) expect(out).not.toContain(value)
     expect(outs[0]).toBe("POST <redacted>/v1/messages key=<redacted> gemini <redacted>")
+
+    const forms = [
+      "connect ECONNREFUSED planted-glm.invalid:8443",
+      "getaddrinfo ENOTFOUND planted-glm.invalid",
+      "fetch https://planted-glm.invalid:8443/ failed",
+      "base https://planted-glm.invalid:8443/api/anthr\nopic/v1/messages",
+    ]
+
+    for (const line of forms) {
+      expect(ciSecretIn(line).length).toBeGreaterThan(0)
+      expect(redactor({})(line)).not.toContain("planted-glm.invalid")
+    }
   } finally {
     for (const [name, value] of Object.entries(saved))
       if (value === undefined) delete process.env[name]

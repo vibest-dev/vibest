@@ -27,8 +27,8 @@ Nothing to install. The plugin ships inside `@vibest/cli` (`harnesses/grok`, wri
 `src/plugin.ts`), and vibest starts each grok session with `grok --no-leader --trust --plugin-dir <that directory>`:
 loaded for that process only and trusted by grok, beside your own hooks and plugins. `--no-leader` keeps the session
 out of grok's background service, which would ignore `--plugin-dir`. `--trust` lets grok run the hooks in a new
-worktree without asking; grok records that trust in `~/.grok/trusted_folders.toml`, and nothing else in `~/.grok`
-changes.
+worktree without asking; grok records that trust in `~/.grok/trusted_folders.toml`, and no other grok settings file in
+`~/.grok` (a `.toml` file, `plugins/` or `hooks/`) changes; grok keeps its own runtime state, logs and caches there.
 
 ## Limits (grok 2.0.6)
 
