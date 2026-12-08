@@ -79,7 +79,7 @@ Exposure:
 
 `vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
 this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
-naming the older side: `run vibest update on <name>`, `update this machine`, or `install one release on both
+naming the older side: `run vibest machine update <name>`, `update this machine`, or `install one release on both
 machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
@@ -97,6 +97,25 @@ line without a login shell, so its `PATH` lacks the user's directories: the line
 that vibestd's harnesses and runtimes find what a login terminal finds. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is reported as
 "vibest is not installed on <name>". A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
+
+### Updating B from A
+
+`vibest machine update <name>` (user only) follows `hc machine update` (herdr-core `docs/machines.md` 156-169,
+`crates/herdr-core/src/cli/machine.rs` 138-155): the CLI, not vibestd, runs ssh to the saved target, so it works when
+the line is down, B speaks another generation or B's vibestd does not answer. Unlike hc, which copies its own binary,
+B downloads this version's published release: over ssh it reads `<release>/install.sh` and runs it with
+`VIBEST_DOWNLOAD_URL=<release>`, so B checks the archive against the release's `SHA256SUMS` before unpacking (a
+missing checksum fails, U15) and installs the curl layout; then the vibest just installed runs `vibest update` there,
+which finds itself up to date and replaces B's vibestd the way a local update does (U2, U12): agents keep running,
+and those on the old integration are restarted in place only when the person answers yes in the terminal ssh gives
+them (`ssh -t`; without a terminal they keep running on the old integration). `<release>` is `VIBEST_DOWNLOAD_URL`
+when set, else `<VIBEST_RELEASES_URL>/download/v<this version>`; A first reads `<release>/version`, and a build whose
+version has no published release (a development build) is refused before ssh runs: it is never sent to B. A B that
+runs a newer vibest is refused too (update this machine instead). On success A reconnects at once
+(`machine.connect`, `POST /api/machine/{name}/connect`: the supervisor restarts without its backoff and the call
+answers once the machine leaves `connecting`, within 30 s). `vibest machine add --install` does the same when add
+fails and B, asked over ssh for `vibest --version`, has no vibest or an older one; in a terminal add asks first,
+without one it fails naming `--install`.
 
 `Machines` keeps one connection per row, started when vibestd starts and when a machine is added; the child is spawned
 by the platform layer (`MachineTransport`). Each connect runs `Ping`, then `Remote.Hello`, whose id must equal the row's

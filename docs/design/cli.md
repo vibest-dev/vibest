@@ -141,12 +141,13 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 Only the user. Another machine's vibestd is reached over ssh.
 
-| Command                              | For                                                                                                            |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `vibest machine add <name> <target>` | Connect once and keep the machine. `<target>` is `user@host`, `user@host:port`, or a Host from the ssh config. |
-| `vibest machine ls`                  | Connection, runtimes, whether this machine shows their terminals, and their load. JSON.                        |
-| `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results. |
-| `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                            |
+| Command                              | For                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `vibest machine add <name> <target>` | Connect once and keep the machine. `<target>` is `user@host`, `user@host:port`, or a Host from the ssh config.      |
+| `vibest machine ls`                  | Connection, runtimes, whether this machine shows their terminals, and their load. JSON.                             |
+| `vibest machine update <name>`       | Install this vibest's version there over ssh, restart its vibestd, reconnect. `add --install` does it while adding. |
+| `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results.      |
+| `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                                 |
 
 `vibest run --machine` starts a session there. The session keeps one id on both machines, and this machine knows where each of its sessions runs, so `send`, `result`, `peek`, `interrupt`, `stop`, `archive` and `session link` take the id alone. `ls` takes no id; its list includes sessions on other machines. `--machine` remains on `run`, `handoff`, `project clone`, `harness ls` and `agent ls`.
 

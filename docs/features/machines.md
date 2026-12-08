@@ -60,6 +60,17 @@ keeps the others. A `vibest run --machine` to an incompatible B answers with the
 on A shows the session `waiting for machine`, and B starts nothing. A keeps trying an incompatible B, and once B runs
 a release of the same generation A connects again by itself and the waiting session starts there.
 
+## M21. Updating B from A
+
+`vibest machine update <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
+when B speaks another generation or B's vibestd does not answer: B downloads the published release and checks its
+SHA-256 before anything is replaced, B's vibestd is replaced as by `vibest update` there (its agents keep running), and
+A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
+no published release (a development build) and a B on a newer vibest are refused, and nothing is changed on B.
+`vibest machine add <B> <target>`, when B has no vibest or an older one, fails without a terminal naming `--install`
+and records nothing; with `--install` it installs this version on B the same way and adds B, connected. Agents may run
+neither.
+
 ## M13. Choosing B's project
 
 When B has several projects holding A's repositories, B refuses `vibest run --machine` listing each with its id and
