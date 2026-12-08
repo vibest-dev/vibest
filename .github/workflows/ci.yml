@@ -92,7 +92,7 @@ jobs:
           {
             echo "### Gate checks the Linux e2e jobs leave out (.github/e2e-elsewhere)"
             awk '!/^#/ && NF { id = $1; kind = $3; $1 = $2 = $3 = ""; sub(/^ +/, "")
-              print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
+              print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating" : kind == "rex-deferred" ? "NOT RUN by a gate; e2e · rex runs it without gating" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
           } >> "$GITHUB_STEP_SUMMARY"
       - run: bun script/pack.ts --target linux-x64 --packs "$RUNNER_TEMP/release/npm" --archives "$RUNNER_TEMP/release/github"
         working-directory: packages/cli
@@ -137,7 +137,7 @@ jobs:
       - uses: ./.github/actions/e2e-tools
       - run: >-
           pnpm run verify --stage e2e
-          --elsewhere "$(awk '!/^#/ && NF { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
+          --elsewhere "$(awk '!/^#/ && $2 == "all" { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
           --leg curl --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           ${{ matrix.suite.areas }}
@@ -198,19 +198,9 @@ jobs:
           name: cli-build
       - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
       - uses: ./.github/actions/e2e-tools
-      - run: |
-          ids=$(awk '!/^#/ && $3 == "deferred" { print $1 }' .github/e2e-elsewhere)
-          pnpm e2e --jobs 1 $ids > "$RUNNER_TEMP/deferred.log" 2>&1 || true
-          cat "$RUNNER_TEMP/deferred.log"
-          echo "### Deferred checks, run without gating" >> "$GITHUB_STEP_SUMMARY"
-          for id in $ids; do
-            if grep -q "^PASS [a-z-]*: $id " "$RUNNER_TEMP/deferred.log"; then
-              echo "::warning::$id passes: its line in .github/e2e-elsewhere may be stale"
-              echo "- $id passes: its line in .github/e2e-elsewhere may be stale" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "- $id still fails" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
+      - uses: ./.github/actions/e2e-deferred
+        with:
+          kind: deferred
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -245,7 +235,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex
+      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex
+      - uses: ./.github/actions/e2e-deferred
+        with:
+          kind: rex-deferred
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

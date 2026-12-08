@@ -1,0 +1,27 @@
+name: e2e deferred
+description: >-
+  Runs the checks of .github/e2e-elsewhere of one kind (known defects no gate runs) without gating, and says in the job
+  summary whether each still fails; a pass is a warning that its line may be stale. Needs the build and e2e-tools.
+inputs:
+  kind:
+    description: the kind column of .github/e2e-elsewhere to run
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+      run: |
+        ids=$(awk -v kind="$KIND" '!/^#/ && $3 == kind { print $1 }' .github/e2e-elsewhere)
+        pnpm e2e --jobs 1 $ids > "$RUNNER_TEMP/deferred.log" 2>&1 || true
+        cat "$RUNNER_TEMP/deferred.log"
+        echo "### Deferred checks, run without gating" >> "$GITHUB_STEP_SUMMARY"
+        for id in $ids; do
+          if grep -q "^PASS [a-z-]*: $id " "$RUNNER_TEMP/deferred.log"; then
+            echo "::warning::$id passes: its line in .github/e2e-elsewhere may be stale"
+            echo "- $id passes: its line in .github/e2e-elsewhere may be stale" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- $id still fails" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        done
