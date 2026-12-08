@@ -238,7 +238,10 @@ const make = Effect.gen(function* () {
 
   const sending = yield* KeyedMutex.make<string>()
   const synced = new Set<string>()
-  const failedOn = new Map<string, string>()
+  const failedOn = new Map<string, Map<string, string>>()
+
+  const markFailed = (machine: string, id: string, reason: string) =>
+    failedOn.set(machine, (failedOn.get(machine) ?? new Map<string, string>()).set(id, reason))
 
   const confirmed = (machine: string, id: string, choice: NonNullable<RemotePort.SyncAnswer["choice"]>) =>
     Effect.gen(function* () {
@@ -290,6 +293,7 @@ const make = Effect.gen(function* () {
   const reconcile = (machine: string) =>
     sending.withLock(machine)(
       Effect.gen(function* () {
+        failedOn.delete(machine)
         const ids = yield* sessionStore.awayOn(machine)
 
         for (const id of ids) {
@@ -297,7 +301,6 @@ const make = Effect.gen(function* () {
 
           if (row === undefined || row.refused) continue
 
-          failedOn.delete(id)
           yield* pushNow(machine, id).pipe(
             Effect.flatMap((answer) => settle(machine, id, answer)),
             Effect.catchTags({
@@ -307,7 +310,7 @@ const make = Effect.gen(function* () {
                 ),
               MachineRejected: (e) =>
                 e.defect
-                  ? Effect.sync(() => failedOn.set(id, e.message)).pipe(
+                  ? Effect.sync(() => markFailed(machine, id, e.message)).pipe(
                       Effect.andThen(
                         Effect.logWarning(
                           `${machine} did not take session ${id}; it stays waiting and is sent again on the next connection: ${e.message}`,
@@ -413,7 +416,7 @@ const make = Effect.gen(function* () {
       const later = new Set<string>()
 
       for (const held of yield* remoteStore.heldFor(row.remoteId)) {
-        if (later.has(held.recipient) || failedOn.has(held.recipient)) continue
+        if (later.has(held.recipient) || failedOn.get(machine)?.has(held.recipient)) continue
         const session = yield* sessionStore.getSession(held.recipient)
 
         const sent = yield* Effect.result(
@@ -448,7 +451,7 @@ const make = Effect.gen(function* () {
           yield* Effect.logWarning(
             `${machine}: a held send for ${held.recipient} is sent again on the next connection: ${err.message}`,
           )
-          failedOn.set(held.recipient, err.message)
+          markFailed(machine, held.recipient, err.message)
           continue
         }
 
@@ -516,7 +519,7 @@ const make = Effect.gen(function* () {
           return yield* holdNow(at, machine.remoteId, message, reason)
         }
 
-        const failed = failedOn.get(at.id)
+        const failed = failedOn.get(at.machine)?.get(at.id)
 
         if (failed !== undefined)
           return yield* holdNow(at, machine.remoteId, message, `${at.id} waits for the next connection: ${failed}`)
@@ -630,6 +633,7 @@ const make = Effect.gen(function* () {
     remove: Effect.fn("Remote.remove")((name: string) =>
       sending.withLock(name)(
         Effect.gen(function* () {
+          failedOn.delete(name)
           const held = yield* dropHeldTo(name, undefined, `${name} was removed`)
           const removed = yield* machines.remove(name)
 

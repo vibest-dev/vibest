@@ -419,7 +419,7 @@ const make = Effect.gen(function* () {
       const kept = (message: string) => Effect.fail(new MachineRejected({ machine: name, message, defect: true }))
 
       const unread = (message: string) =>
-        kept(`${name} answered and this vibestd could not read the answer (${message}); it is sent again later`)
+        kept(`${name} answered and this vibestd could not read the answer (${message}); it may have arrived`)
 
       const answered = (e: HttpClientError.HttpClientError, status: number) =>
         status >= 500
