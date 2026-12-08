@@ -1,5 +1,17 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { appHome, checking, exec, focused, machines, nextCommand, notify, openOverlay, pickFolder, run } from "herdr"
+import {
+  appHome,
+  checking,
+  exec,
+  focused,
+  hc,
+  machines,
+  nextCommand,
+  notify,
+  openOverlay,
+  pickFolder,
+  run,
+} from "herdr"
 
 import { consumeProjectArchiveAction, processContextAction } from "../../shared/context-menu.ts"
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
@@ -22,8 +34,16 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
+import {
+  type ConnectAttempts,
+  type HerdrMachineRow,
+  machineLinkRows,
+  machineLinks,
+  openAttempts,
+  sshTarget,
+} from "./machine-links.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const HINT_MS = 2000
@@ -39,6 +59,22 @@ const favicon = async (directory: string): Promise<string | null> => {
 
   return copied.stdout ? `${name}.${copied.stdout}` : null
 }
+
+interface HerdrMachineListing {
+  readonly machines?: readonly HerdrMachineRow[]
+}
+
+const connectToVibest = async (name: string): Promise<void> => {
+  const listed = await hc(["machine", "ls", "--json"])
+  const listing: HerdrMachineListing = listed.code === 0 ? JSON.parse(listed.stdout) : {}
+  const target = sshTarget(listing.machines ?? [], name)
+
+  if (target === null) throw new Error(`herdr has no ssh target for ${name}`)
+
+  await addMachine(name, target)
+}
+
+const herdrMachineNames = (): (string | null)[] => machines().map((m) => m.name)
 
 const localDirectory = (g: ProjectGroup): string | null =>
   g.members.find((m) => m.machine === LOCAL)?.project.directory ?? null
@@ -56,6 +92,7 @@ export default class Projects extends View implements ProjectsUi {
   seenSent: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
+  connectAttempts: ConnectAttempts = new Map()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
@@ -67,6 +104,7 @@ export default class Projects extends View implements ProjectsUi {
     this.seenSent = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
+    this.connectAttempts = new Map()
     this.feed = new SharedVibestState()
     this.cx = cx
 
@@ -92,6 +130,21 @@ export default class Projects extends View implements ProjectsUi {
       }
 
       this.addedProjectId = projectId
+      task.notify()
+    })
+  }
+
+  connectMachine(name: string, cx: Context): void {
+    this.connectAttempts = new Map([...this.connectAttempts, [name, "connecting"]])
+    cx.notify()
+    this.cx.spawn(async (task) => {
+      const connected = await connectToVibest(name).then(
+        () => true,
+        () => false,
+      )
+
+      if (!connected) this.connectAttempts = new Map([...this.connectAttempts, [name, "failed"]])
+
       task.notify()
     })
   }
@@ -262,6 +315,10 @@ export default class Projects extends View implements ProjectsUi {
     const state = this.feed.state
     const groups = projectGroups(state)
 
+    const watching = state.note === "" && !checking()
+    const links = watching ? machineLinks(herdrMachineNames(), state.machines) : []
+
+    this.connectAttempts = openAttempts(this.connectAttempts, links)
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
@@ -287,6 +344,10 @@ export default class Projects extends View implements ProjectsUi {
       }
     }
 
-    return new ProjectsView(themeColors(), this).render(groups, state.note)
+    return new ProjectsView(themeColors(), this).render(
+      groups,
+      machineLinkRows(links, this.connectAttempts),
+      state.note,
+    )
   }
 }

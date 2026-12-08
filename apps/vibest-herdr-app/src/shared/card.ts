@@ -8,8 +8,10 @@ import {
   CARD_INSET_X,
   CARD_INSET_Y,
   CARD_ROW_HEIGHT,
+  CONTROL_INSET_X,
   INLINE_GAP,
   quietSurface,
+  RADIUS,
   raisedSurface,
   ROW_HEIGHT,
 } from "./tokens.ts"
@@ -49,3 +51,35 @@ export const foldRow = (t: Theme, id: string, label: string, open: boolean, togg
     .on_click((_e, cx) => toggle(cx))
     .child(div().flex_1().min_w(0).truncate().child(label))
     .child(chevron(open))
+
+export const actionPill = (
+  t: Theme,
+  id: string,
+  label: string,
+  primary: boolean,
+  disabled: boolean,
+  onClick: (cx: Context) => void,
+): Element =>
+  h_flex()
+    .id(id)
+    .h(ROW_HEIGHT)
+    .px(CONTROL_INSET_X)
+    .items_center()
+    .justify_center()
+    .rounded(RADIUS)
+    .flex_none()
+    .border(1)
+    .border_color(primary ? t.accent : t.border)
+    .bg(primary ? t.accent : t.background)
+    .text_size(SMALL())
+    .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
+    .when(!disabled, (el) =>
+      el
+        .cursor_pointer()
+        .when(!primary, (s) => s.hover((h) => h.bg(t.selected)))
+        .on_click((_e, cx) => {
+          cx.stop_propagation()
+          onClick(cx)
+        }),
+    )
+    .child(label)

@@ -1,7 +1,7 @@
 import { h_flex, Input, v_flex } from "gpui-base"
-import { type Context, div, type Element } from "gpui-kit"
+import { div, type Element } from "gpui-kit"
 
-import { card, sectionLabel } from "../../shared/card.ts"
+import { actionPill, card, sectionLabel } from "../../shared/card.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { showSession } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -14,7 +14,6 @@ import {
   INLINE_GAP_TIGHT,
   RADIUS,
   RADIUS_SMALL,
-  ROW_HEIGHT,
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
@@ -24,38 +23,6 @@ import { sessionChipInfo } from "./panel-data.ts"
 import { chipButton } from "./panel-parts.ts"
 
 const REPLY_INPUT_HEIGHT = 26
-
-const actionPill = (
-  t: Theme,
-  id: string,
-  label: string,
-  primary: boolean,
-  disabled: boolean,
-  onClick: (cx: Context) => void,
-): Element =>
-  h_flex()
-    .id(id)
-    .h(ROW_HEIGHT)
-    .px(CONTROL_INSET_X)
-    .items_center()
-    .justify_center()
-    .rounded(RADIUS)
-    .flex_none()
-    .border(1)
-    .border_color(primary ? t.accent : t.border)
-    .bg(primary ? t.accent : t.background)
-    .text_size(SMALL())
-    .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
-    .when(!disabled, (el) =>
-      el
-        .cursor_pointer()
-        .when(!primary, (s) => s.hover((h) => h.bg(t.selected)))
-        .on_click((_e, cx) => {
-          cx.stop_propagation()
-          onClick(cx)
-        }),
-    )
-    .child(label)
 
 const attentionCard = (
   t: Theme,

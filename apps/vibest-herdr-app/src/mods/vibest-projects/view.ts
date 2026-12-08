@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
+import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
@@ -10,6 +11,7 @@ import { openProject, openProjectNewMenu, type Selected, statusText } from "../.
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import type { MachineLinkRow } from "./machine-links.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -20,9 +22,11 @@ export interface ProjectsUi {
   hover(id: string): (on: boolean, cx: Context) => void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
+  connectMachine(name: string, cx: Context): void
 }
 
 const ROW = 32
+const LINK_ROW = 44
 const HEADER = 32
 const BOTTOM = 16
 const MARK = 20
@@ -151,7 +155,36 @@ export class ProjectsView {
     )
   }
 
-  render(groups: readonly ProjectGroup[], note: string): Element {
+  link(row: MachineLinkRow): Element {
+    const t = this.t
+
+    return h_flex()
+      .id(`machine-link-${row.name}`)
+      .h(LINK_ROW)
+      .px(8)
+      .gap(8)
+      .items_center()
+      .flex_none()
+      .text_size(SMALL())
+      .tooltip(`${row.name} · ${row.note}`)
+      .child(svg(machineIcon(row.name)).size(MARK).flex_none().text_color(t.dim))
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .child(div().truncate().text_color(t.muted).child(row.name))
+          .child(div().truncate().text_color(t.dim).child(row.note)),
+      )
+      .when(row.canConnect, (el) =>
+        el.child(
+          actionPill(t, `machine-connect-${row.name}`, "Connect", false, false, (cx) =>
+            this.ui.connectMachine(row.name, cx),
+          ),
+        ),
+      )
+  }
+
+  render(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string): Element {
     const t = this.t
 
     return v_flex()
@@ -185,7 +218,8 @@ export class ProjectsView {
           .when(groups.length === 0, (el) =>
             el.child(div().px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")),
           )
-          .children(groups.map((g, i) => this.group(g, i))),
+          .children(groups.map((g, i) => this.group(g, i)))
+          .children(links.map((row) => this.link(row))),
       )
   }
 }

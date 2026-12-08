@@ -113,6 +113,15 @@ Projects merge across machines as a view only (`project-groups.ts`): the key is 
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
 own (`machine:directory`). This machine comes first and is where a click on the project goes.
 
+Another machine's projects arrive only when vibest is connected to it (`vibest machine add`); the mods never read a
+machine's vibest themselves. Under the project list, the Projects sidebar shows one row for each machine that is not
+connected (`machine-links.ts`): a machine herdr knows (`machines()`) and vibest does not, with a Connect action, and
+a machine vibest reports as connecting, unreachable, on another version, or answering as a different vibest. herdr's
+machine and vibest's machine are the same one when their names are equal: vibest's herdr-core plugin adds a vibest
+machine to herdr under vibest's name, and Connect adds a herdr machine to vibest (`machine.add`) under herdr's name,
+with the ssh target `hc machine ls` gives for it. A machine herdr reaches with its own command (`--via`) has no ssh
+target, so it cannot be connected from here. The rows show only while the `Watch` stream is live.
+
 ## Build, test, install
 
 ```sh

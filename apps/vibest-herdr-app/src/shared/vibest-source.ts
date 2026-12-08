@@ -72,6 +72,11 @@ interface OpenProjectParams {
   readonly directory: string
 }
 
+interface AddMachineParams {
+  readonly name: string
+  readonly target: string
+}
+
 interface OpenedProject {
   readonly projectId: string
 }
@@ -83,6 +88,7 @@ type CallBody =
   | ResolveAttentionParams
   | ArchiveProjectParams
   | OpenProjectParams
+  | AddMachineParams
   | SendBody
 
 export type VibestIssueStatus = Issue.Status
@@ -176,6 +182,10 @@ export const archiveProject = async (projectId: string, machine: string, force =
 
 export const addProject = async (directory: string): Promise<string | null> =>
   (await call<OpenedProject>("POST", "/api/project/open", { directory }))?.projectId ?? null
+
+export const addMachine = async (name: string, target: string): Promise<void> => {
+  await call<object>("POST", "/api/machine", { name, target })
+}
 
 export const replyAttention = async (directory: string, ref: string, message: string): Promise<void> => {
   await call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message, directory })
