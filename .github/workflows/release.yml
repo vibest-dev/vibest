@@ -474,8 +474,9 @@ jobs:
           retention-days: 90
 
   # Every Linux archive build made is started once before publish, on a GitHub-hosted runner of its architecture: the
-  # glibc binaries directly, the musl ones in Alpine. vibestd started with an argument says so and exits, which is enough
-  # to show it runs there.
+  # glibc binaries directly, the musl ones in Alpine: vibest in plain Alpine, vibestd in Alpine with libstdc++ and libgcc,
+  # which Bun's musl build links dynamically. vibestd started with an argument says so and exits, which is enough to show
+  # it runs there.
   linux:
     name: linux · ${{ matrix.arch }}
     needs: [plan, build]
@@ -498,6 +499,8 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - name: Build an Alpine image with libstdc++ and libgcc for the musl vibestd
+        run: printf 'FROM alpine:3.22\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
       - name: Start each binary
         run: |
           failed=0
@@ -526,6 +529,7 @@ jobs:
             expect 0 "vibest v$VERSION"
             start "$check/bin/vibest" --help
             if [ "$status" != 0 ]; then echo "::error::linux-$ARCH$libc: vibest --help exited $status"; failed=1; fi
+            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check vibest-alpine-cxx"; fi
             start "$check/libexec/vibestd" --version
             expect 2 "vibestd takes no arguments; start it with vibest server start"
           done
