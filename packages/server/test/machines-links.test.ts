@@ -581,6 +581,64 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("a relayed send held for mc that mc failed on once is delivered on the next connection", () =>
+    Effect.gen(function* () {
+      const defect = { armed: false }
+
+      const { net, a, b, c, rbId } = yield* threeMachinesLinked({
+        c: {
+          inboxStore: (store) => ({
+            ...store,
+            sendOnce: (recipient, message, ...rest) => {
+              if (!defect.armed || !message.includes("from the hub")) return store.sendOnce(recipient, message, ...rest)
+              defect.armed = false
+
+              return Effect.die("a store constraint")
+            },
+          }),
+        },
+      })
+
+      const local = newSessionId()
+      yield* c.db.session.insertSession(
+        { ...peerSession, id: local, name: "local", createdAt: 1, lastActive: 1 },
+        c.project,
+        {},
+      )
+      yield* b.db.session.linkSessions([{ from: rbId, to: local, remote: (yield* c.run(Identity.Service)).id }])
+
+      const cut = Effect.gen(function* () {
+        net.fail("c-host", 255, "connection refused")
+        yield* net.cutAll("c-host")
+        yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
+        )
+      })
+
+      yield* cut
+      yield* asSession(
+        rbId,
+        b.project,
+        b.directory,
+      )(b.raw["server.session"]["session.send"]({ params: { id: local }, payload: { message: "from the hub" } }))
+      yield* until(a.run(heldOn("mc")), (rows) => rows.length === 1)
+      defect.armed = true
+      net.route("c-host", c.layout.socket)
+      yield* untilVirtual(a.run(heldOn("mc")), (rows) => !defect.armed && rows.length === 1)
+
+      yield* cut
+      net.route("c-host", c.layout.socket)
+
+      yield* untilVirtual(a.run(heldOn("mc")), (rows) => rows.length === 0)
+      assert.lengthOf(
+        (yield* c.run(inboxOf(local))).filter((row) => row.content.includes("from the hub")),
+        1,
+      )
+      assert.lengthOf(yield* b.run(notDeliveredTo(rbId, local)), 0)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect("a send to a machine being removed is not held behind the removal", () =>
     Effect.gen(function* () {
       const entered = yield* Deferred.make<void>()
