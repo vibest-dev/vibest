@@ -15,7 +15,7 @@ import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
-import type { Machines } from "@vibest/server/machine/machines"
+import type { Line } from "@vibest/server/machine/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
@@ -104,7 +104,7 @@ export class Net {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
 
-  transport(_dial?: SocketConnector.Interface): Machines.MachineTransport["Service"] {
+  transport(_dial?: SocketConnector.Interface): Line.MachineTransport["Service"] {
     const { argv: seen, routes } = this
 
     return (argv) =>

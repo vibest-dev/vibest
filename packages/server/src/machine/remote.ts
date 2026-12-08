@@ -34,7 +34,8 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
 import { Digest } from "effect/crypto"
 
-import { MachineRejected, Machines, unrejected } from "./machines.ts"
+import { MachineRejected, unrejected } from "./line.ts"
+import { Machines } from "./machines.ts"
 
 export * as Remote from "./remote.ts"
 
