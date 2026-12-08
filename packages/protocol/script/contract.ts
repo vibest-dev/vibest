@@ -8,12 +8,11 @@ import { ACCESS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 import { CAPABILITIES } from "../src/protocol.ts"
 import { GO_ENDPOINTS, GO_TYPES, renderGoEndpoints, renderGoTypes } from "./gen-go.ts"
-import { GENERATED_RS, renderRust } from "./gen-rust.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
 export const OPENAPI_JSON = path.join(PACKAGE_DIR, "openapi.json")
 
-export { GENERATED_RS, GO_ENDPOINTS, GO_TYPES, renderRust }
+export { GO_ENDPOINTS, GO_TYPES }
 
 const contract = () => ({
   protocol: PROTOCOL,
@@ -31,8 +30,6 @@ export const renderGo = () => ({
 
 if (import.meta.main) {
   fs.writeFileSync(OPENAPI_JSON, render())
-  fs.mkdirSync(path.dirname(GENERATED_RS), { recursive: true })
-  fs.writeFileSync(GENERATED_RS, renderRust())
   const go = renderGo()
   fs.mkdirSync(path.dirname(GO_TYPES), { recursive: true })
   fs.writeFileSync(GO_TYPES, go.types)

@@ -30,7 +30,7 @@ proof it exited, so the new vibestd waits for the lock, boundedly. With `--versi
 replacement ends in about two minutes whatever the other side does, not counting the wait for the yes.
 
 Every start of vibestd (`vibest server start`, the auto-start of a CLI or a harness plugin, the new vibestd of a replacement)
-starts `libexec/vibestd` with no arguments in the background (`start_server` in `crates/vibest-api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
+starts `libexec/vibestd` with no arguments in the background (`StartServer` in `go/api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to

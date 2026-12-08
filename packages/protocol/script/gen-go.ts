@@ -18,12 +18,12 @@ import {
   detectDiscriminatedUnion,
   extractStringEnumValues,
   isEmptySchema,
-  rustTypeName,
+  componentTypeName,
   stripNullable,
   toPascalCase,
   untaggedVariantName,
   unwrapSingleAnyOf,
-} from "./gen-rust.ts"
+} from "./openapi-schema.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
 export const GO_TYPES = path.resolve(PACKAGE_DIR, "../../go/api/types.gen.go")
@@ -307,7 +307,7 @@ const emitNamed = (state: GoState, name: string, rawNode: JsonSchemaNode): void 
   }
 
   if (inner.$ref !== undefined && inner.$ref.startsWith(COMPONENT_REF_PREFIX)) {
-    emitAlias(state, name, rustTypeName(inner.$ref.slice(COMPONENT_REF_PREFIX.length)))
+    emitAlias(state, name, componentTypeName(inner.$ref.slice(COMPONENT_REF_PREFIX.length)))
 
     return
   }
@@ -344,7 +344,7 @@ const resolveGo = (state: GoState, rawNode: JsonSchemaNode, hintName: string): G
   if (node.$ref !== undefined && node.$ref.startsWith(COMPONENT_REF_PREFIX)) {
     const component = node.$ref.slice(COMPONENT_REF_PREFIX.length)
 
-    return { expr: rustTypeName(component), nilable: componentNilable(state, component) }
+    return { expr: componentTypeName(component), nilable: componentNilable(state, component) }
   }
 
   if (isEmptySchema(node)) return { expr: RAW, nilable: true }
@@ -451,7 +451,7 @@ export const renderGoTypes = (): string => {
 
   const state: GoState = {
     components,
-    declared: new Set(componentNames.map(rustTypeName)),
+    declared: new Set(componentNames.map(componentTypeName)),
     blocks: [],
     thunks: [],
     pending: [],
@@ -459,7 +459,7 @@ export const renderGoTypes = (): string => {
   }
 
   for (const name of componentNames) {
-    emitNamed(state, rustTypeName(name), components.get(name)!)
+    emitNamed(state, componentTypeName(name), components.get(name)!)
   }
 
   const endpoints: Array<GoEndpoint> = []

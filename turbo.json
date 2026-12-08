@@ -67,7 +67,7 @@
       "outputs": []
     },
     "//#lint:root": {
-      "inputs": ["$TURBO_DEFAULT$", "!crates/**", "!docs/**", "!**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!docs/**", "!**/*.md"],
       "outputs": []
     },
     "typecheck": {

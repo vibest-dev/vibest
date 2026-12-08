@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const rustBinEnv = "VIBEST_RUST_BIN"
+const updateCorpusEnv = "VIBEST_CORPUS_UPDATE"
 
 type corpusCase struct {
 	Args  []string `json:"args"`
@@ -172,9 +172,9 @@ func runAll(t *testing.T, bin string, cases []corpusCase) []outcome {
 
 func corpus(t *testing.T, fixture string, args [][]string) []corpusCase {
 	t.Helper()
-	if rust := os.Getenv(rustBinEnv); rust != "" {
+	if os.Getenv(updateCorpusEnv) == "1" {
 		cases := withColors(args)
-		for i, got := range runAll(t, rust, cases) {
+		for i, got := range runAll(t, vibestBin, cases) {
 			cases[i].outcome = got
 		}
 		data, err := json.MarshalIndent(cases, "", "  ")
@@ -187,7 +187,7 @@ func corpus(t *testing.T, fixture string, args [][]string) []corpusCase {
 	}
 	data, err := os.ReadFile(fixture)
 	if err != nil {
-		t.Fatalf("%v (capture it with %s=<rust vibest> go test ./go/cli/)", err, rustBinEnv)
+		t.Fatalf("%v (write it with %s=1 go test ./go/cli/ after a deliberate change of the surface)", err, updateCorpusEnv)
 	}
 	var cases []corpusCase
 	if err := json.Unmarshal(data, &cases); err != nil {
