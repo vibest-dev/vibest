@@ -91,7 +91,7 @@ try {
     schemaTsconfig,
     JSON.stringify(
       {
-        extends: path.join(schemaDir, "tsconfig.json"),
+        extends: path.join(repoRoot, "tools/tsconfig/base.json"),
         compilerOptions: {
           noEmit: false,
           emitDeclarationOnly: true,
