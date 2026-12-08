@@ -264,7 +264,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
       assert.strictEqual(listed.find((row) => row.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(listed.find((row) => row.name === "offline-box")?.kind)
 
-      const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ query: {} }))
+      const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.strictEqual(sessions.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(sessions.machines.find((m) => m.name === "offline-box")?.kind)
 
@@ -273,7 +273,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
           a.raw["server.watch"]
             ["watch.subscribe"]({})
             .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          cliHeaders(a.layout.home),
+          cliHeaders(),
         ),
         (chunk) => {
           const first = chunk[0]

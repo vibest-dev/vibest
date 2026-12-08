@@ -131,8 +131,8 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
       )
 
     const listed = (id: string) =>
-      Effect.map(here(a.raw["server.session"]["session.list"]({ query: {} })), (r) =>
-        r.sessions.find((row) => row.id === id)!,
+      Effect.map(here(a.raw["server.session"]["session.list"]({ headers: {}, query: {} })), (r) =>
+        r.data.find((row) => row.id === id)!,
       )
 
     return { net, A, B, a, b, added, here, runOnB, listed, ran }

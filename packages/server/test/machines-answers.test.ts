@@ -310,9 +310,9 @@ describe("what B answers to a held send or a waiting session", () => {
         yield* send(fine.id, "m3")
         assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, fine.id), (sent) => sent.length === 2), ["m1", "m3"])
 
-        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
 
-        assert.strictEqual(listed.sessions.find((row) => row.id === broken.id)?.state, "waiting for machine")
+        assert.strictEqual(listed.data.find((row) => row.id === broken.id)?.state, "waiting for machine")
         defect.on = false
         yield* away(net, a)
         net.route("b-host", b.layout.socket)

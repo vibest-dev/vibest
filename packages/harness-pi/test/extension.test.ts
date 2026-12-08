@@ -2,7 +2,7 @@ import net from "node:net"
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { connect } from "@vibest/client/client"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
@@ -12,7 +12,6 @@ import * as Platform from "@vibest/platform-bun/bun"
 import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
 import {
-  authed,
   FakeRuntime,
   makeRepository,
   savedSession,
@@ -28,7 +27,7 @@ import {
   projectOf,
   entryPending,
 } from "@vibest/testkit/fakes"
-import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -170,7 +169,7 @@ const executionEnd = (mode: string, sessionId: string, notes: Array<string> = []
 const cli = Effect.gen(function* () {
   const root = yield* makeRepository
 
-  return authed(yield* connect((yield* Layout).socket), cliHeaders(root))
+  return yield* asCli(yield* connect((yield* Layout).socket), root)
 })
 
 const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
@@ -726,6 +725,7 @@ describe("pi-vibest", () => {
       const c = yield* cli
 
       const launched = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -771,6 +771,7 @@ describe("pi-vibest", () => {
       yield* TestClock.withLive(Effect.sleep("300 millis"))
       assert.strictEqual(
         (yield* c["server.session"]["session.claim"]({
+          headers: {},
           payload: {
             agent: "coordinator",
             harness: "pi",
@@ -785,6 +786,7 @@ describe("pi-vibest", () => {
       assert.strictEqual(yield* saved, "kept")
 
       const renewed = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -808,6 +810,7 @@ describe("pi-vibest", () => {
       const c = yield* cli
 
       const launched = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",

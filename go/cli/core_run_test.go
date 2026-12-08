@@ -155,7 +155,8 @@ srv.listen(8)
 srv.settimeout(5.0)
 
 ping_body = b'{"protocol":`+sock.Protocol+`,"version":"0.0.2-dev","capabilities":{"requests":true}}'
-ls_body = b'{"sessions":[],"machines":[]}'
+ls_body = b'{"data":[],"cursor":{},"machines":[]}'
+locate_body = b'{"projectId":"prj_mock0000","directory":"/repo"}'
 
 def respond(conn, body):
     conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + f"Content-Length: {len(body)}\r\n".encode() + b"Connection: close\r\n\r\n" + body)
@@ -167,6 +168,8 @@ try:
         first = raw.splitlines()[0] if raw else ""
         if "/api/daemon/ping" in first:
             respond(conn, ping_body)
+        elif "/api/project/locate" in first:
+            respond(conn, locate_body)
         elif "/api/session" in first:
             respond(conn, ls_body)
         conn.close()
@@ -188,7 +191,7 @@ finally:
 		t.Fatal("status started a server")
 	}
 	ls := baseCommand(dir, script, dir, "ls").run(t)
-	if ls.Code != 0 || ls.Stdout != "{\"sessions\":[],\"machines\":[]}\n" {
+	if ls.Code != 0 || ls.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", ls)
 	}
 	if args, err := os.ReadFile(filepath.Join(dir, "mock-server.args")); err != nil || string(args) != "" {
@@ -331,7 +334,7 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 
 func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":28,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":29,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/daemon/ping" || out.Stderr != "" || h.sentinelRan() {
@@ -349,7 +352,7 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 
 func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":28,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":29,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_NO_UPDATE_CHECK=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/daemon/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); update with: vibest update\n" {

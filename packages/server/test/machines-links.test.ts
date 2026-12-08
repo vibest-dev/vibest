@@ -11,9 +11,9 @@ import type { TestOptions } from "@vibest/testkit/session"
 import { Cause, Deferred, Effect, Exit, Fiber, Predicate, Stream } from "effect"
 
 const asSession =
-  (sessionId: string, projectId: string, repositoryRoot: string) =>
+  (sessionId: string, projectId: string) =>
   <A, E>(effect: Effect.Effect<A, E>) =>
-    withHeaders(effect, sessionHeaders({ sessionId, projectId, repositoryRoot }))
+    withHeaders(effect, sessionHeaders({ sessionId, projectId }))
 
 const threeMachinesLinked = (
   options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly c?: TestOptions } = {},
@@ -44,6 +44,7 @@ const threeMachinesLinked = (
 
     yield* asEntry(
       a.raw["server.session"]["session.link"]({
+        headers: {},
         payload: {
           spec: EdgeDirected.make({ from: [{ id: rbId, machine: "mb" }], to: [{ id: rcId, machine: "mc" }] }),
         },
@@ -96,8 +97,8 @@ describe("cross-machine directed session graph", () => {
       const remoteId = remote.id
       const remoteRef = { id: remote.id, machine: "mb" }
       const localRef = { id: local.id }
-      const asLocal = asSession(local.id, a.project, a.directory)
-      const asRemote = asSession(remoteId, b.project, b.directory)
+      const asLocal = asSession(local.id, a.project)
+      const asRemote = asSession(remoteId, b.project)
 
       const blockedForward = yield* Effect.flip(
         asLocal(
@@ -120,6 +121,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asEntry(
         a.raw["server.session"]["session.link"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [localRef], to: [remoteRef] }) },
         }),
       )
@@ -147,6 +149,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asEntry(
         a.raw["server.session"]["session.link"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [remoteRef], to: [localRef] }) },
         }),
       )
@@ -190,6 +193,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asEntry(
         a.raw["server.session"]["session.unlink"]({
+          headers: {},
           payload: { spec: EdgeMutual.make({ ids: [localRef, remoteRef] }) },
         }),
       )
@@ -230,8 +234,8 @@ describe("cross-machine directed session graph", () => {
       )
 
       const remoteId = remote.id
-      const asLocal = asSession(local.id, a.project, a.directory)
-      const asRemote = asSession(remoteId, b.project, b.directory)
+      const asLocal = asSession(local.id, a.project)
+      const asRemote = asSession(remoteId, b.project)
 
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
@@ -252,7 +256,7 @@ describe("cross-machine directed session graph", () => {
     Effect.gen(function* () {
       const { b, c, rbId, rcId } = yield* threeMachinesLinked()
 
-      const asRb = asSession(rbId, b.project, b.directory)
+      const asRb = asSession(rbId, b.project)
       yield* asRb(
         b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "relay from mb to mc" } }),
       )
@@ -304,11 +308,12 @@ describe("cross-machine directed session graph", () => {
         const remoteRef = { id: remoteId, machine: "mb" }
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: { spec: EdgeDirected.make({ from: [r1], to: [remoteRef] }) },
           }),
         )
 
-        const asS1 = asSession(s1.id, a.project, a.directory)
+        const asS1 = asSession(s1.id, a.project)
 
         const shortSend = yield* Effect.flip(
           asS1(
@@ -324,6 +329,7 @@ describe("cross-machine directed session graph", () => {
         const shortLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [r1], to: [{ id: remoteId.slice(0, 4), machine: "mb" }] }) },
             }),
           ),
@@ -337,6 +343,7 @@ describe("cross-machine directed session graph", () => {
         const archivedLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [r1], to: [remoteRef] }) },
             }),
           ),
@@ -361,7 +368,6 @@ describe("cross-machine directed session graph", () => {
       yield* asSession(
         rbId,
         b.project,
-        b.directory,
       )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "queued while mc down" } }))
 
       const held = yield* until(a.run(heldOn("mc")), (rows) => rows.length === 1)
@@ -496,7 +502,6 @@ describe("cross-machine directed session graph", () => {
         yield* asSession(
           rbId,
           b.project,
-          b.directory,
         )(b.raw["server.session"]["session.send"]({ params: { id: ghost }, payload: { message: "to nobody" } }))
 
         yield* untilVirtual(
@@ -515,7 +520,6 @@ describe("cross-machine directed session graph", () => {
       yield* asSession(
         rbId,
         b.project,
-        b.directory,
       )(
         b.raw["server.session"]["session.send"]({
           params: { id: rcId },
@@ -557,7 +561,6 @@ describe("cross-machine directed session graph", () => {
       yield* asSession(
         rbId,
         b.project,
-        b.directory,
       )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "relayed" } }))
 
       yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 1 && defect.hits > 0)
@@ -620,7 +623,6 @@ describe("cross-machine directed session graph", () => {
       yield* asSession(
         rbId,
         b.project,
-        b.directory,
       )(b.raw["server.session"]["session.send"]({ params: { id: local }, payload: { message: "from the hub" } }))
       yield* until(a.run(heldOn("mc")), (rows) => rows.length === 1)
       defect.armed = true
@@ -724,7 +726,6 @@ describe("cross-machine directed session graph", () => {
         asSession(
           child,
           b.project,
-          b.directory,
         )(
           b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "from a local child" } }),
         ),
@@ -774,11 +775,12 @@ describe("cross-machine directed session graph", () => {
           a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "local", callerEnv: {} } }),
         )
 
-        const asLocal = asSession(local.id, a.project, a.directory)
+        const asLocal = asSession(local.id, a.project)
 
         const ambigLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
@@ -793,6 +795,7 @@ describe("cross-machine directed session graph", () => {
 
         const linked1 = yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: {
               spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6101c" }] }),
             },
@@ -806,6 +809,7 @@ describe("cross-machine directed session graph", () => {
 
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: {
               spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6202d" }] }),
             },
@@ -845,7 +849,7 @@ describe("cross-machine directed session graph", () => {
           }),
         )
 
-        const asRun = asSession(localWithRemote.id, a.project, a.directory)
+        const asRun = asSession(localWithRemote.id, a.project)
         yield* asRun(
           a.raw["server.session"]["session.send"]({
             params: { id: "ses_756c38b6202d" },
@@ -898,6 +902,7 @@ describe("cross-machine directed session graph", () => {
         const ambigLiveLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
@@ -934,6 +939,7 @@ describe("cross-machine directed session graph", () => {
         const ambigArchivedLocalLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
@@ -950,6 +956,7 @@ describe("cross-machine directed session graph", () => {
 
         const completedRemote = yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: {
               spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6202d" }] }),
             },

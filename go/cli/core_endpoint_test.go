@@ -76,10 +76,12 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		replyBody, printed := `{"ok":true}`, `{"ok":true}`
 		switch {
 		case c.args[0] == "ls":
-			replyBody, printed = `{"sessions":[]}`, `{"sessions":[]}`
+			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
 		case c.args[0] == "result":
 			replyBody, printed = `{"name":"n"}`, `{"title":"n"}`
-		case c.args[1] == "ls" || (c.args[0] == "attention" && c.args[1] == "resolve"):
+		case c.args[1] == "ls":
+			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
+		case c.args[0] == "attention" && c.args[1] == "resolve":
 			replyBody, printed = "[]", "[]"
 		}
 		steps := []*mockStep{ok200(replyBody)}
@@ -161,17 +163,17 @@ func canonical(t *testing.T, path string) string {
 func TestLsDefaultAndAllFlagsTransformTitledAndSendCLIHeaders(t *testing.T) {
 	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=true", "ls --all": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
-		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"sessions":[{"id":"ses_1","name":"Build feature","agent":"general","status":"working"}],"machines":[{"name":"mini","state":"connected"}]}`)
+		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"id":"ses_1","name":"Build feature","agent":"general","status":"working"}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
 			t.Errorf("%s: %+v %s %s", args, out, req.Method, req.Route)
 		}
-		if req.Headers["vibest-protocol"] != pingProtocolText() || req.Headers["vibest-caller"] != "cli" || req.Headers["vibest-repository"] != canonical(t, h.dir) {
+		if req.Headers["vibest-protocol"] != pingProtocolText() || req.Headers["vibest-caller"] != "cli" || req.Headers["vibest-project-id"] != mockProject {
 			t.Errorf("%s: headers %v", args, req.Headers)
 		}
 		if _, ok := req.Headers["vibest-session-id"]; ok {
 			t.Errorf("%s: session header", args)
 		}
-		if out.Stdout != "{\"sessions\":[{\"title\":\"Build feature\",\"id\":\"ses_1\",\"agent\":\"general\",\"status\":\"working\"}],\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
+		if out.Stdout != "{\"data\":[{\"title\":\"Build feature\",\"id\":\"ses_1\",\"agent\":\"general\",\"status\":\"working\"}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
 			t.Errorf("%s: %s", args, out.Stdout)
 		}
 	}
@@ -198,10 +200,8 @@ func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 			t.Errorf("%s: %q", name, req.Headers[name])
 		}
 	}
-	for _, name := range []string{"vibest-cwd", "vibest-repository"} {
-		if _, ok := req.Headers[name]; !ok {
-			t.Errorf("missing %s", name)
-		}
+	if _, ok := req.Headers["vibest-cwd"]; !ok {
+		t.Error("missing vibest-cwd")
 	}
 }
 
@@ -303,8 +303,8 @@ func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *te
 func TestAutomationLsPauseResumeAndRemoveMatchContractAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
 	item := `{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
-	out, req := h.mockOne(t, []string{"automation", "ls", "--status", "active", "--session", "ses_1", "--project", "prj_1"}, "200 OK", "[]")
-	if out.Code != 0 || req.Method != "GET" || req.Route != "/api/automation?status=active&sessionId=ses_1&projectId=prj_1" || out.Stdout != "[]\n" {
+	out, req := h.mockOne(t, []string{"automation", "ls", "--status", "active", "--session", "ses_1", "--limit", "5"}, "200 OK", `{"data":[],"cursor":{}}`)
+	if out.Code != 0 || req.Method != "GET" || req.Route != "/api/automation?status=active&sessionId=ses_1&limit=5" || out.Stdout != "{\"data\":[],\"cursor\":{}}\n" {
 		t.Errorf("ls: %+v %s", out, req.Route)
 	}
 	for _, verb := range []string{"pause", "resume"} {
@@ -349,11 +349,11 @@ func checkErr(t *testing.T, h *harness, args []string, status, body, want string
 
 func TestIssueLsGetCreateUpdateMatchHTTPContractAndStdout(t *testing.T) {
 	h := newHarness(t, false)
-	list := `[{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}]`
+	list := `{"data":[{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}],"cursor":{"next":"WyJwcmpfMSIsMV0"}}`
 	item := `{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}`
 	checks := []struct{ cmd, method, route, body, resp, want string }{
 		{"issue ls", "GET", "/api/issue", "", list, list},
-		{"issue ls --status in_progress", "GET", "/api/issue?status=in_progress", "", "[]", "[]"},
+		{"issue ls --status in_progress --cursor WyJwcmpfMSIsMV0", "GET", "/api/issue?status=in_progress&cursor=WyJwcmpfMSIsMV0", "", `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`},
 		{"issue get I-1", "GET", "/api/issue/I-1", "", item, item},
 		{"issue create Ship --status in_progress --session ses_1 --artifact artifacts/plan.md", "POST", "/api/issue", `{"title":"Ship","status":"in_progress","sessions":["ses_1"],"artifacts":["artifacts/plan.md"]}`, item, item},
 		{"issue update 35 --title Updated --status=in_review --add-session ses_2 --remove-session ses_1 --add-artifact https://example.com --remove-artifact artifacts/old.md", "PATCH", "/api/issue/35", `{"title":"Updated","status":"in_review","addSessions":["ses_2"],"removeSessions":["ses_1"],"addArtifacts":["https://example.com"],"removeArtifacts":["artifacts/old.md"]}`, item, item},
@@ -369,9 +369,10 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 	h := newHarness(t, false)
 	item := `{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}`
 	list := "[" + item + "]"
+	page := `{"data":` + list + `,"cursor":{}}`
 	checks := []struct{ cmd, method, route, body, resp string }{
-		{"attention ls", "GET", "/api/attention?all=false", "", list},
-		{"attention ls --all", "GET", "/api/attention?all=true", "", list},
+		{"attention ls", "GET", "/api/attention?all=false", "", page},
+		{"attention ls --all", "GET", "/api/attention?all=true", "", page},
 		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issue":"35"}`, item},
 		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
 		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, list},

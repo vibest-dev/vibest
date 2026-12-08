@@ -169,7 +169,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	done := serve(t, listener, 3, func(conn net.Conn, request capturedRequest) {
 		switch request.method + " " + request.target {
 		case "GET /api/daemon/ping":
-			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":28,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
+			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":29,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/daemon/stop":
 			var parsed DaemonStopRequest
 			if err := decodeInto(request.body, &parsed); err != nil {
@@ -181,7 +181,6 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		}
 	})
 	caller := SessionHeaders("ses_123", new("prj_456"))
-	caller.Repository = new("/tmp/my repo")
 	caller.Cwd = new("/tmp/my repo/中文")
 	client := UnixWithHeaders(path, caller)
 
@@ -208,12 +207,11 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		t.Fatalf("captured %d", len(captured))
 	}
 	want := map[string]string{
-		HeaderProtocol:   sock.Protocol,
-		HeaderCaller:     "session",
-		HeaderSessionId:  "ses_123",
-		HeaderProjectId:  "prj_456",
-		HeaderRepository: "/tmp/my repo",
-		HeaderCwd:        "/tmp/my repo/中文",
+		HeaderProtocol:  sock.Protocol,
+		HeaderCaller:    "session",
+		HeaderSessionId: "ses_123",
+		HeaderProjectId: "prj_456",
+		HeaderCwd:       "/tmp/my repo/中文",
 	}
 	for _, request := range captured {
 		for name, value := range want {
@@ -280,7 +278,7 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 		io.WriteString(conn, chunk("event: "+EffectStreamFailureEvent+"\ndata: {\"_tag\":\"WatchLagged\",\"message\":\"consumer fell behind\"}\n\n"))
 		io.WriteString(conn, "0\r\n\r\n")
 	})
-	stream, err := UnixWithHeaders(path, CLIHeaders("/tmp/repo")).GetSSE(EndpointEventSubscribe.Path)
+	stream, err := UnixWithHeaders(path, CLIHeaders(new("prj_1"))).GetSSE(EndpointEventSubscribe.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +371,7 @@ func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 func TestEnsureServerReturnsAtOnceWhenRunning(t *testing.T) {
 	path, listener := listen(t)
 	serve(t, listener, 1, func(conn net.Conn, _ capturedRequest) {
-		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":28,"version":"0.0.2-dev","instance":"existing_inst"}`))
+		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":29,"version":"0.0.2-dev","instance":"existing_inst"}`))
 	})
 	options := ServerOptionsForCommand(filepath.Dir(path), "/nonexistent/should-not-run", "vibest", nil)
 	ping, err := EnsureServer(options)
@@ -403,7 +401,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":28,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":29,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"

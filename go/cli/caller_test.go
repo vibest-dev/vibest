@@ -11,10 +11,10 @@ func headerOf(headers sock.Headers, name string) string {
 	return value
 }
 
-func TestCLICallerEmitsProtocolCallerAndRepositoryOnly(t *testing.T) {
-	ctx := CallerContext{RepositoryRoot: "/tmp/my repo", ProjectID: "prj_ignored", Harness: "claude", Runtime: "herdr", Process: "42"}
+func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
+	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Harness: "claude", Runtime: "herdr", Process: "42"}
 	headers := ctx.headers()
-	want := map[string]string{"vibest-protocol": sock.Protocol, "vibest-caller": "cli", "vibest-repository": "/tmp/my repo"}
+	want := map[string]string{"vibest-protocol": sock.Protocol, "vibest-caller": "cli", "vibest-project-id": "prj_1"}
 	for _, name := range []string{"vibest-protocol", "vibest-caller", "vibest-repository", "vibest-session-id", "vibest-project-id", "vibest-cwd", "vibest-harness", "vibest-runtime", "vibest-process"} {
 		got, present := headers.Get(name)
 		if got != want[name] || present != (want[name] != "") {
@@ -24,7 +24,7 @@ func TestCLICallerEmitsProtocolCallerAndRepositoryOnly(t *testing.T) {
 }
 
 func TestSessionCallerEmitsFullSessionIdentityHeaders(t *testing.T) {
-	ctx := CallerContext{RepositoryRoot: "/tmp/my repo/中文", SessionID: "ses_abc", ProjectID: "prj_123", Harness: "pi", Runtime: "hc", Process: "99"}
+	ctx := CallerContext{Cwd: "/tmp/my repo/中文", SessionID: "ses_abc", ProjectID: "prj_123", Harness: "pi", Runtime: "hc", Process: "99"}
 	headers := ctx.headers()
 	for name, want := range map[string]string{
 		"vibest-caller":     "session",
@@ -34,7 +34,7 @@ func TestSessionCallerEmitsFullSessionIdentityHeaders(t *testing.T) {
 		"vibest-runtime":    "hc",
 		"vibest-process":    "99",
 		"vibest-cwd":        "/tmp/my repo/中文",
-		"vibest-repository": "/tmp/my repo/中文",
+		"vibest-repository": "",
 	} {
 		if got := headerOf(headers, name); got != want {
 			t.Errorf("%s: got %q want %q", name, got, want)
