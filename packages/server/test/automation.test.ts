@@ -47,7 +47,7 @@ describe("vibestd /api/automation endpoints", () => {
 
           yield* client["server.project"]["project.open"]({ payload: {} })
 
-          const ping = yield* rawClient["server.server"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)
 
           yield* client["server.mcp"]["mcp.add"]({

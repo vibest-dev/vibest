@@ -92,13 +92,6 @@ export const releaseRoutes = (version: string, file: string, sum: string) =>
     ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
   ])
 
-const thisRelease = async (w: World, root: string) => {
-  const tarball = await packThis(w, root)
-  const sum = await sha256(tarball)
-
-  return serve(releaseRoutes(buildVersion, tarball, sum))
-}
-
 export const thisInstall = async (w: World, root: string) => {
   await packThis(w, root)
   const share = path.join(root, "share")
@@ -238,6 +231,22 @@ const olderInstall = async (w: World, root: string) => {
   )
 
   return { link: path.join(bin, "vibest"), share, bin }
+}
+
+const installThisOver = async (w: World, root: string, older: Awaited<ReturnType<typeof olderInstall>>) => {
+  await packThis(w, root)
+  const script = path.join(checkout, "packages", "cli", "install.sh")
+
+  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: older.share, VIBEST_BIN: older.bin },
+    timeoutMs: 120_000,
+  })
+
+  expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
+  expect(
+    (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
+    `${older.link} does not point at ${buildVersion}`,
+  )
 }
 
 const olderAgents = async (w: World, tag: string, link: string, env: Record<string, string>, modelUrl: string) => {
@@ -422,52 +431,42 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, the tasks the older release made are listed as issues, and a second vibest update keeps vibestd",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and the tasks the older release made are listed as issues",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
       const root = await workDir(w, "u11-install")
-      const release = await thisRelease(w, root)
 
       try {
         const older = await olderInstall(w, root)
-
-        const env = {
-          PATH: `${older.bin}:${w.env().PATH}`,
-          VIBEST_DOWNLOAD_URL: release.url,
-          npm_config_registry: "http://127.0.0.1:9",
-        }
-
+        const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u11", older.link, env, model.url)
 
-        const updated = await agents.vibest(["update", "--yes"], 300_000)
-        const said = out(updated)
-        expect(updated.code === 0, `vibest update exited ${updated.code}: ${said}`)
+        await installThisOver(w, root, older)
+
+        const pty = [
+          "python3",
+          "-I",
+          path.join(import.meta.dirname, "..", "terminal.py"),
+          older.link,
+          "server",
+          "restart",
+        ]
+
+        const restarted = await w.run(agents.repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
+        const said = restarted.stdout.replace(/\r/g, "")
+
         expect(
-          said.includes(`vibest ${buildVersion} installed (was ${OLDER_VERSION})`) &&
-            said.includes("vibestd replaced; agents kept running") &&
+          restarted.code === 0 &&
+            said.includes("does not answer server.ping; stopping it by its recorded pid") &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
-          `unexpected: ${said}`,
-        )
-        expect(
-          (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
-          `${older.link} does not point at ${buildVersion}`,
+          `vibest server restart exited ${restarted.code}: ${said}${restarted.stderr}`,
         )
         await agents.restartedOnBuild()
-
-        const vibestd = await w.serverPid()
-        const again = await agents.vibest(["update", "--yes"], 120_000)
-        expect(
-          again.code === 0 &&
-            out(again).includes(`vibest ${buildVersion} is up to date`) &&
-            (await w.serverPid()) === vibestd,
-          `the second vibest update exited ${again.code}, vibestd ${vibestd} -> ${await w.serverPid()}: ${out(again)}`,
-        )
       } finally {
         model.stop()
-        await release.stop()
         await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u11`)
       }
@@ -476,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, and restarts its agents in new panes on the same sessions and conversations",
+      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in new panes on the same sessions and conversations",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -486,6 +485,7 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u12", older.link, env, model.url)
+        await installThisOver(w, root, older)
 
         const updated = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
@@ -519,6 +519,7 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u21", older.link, env, model.url)
+        await installThisOver(w, root, older)
         const sub = agents.before.sub.id
 
         const executions = () =>

@@ -125,14 +125,14 @@ const fakeRemoteSocket = (options: {
 
     const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers
-        .handle("daemon.ping", () =>
+        .handle("server.ping", () =>
           Effect.succeed({
             version: options.version,
             ...(options.generation !== undefined && { generation: options.generation }),
             remote: [...REMOTE_CALLS].filter((op) => options.remoteWatch === true || op !== "watch.subscribe"),
           }),
         )
-        .handle("daemon.stop", () => Effect.die("unused"))
+        .handle("server.stop", () => Effect.die("unused"))
         .handle("server.concurrency", () => Effect.die("unused"))
         .handle("server.requests", () => Effect.die("unused")),
     )

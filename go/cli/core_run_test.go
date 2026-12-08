@@ -165,7 +165,7 @@ try:
         conn, _ = srv.accept()
         raw = conn.recv(4096).decode("utf-8", "ignore")
         first = raw.splitlines()[0] if raw else ""
-        if "/api/daemon/ping" in first:
+        if "/api/server/ping" in first:
             respond(conn, ping_body)
         elif "/api/session" in first:
             respond(conn, ls_body)
@@ -316,7 +316,7 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 	server := spawnScriptedServer(t, h.sock, ok200(ping), ok200(load))
 	out := h.run(t, []string{"status"})
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/daemon/ping" || reqs[1].Route != "/api/machine/load" || reqs[1].Headers["vibest-caller"] != "cli" {
+	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Route != "/api/machine/load" || reqs[1].Headers["vibest-caller"] != "cli" {
 		t.Fatalf("%+v %+v", out, reqs)
 	}
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); update with: vibest update\n" {
@@ -331,10 +331,10 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 
 func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":28,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":29,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
 	req := server.one(t)
-	if out.Code != 0 || req.Route != "/api/daemon/ping" || out.Stderr != "" || h.sentinelRan() {
+	if out.Code != 0 || req.Route != "/api/server/ping" || out.Stderr != "" || h.sentinelRan() {
 		t.Fatalf("%+v", out)
 	}
 	for _, want := range []string{`"status":"running"`, `"sameVersion":false`, `"recordedPid":null`} {
@@ -349,31 +349,31 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 
 func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":28,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":29,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_NO_UPDATE_CHECK=")
 	req := server.one(t)
-	if out.Code != 0 || req.Route != "/api/daemon/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); update with: vibest update\n" {
+	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); update with: vibest update\n" {
 		t.Errorf("%+v", out)
 	}
 }
 
-func daemonStub() string {
+func vibestdStub() string {
 	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
 }
 
-func TestDaemonForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
+func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
 	dir := testkit.TempDir(t)
 	stub := filepath.Join(dir, "stub-server")
-	testkit.WriteExecutable(t, stub, daemonStub())
+	testkit.WriteExecutable(t, stub, vibestdStub())
 	bin, err := filepath.EvalSymlinks(vibestBin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := baseCommand(dir, stub, dir, "daemon", "--foreground").run(t)
+	out := baseCommand(dir, stub, dir, "server", "--foreground").run(t)
 	if out.Code != 0 || out.Stdout != "CLI:"+bin+"\nARGC:0\n" {
 		t.Errorf("%+v", out)
 	}
-	preserved := baseCommand(dir, stub, dir, "daemon", "--foreground").with("VIBEST_CLI=/custom/bin/vibest").run(t)
+	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI=/custom/bin/vibest").run(t)
 	if preserved.Code != 0 || !strings.HasPrefix(preserved.Stdout, "CLI:/custom/bin/vibest\n") {
 		t.Errorf("%+v", preserved)
 	}
@@ -406,8 +406,8 @@ func packagedLayout(t *testing.T) (dir, pkgBin, libexec, link string) {
 
 func TestSymlinkedBinResolvesPackagedLibexecVibestd(t *testing.T) {
 	dir, pkgBin, libexec, link := packagedLayout(t)
-	testkit.WriteExecutable(t, libexec, daemonStub())
-	out := invocation{bin: link, args: []string{"daemon", "--foreground"}, env: append(hostEnv(), "VIBEST_HOME="+dir), dir: dir}.run(t)
+	testkit.WriteExecutable(t, libexec, vibestdStub())
+	out := invocation{bin: link, args: []string{"server", "--foreground"}, env: append(hostEnv(), "VIBEST_HOME="+dir), dir: dir}.run(t)
 	if out.Code != 0 || out.Stdout != "CLI:"+pkgBin+"\nARGC:0\n" {
 		t.Errorf("%+v", out)
 	}
@@ -418,7 +418,7 @@ func TestExecServerPreservesCanonicalBinPathAsArgv0InPackagedLayout(t *testing.T
 	if err := os.Symlink("/bin/sh", libexec); err != nil {
 		t.Fatal(err)
 	}
-	out := invocation{bin: link, args: []string{"daemon", "--foreground"}, env: append(hostEnv(), "VIBEST_HOME="+dir), dir: dir, stdin: []byte("printf 'PS:%s\\n' \"$(ps -p $$ -o command=)\"\n")}.run(t)
+	out := invocation{bin: link, args: []string{"server", "--foreground"}, env: append(hostEnv(), "VIBEST_HOME="+dir), dir: dir, stdin: []byte("printf 'PS:%s\\n' \"$(ps -p $$ -o command=)\"\n")}.run(t)
 	line, _, _ := strings.Cut(out.Stdout, "\n")
 	if out.Code != 0 || !strings.HasPrefix(line, "PS:"+pkgBin) || strings.Contains(line, "libexec/vibestd") {
 		t.Errorf("%+v", out)
@@ -427,7 +427,7 @@ func TestExecServerPreservesCanonicalBinPathAsArgv0InPackagedLayout(t *testing.T
 
 func TestMissingVibestdExits127WithClearError(t *testing.T) {
 	dir := testkit.TempDir(t)
-	out := baseCommand(dir, filepath.Join(dir, "missing-vibestd"), dir, "daemon", "--foreground").run(t)
+	out := baseCommand(dir, filepath.Join(dir, "missing-vibestd"), dir, "server", "--foreground").run(t)
 	if out.Code != 127 || out.Stdout != "" || !strings.Contains(out.Stderr, "could not find vibestd") {
 		t.Errorf("%+v", out)
 	}

@@ -47,7 +47,7 @@ read-only `vibest` queries are derived directly from `OpenApi.fromApi(VibestApi)
 caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP.
 
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
-chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `daemon.ping`,
+chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
 serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
 `--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`.
 

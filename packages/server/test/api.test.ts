@@ -22,7 +22,7 @@ describe("vibest.sock", () => {
     Effect.gen(function* () {
       const raw = yield* client
       const repo = yield* makeRepository
-      assert.strictEqual((yield* raw["server.server"]["daemon.ping"]({})).protocol, PROTOCOL)
+      assert.strictEqual((yield* raw["server.server"]["server.ping"]({})).protocol, PROTOCOL)
 
       const newer = yield* Effect.exit(
         withHeaders(raw["server.session"]["session.list"]({ query: {} }), { "vibest-protocol": String(PROTOCOL + 1) }),

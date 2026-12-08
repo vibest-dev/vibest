@@ -21,7 +21,7 @@ func samplePing(latest string) api.PingResult {
 		Instance: new("inst_1"),
 	}
 	if latest != "" {
-		ping.Update = &api.DaemonPingResponseUpdate{Checked: new(api.Float(1)), Latest: new(latest)}
+		ping.Update = &api.ServerPingResponseUpdate{Checked: new(api.Float(1)), Latest: new(latest)}
 	}
 	return ping
 }
@@ -203,7 +203,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	dir := testkit.TempDir(t)
 	startOnboardServer(t, dir, func(method, path, _ string) (int, string) {
 		switch {
-		case method == "GET" && path == "/api/daemon/ping":
+		case method == "GET" && path == "/api/server/ping":
 			version, _ := packageVersion()
 			return 200, `{"protocol":` + sock.Protocol + `,"version":"` + version + `"}`
 		case method == "POST" && path == "/api/session/attach":

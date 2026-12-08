@@ -235,7 +235,7 @@ describe("probeMachineKind", () => {
   )
 })
 
-describe("machine kind across daemon.ping, watch snapshot, machine.list, and peer handshake", () => {
+describe("machine kind across server.ping, watch snapshot, machine.list, and peer handshake", () => {
   it.effect("exposes local machineKind and propagates remote kind over remote.hello; omits when never connected", () =>
     Effect.gen(function* () {
       const net = new Net()
@@ -246,7 +246,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
       net.route("b-host", b.layout.socket)
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
 
-      const pingA = yield* a.cli(a.raw["server.server"]["daemon.ping"]())
+      const pingA = yield* a.cli(a.raw["server.server"]["server.ping"]())
       assert.strictEqual(pingA.machineKind, "mac-mini")
 
       const added = yield* a.cli(

@@ -43,7 +43,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
     const stopOnce = stopServer({ drain, bus, shutdown })
 
     return handlers
-      .handle("daemon.ping", () =>
+      .handle("server.ping", () =>
         machinesListing(runtimes, []).pipe(
           Effect.map((machines) =>
             machines.flatMap((machine) =>
@@ -72,20 +72,20 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
       .handle("server.requests", () => Requests.list)
-      .handle("daemon.stop", ({ payload: { instance } }) =>
+      .handle("server.stop", ({ payload: { instance } }) =>
         Effect.gen(function* () {
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Cli"))
             return yield* new Forbidden({
-              method: "daemon.stop",
+              method: "server.stop",
               message: "only the user stops vibestd (vibest server restart); an agent may not",
             })
 
           if (instance !== identity.instance)
             return yield* new WrongInstance({ expected: instance, actual: identity.instance ?? null })
 
-          return yield* stopOnce(instance, "daemon.stop")
+          return yield* stopOnce(instance, "server.stop")
         }),
       )
   }),
