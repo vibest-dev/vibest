@@ -115,7 +115,7 @@ func stopServer() error {
 	client := api.Unix(socket)
 	ping, err := client.Ping()
 	if err != nil {
-		older, recorded := unansweringServer(sock.VibestHome())
+		older, recorded := unansweringServer(sock.VibestHome(), err)
 		if !recorded {
 			WriteStdoutLine("vibestd is not running on " + socket)
 			return nil
@@ -338,7 +338,7 @@ func replaceServer(target serverTarget, startedFrom []string, confirm bool) *rep
 	old, err := client.Ping()
 	recorded := false
 	if err != nil {
-		if old, recorded = unansweringServer(home); !recorded {
+		if old, recorded = unansweringServer(home, err); !recorded {
 			return &replaceFailed{outcomeUnchanged, "no vibestd answers on " + socket + " (not running, or not reachable); nothing was stopped. To start one: vibest server start"}
 		}
 	}
@@ -627,7 +627,14 @@ func outdatedList(ids, working []string) string {
 	return fmt.Sprintf("%d %s still %s the old integration (%s%s)", len(ids), noun, verb, strings.Join(ids, ", "), busy)
 }
 
-func unansweringServer(home string) (api.PingResult, bool) {
+func unansweringServer(home string, pingErr error) (api.PingResult, bool) {
+	var apiErr *api.ApiError
+	if !errors.As(pingErr, &apiErr) {
+		return api.PingResult{}, false
+	}
+	if status, ok := apiErr.StatusCode(); !ok || status != 404 {
+		return api.PingResult{}, false
+	}
 	data, err := os.ReadFile(filepath.Join(home, "vibestd.pid"))
 	if err != nil {
 		return api.PingResult{}, false

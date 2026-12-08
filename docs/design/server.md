@@ -20,7 +20,7 @@ while it is held and a killed vibestd leaves no stale lock. It is written in pla
 would be unlocked) or unlinked (a contender may have the old inode open); release empties it. A failed `flock` is
 taken as held by another process without reading errno.
 A replacement never signals a vibestd that answers Ping and never removes its socket or lock; the outcome is what Ping shows afterwards.
-A vibestd from before protocol 29 does not answer `server.ping`; `vibest server restart`, `vibest server stop` and
+A vibestd from before protocol 29 answers `server.ping` with 404 (a timeout or refused connection is never taken for one); `vibest server restart`, `vibest server stop` and
 `vibest update` stop it with SIGTERM at the pid in `vibestd.pid`, once `ps -p <pid> -o command=` shows `vibest` or
 `vibestd`, wait 15 s for that pid to exit, and do not ask it first (it cannot refuse with `ServerBusy`).
 A new vibestd that fails after the stop gets the command that starts the old binary again, when it is another file.
