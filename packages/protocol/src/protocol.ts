@@ -1,3 +1,4 @@
+import { encodeHeaderValue } from "@vibest/schema/header"
 import { Taken } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Schema } from "effect"
@@ -89,12 +90,12 @@ export const sessionHeaders = (who: SessionIdentity) => ({
     [PROJECT_HEADER, who.projectId],
     [HARNESS_SESSION_HEADER, who.harnessSessionId],
     [HARNESS_HEADER, who.harness],
-    [CWD_HEADER, who.cwd === undefined ? undefined : encodeURIComponent(who.cwd)],
+    [CWD_HEADER, who.cwd === undefined ? undefined : encodeHeaderValue(who.cwd)],
     [RUNTIME_HEADER, who.runtime],
     [PLUGIN_VERSION_HEADER, who.pluginVersion],
     [PROCESS_HEADER, who.process],
   ]),
-  ...(who.repositoryRoot !== undefined && { [REPOSITORY_HEADER]: who.repositoryRoot }),
+  ...(who.repositoryRoot !== undefined && { [REPOSITORY_HEADER]: encodeHeaderValue(who.repositoryRoot) }),
 })
 
 export const CAPABILITIES = {

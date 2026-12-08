@@ -118,7 +118,7 @@ jobs:
             *) echo "::error::$INPUT ($sha) is not an ancestor of main (main is $status of it)"; exit 1 ;;
           esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
@@ -232,7 +232,7 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -277,7 +277,7 @@ jobs:
           find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux
           { echo '```'; cat SHA256SUMS-linux; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # Kept long enough to finish a release that stopped partway by re-running its publish job.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -292,7 +292,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -311,7 +311,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -349,7 +349,7 @@ jobs:
           - { name: update-restart, areas: update restart }
           - { name: server-project, areas: server project }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -357,7 +357,7 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -370,7 +370,7 @@ jobs:
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           ${{ matrix.suite.areas }}
       # On a failure: each check's evidence (redacted) and the vibestd log of every world E2E kept.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: e2e-evidence-${{ matrix.suite.name }}
@@ -392,7 +392,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -400,7 +400,7 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -410,7 +410,7 @@ jobs:
           pnpm run verify --no-cache --stage e2e --leg npm --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
       # On a failure: each check's evidence (redacted) and the vibestd log of every world E2E kept.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: e2e-evidence-npm
@@ -434,11 +434,11 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -466,7 +466,7 @@ jobs:
           test "$(arch -x86_64 "$check/bin/vibest" --version)" = "vibest v$VERSION"
           arch -x86_64 "$check/bin/vibest" --help >/dev/null
           test "$(arch -x86_64 "$check/libexec/vibestd" --version 2>&1)" = "vibestd takes no arguments; start it with vibest server start"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-darwin
           path: ${{ runner.temp }}/darwin
@@ -554,11 +554,11 @@ jobs:
     # Every step is safe to re-run after a release that stopped partway: it keeps what is already done when it is exactly
     # what this run would do, and fails on anything else.
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
           path: ${{ runner.temp }}/release
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-darwin
           path: ${{ runner.temp }}/release
@@ -577,7 +577,7 @@ jobs:
           cat SHA256SUMS
 
       # The commit the gates ran on, with GITHUB_TOKEN: nothing is pushed to a branch. CHANGELOG.md comes from it too.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
       - name: Tag v${{ needs.plan.outputs.version }}
@@ -591,7 +591,7 @@ jobs:
           git push origin "refs/tags/v$VERSION"
 
       # Trusted publishing (OIDC, no token) needs npm 11.5.1 or later.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.13.0
       - name: npm supports trusted publishing

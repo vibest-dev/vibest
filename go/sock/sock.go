@@ -102,10 +102,6 @@ type VibestHeaders struct {
 
 func (v VibestHeaders) ToHeaders() Headers {
 	headers := Headers{{"vibest-protocol", Protocol}}
-	cwd := v.Cwd
-	if cwd != "" {
-		cwd = EncodeURIComponent(cwd)
-	}
 	for _, pair := range [][2]string{
 		{"vibest-caller", v.Caller},
 		{"vibest-session-id", v.SessionID},
@@ -113,7 +109,7 @@ func (v VibestHeaders) ToHeaders() Headers {
 		{"vibest-harness", v.Harness},
 		{"vibest-runtime", v.Runtime},
 		{"vibest-process", v.Process},
-		{"vibest-cwd", cwd},
+		{"vibest-cwd", v.Cwd},
 		{"vibest-repository", v.Repository},
 	} {
 		if pair[1] != "" {

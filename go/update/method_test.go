@@ -14,7 +14,7 @@ func TestDetectsCurlNpmAndDevCheckoutInstallMethods(t *testing.T) {
 		{[]string{"/Users/me/Library/pnpm/vibest"}, "/Users/me/Library/pnpm/global/5/.pnpm/@vibest+cli@0.1.0/node_modules/@vibest/cli/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerPnpm}}},
 		{[]string{"/Users/me/Library/pnpm/bin/vibest"}, "/Users/me/Library/pnpm/store/v11/links/@vibest/cli-darwin-arm64/0.1.0/6a5f/node_modules/@vibest/cli-darwin-arm64/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerPnpm}}},
 		{[]string{"bun", "packages/cli/src/main.ts"}, "", InstallMethod{Kind: InstallDevCheckout}},
-		{[]string{"/tmp/repo/target/debug/vibest"}, "", InstallMethod{Kind: InstallDevCheckout}},
+		{[]string{"/tmp/repo/packages/cli/dist/vibest"}, "", InstallMethod{Kind: InstallDevCheckout}},
 	}
 	for _, c := range cases {
 		if got := DetectInstallMethod(c.argv, c.real); got != c.want {
