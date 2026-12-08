@@ -1,15 +1,6 @@
-import module from "node:module"
-
 import { Predicate } from "effect"
 
-import { ledgerAccessRules } from "./ledger-access.mjs"
-import { noComments } from "./no-comments.mjs"
-import { noModuleLet } from "./no-module-let.mjs"
-import { noRestrictedDisable } from "./no-restricted-disable.mjs"
-import { noSrcTests } from "./no-src-tests.mjs"
-import { packageImports } from "./package-imports.mjs"
-
-const { isBuiltin } = module
+import { isBuiltin } from "./shared.mjs"
 
 const bareName = (source) => source.replace(/^node:/, "")
 const camelize = (s) => s.replace(/[/_](\w)/g, (_, c) => c.toUpperCase())
@@ -34,7 +25,7 @@ const canonicalNames = (declarations) => {
   }
 }
 
-const nodeImportStyle = {
+export const nodeImportStyle = {
   create(context) {
     const declarations = []
 
@@ -98,18 +89,5 @@ const nodeImportStyle = {
         }
       },
     }
-  },
-}
-
-export default {
-  meta: { name: "vibest" },
-  rules: {
-    "node-import-style": nodeImportStyle,
-    "no-restricted-disable": noRestrictedDisable,
-    "no-comments": noComments,
-    ...ledgerAccessRules,
-    "no-module-let": noModuleLet,
-    "no-src-tests": noSrcTests,
-    "package-imports": packageImports,
   },
 }

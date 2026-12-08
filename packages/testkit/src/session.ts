@@ -7,6 +7,11 @@ import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { harnessLayer, harnessesLayer, noHostEnv } from "@vibest/core/fakes/harnesses"
+import { until } from "@vibest/core/fakes/observe"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
@@ -28,6 +33,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
 import { SessionLive } from "@vibest/core/session/live"
+import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
@@ -38,6 +44,7 @@ import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/effect"
+import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
 import { NOT_CHECKED, type ServerIdentity } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -68,13 +75,7 @@ import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
 import { services as platformServices } from "./bun.ts"
-import { tempDirectory } from "./directory.ts"
-import { FakeGit } from "./fake-git.ts"
-import { FakeProcesses } from "./fake-processes.ts"
-import { FakeRuntime, type FakeRuntimeOptions } from "./fake-runtime.ts"
-import { harnessLayer, harnessesLayer, noHostEnv } from "./harnesses.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
-import { until } from "./observe.ts"
 
 export const runtimeNode = fakeRuntime()
 
@@ -275,6 +276,13 @@ export const sessionStoreReplacement = (decorate: (store: SessionStore.Interface
     ),
   )
 
+export const sessionLocksReplacement = (decorate: (locks: SessionLocks.Interface) => SessionLocks.Interface) =>
+  SessionLocks.node.replace(
+    SessionLocks.node.mapLayer((layer) =>
+      Layer.effect(SessionLocks.Service, Effect.map(SessionLocks.Service, decorate)).pipe(Layer.provide(layer)),
+    ),
+  )
+
 export const inboxStoreReplacement = (decorate: (store: InboxStore.Interface) => InboxStore.Interface) =>
   InboxStore.node.replace(
     InboxStore.node.mapLayer((layer) =>
@@ -409,6 +417,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly activateLate?: boolean
   readonly sessionStore?: (store: SessionStore.Interface) => SessionStore.Interface
   readonly inboxStore?: (store: InboxStore.Interface) => InboxStore.Interface
+  readonly sessionLocks?: (locks: SessionLocks.Interface) => SessionLocks.Interface
   readonly remoteStore?: (store: RemoteStore.Interface) => RemoteStore.Interface
   readonly projectStore?: (store: ProjectStore.Interface) => ProjectStore.Interface
   readonly crypto?: (crypto: SecureRandomService) => SecureRandomService
@@ -474,6 +483,7 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.sessions === undefined ? [] : [sessionsDecorated(options.sessions)]),
       ...(options.sessionStore === undefined ? [] : [sessionStoreReplacement(options.sessionStore)]),
       ...(options.inboxStore === undefined ? [] : [inboxStoreReplacement(options.inboxStore)]),
+      ...(options.sessionLocks === undefined ? [] : [sessionLocksReplacement(options.sessionLocks)]),
       ...(options.remoteStore === undefined ? [] : [remoteStoreReplacement(options.remoteStore)]),
       ...(options.projectStore === undefined ? [] : [projectStoreReplacement(options.projectStore)]),
       ...(options.crypto === undefined ? [] : [cryptoReplacement(options.crypto)]),

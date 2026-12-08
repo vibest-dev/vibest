@@ -766,6 +766,44 @@ describe("Automation core", () => {
       }),
   )
 
+  it.effect(
+    "a manual run whose code returns done ends the automation; an earlier run that does not leaves it active",
+    () =>
+      Effect.gen(function* () {
+        let runs = 0
+
+        const harness = makeHarness({
+          executeCode: () =>
+            Effect.sync(() => ({
+              ok: true,
+              value: { state: { seen: ++runs }, done: runs === 2 },
+              logs: [],
+              calls: [],
+              storeWrites: { set: {}, delete: [] },
+            })),
+        })
+
+        yield* Effect.gen(function* () {
+          const automation = yield* Automation.Service
+
+          const created = yield* automation.create({
+            name: "gate",
+            directory: "/tmp/app",
+            projectId: PROJECT_ID,
+            trigger: { type: "every", every: "5 minutes" },
+            action: { type: "code", code: "return { done: true }" },
+          })
+
+          const first = yield* automation.runNow(created.id)
+          assert.strictEqual(first.status, "active")
+          assert.deepStrictEqual(first.state, { seen: 1 })
+          const second = yield* automation.runNow(created.id)
+          assert.strictEqual(second.status, "done")
+          assert.deepStrictEqual(second.state, { seen: 2 })
+        }).pipe(Effect.provide(harness.layer))
+      }),
+  )
+
   it.effect("rejects runNow on a done automation with AutomationInvalidError and sends zero additional prompts", () =>
     Effect.gen(function* () {
       const harness = makeHarness()

@@ -1,15 +1,16 @@
 import path from "node:path"
 
-import { assert, describe } from "@effect/vitest"
+import { assert, describe, it } from "@effect/vitest"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
-import { session } from "@vibest/testkit/unit-helpers"
+import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
+
+import { projectOf } from "../fakes/directory.ts"
 
 const insertTopLevel = (projectId: string, name: string, cwd: string) =>
   Effect.gen(function* () {
@@ -33,6 +34,88 @@ const openStarted = (...args: Parameters<Launcher.Interface["openTerminal"]>) =>
   })
 
 describe.concurrent("Launcher project near-terminal", () => {
+  it.effect(
+    "lastProjectTerminal prefers live over ended, stays in its project and runtime, and excludes remote peer sessions",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const repo = "/work/app"
+        const projectId = yield* projectOf(repo)
+        const otherProject = yield* projectOf("/work/other")
+        assert.isUndefined(yield* sessionStore.lastProjectTerminal(projectId, "rex"))
+
+        const liveId = yield* sessionStore.newSessionId
+        yield* sessionStore.insertSession(
+          session(liveId, {
+            name: "live",
+            runtime: "rex",
+            terminal: { session: "session:live", block: "block:1" },
+            startedAt: 100,
+            createdAt: 100,
+            lastActive: 100,
+          }),
+          projectId,
+          { cwd: repo },
+        )
+
+        const endedId = yield* sessionStore.newSessionId
+        yield* sessionStore.insertSession(
+          session(endedId, {
+            name: "ended",
+            runtime: "rex",
+            terminal: { session: "session:ended", block: "block:2" },
+            startedAt: 200,
+            exitedAt: 250,
+            createdAt: 200,
+            lastActive: 250,
+          }),
+          projectId,
+          { cwd: repo },
+        )
+
+        const remoteId = yield* sessionStore.newSessionId
+        yield* sessionStore.insertSession(
+          session(remoteId, {
+            name: "remote",
+            runtime: "rex",
+            terminal: { session: "session:remote", block: "block:3" },
+            startedAt: 300,
+            createdAt: 300,
+            lastActive: 300,
+          }),
+          projectId,
+          { cwd: repo, origin: { remote: "remote-1", project: "remote-proj" } },
+        )
+
+        const elsewhereId = yield* sessionStore.newSessionId
+        yield* sessionStore.insertSession(
+          session(elsewhereId, {
+            name: "elsewhere",
+            runtime: "rex",
+            terminal: { session: "session:elsewhere", block: "block:4" },
+            startedAt: 400,
+            createdAt: 400,
+            lastActive: 400,
+          }),
+          otherProject,
+          { cwd: "/work/other" },
+        )
+
+        assert.deepStrictEqual(yield* sessionStore.lastProjectTerminal(projectId, "rex"), {
+          session: "session:live",
+          block: "block:1",
+        })
+        assert.isUndefined(yield* sessionStore.lastProjectTerminal(projectId, "herdr"))
+
+        yield* sessionStore.endProcess(liveId, "exited")
+
+        assert.deepStrictEqual(yield* sessionStore.lastProjectTerminal(projectId, "rex"), {
+          session: "session:ended",
+          block: "block:2",
+        })
+      }).pipe(Effect.provide(database(":memory:"))),
+  )
+
   test(
     "reuses the project's last terminal for top-level sessions while live and after exit, and isolates projects",
     Effect.gen(function* () {
@@ -117,70 +200,6 @@ describe.concurrent("Launcher project near-terminal", () => {
       assert.isUndefined(lastOpen?.near)
       assert.strictEqual(lastOpen?.label, "targeted")
       assert.strictEqual(lastOpen?.target, "other-session")
-    }),
-  )
-
-  test(
-    "lastProjectTerminal prefers live over ended and excludes remote peer sessions",
-    Effect.gen(function* () {
-      const sessionStore = yield* SessionStore.Service
-      const repo = yield* makeRepository
-      const projectId = yield* projectOf(repo)
-
-      const liveId = yield* sessionStore.newSessionId
-      yield* sessionStore.insertSession(
-        session(liveId, {
-          name: "live",
-          runtime: "rex",
-          terminal: { session: "session:live", block: "block:1" },
-          startedAt: 100,
-          createdAt: 100,
-          lastActive: 100,
-        }),
-        projectId,
-        { cwd: repo },
-      )
-
-      const endedId = yield* sessionStore.newSessionId
-      yield* sessionStore.insertSession(
-        session(endedId, {
-          name: "ended",
-          runtime: "rex",
-          terminal: { session: "session:ended", block: "block:2" },
-          startedAt: 200,
-          exitedAt: 250,
-          createdAt: 200,
-          lastActive: 250,
-        }),
-        projectId,
-        { cwd: repo },
-      )
-
-      const remoteId = yield* sessionStore.newSessionId
-      yield* sessionStore.insertSession(
-        session(remoteId, {
-          name: "remote",
-          runtime: "rex",
-          terminal: { session: "session:remote", block: "block:3" },
-          startedAt: 300,
-          createdAt: 300,
-          lastActive: 300,
-        }),
-        projectId,
-        { cwd: repo, origin: { remote: "remote-1", project: "remote-proj" } },
-      )
-
-      assert.deepStrictEqual(yield* sessionStore.lastProjectTerminal(projectId, "rex"), {
-        session: "session:live",
-        block: "block:1",
-      })
-
-      yield* sessionStore.endProcess(liveId, "exited")
-
-      assert.deepStrictEqual(yield* sessionStore.lastProjectTerminal(projectId, "rex"), {
-        session: "session:ended",
-        block: "block:2",
-      })
     }),
   )
 

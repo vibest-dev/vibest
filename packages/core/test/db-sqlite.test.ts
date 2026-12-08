@@ -21,6 +21,25 @@ const modes = (file: string) =>
 
 describe("SQLite", () => {
   it.effect(
+    "the connection vibest opens enforces foreign keys: an event for an aggregate with no sequence row is refused",
+    () =>
+      Effect.gen(function* () {
+        const file = `${yield* tempDirectory("vibest-sqlite-fk-")}/vibest.db`
+
+        const refused = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+
+          return yield* Effect.flip(
+            sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+            VALUES ('evt_orphan', 'no-such-aggregate', 1, 0, 'test', '{}')`,
+          )
+        }).pipe(Effect.provide(databaseWithSql(file)))
+
+        assert.include(String((refused.reason as { readonly cause?: unknown }).cause), "FOREIGN KEY constraint failed")
+      }).pipe(Effect.provide(Platform.services)),
+  )
+
+  it.effect(
     "vibest.db and its wal and shm are mode 0600, including files that were looser (a second connection holds the wal open so SQLite neither deletes nor recreates it)",
     () =>
       Effect.gen(function* () {

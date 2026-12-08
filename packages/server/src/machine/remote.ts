@@ -1,5 +1,6 @@
 import { withHeaders } from "@vibest/client/client"
 import type { PipeClient } from "@vibest/client/pipe"
+import { Bus } from "@vibest/core/bus"
 import { callerKind } from "@vibest/core/caller"
 import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { RemotePort } from "@vibest/core/dispatch/remote-port"
@@ -31,6 +32,7 @@ import type { SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
+import { Digest } from "effect/crypto"
 
 import { Machines } from "./machines.ts"
 
@@ -90,6 +92,9 @@ const make = Effect.gen(function* () {
   const dispatch = yield* Dispatch.Service
   const sshHosts = yield* RepositoryUrl.Service
   const remotePort = yield* RemotePort.Service
+  const bus = yield* Bus.Service
+  const digest = yield* Digest.Digest
+  const scope = yield* Effect.scope
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
 
@@ -223,6 +228,7 @@ const make = Effect.gen(function* () {
 
   const sending = yield* KeyedMutex.make<string>()
   const synced = new Set<string>()
+  const unplaced = new Map<string, string>()
 
   const confirmed = (machine: string, id: string, choice: NonNullable<RemotePort.SyncAnswer["choice"]>) =>
     Effect.gen(function* () {
@@ -283,11 +289,21 @@ const make = Effect.gen(function* () {
 
           yield* pushNow(machine, id).pipe(
             Effect.flatMap((answer) => settle(machine, id, answer)),
-            Effect.catchTag("MachineFailed", (e) =>
-              Effect.logWarning(`${machine} refused session ${id}: ${e.message}`).pipe(
-                Effect.andThen(refuse(machine, id, e.message)),
-              ),
-            ),
+            Effect.tap(() => Effect.sync(() => unplaced.delete(id))),
+            Effect.catchTags({
+              MachineFailed: (e) =>
+                Effect.logWarning(`${machine} refused session ${id}: ${e.message}`).pipe(
+                  Effect.andThen(refuse(machine, id, e.message)),
+                ),
+              MachineUnavailable: (e) =>
+                Effect.sync(() => unplaced.set(id, e.message)).pipe(
+                  Effect.andThen(
+                    Effect.logWarning(
+                      `${machine} did not take session ${id}; it stays waiting and is sent again on the next connection: ${e.message}`,
+                    ),
+                  ),
+                ),
+            }),
           )
         }
 
@@ -299,10 +315,56 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const tellSender = (from: AgentFrom | null | undefined, message: string) =>
-    from === null || from === undefined
-      ? Effect.logWarning(`${message} (sent by the user)`)
-      : inboxStore.insertNoticeTo(from.session, message)
+  const wake = (machine: string | undefined): Effect.Effect<void> =>
+    machine === undefined
+      ? Effect.void
+      : Effect.asVoid(
+          Effect.forkIn(
+            sending.withLock(machine)(Effect.suspend(() => (synced.has(machine) ? sendHeld(machine) : Effect.void))),
+            scope,
+          ),
+        )
+
+  const tellSender = (from: AgentFrom | null | undefined, message: string, request?: string) =>
+    Effect.gen(function* () {
+      if (from === null || from === undefined) {
+        yield* Effect.logWarning(`${message} (sent by the user)`)
+
+        return undefined
+      }
+
+      if (from.machine === undefined) {
+        yield* inboxStore.insertNoticeTo(from.session, message)
+
+        return undefined
+      }
+
+      const machine = yield* remoteStore.machineNamed(from.machine)
+
+      if (machine === undefined) {
+        yield* Effect.logWarning(`${message} (sent by ${from.session} on ${from.machine}, which is not known here)`)
+
+        return undefined
+      }
+
+      yield* remoteStore.holdSend({ remoteId: machine.remoteId, recipient: from.session, content: message, request })
+
+      return machine.name
+    })
+
+  const dropOne = (remoteId: string, held: { readonly id: string; readonly from: AgentFrom | null }, message: string) =>
+    bus
+      .transaction(tellSender(held.from, message).pipe(Effect.tap(() => remoteStore.ackOutbox(remoteId, [held.id]))))
+      .pipe(Effect.orDie, Effect.flatMap(wake))
+
+  const noticeId = (id: string) =>
+    digest.digestHex(Digest.sha256, new TextEncoder().encode(`notice ${id}`)).pipe(
+      Effect.orDie,
+      Effect.map(
+        (hex) =>
+          `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((Number.parseInt(hex[16]!, 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
+      ),
+    )
 
   const notDelivered = (recipient: string, machine: string, reason: string, content: string) =>
     `A message to ${recipient} on ${machine} was not delivered: ${reason}\n\n${content}`
@@ -317,17 +379,13 @@ const make = Effect.gen(function* () {
         (one) => recipient === undefined || one.recipient === recipient,
       )
 
-      yield* remoteStore.ackOutbox(
-        row.remoteId,
-        held.map((one) => one.id),
-      )
-
-      for (const one of held) yield* tellSender(one.from, notDelivered(one.recipient, machine, reason, one.content))
+      for (const one of held)
+        yield* dropOne(row.remoteId, one, notDelivered(one.recipient, machine, reason, one.content))
 
       return held
     })
 
-  const sendHeld = (machine: string) =>
+  const sendHeld = (machine: string): Effect.Effect<void> =>
     Effect.gen(function* () {
       const row = yield* remoteStore.machineNamed(machine)
 
@@ -335,7 +393,7 @@ const make = Effect.gen(function* () {
       const later = new Set<string>()
 
       for (const held of yield* remoteStore.heldFor(row.remoteId)) {
-        if (later.has(held.recipient)) continue
+        if (later.has(held.recipient) || unplaced.has(held.recipient)) continue
         const session = yield* sessionStore.getSession(held.recipient)
 
         const sent = yield* Effect.result(
@@ -357,9 +415,8 @@ const make = Effect.gen(function* () {
         if (Predicate.isTagged(err, "MachineUnavailable") || Predicate.isTagged(err, "MachineIncompatible")) return
 
         if (Predicate.isTagged(err, "NoSuchSession") || Predicate.isTagged(err, "Forbidden")) {
-          yield* remoteStore.ackOutbox(row.remoteId, [held.id])
           yield* Effect.logWarning(`${machine}: dropped a held send for ${held.recipient}: ${err.message}`)
-          yield* tellSender(held.from, notDelivered(held.recipient, machine, err.message, held.content))
+          yield* dropOne(row.remoteId, held, notDelivered(held.recipient, machine, err.message, held.content))
           continue
         }
 
@@ -414,7 +471,94 @@ const make = Effect.gen(function* () {
     return { id, ready }
   })
 
-  yield* remotePort.bind({ push })
+  const send = Effect.fn("Remote.send")((at: At, project: string, by: string, message: HeldMessage) =>
+    sending.withLock(at.machine)(
+      Effect.gen(function* () {
+        const machine = yield* machines.known(at.machine)
+
+        if (!synced.has(at.machine)) {
+          const reason = yield* machines
+            .link(at.machine)
+            .pipe(Effect.match({ onFailure: (e) => e.message, onSuccess: () => `${at.machine} is reconnecting` }))
+
+          return yield* holdNow(at, machine.remoteId, message, reason)
+        }
+
+        const waiting = unplaced.get(at.id)
+
+        if (waiting !== undefined)
+          return yield* holdNow(at, machine.remoteId, message, `${at.id} is not on ${at.machine} yet: ${waiting}`)
+
+        yield* sendHeld(at.machine)
+
+        if ((yield* remoteStore.heldFor(machine.remoteId)).some((held) => held.recipient === at.id))
+          return yield* holdNow(at, machine.remoteId, message, `an earlier message to ${at.id} is still held`)
+
+        return yield* relay(at, project, by, (client, { id }) =>
+          client["server.session"]["session.send"]({
+            params: { id },
+            payload: {
+              message: message.content,
+              request: message.request,
+              ...(message.from !== undefined && { from: message.from }),
+            },
+          }),
+        ).pipe(
+          Effect.map((sent) => ({ ...sent, machine: at.machine })),
+          Effect.catchTags({
+            MachineUnavailable: (e) => holdNow(at, machine.remoteId, message, e.message),
+            MachineIncompatible: (e) => holdNow(at, machine.remoteId, message, e.message),
+          }),
+        )
+      }),
+    ),
+  )
+
+  const relayItem = Effect.fn("Remote.relayItem")(function* (item: RemotePort.Relayed) {
+    const machine = yield* remoteStore.machineWithRemote(item.remote)
+
+    if (machine === undefined) {
+      yield* Effect.logWarning(`dropped a message for ${item.session} on unknown remote ${item.remote}`)
+
+      return true
+    }
+
+    const project = (yield* sessionStore.getSession(item.session))?.projectId ?? ""
+
+    const sent = yield* Effect.result(
+      send({ machine: machine.name, id: item.session }, project, REMOTE_BY_USER, {
+        content: item.content,
+        request: item.id,
+        from: item.from,
+      }),
+    )
+
+    if (Result.isSuccess(sent)) return true
+    const err = sent.failure
+
+    if (
+      Predicate.isTagged(err, "NoSuchSession") ||
+      Predicate.isTagged(err, "Forbidden") ||
+      Predicate.isTagged(err, "UnknownMachine")
+    ) {
+      yield* Effect.logWarning(`${machine.name}: dropped a relayed message for ${item.session}: ${err.message}`)
+      yield* tellSender(
+        item.from,
+        notDelivered(item.session, machine.name, err.message, item.content),
+        yield* noticeId(item.id),
+      ).pipe(Effect.flatMap(wake))
+
+      return true
+    }
+
+    yield* Effect.logWarning(
+      `${machine.name}: a relayed message for ${item.session} is tried again later: ${err.message}`,
+    )
+
+    return false
+  })
+
+  yield* remotePort.bind({ push, relay: relayItem })
 
   const watching = yield* machines.watchStates
 
@@ -447,51 +591,20 @@ const make = Effect.gen(function* () {
       ) => Effect.map(relay(at, project, by, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
     ),
 
-    send: Effect.fn("Remote.send")((at: At, project: string, by: string, message: HeldMessage) =>
-      sending.withLock(at.machine)(
-        Effect.gen(function* () {
-          const machine = yield* machines.known(at.machine)
+    send,
 
-          if (!synced.has(at.machine)) {
-            const reason = yield* machines
-              .link(at.machine)
-              .pipe(Effect.match({ onFailure: (e) => e.message, onSuccess: () => `${at.machine} is reconnecting` }))
-
-            return yield* holdNow(at, machine.remoteId, message, reason)
-          }
-
-          yield* sendHeld(at.machine)
-
-          if ((yield* remoteStore.heldFor(machine.remoteId)).some((held) => held.recipient === at.id))
-            return yield* holdNow(at, machine.remoteId, message, `an earlier message to ${at.id} is still held`)
-
-          return yield* relay(at, project, by, (client, { id }) =>
-            client["server.session"]["session.send"]({
-              params: { id },
-              payload: {
-                message: message.content,
-                request: message.request,
-                ...(message.from !== undefined && { from: message.from }),
-              },
-            }),
-          ).pipe(
-            Effect.map((sent) => ({ ...sent, machine: at.machine })),
-            Effect.catchTags({
-              MachineUnavailable: (e) => holdNow(at, machine.remoteId, message, e.message),
-              MachineIncompatible: (e) => holdNow(at, machine.remoteId, message, e.message),
-            }),
-          )
-        }),
-      ),
-    ),
-
-    dropHeld: Effect.fn("Remote.dropHeld")((name: string) =>
+    remove: Effect.fn("Remote.remove")((name: string) =>
       sending.withLock(name)(
-        Effect.map(dropHeldTo(name, undefined, `${name} was removed`), (held) =>
-          [...Map.groupBy(held, (row) => row.recipient)].map(([recipient, rows]) => ({
+        Effect.gen(function* () {
+          const held = yield* dropHeldTo(name, undefined, `${name} was removed`)
+          const removed = yield* machines.remove(name)
+
+          const dropped = [...Map.groupBy(held, (row) => row.recipient)].map(([recipient, rows]) => ({
             message: `dropped ${rows.length} held message${rows.length === 1 ? "" : "s"} to ${recipient}`,
-          })),
-        ),
+          }))
+
+          return { notes: [...dropped, ...removed.notes] }
+        }),
       ),
     ),
 
@@ -740,6 +853,7 @@ export const node = LayerNode.make({
   service: Service,
   layer: layer,
   deps: [
+    Bus.node,
     ProjectStore.node,
     SessionStore.node,
     RemoteStore.node,
@@ -755,6 +869,7 @@ export const node = LayerNode.make({
     PlatformNode.fileSystem,
     PlatformNode.path,
     PlatformNode.layout,
+    PlatformNode.digest,
     pluginLoaderNode,
   ],
 })

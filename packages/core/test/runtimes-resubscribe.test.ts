@@ -3,10 +3,11 @@ import { Bus, type BusEvent } from "@vibest/core/bus"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
 import { memoryBus } from "@vibest/testkit/bun"
-import { noHostEnv, noTerminalProcesses } from "@vibest/testkit/harnesses"
 import { unusedRuntime } from "@vibest/testkit/session"
 import { Effect, Layer, PubSub, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
+
+import { noHostEnv, noTerminalProcesses } from "../fakes/harnesses.ts"
 
 const layer = Runtimes.layer.pipe(
   Layer.provideMerge(memoryBus),

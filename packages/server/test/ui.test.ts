@@ -8,7 +8,10 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import {
   CWD_HEADER,
+  HARNESS_HEADER,
+  HARNESS_SESSION_HEADER,
   PLUGIN_VERSION_HEADER,
+  PROJECT_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
   TOKEN_HEADER,
@@ -394,6 +397,27 @@ describe("local UI HTTP+SSE server", () => {
 
         const afterIntegration = (yield* sessionStore.getSession(id))?.process?.integration
         assert.deepStrictEqual(afterIntegration, beforeIntegration)
+
+        const before = (yield* sessionStore.getSession(id))!
+
+        const spoofedEnd = yield* httpReq(
+          info.port,
+          "POST",
+          "/api/hook/pi/execution-end",
+          {
+            [TOKEN_HEADER]: info.token,
+            [PROTOCOL_HEADER]: String(PROTOCOL),
+            [SESSION_HEADER]: id,
+            [PROJECT_HEADER]: String(before.projectId),
+            [HARNESS_HEADER]: "pi",
+            [HARNESS_SESSION_HEADER]: "spoofed-conversation",
+          },
+          {},
+        )
+
+        assert.strictEqual(spoofedEnd.status, 204, spoofedEnd.body)
+        const after = (yield* sessionStore.getSession(id))!
+        assert.strictEqual(after.process?.harnessSessionId, before.process?.harnessSessionId)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

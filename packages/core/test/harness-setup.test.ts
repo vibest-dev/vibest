@@ -6,10 +6,10 @@ import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
-import { harnessesLayer } from "@vibest/testkit/harnesses"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
+import { harnessesLayer } from "../fakes/harnesses.ts"
 import { Harness, pendingSetups, startable } from "../src/harness.ts"
 
 const marked: HarnessPlugin.HarnessDefinition = {
