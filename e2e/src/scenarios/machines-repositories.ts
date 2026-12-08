@@ -124,7 +124,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B on another release: A shows it incompatible naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
+      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
     run: async (w) => {
       let s: Setup | undefined
 
