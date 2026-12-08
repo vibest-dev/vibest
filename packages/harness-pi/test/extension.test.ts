@@ -3,6 +3,7 @@ import net from "node:net"
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
+import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { noticeEnvelope } from "@vibest/core/session/replies"
@@ -42,6 +43,7 @@ type FakeContext = {
   readonly hasUI?: boolean
   readonly cwd?: string
   readonly isIdle?: () => boolean
+  readonly abort?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
   readonly ui?: { readonly notify: (message: string) => void }
 }
@@ -264,6 +266,50 @@ describe("pi-vibest", () => {
           },
         })
         assert.deepStrictEqual(notes, [])
+      }).pipe(Effect.scoped, Effect.provide(pulling())),
+    15_000,
+  )
+
+  it.effect(
+    "Subagent: an interrupt on its inbox stream aborts the running turn and nothing while Pi is idle",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const inbox = yield* Inbox.Service
+        const layout = yield* Layout
+        const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        const project = yield* projectOf("r")
+        yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
+        yield* Layer.build(
+          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
+        )
+        let idle = true
+        let aborts = 0
+
+        const s = yield* session({
+          VIBEST_AGENT: "general",
+          VIBEST_SESSION_ID: id,
+          VIBEST_PROJECT_ID: project,
+          VIBEST_CLI: "vibest",
+        })
+
+        yield* s.emit(
+          "session_start",
+          { reason: "startup" },
+          { ...tuiStart, isIdle: () => idle, abort: () => void aborts++ },
+        )
+        yield* Effect.scoped(Effect.andThen(inbox.interrupt(id), TestClock.withLive(Effect.sleep("300 millis"))))
+        assert.strictEqual(aborts, 0)
+        idle = false
+        yield* Effect.scoped(
+          Effect.andThen(
+            inbox.interrupt(id),
+            until(
+              Effect.sync(() => aborts),
+              (n) => n === 1,
+            ),
+          ),
+        )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     15_000,
   )

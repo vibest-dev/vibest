@@ -16,6 +16,8 @@ The compiled vibest binary embeds all harness plugins and built-in skills inside
 ## I3. Pi runs vibest's extension
 
 A real Pi session started by vibest runs vibest's extension (reporting, guard and inbox): a command refused by `vibest.guard` (such as `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) does not run and returns the guard's reason, and the agent's reply is the execution's reply.
+`vibest interrupt` presses no key in Pi: the extension aborts the running turn when its inbox stream carries the interrupt,
+and the interrupted execution ends as Pi reports it.
 
 ## I4. Claude runs vibest's plugin beside the user's plugins
 

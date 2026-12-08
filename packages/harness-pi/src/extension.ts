@@ -277,7 +277,11 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
             who,
             (client) =>
               client["server.inbox"]["inbox.subscribe"]().pipe(
-                Effect.flatMap((stream) => Stream.runForEach(stream, () => takeNext(ctx))),
+                Effect.flatMap((stream) =>
+                  Stream.runForEach(stream, (signal) =>
+                    signal.type === "interrupt" ? Effect.sync(() => ctx.isIdle() || ctx.abort()) : takeNext(ctx),
+                  ),
+                ),
                 Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
               ),
             { start: false },
