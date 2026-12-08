@@ -75,7 +75,11 @@ const refusedOnAnotherMachine = (input: RunPayload) =>
     input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
   ].filter((line) => line !== undefined)
 
-type Away = { readonly machine: ListedMachine; readonly sessions: ReadonlyArray<SessionInfo> }
+type Away = {
+  readonly machine: ListedMachine
+  readonly sessions: ReadonlyArray<SessionInfo>
+  readonly end?: SessionInfo | undefined
+}
 
 const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
@@ -741,46 +745,64 @@ const make = Effect.gen(function* () {
     list: Effect.fn("Remote.list")(function* (
       scope: ListScope,
       stopped: boolean | undefined,
-      page: { readonly limit?: number | undefined; readonly cursor?: string | undefined } = {},
+      page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
     ) {
-      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [] }
+      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [], ends: [] }
 
       const each = yield* Effect.forEach(
         yield* machines.states,
         ({ info, link }): Effect.Effect<Away> =>
           link === undefined || !Predicate.isTagged(scope, "Project")
             ? Effect.succeed({ machine: info, sessions: [] })
-            : machines
-                .askLink(
-                  link,
-                  "session.list",
-                  (client) =>
-                    client["server.session"]["session.list"]({
-                      headers: {},
-                      query: {
-                        ...(stopped !== undefined && { stopped }),
-                        ...(page.limit !== undefined && { limit: page.limit }),
-                        ...(page.cursor !== undefined && { cursor: page.cursor }),
-                      },
-                    }),
-                  scope.id,
-                  REMOTE_BY_USER,
-                )
-                .pipe(
-                  Effect.matchEffect({
-                    onSuccess: (rows) =>
-                      Effect.map(view(info.name, rows.data), (sessions) => ({ machine: info, sessions })),
-                    onFailure: (e) =>
-                      Effect.succeed({
-                        machine: { ...info, state: "unreachable" as const, reason: e.message },
-                        sessions: [],
+            : Effect.gen(function* () {
+                const rows: Array<SessionInfo> = []
+                let cursor = page?.cursor
+
+                while (true) {
+                  const got = yield* machines.askLink(
+                    link,
+                    "session.list",
+                    (client) =>
+                      client["server.session"]["session.list"]({
+                        headers: {},
+                        query: {
+                          ...(stopped !== undefined && { stopped }),
+                          limit: page?.limit ?? MAX_LIMIT,
+                          ...(cursor !== undefined && { cursor }),
+                        },
                       }),
-                  }),
-                ),
+                    scope.id,
+                    REMOTE_BY_USER,
+                  )
+
+                  rows.push(...got.data)
+                  cursor = got.cursor.next
+
+                  if (cursor === undefined || page !== undefined) return { rows, more: cursor !== undefined }
+                }
+              }).pipe(
+                Effect.matchEffect({
+                  onSuccess: ({ rows, more }) =>
+                    Effect.map(view(info.name, rows), (sessions) => ({
+                      machine: info,
+                      sessions,
+                      end: more ? sessions.at(-1) : undefined,
+                    })),
+                  onFailure: (e) =>
+                    Effect.succeed({
+                      machine: { ...info, state: "unreachable" as const, reason: e.message },
+                      sessions: [],
+                    }),
+                }),
+              ),
         { concurrency: "unbounded" },
       )
 
-      return { sessions: each.flatMap((e) => e.sessions), machines: each.map((e) => e.machine) }
+      return {
+        sessions: each.flatMap((e) => e.sessions),
+        machines: each.map((e) => e.machine),
+        ends: each.flatMap((e) => (e.end === undefined ? [] : [e.end])),
+      }
     }),
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {

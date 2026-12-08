@@ -329,9 +329,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         Effect.gen(function* () {
           const page = yield* pageRequest({ limit, cursor })
           const reached = yield* listScope(all)
-          const away = yield* remoteService.list(reached, issue === undefined ? stopped : true, { limit, cursor })
 
           if (issue !== undefined) {
+            const away = yield* remoteService.list(reached, true)
             const project = yield* readProject("session.list")
 
             const { projectId, sessions } =
@@ -349,15 +349,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             }
           }
 
+          const away = yield* remoteService.list(reached, stopped, { limit: page.limit, cursor })
           const local = yield* listing.listed(reached, stopped === true, Listing.shownBy(away.sessions), false, page)
           const here = new Set(local.map((session) => session.id))
 
-          const merged = [...local, ...away.sessions.filter((session) => !here.has(session.id))].sort(
-            (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-          )
-
           return {
-            ...pageReply(pageOf(merged, page.limit, (session) => [session.createdAt, session.id])),
+            ...pageReply(
+              Listing.mergedPage([...local, ...away.sessions.filter((s) => !here.has(s.id))], away.ends, page.limit),
+            ),
             machines: away.machines,
           }
         }),

@@ -19,7 +19,7 @@ import {
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
-import type { PageRequest } from "@vibest/schema/page"
+import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Effect, Layer, Predicate } from "effect"
@@ -77,6 +77,26 @@ export const toInfo = (
   latest: brief?.latest ?? null,
   ...(session.choice.machine !== "" && { machine: session.choice.machine }),
 })
+
+type Created = { readonly createdAt: number; readonly id: string }
+
+const byCreation = (a: Created, b: Created) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+export const mergedPage = <A extends Created>(
+  rows: ReadonlyArray<A>,
+  ends: ReadonlyArray<Created>,
+  limit: number,
+): Paged<A> => {
+  const sorted = [...rows].sort(byCreation)
+  const bound = [...ends].sort(byCreation)[0]
+  const kept = bound === undefined ? sorted : sorted.filter((row) => byCreation(row, bound) <= 0)
+  const page = pageOf(kept, limit, (row) => [row.createdAt, row.id])
+  const last = page.data.at(-1)
+
+  return page.next !== undefined || bound === undefined || last === undefined
+    ? page
+    : { data: page.data, next: [last.createdAt, last.id] }
+}
 
 export const shownBy = (sessions: ReadonlyArray<SessionInfo>) =>
   new Map(sessions.map((session) => [session.id, session]))

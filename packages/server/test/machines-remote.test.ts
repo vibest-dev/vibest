@@ -9,7 +9,15 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { PROMPT_MAX } from "@vibest/schema/machine"
 import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
-import { callerPlugin, FakeGit, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import {
+  callerPlugin,
+  FakeGit,
+  newSessionId,
+  tempDirectory,
+  until,
+  untilVirtual,
+  yieldToIo,
+} from "@vibest/testkit/fakes"
 import {
   COMMIT,
   entryOn,
@@ -17,6 +25,7 @@ import {
   Net,
   onB,
   outboxRows,
+  peerSession,
   REPOSITORY,
   repoStack,
   sendersTo,
@@ -570,12 +579,20 @@ describe("vibest run --machine and remote sessions", () => {
   )
 
   it.effect(
-    "a session another machine runs lists the same state, issues and machine with and without --issue and on its issue",
+    "a session another machine runs lists the same state, issues and machine with and without --issue and on its issue, behind more than a page of that machine's sessions",
     () =>
       Effect.gen(function* () {
         const real = { sessions: (s: Session.Interface) => s, hooked: ["pi"] }
         const { a, b, asEntry } = yield* twoMachines({ a: real, b: real })
         yield* asEntry(a.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Ship it" } }))
+        const now = yield* Clock.currentTimeMillis
+
+        for (let i = 0; i < 60; i++)
+          yield* b.db.session.insertSession(
+            { ...peerSession, id: newSessionId(), name: `filler ${i}`, createdAt: now - 1000 + i, lastActive: now },
+            b.project,
+            { origin: { remote: a.id, project: a.project } },
+          )
 
         const { id } = yield* asEntry(
           a.raw["server.session"]["session.run"]({
@@ -593,14 +610,14 @@ describe("vibest run --machine and remote sessions", () => {
 
         yield* until(b.db.session.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
 
-        const listed = (query: { readonly issue?: string }) =>
+        const listed = (query: { readonly issue?: string; readonly limit?: number }) =>
           Effect.map(asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query })), ({ data: sessions }) => {
             const row = sessions.find((session) => session.id === id)
 
             return { state: row?.state, issues: row?.issues, machine: row?.machine }
           })
 
-        const unfiltered = yield* listed({})
+        const unfiltered = yield* listed({ limit: 100 })
         assert.deepStrictEqual(unfiltered, { state: "running", issues: ["I-1"], machine: "mb" })
         assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
 
