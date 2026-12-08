@@ -518,6 +518,16 @@
                 }
               }
             },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
@@ -605,6 +615,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
                   }
                 }
               }
@@ -8035,11 +8055,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8120,11 +8147,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8451,11 +8485,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8671,11 +8712,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8992,11 +9040,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9099,11 +9154,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9224,11 +9286,18 @@
               }
             },
             "403": {
-              "description": "Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9625,6 +9694,16 @@
                 }
               }
             },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
@@ -9830,6 +9909,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
                   }
                 }
               }
@@ -14991,6 +15080,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
                   }
                 }
               }

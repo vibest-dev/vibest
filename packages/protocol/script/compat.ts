@@ -4,6 +4,8 @@ import path from "node:path"
 
 import { Effect, Option, Predicate } from "effect"
 
+import { STABLE_CALLS } from "../src/access.ts"
+
 export interface Schema {
   readonly type?: string
   readonly enum?: ReadonlyArray<string | number | boolean | null>
@@ -87,8 +89,6 @@ interface Walk {
   readonly found: Array<Finding>
   readonly seen: Set<string>
 }
-
-export const BOOTSTRAP: ReadonlySet<string> = new Set(["daemon.ping", "daemon.stop"])
 
 const REFUSED = "a caller that sends it is refused"
 const REMOVED = "endpoint removed or renamed"
@@ -548,14 +548,14 @@ export interface Verdict {
   readonly fails: boolean
 }
 
-const forbidden = (finding: Finding) => BOOTSTRAP.has(finding.endpoint) && !finding.newOptionalField
+const forbidden = (finding: Finding) => STABLE_CALLS.has(finding.endpoint) && !finding.newOptionalField
 
 const remote = (contract: Contract, endpoint: string) => kinds(contract.access?.[endpoint]).includes("remote")
 
 const betweenMachines = (old: Contract, next: Contract) => (finding: Finding) =>
   finding.breaking &&
   finding.change !== REMOVED &&
-  !BOOTSTRAP.has(finding.endpoint) &&
+  !STABLE_CALLS.has(finding.endpoint) &&
   (remote(old, finding.endpoint) || remote(next, finding.endpoint))
 
 const raised = (old: Contract, next: Contract) => (next.generation ?? 0) > (old.generation ?? 0)
@@ -577,7 +577,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
   const breaking = findings.filter((finding) => finding.breaking)
 
   const marker = (endpoint: string) =>
-    BOOTSTRAP.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
+    STABLE_CALLS.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
 
   const lines = findings
     .toSorted((a, b) => Number(b.breaking) - Number(a.breaking))
