@@ -4,7 +4,7 @@ An extension is a provider (`transform` of a harness or runtime definition), a d
 on) or a reaction (`event.subscribe` with `session.list`, `session.get`, `session.sentIn` and `session.send`). See
 [architecture §7](../../docs/design/architecture.md#7-plugin-architecture).
 
-1. Only core writes the ledger, through its commands. A plugin's send is recorded with the plugin as its sender, filled
+1. Only core writes the event log, through its commands. A plugin's send is recorded with the plugin as its sender, filled
    in by vibestd.
 2. An extension holds no authoritative memory: no plugin storage, no event cursor, no durable delivery. A reaction
    covers reloads and restarts by a pass over current state when it activates, and makes its sends idempotent with

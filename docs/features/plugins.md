@@ -66,7 +66,7 @@ not loaded, and the plugin is not listed.
 A plugin whose transform throws is disabled and listed as failed with the error. A reload caused by another plugin
 does not set it up again; editing the plugin itself does.
 
-## G12. A plugin observes the ledger's facts
+## G12. A plugin observes the event log's facts
 
 A plugin that subscribes with `ctx.event.subscribe` to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
 `session.execution.succeeded` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that
