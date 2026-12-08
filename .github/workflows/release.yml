@@ -500,14 +500,36 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Start each binary
         run: |
+          failed=0
+          start() {
+            echo "::group::linux-$ARCH$libc: ${*#"$check/"}"
+            set +e
+            $run "$@" >"$RUNNER_TEMP/out" 2>&1
+            status=$?
+            set -e
+            cat "$RUNNER_TEMP/out"
+            echo "exit status $status"
+            echo "::endgroup::"
+            got=$(cat "$RUNNER_TEMP/out")
+          }
+          expect() {
+            if [ "$status" != "$1" ] || [ "$got" != "$2" ]; then
+              echo "::error::linux-$ARCH$libc: expected exit status $1 and the output above to be: $2"
+              failed=1
+            fi
+          }
           for libc in "" -musl; do
             check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-linux-$ARCH$libc.tar.gz" -C "$check"
             run=""
             if [ -n "$libc" ]; then run="docker run --rm -v $check:$check alpine:3.22"; fi
-            test "$($run "$check/bin/vibest" --version)" = "vibest v$VERSION"
-            $run "$check/bin/vibest" --help >/dev/null
-            test "$($run "$check/libexec/vibestd" --version 2>&1)" = "vibestd takes no arguments; start it with vibest server start"
+            start "$check/bin/vibest" --version
+            expect 0 "vibest v$VERSION"
+            start "$check/bin/vibest" --help
+            if [ "$status" != 0 ]; then echo "::error::linux-$ARCH$libc: vibest --help exited $status"; failed=1; fi
+            start "$check/libexec/vibestd" --version
+            expect 2 "vibestd takes no arguments; start it with vibest server start"
           done
+          exit "$failed"
 
   publish:
     needs: [plan, build, darwin, linux, typecheck, test, e2e, e2e-npm]
