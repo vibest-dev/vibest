@@ -3,6 +3,9 @@
   "cacheMaxAge": "5d",
   "cacheMaxSize": "20GB",
   "concurrency": "2",
+  "futureFlags": {
+    "experimentalGoWorkspaces": true
+  },
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
@@ -18,15 +21,9 @@
       "outputs": ["dist/**"]
     },
     "@vibest/cli#build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "go#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/go.mod",
-        "$TURBO_ROOT$/go.sum",
-        "$TURBO_ROOT$/go/**/*.go",
-        "$TURBO_ROOT$/go/**/*.sh",
-        "!$TURBO_ROOT$/go/**/*_test.go",
-        "!$TURBO_ROOT$/go/**/testdata/**",
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
@@ -110,34 +107,6 @@
       "outputs": [],
       "cache": true
     },
-    "@vibest/go#lint": {
-      "dependsOn": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/go.mod",
-        "$TURBO_ROOT$/go.sum",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/packages/schema/src/version.ts",
-        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
-        "$TURBO_ROOT$/packages/cli/package.json",
-        "$TURBO_ROOT$/packages/protocol/openapi.json"
-      ],
-      "outputs": []
-    },
-    "@vibest/go#test": {
-      "dependsOn": [],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/go.mod",
-        "$TURBO_ROOT$/go.sum",
-        "$TURBO_ROOT$/skills/**",
-        "$TURBO_ROOT$/packages/schema/src/version.ts",
-        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
-        "$TURBO_ROOT$/packages/cli/package.json",
-        "$TURBO_ROOT$/packages/protocol/openapi.json"
-      ],
-      "outputs": []
-    },
     "@vibest/protocol#test": {
       "dependsOn": ["^typecheck"],
       "inputs": [
@@ -145,6 +114,23 @@
         "$TURBO_ROOT$/go/api/types.gen.go",
         "$TURBO_ROOT$/go/cli/endpoints.gen.go",
         "$TURBO_ROOT$/go/sock/protocol.gen.go"
+      ],
+      "outputs": []
+    },
+    "go#build": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*_test.go", "!**/testdata/**"]
+    },
+    "go#lint": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "go#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/schema/src/version.ts",
+        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/protocol/openapi.json"
       ],
       "outputs": []
     }
