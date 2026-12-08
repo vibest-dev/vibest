@@ -104,7 +104,7 @@ async fn unix_socket_json_rpc_propagates_headers_and_preserves_key_order() {
                     write_json_response(
                         &mut stream,
                         "200 OK",
-                        r#"{"protocol":26,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}"#,
+                        r#"{"protocol":27,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}"#,
                     )
                     .await;
                 }
@@ -427,7 +427,7 @@ async fn ensure_server_returns_immediately_when_already_running() {
         write_json_response(
             &mut stream,
             "200 OK",
-            r#"{"protocol":26,"version":"0.0.2-dev","instance":"existing_inst"}"#,
+            r#"{"protocol":27,"version":"0.0.2-dev","instance":"existing_inst"}"#,
         )
         .await;
     });
@@ -466,7 +466,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":26,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":27,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"

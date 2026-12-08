@@ -7,8 +7,8 @@ of every other gate.
 pnpm verify          # everything
 pnpm verify vibestd integration   # install as a user, then only these areas of E2E checks
 pnpm verify --no-cache           # before a release: every check runs, as in the Release workflow
-pnpm verify --elsewhere RX1     # leave these checks to another machine's verify (the release's Linux job leaves
-                                 # RX1 and RX2 to a machine that has Rex)
+pnpm verify --elsewhere RX1     # leave these checks out, reported as not run (the workflows pass the ids in
+                                 # .github/e2e-elsewhere, which says why each is left out)
 pnpm verify --keep-archive <dir> # build this platform's release archive into <dir> and keep it: the Release workflow
                                  # publishes the archive the curl install was checked with
 pnpm verify --packs <dir>        # empty <dir>: pack every published package into it once and keep the tarballs; with

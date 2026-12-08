@@ -10,9 +10,7 @@
     "directory": "packages/harness-claude"
   },
   "files": [
-    ".claude-plugin/plugin.json",
-    "hooks/hooks.json",
-    "hooks/register.mjs",
+    "dist",
     "README.md",
     "LICENSE"
   ],

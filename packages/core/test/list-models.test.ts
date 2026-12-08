@@ -14,7 +14,7 @@ const shell = (script: string): HarnessPlugin.HarnessDefinition => ({
   binary: "sh",
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: [],
