@@ -44,7 +44,7 @@ An `<vibest-agent-message>` carries `<session-id>{session id, ses_…}</session-
 
 - The message asks a question → `vibest send <id> -- '<the answer>'` (with `<id>` as the `<session-id>`), or ask the user. If it is waiting for the user's approval of an action, do not send the approval back: start a fresh agent with the approved action, quoting the user's words.
 - A notice that an execution ended with an error, a message that reports a failure, or your check fails → `vibest send <id> -- '<the failure and what to fix>'`. It keeps its context. If a second correction fails, start a new `vibest run` or tell the user.
-- A notice that says the execution ended without its execution-end hook or the session is waiting for a permission decision carries no screen text; one that says the harness exited or the execution did not start includes the last lines its terminal showed, when there were any. When you need to see why, run `vibest peek <id>` (`--lines N`, default 30): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
+- A notice that says the execution ended without its execution-end hook or that the session is reported blocked by its terminal runtime carries no screen text; one that says the harness exited or the execution did not start includes the last lines its terminal showed, when there were any. When you need to see why, run `vibest peek <id>` (`--lines N`, default 30): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
 
 Then say what changed, the evidence, and the branch.
 

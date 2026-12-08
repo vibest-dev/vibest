@@ -60,6 +60,7 @@ function nativeHost($: EngineInterface) {
     fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string) => $.prompt.submit({ text }),
+    abort: (turnId: string) => $.turn.abort({ turnId }),
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
@@ -135,6 +136,8 @@ export function register(on: On) {
   let retyped: Taken | undefined
   let initialPending: number | undefined
   let initialBoundRead = false
+  let interruptFor: number | undefined
+  let abortedFor: number | undefined
 
   const ensureInitialBound = async (host: Host) => {
     if (initialBoundRead) return
@@ -240,7 +243,18 @@ export function register(on: On) {
     if (waited.status === 409) return false
     answered(host, waited, "wait")
 
-    if (member(waited.body, "ready") !== true || !idle() || draining) return true
+    const interrupt = member(waited.body, "interrupt")
+
+    if (Predicate.isNumber(interrupt)) {
+      interruptFor = interrupt
+      await abortInterrupted(host)
+
+      return true
+    }
+
+    if (member(waited.body, "ready") !== true) return true
+
+    if (!idle() || draining || queue.length > 0) return false
     const r = await post(host, TAKE_ROUTE, {}, REPORT_TRY_MS)
 
     if (r.status === 409) return false
@@ -255,8 +269,27 @@ export function register(on: On) {
     return true
   }
 
+  const abortInterrupted = async (host: Host) => {
+    const turn = running
+    const execution = interruptFor
+
+    if (execution === undefined || execution !== bound || execution === abortedFor) return
+
+    if (turn === undefined || turn === LAUNCH_TURN) return
+    abortedFor = execution
+    await host.abort(turn).catch(() => undefined)
+  }
+
+  const bind = (host: Host) => (body: Json | undefined) => {
+    const execution = member(body, "execution")
+
+    if (!Predicate.isNumber(execution)) return
+    bound = execution
+    void abortInterrupted(host)
+  }
+
   const ask = async (host: Host) => {
-    if (asking || !idle() || draining || queue.length > 0) return
+    if (asking) return
     asking = true
     let pause = 0
 
@@ -271,18 +304,14 @@ export function register(on: On) {
       asking = false
     }
 
-    if (idle() && queue.length === 0) host.after(pause, () => void ask(host))
+    host.after(pause, () => void ask(host))
   }
 
   const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
       bound = undefined
 
-      return report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        text,
-        origin,
-      })
+      return report(host, hookRoute("claude", "prompt"), { hook_event_name: "PromptSubmit", text, origin }, bind(host))
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
@@ -296,11 +325,7 @@ export function register(on: On) {
         host,
         hookRoute("claude", "prompt"),
         { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.ids },
-        (body) => {
-          const execution = member(body, "execution")
-
-          if (Predicate.isNumber(execution)) bound = execution
-        },
+        bind(host),
       )
     })
   }
@@ -370,6 +395,7 @@ export function register(on: On) {
 
   on("turn.start", async ($, e, next) => {
     running = e.turnId
+    void abortInterrupted(nativeHost($))
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
     if (started.length > 0) {
@@ -428,6 +454,8 @@ export function register(on: On) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
       running = undefined
+
+      if (interruptFor === bound) interruptFor = undefined
       queued.splice(
         0,
         queued.length,

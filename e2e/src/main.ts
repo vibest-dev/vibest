@@ -155,7 +155,7 @@ const selected = checks.filter(
       : inTier(c)),
 )
 
-for (const id of elsewhere) console.log(`ELSEWHERE ${id}: not run here; another machine's run proves it`)
+for (const id of elsewhere) console.log(`NOT RUN ${id}: left out with --elsewhere`)
 
 if (!(await Bun.file(binary).exists())) {
   console.error(`no ${binary}; run pnpm run build first`)

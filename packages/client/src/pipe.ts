@@ -28,6 +28,12 @@ export { PipeIncompatible } from "./pipe-frame.ts"
 declare const TextDecoder: new () => { readonly decode: (input: Uint8Array) => string }
 
 const HANDSHAKE_TIMEOUT = Duration.seconds(30)
+const PRINTED_SHOWN = 120
+const INVISIBLE = /[\u{7f}-\u{9f}\u{61c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu
+
+const visible = (text: string) =>
+  JSON.stringify(text).replace(INVISIBLE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
+
 const PING_INTERVAL = Duration.seconds(5)
 const PING_TIMEOUT = Duration.seconds(10)
 
@@ -158,7 +164,12 @@ export const pipeHttpClient = (socket: Socket.Socket) =>
             const parsed = parser.push(bytes)
 
             if (parsed.magic === "mismatch") {
-              const err = new PipeIncompatible({ message: "peer does not speak vibest HTTP pipe protocol" })
+              const shown = textDecoder.decode(parsed.received.subarray(0, PRINTED_SHOWN))
+
+              const err = new PipeIncompatible({
+                message: `printed ${visible(shown)} before the vibest handshake`,
+              })
+
               Deferred.doneUnsafe(handshake, Exit.fail(err))
               failAll(new Error(err.message))
 

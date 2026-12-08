@@ -16,6 +16,8 @@ The compiled vibest binary embeds all harness plugins and built-in skills inside
 ## I3. Pi runs vibest's extension
 
 A real Pi session started by vibest runs vibest's extension (reporting, guard and inbox): a command refused by `vibest.guard` (such as `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) does not run and returns the guard's reason, and the agent's reply is the execution's reply.
+`vibest interrupt` presses no key in Pi: the extension aborts the running turn when its inbox stream carries the interrupt,
+and the interrupted execution ends as Pi reports it.
 
 ## I4. Claude runs vibest's plugin beside the user's plugins
 
@@ -30,8 +32,12 @@ behind.
 ## I7. Every Claude execution end reaches vibest
 
 Every end of a Claude main-loop execution reaches vibest: an answer is a completed execution; the person pressing Esc in the
-pane gives exactly one interrupted execution and no notice, the same as `vibest interrupt`, whose aborted execution's end reaches
-vibest too, also while a background shell keeps the terminal busy.
+pane gives exactly one interrupted execution and no notice, and so does `vibest interrupt`, also while a background shell keeps
+the terminal busy. `vibest interrupt` presses no key: the plugin's held inbox wait answers interrupt and the plugin ends the
+running turn itself. The next message after it is submitted by the plugin as usual (after a person's Esc, Claude refuses a
+plugin's submit until the person types, and vibestd types the message instead). Either way the interrupted prompt stays in
+the conversation. An Esc also adds Claude's "[Request interrupted by user]" marker as a further user message; the plugin's
+abort writes no interruption marker, so the model is not told that the previous prompt was interrupted.
 
 ## I9. Claude's guard without settings
 

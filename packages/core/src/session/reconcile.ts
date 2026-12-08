@@ -169,30 +169,32 @@ export const make = Effect.gen(function* () {
 
     if (s === "blocked") {
       if (
-        !(yield* Ref.getAndSet(r.blockedNotified, true)) &&
+        (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
         (yield* sessionStore.creatorOf(session.id)) !== undefined
       ) {
         const since = new Date(yield* Clock.currentTimeMillis)
         const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
         yield* notice(
           session,
-          `${sessionLabel(session)} (${harnessIdOf(session)}) is waiting for a permission decision since ${hhmm}`,
+          `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
         )
       }
 
       return
     }
 
-    yield* Ref.set(r.blockedNotified, false)
+    yield* Ref.set(r.blockedNotified, undefined)
 
-    if (!ended) return yield* Ref.set(r.endedAt, undefined)
-    const endedAt = yield* Ref.updateAndGet(r.endedAt, (e) => e ?? now)
-    const grace = Duration.toMillis(HOOK_GRACE) - (now - endedAt!)
+    if (!ended || execution === undefined) return yield* Ref.set(r.idleSeen, undefined)
+
+    const before = yield* Ref.get(r.idleSeen)
+    const idleSince = before?.execution === execution ? before.at : now
+    yield* Ref.set(r.idleSeen, { execution, at: idleSince })
+    const grace = Duration.toMillis(HOOK_GRACE) - (now - idleSince)
 
     if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
 
-    if (execution === undefined) return
-    const failure = `the harness stopped without its end hook (a usage limit?)`
+    const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
     yield* sessionStore.closeExecution(id, execution, "lost", {
       failure: { message: failure },
       notice: `${sessionLabel(session)} ended its execution with an error: ${failure}`,
