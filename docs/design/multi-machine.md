@@ -106,18 +106,18 @@ password), no space, no leading `-`, no control character, at most 1024 bytes.
 A machine's line follows herdr-core's (`crates/herdr-core/src/remote.rs` at 23bae62). One supervisor per saved machine
 (`supervise`, `packages/server/src/machine/machines.ts`) keeps it up. The state is one of `connecting`, `connected`,
 `needs_login`, `needs_update` and `unreachable`, each with `since` and, when not connected, `why` (`LineState` and
-`view`, remote.rs:218-258); `since` stays the moment the machine first went down while it moves between down states
+`view`, remote.rs:212-257); `since` stays the moment the machine first went down while it moves between down states
 (`down`). A machine is `connecting` when its supervisor starts and after a line that was up drops; it is dialed again
 at once then (most drops are a restart there). A failed dial is `needs_update` when B speaks another generation or lacks
 a line call, `needs_login` when ssh's words say it refused the key ("Permission denied" with `publickey`,
 `keyboard-interactive` or `password`, or "Too many authentication failures": `wants_login`, machines.rs:303-308), and
 `unreachable` otherwise, a different vibestd behind the target included ("a different vibestd answers there
 (<id8>)"). Nothing stops the supervisor: a failure waits 250 ms doubling to 30 s, a `needs_login` 2 minutes, then 5,
-then every 10, and a line that was up resets both (remote.rs:290-387). A line given up by the pipe's silence rule
+then every 10, and a line that was up resets both (remote.rs:302-387). A line given up by the pipe's silence rule
 (45 s, remote.rs:434-455) counts as a drop.
 
 A call (`Machines.link`) to a machine that is `connecting` waits until it leaves that state, at most 30 s
-(herdr-core's `machine_timeout`; `dialed`, route.rs:297-339); otherwise it fails at once with `MachineUnavailable`
+(herdr-core's `machine_timeout`; `dialed` and `line`, remote/route.rs:297-339); otherwise it fails at once with `MachineUnavailable`
 (`still connecting to <m>; try again in a moment`, `<m> needs a login typed by a person; in a terminal: vibest machine
 login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes back`) or `MachineIncompatible`
 (`needs_update`, its `why`).
@@ -125,7 +125,7 @@ login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes ba
 `vibest machine login <name>` (user only, `go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
 ControlMaster=auto -o ControlPersist=600 -o BatchMode=no [-p <port>] -- <target> exit` in the person's terminal with
 `SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints `logged in to <m>: <state>` (herdr-core's
-`login`, machines.rs:221-235, and cli/machine.rs:120-136). vibestd's own ssh calls then ride that login for the next
+`login`, machines.rs:221-235, and cli/machine.rs:111-136). vibestd's own ssh calls then ride that login for the next
 10 minutes of disuse. `machine add` to a target that wants a login fails saying to set up a key or an agent; the line
 of a saved machine that wants one is `needs_login`.
 
