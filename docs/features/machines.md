@@ -38,11 +38,15 @@ made it.
 
 An unknown machine, vibest missing on the target, ssh failing, the target being this vibestd, a different vibestd
 behind the target, a commit the target does not have, and agents running `connect`, `machine add` or `machine login`:
-each fails with its own message.
+each fails with its own message. A failed `machine add` says which state the machine would be in: `MachineIncompatible`
+when it needs an update (another generation, or vibest missing there), `MachineUnavailable` with `state`
+`needs_login` or `unreachable` otherwise. vibest on the target is found where the person's interactive login shell
+finds it, so one installed with bun or npm, which put their folder on `PATH` in the shell's rc file, is found; a login
+shell whose rc files never finish is given up after 8 s.
 
 A saved machine is in one of five states, as in herdr-core, each with `since` and, when it is not connected, `why`:
 `connecting`, `connected`, `needs_login` (ssh refused the key: a password or a code is needed), `needs_update` (B
-speaks another generation) and `unreachable` (anything else, a different vibestd behind the target included, which
+speaks another generation, or vibest is missing there) and `unreachable` (anything else, a different vibestd behind the target included, which
 `why` names). A keeps trying every machine: at once after a line that was up drops, then at 250 ms doubling to 30 s,
 and a machine that needs a login after 2 minutes, then 5, then every 10. A line that sends nothing for 45 s is given
 up. A call to a machine being dialed waits up to 30 s; a call to a machine in another state fails at once, saying

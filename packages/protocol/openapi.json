@@ -1916,6 +1916,16 @@
                                       "machine": {
                                         "type": "string"
                                       },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "connecting",
+                                          "connected",
+                                          "needs_login",
+                                          "needs_update",
+                                          "unreachable"
+                                        ]
+                                      },
                                       "message": {
                                         "type": "string"
                                       }
@@ -1923,6 +1933,7 @@
                                     "required": [
                                       "_tag",
                                       "machine",
+                                      "state",
                                       "message"
                                     ],
                                     "additionalProperties": false
@@ -15673,6 +15684,16 @@
                   }
                 }
               }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Add machine",
@@ -20451,6 +20472,16 @@
             "machine": {
               "type": "string"
             },
+            "state": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "connected",
+                "needs_login",
+                "needs_update",
+                "unreachable"
+              ]
+            },
             "message": {
               "type": "string"
             }
@@ -20458,6 +20489,7 @@
           "required": [
             "_tag",
             "machine",
+            "state",
             "message"
           ],
           "additionalProperties": false

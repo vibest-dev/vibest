@@ -24,10 +24,15 @@ export class UnknownMachine extends Schema.TaggedError<UnknownMachine>()(
   }
 }
 
+export const MachineState = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
+
+export type MachineState = typeof MachineState.Type
+
 export class MachineUnavailable extends Schema.TaggedError<MachineUnavailable>()(
   "MachineUnavailable",
   {
     machine: Schema.String,
+    state: MachineState,
     message: Schema.String,
   },
   { httpApiStatus: 503 },
@@ -54,10 +59,6 @@ export class AlreadyAdded extends Schema.TaggedError<AlreadyAdded>()(
     return `this is the vibestd already added as ${this.machine} (${this.id.slice(0, 8)}); use that name`
   }
 }
-
-export const MachineState = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
-
-export type MachineState = typeof MachineState.Type
 
 export const MACHINE_KINDS = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"] as const
 

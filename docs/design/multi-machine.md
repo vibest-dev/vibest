@@ -94,11 +94,20 @@ vibestd's `PATH`; ssh resolves the target, so `~/.ssh/config` applies, and a log
 key fails with ssh's message. `-S` names the shared login `vibest machine login` opens (below); while there is none,
 ssh connects on its own. The 12 hex digits are FNV-1a 64 of the target, the same in vibestd and the Go CLI, whose
 ssh calls (install, update, probe) use the same shared login. ssh runs the
-line without a login shell, so its `PATH` lacks the user's directories: the line first asks B's login shell for its
-`PATH` (`$SHELL -lc env`, whose banners and rc output stay in the capture and never reach the RPC stdout), puts
-`$HOME/.local/bin` and that `PATH` in front of its own, and exports it, so `vibest connect`, the `vibestd` it starts and
-that vibestd's harnesses and runtimes find what a login terminal finds. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is reported as
-"vibest is not installed on <name>". A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
+line without a login shell, so its `PATH` lacks the user's directories: the line first asks B's interactive login shell
+for its `PATH` (`$SHELL -lic env`), the `PATH` the person has when they type `vibest` there, which is where bun and
+npm put their folder (in the shell's rc file, which a non-interactive login shell does not read). Its output goes to a
+temporary file, so banners and rc output never reach the RPC stdout; a shell that has not finished after 8 s is killed
+(an rc file waiting on something), and then the non-interactive login shell (`$SHELL -lc env`) is asked the same way.
+The line puts `$HOME/.local/bin` and that `PATH` in front of its own and exports it, so `vibest connect`, the `vibestd`
+it starts and that vibestd's harnesses and runtimes find what a terminal finds. The Go CLI's ssh calls (probe, install,
+update) read `PATH` the same way. herdr-core finds `hc` with `command -v` in a login shell plus `~/.local/bin`
+(machines.rs), because its only installer writes there; vibest is also installed with bun and npm, whose folders only
+the interactive shell has. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is
+"vibest is not installed on <name>" with the advice to install (`vibest machine update <name>`, or `vibest machine add
+--install` when adding), a `needs_update` machine and `MachineIncompatible` at add, since installing is the same remedy
+as updating. A failed add answers the other states the machine would have as `MachineUnavailable` with `state`
+(`needs_login`, `unreachable`), and every `MachineUnavailable` carries the line's state when the call failed. A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
 
 ### The line's states

@@ -3273,10 +3273,27 @@ func (v *MachineIncompatibleEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type MachineUnavailableEncodedState string
+
+const MachineUnavailableEncodedStateConnecting MachineUnavailableEncodedState = "connecting"
+const MachineUnavailableEncodedStateConnected MachineUnavailableEncodedState = "connected"
+const MachineUnavailableEncodedStateNeedsLogin MachineUnavailableEncodedState = "needs_login"
+const MachineUnavailableEncodedStateNeedsUpdate MachineUnavailableEncodedState = "needs_update"
+const MachineUnavailableEncodedStateUnreachable MachineUnavailableEncodedState = "unreachable"
+
+func (v MachineUnavailableEncodedState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineUnavailableEncodedState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+}
+
+func (v *MachineUnavailableEncodedState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type MachineUnavailableEncoded struct {
-	Tag     string `json:"_tag"`
-	Machine string `json:"machine"`
-	Message string `json:"message"`
+	Tag     string                         `json:"_tag"`
+	Machine string                         `json:"machine"`
+	State   MachineUnavailableEncodedState `json:"state"`
+	Message string                         `json:"message"`
 }
 
 func (v MachineUnavailableEncoded) MarshalJSON() ([]byte, error) {
