@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
+import { encodeHeaderValue } from "@vibest/schema/header"
 import { Effect, Option, Result, type Schema } from "effect"
 
 import type { CodeMode } from "../codemode.ts"
@@ -97,7 +98,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
           "vibest-caller": "session",
           "vibest-session-id": input.caller.sessionId,
           "vibest-project-id": input.caller.projectId,
-          "vibest-repository": directory,
+          "vibest-repository": encodeHeaderValue(directory),
         }
       : undefined
 
