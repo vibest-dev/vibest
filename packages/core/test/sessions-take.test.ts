@@ -93,13 +93,45 @@ describe.concurrent("an idle session takes its next batch", () => {
     "a wait answers ready at once for a takeable batch, holds while a claim is open, and gives up after 25 s",
     Effect.gen(function* () {
       const { inbox, entryId } = yield* entryAsked
-      assert.isTrue(yield* inbox.wait(entryId, undefined))
+      assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
       yield* inbox.take(entryId, undefined)
       const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
       yield* TestClock.adjust("24 seconds")
       assert.isUndefined(held.pollUnsafe())
       yield* TestClock.adjust("2 seconds")
-      assert.isFalse(yield* Fiber.join(held))
+      assert.isUndefined(yield* Fiber.join(held))
+    }),
+  )
+
+  test(
+    "an interrupt names its execution and reaches each process once: a held wait answers it, the same process's next wait holds, another process's wait gets it while that execution is open, and none once it has ended",
+    Effect.gen(function* () {
+      const { inbox, entryId, sessionStore } = yield* entryAsked
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+      const held = yield* Effect.forkChild(inbox.wait(entryId, 1))
+      yield* TestClock.adjust("1 second")
+      assert.isUndefined(held.pollUnsafe())
+
+      const holds = (process: number) =>
+        Effect.gen(function* () {
+          const again = yield* Effect.forkChild(inbox.wait(entryId, process))
+          yield* TestClock.adjust("1 second")
+          assert.isUndefined(again.pollUnsafe())
+          yield* Fiber.interrupt(again)
+        })
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* inbox.interrupt(entryId, execution)
+          assert.deepStrictEqual(yield* Fiber.join(held), { interrupt: execution })
+          yield* holds(1)
+          assert.deepStrictEqual(yield* inbox.wait(entryId, 2), { interrupt: execution })
+          yield* holds(2)
+          yield* sessionStore.closeExecution(entryId, execution, "interrupted", {})
+          yield* holds(3)
+        }),
+      )
     }),
   )
 
