@@ -456,38 +456,52 @@ describe("machine add, ls and rm", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a call while the line is being dialed waits for it up to 30 s, then fails as still connecting", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      const harnesses = a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } }))
+  it.effect(
+    "a call while the line is being dialed waits for it up to 30 s, then fails as still connecting; a load reading only 3 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const harnesses = a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } }))
 
-      let release = net.gate("b-host")
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
-      const waiting = yield* Effect.forkChild(harnesses)
-      yield* TestClock.adjust("10 seconds")
-      yield* yieldToIo
-      assert.isUndefined(waiting.pollUnsafe(), "the call waits while mb is dialed")
-      yield* release
-      assert.isArray((yield* Fiber.join(waiting)).data, "the call goes through once mb connected")
+        let release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const waiting = yield* Effect.forkChild(harnesses)
+        yield* TestClock.adjust("10 seconds")
+        yield* yieldToIo
+        assert.isUndefined(waiting.pollUnsafe(), "the call waits while mb is dialed")
+        yield* release
+        assert.isArray((yield* Fiber.join(waiting)).data, "the call goes through once mb connected")
 
-      release = net.gate("b-host")
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
-      const late = yield* Effect.forkChild(Effect.flip(harnesses))
-      yield* TestClock.adjust("29 seconds")
-      yield* yieldToIo
-      assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
-      yield* TestClock.adjust("1 second")
-      assert.include(String(yield* Fiber.join(late)), "still connecting to mb; try again in a moment")
-      yield* release
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const late = yield* Effect.forkChild(Effect.flip(harnesses))
+
+        const load = yield* Effect.forkChild(
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.load"]({ query: { machine: "mb" } }))),
+        )
+
+        yield* yieldToIo
+        yield* TestClock.adjust("3 seconds")
+        assert.include(
+          String(yield* Fiber.join(load)),
+          "mb did not answer in 3 s",
+          "machine ls waits 3 s, not the dial",
+        )
+        yield* TestClock.adjust("26 seconds")
+        yield* yieldToIo
+        assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
+        yield* TestClock.adjust("1 second")
+        assert.include(String(yield* Fiber.join(late)), "still connecting to mb; try again in a moment")
+        yield* release
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(

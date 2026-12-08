@@ -742,11 +742,10 @@ const make = Effect.gen(function* () {
     }),
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {
-      const found = yield* link(name)
-
-      return yield* askLink(found, "machine.load", (client) =>
-        client["server.machine"]["machine.load"]({ query: {} }),
-      ).pipe(
+      return yield* link(name).pipe(
+        Effect.flatMap((found) =>
+          askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
+        ),
         Effect.catchTag("NoSuchSession", (e) =>
           Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
         ),
