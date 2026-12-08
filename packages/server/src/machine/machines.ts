@@ -60,7 +60,7 @@ export * as Machines from "./machines.ts"
 
 const DOWN: ReadonlySet<MachineState> = new Set(["needs_login", "needs_update", "unreachable"])
 
-const ADD_TIMEOUT = Duration.seconds(30)
+const MACHINE_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
@@ -582,8 +582,28 @@ const make = Effect.gen(function* () {
     return row
   })
 
+  const settled = (name: string, changed: PubSub.Subscription<MachineChange>) =>
+    Stream.fromSubscription(changed).pipe(
+      Stream.filter(
+        (c) => Predicate.isTagged(c, "Updated") && c.machine.name === name && c.machine.state !== "connecting",
+      ),
+      Stream.runHead,
+      Effect.timeoutOption(MACHINE_TIMEOUT),
+    )
+
+  const dialing = (name: string) => {
+    const entry = entries.get(name)
+
+    return entry === undefined || entry.state === "connecting"
+  }
+
   const link = Effect.fn("Machines.link")(function* (name: string) {
     yield* known(name)
+
+    if (dialing(name))
+      yield* Effect.scoped(
+        Effect.flatMap(PubSub.subscribe(changes), (changed) => (dialing(name) ? settled(name, changed) : Effect.void)),
+      )
     const entry = entries.get(name)
 
     if (entry?.state === "connected" && entry.link !== undefined) return entry.link
@@ -622,7 +642,7 @@ const make = Effect.gen(function* () {
       const opened = yield* open(name, target, false).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
-          duration: ADD_TIMEOUT,
+          duration: MACHINE_TIMEOUT,
           orElse: () => Effect.fail(new MachineDown({ message: `${name} did not answer in 30 s` })),
         }),
         Effect.mapError((e) =>
@@ -684,13 +704,7 @@ const make = Effect.gen(function* () {
       if (entries.get(name)?.state !== "connected") {
         const changed = yield* PubSub.subscribe(changes)
         yield* lock.withLock(name)(start(name))
-        yield* Stream.fromSubscription(changed).pipe(
-          Stream.filter(
-            (c) => Predicate.isTagged(c, "Updated") && c.machine.name === name && c.machine.state !== "connecting",
-          ),
-          Stream.runHead,
-          Effect.timeoutOption(ADD_TIMEOUT),
-        )
+        yield* settled(name, changed)
       }
 
       return (yield* listing).find((info) => info.name === name)!
