@@ -60,8 +60,8 @@ jobs:
           bun-version: 1.4.4
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.mod
+          go-version-file: go.work
+          cache-dependency-path: go/go.sum
 
       - name: Confirm Linux x86_64
         run: |
