@@ -35,9 +35,11 @@
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
-      "outputs": ["dist/**", "harnesses/**"]
+      "outputs": ["dist/**"]
     },
-    "vibest-herdr-app#build": { "outputs": ["dist/**"] },
+    "vibest-herdr-app#build": {
+      "outputs": ["dist/**"]
+    },
     "@vibest/website#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"],
       "outputs": ["dist/**"]
@@ -46,17 +48,22 @@
       "persistent": true,
       "cache": false
     },
-    "@vibest/harness-claude#build": { "dependsOn": ["^build"], "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
     "@vibest/harness-agy#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
-      "outputs": ["vibest/**"]
+      "outputs": ["dist/**"]
     },
     "@vibest/harness-grok#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
-      "outputs": ["plugin.json", "hooks/**"]
+      "outputs": ["dist/**"]
     },
-    "@vibest/harness-pi#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
-    "@vibest/harness-opencode#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@vibest/harness-pi#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "@vibest/harness-opencode#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
     "lint": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
       "outputs": []

@@ -115,8 +115,9 @@ export const make = Effect.gen(function* () {
       ? undefined
       : yield* Effect.findFirst(
           [
+            path.join(pkg, "dist", "harnesses"),
             path.join(pkg, "harnesses"),
-            path.join(pkg, "..", "cli", "harnesses"),
+            path.join(pkg, "..", "cli", "dist", "harnesses"),
             path.join(pkg, "..", "..", "..", "harnesses"),
           ],
           (dir) => fs.exists(dir).pipe(Effect.orElseSucceed(() => false)),

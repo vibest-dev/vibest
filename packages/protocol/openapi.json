@@ -1,5 +1,5 @@
 {
-  "protocol": 27,
+  "protocol": 28,
   "generation": 1,
   "capabilities": {
     "http": true,
@@ -180,7 +180,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "27"
+      "version": "28"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -7587,6 +7587,21 @@
                     "properties": {
                       "ready": {
                         "type": "boolean"
+                      },
+                      "interrupt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -7645,7 +7660,7 @@
               }
             }
           },
-          "summary": "Wait until an inbox batch can be taken"
+          "summary": "Wait until an inbox batch can be taken or vibestd interrupts the session"
         }
       },
       "/api/inbox/subscribe": {
@@ -7678,11 +7693,7 @@
                         "type": "string"
                       },
                       "data": {
-                        "type": "string",
-                        "contentMediaType": "application/json",
-                        "contentSchema": {
-                          "type": "null"
-                        }
+                        "$ref": "#/components/schemas/Inbox.SignalEncoded"
                       }
                     },
                     "required": [
@@ -7818,7 +7829,7 @@
               }
             }
           },
-          "summary": "Subscribe to inbox wakeups"
+          "summary": "Subscribe to inbox wakeups and interrupts"
         }
       },
       "/api/hook/ready": {
@@ -25212,6 +25223,63 @@
             "project"
           ],
           "additionalProperties": false
+        },
+        "Inbox.SignalEncoded": {
+          "type": "string",
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "$ref": "#/components/schemas/Inbox.Signal"
+          }
+        },
+        "Inbox.Signal": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "wake"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "interrupt"
+                  ]
+                },
+                "execution": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "execution"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "RuntimeUnreachableEncoded": {
           "type": "object",

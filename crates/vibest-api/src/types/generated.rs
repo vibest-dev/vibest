@@ -2104,6 +2104,17 @@ pub struct HarnessUnavailableEncoded {
     pub status: Option<HarnessStatus>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum InboxSignal {
+    #[serde(rename = "wake")]
+    Wake,
+    #[serde(rename = "interrupt")]
+    Interrupt { execution: f64 },
+}
+
+pub type InboxSignalEncoded = String;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum IntegrationAttemptEncodedMode {
     #[serde(rename = "auto")]
@@ -3767,8 +3778,6 @@ pub struct HookPromptResponse {
     pub execution: f64,
 }
 
-pub type InboxSubscribeEvent = ();
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum InboxTakeResponseDetailItemSender {
@@ -3806,6 +3815,8 @@ pub struct InboxTakeResponse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InboxWaitResponse {
     pub ready: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupt: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
