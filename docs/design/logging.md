@@ -73,4 +73,4 @@ on vibestd's standard error.
 - The module lives in `@vibest/client`, not a util package, because the vibestd entry point may import only the
   client, schema, protocol and server packages.
 - The run id is eight hex digits from Effect's `Random` instead of a sliced UUID, so tests can seed it.
-- `vibest harness hook` is Rust and appends its own logfmt line instead of using the Effect logger.
+- `vibest harness hook` is Go and appends its own logfmt line instead of using the Effect logger.
