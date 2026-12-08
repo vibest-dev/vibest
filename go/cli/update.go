@@ -162,6 +162,8 @@ func runUpdate(request updateRequest) error {
 	var running *api.PingResult
 	if ping, err := client.Ping(); err == nil {
 		running = &ping
+	} else if older, recorded := unansweringServer(home); recorded {
+		running = &older
 	}
 	switch serverPlan(running, target.version, target.command) {
 	case planNone:

@@ -248,17 +248,18 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
     ])
   })
 
-  it("5: daemon.ping and daemon.stop take only a new optional field, even with a bump", () => {
-    const ping = (output: Schema, protocol = 1) => contract({ id: "daemon.ping", output, protocol })
+  it("5: server.ping and server.stop take only a new optional field, even with a bump", () => {
+    const ping = (output: Schema, protocol = 1) => contract({ id: "server.ping", output, protocol })
     const old = ping(object({ protocol: { type: "number" } }))
 
     assert.isFalse(check(old, ping(object({ protocol: { type: "number" }, kind: text }, ["protocol"]))).fails)
     assert.isTrue(check(old, ping(object({ protocol: { type: "number" }, kind: text }), 2)).fails)
     assert.isTrue(check(old, ping(object({ version: text }, []), 2)).fails)
     assert.isTrue(
-      check(contract({ id: "daemon.stop" }), contract({ id: "daemon.stop", errors: ["Busy", "Gone"], protocol: 2 }))
+      check(contract({ id: "server.stop" }), contract({ id: "server.stop", errors: ["Busy", "Gone"], protocol: 2 }))
         .fails,
     )
+    assert.isFalse(check(contract({ id: "session.run" }), ping(object({ protocol: { type: "number" } }), 2)).fails)
   })
 })
 
@@ -314,12 +315,12 @@ describe("contract diff: review round 1 pairs", () => {
           output: { $ref: "#/components/schemas/Info" },
           components: { Info: object({ id: text, state: text }, fields) },
         },
-        { id: "daemon.ping", output: { $ref: "#/components/schemas/Info" } },
+        { id: "server.ping", output: { $ref: "#/components/schemas/Info" } },
       )
 
     assert.deepStrictEqual(breaking(shared(["id", "state"]), shared(["id"])), [
       "session.run output.state: made optional",
-      "daemon.ping output.state: made optional",
+      "server.ping output.state: made optional",
     ])
     assert.isTrue(check(shared(["id", "state"]), { ...shared(["id"]), protocol: 2 }).fails)
   })

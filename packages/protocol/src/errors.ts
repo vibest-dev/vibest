@@ -43,8 +43,8 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()(
   { httpApiStatus: 403 },
 ) {}
 
-export class DaemonStopping extends Schema.TaggedError<DaemonStopping>()(
-  "DaemonStopping",
+export class ServerStopping extends Schema.TaggedError<ServerStopping>()(
+  "ServerStopping",
   { method: Schema.String },
   { httpApiStatus: 503 },
 ) {
@@ -53,8 +53,8 @@ export class DaemonStopping extends Schema.TaggedError<DaemonStopping>()(
   }
 }
 
-export class DaemonBusy extends Schema.TaggedError<DaemonBusy>()(
-  "DaemonBusy",
+export class ServerBusy extends Schema.TaggedError<ServerBusy>()(
+  "ServerBusy",
   { blockers: Schema.Array(Blocker) },
   { httpApiStatus: 409 },
 ) {

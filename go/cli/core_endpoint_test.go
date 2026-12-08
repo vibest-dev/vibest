@@ -91,7 +91,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 			t.Errorf("%q: %+v %d requests", c.args, called.out, len(called.requests))
 			continue
 		}
-		if preflight && called.requests[0].Route != "/api/daemon/ping" {
+		if preflight && called.requests[0].Route != "/api/server/ping" {
 			t.Errorf("%q: first %s", c.args, called.requests[0].Route)
 		}
 		request := called.requests[len(called.requests)-1]
@@ -422,7 +422,7 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	checkErr(t, h, []string{"issue", "update", "iss_a", "--status", "done"}, "409 Conflict", `{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}`, "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id\n")
 	checkErr(t, h, []string{"attention", "open", "Help"}, "422 Unprocessable Entity", `{"_tag":"NotInRepository","path":"/tmp/plain"}`, "NotInRepository: /tmp/plain is not inside a git repository\n")
 	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.reply","message":"user only"}`, "Forbidden: user only\n")
-	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "503 Service Unavailable", `{"_tag":"DaemonStopping","method":"attention.reply"}`, "DaemonStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n")
+	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"attention.reply"}`, "ServerStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n")
 	checkErr(t, h, []string{"attention", "resolve", "att_9"}, "404 Not Found", `{"_tag":"NoSuchAttention","ref":"att_9"}`, "NoSuchAttention: no attention item att_9 in this project\n")
 	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
 
@@ -478,7 +478,7 @@ func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || len(reqs) != 2 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
-	if reqs[0].Method != "GET" || reqs[0].Route != "/api/daemon/ping" || reqs[1].Method != "POST" || reqs[1].Route != "/api/session/ses_1/send" {
+	if reqs[0].Method != "GET" || reqs[0].Route != "/api/server/ping" || reqs[1].Method != "POST" || reqs[1].Route != "/api/session/ses_1/send" {
 		t.Errorf("%+v", reqs)
 	}
 	if reqs[1].Headers["content-type"] != "application/json" || reqs[1].Headers["vibest-caller"] != "session" || reqs[1].Headers["vibest-session-id"] != "ses_caller" {
@@ -503,7 +503,7 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 	if out.Code != 0 || h.sentinelRan() || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
-	for i, route := range []string{"/api/daemon/ping", "/api/session/ses_1/send", "/api/daemon/ping", "/api/session/ses_1/send"} {
+	for i, route := range []string{"/api/server/ping", "/api/session/ses_1/send", "/api/server/ping", "/api/session/ses_1/send"} {
 		if reqs[i].Route != route {
 			t.Errorf("%d: %s", i, reqs[i].Route)
 		}
@@ -574,7 +574,7 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		body, want string
 	}{
 		{[]string{"send", "ses_1", "hi"}, true, "404 Not Found", `{"_tag":"NoSuchSession","id":"ses_1","message":"no session ses_1"}`, "NoSuchSession: no session ses_1\n"},
-		{[]string{"send", "ses_1", "hi"}, true, "503 Service Unavailable", `{"_tag":"DaemonStopping","method":"session.send"}`, "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n"},
+		{[]string{"send", "ses_1", "hi"}, true, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"session.send"}`, "ServerStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n"},
 		{[]string{"interrupt", "ses_1"}, false, "409 Conflict", `{"_tag":"SessionBusy","id":"ses_1","message":"session busy"}`, "SessionBusy: session busy\n"},
 		{[]string{"stop", "ses_1"}, false, "403 Forbidden", `{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}`, "Forbidden: not started by this session\n"},
 		{[]string{"archive", "ses_1"}, false, "503 Service Unavailable", `{"_tag":"RuntimeUnreachable","session":"ses_1","message":"herdr offline"}`, "RuntimeUnreachable: herdr offline\n"},
@@ -634,7 +634,7 @@ func TestAutomationGetAndRunNowMatchContract(t *testing.T) {
 		{[]string{"automation", "run-now", "aut_1"}, "POST", "/api/automation/aut_1/run-now"},
 	} {
 		out, reqs := h.mockScript(t, c.args, ok200(pingWith("0.0.1", `"projectClone":true`)), ok200(item))
-		if out.Code != 0 || len(reqs) != 2 || reqs[0].Route != "/api/daemon/ping" || reqs[1].Method != c.method || reqs[1].Route != c.route || out.Stdout != item+"\n" {
+		if out.Code != 0 || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Method != c.method || reqs[1].Route != c.route || out.Stdout != item+"\n" {
 			t.Errorf("%q: %+v %+v", c.args, out, reqs)
 		}
 	}

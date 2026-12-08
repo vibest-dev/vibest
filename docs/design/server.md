@@ -8,7 +8,7 @@ From omac's `daemon.ts`, `drain.ts`, `replace.ts` (copied): a start lock held by
 `vibestd.pid` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
 `vibestd.pid`; only the user's command starts vibestd, never an agent's (it would inherit the agent's
 sandbox). `server restart` and `update` replace it only after `y` on a terminal, while agents keep running: the old
-one refuses new changes with `DaemonStopping`, drains its own operations (admitted requests, deliveries, launches,
+one refuses new changes with `ServerStopping`, drains its own operations (admitted requests, deliveries, launches,
 archives; `core/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
 vibestd operations, not agent lifetimes. While it drains, only a settlement of work already started is admitted;
 other work waits and wakes once a refused Stop reopens. The start lock's
@@ -19,9 +19,12 @@ On Bun, `vibestd.pid` is both the record and the start lock: `flock` on the file
 while it is held and a killed vibestd leaves no stale lock. It is written in place and never replaced (a new inode
 would be unlocked) or unlinked (a contender may have the old inode open); release empties it. A failed `flock` is
 taken as held by another process without reading errno.
-A replacement never signals vibestd and never removes its socket or lock; the outcome is what Ping shows afterwards.
+A replacement never signals a vibestd that answers Ping and never removes its socket or lock; the outcome is what Ping shows afterwards.
+A vibestd from before protocol 29 does not answer `server.ping`; `vibest server restart`, `vibest server stop` and
+`vibest update` stop it with SIGTERM at the pid in `vibestd.pid`, once `ps -p <pid> -o command=` shows `vibest` or
+`vibestd`, wait 15 s for that pid to exit, and do not ask it first (it cannot refuse with `ServerBusy`).
 A new vibestd that fails after the stop gets the command that starts the old binary again, when it is another file.
-It sends one `daemon.stop` (the same call on every protocol since it was added, so in the running vibestd's
+It sends one `server.stop` (the same call on every protocol since 29, so in the running vibestd's
 protocol), never again: only one of vibestd's own refusals, decoded, changes nothing; an accepted, lost or
 undecodable reply, or none, is a hint and Ping decides. A vibestd before 0.0.1-beta.10 refuses while any agent or
 queued message is active. The client waits 55 s for the reply (above an older vibestd's two 20 s quiet checks and a
@@ -37,8 +40,8 @@ zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every w
 exit uses it.
 
 `vibest update` replaces vibestd the way `vibest server restart` does, without asking: once the new version is
-installed it sends `daemon.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
-protocol), waits until the old vibestd stops answering, and starts the new one the same way. The old vibestd
+installed it sends `server.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
+protocol from 29 on), waits until the old vibestd stops answering, and starts the new one the same way. The old vibestd
 never starts its successor, and nothing crosses the restart beyond what the database and the runtime already hold;
 agents keep running in their terminals meanwhile. A refused Stop leaves the old vibestd serving and starts nothing.
 
@@ -71,7 +74,7 @@ migrates the database the old one left, sessions are recovered and the socket se
 The lock is taken first and released last, after the socket server has closed and removed its path, so a successor's
 socket is never unlinked. The PID line is written into the locked file, and releasing the lock empties it; it is for
 people to read, since a stale file's PID may belong to another process by now, and nothing signals it. An accepted
-`daemon.stop` keeps a 200 ms grace (`STOP_REPLY_GRACE` in `packages/server/src/serve.ts`) before the server closes so its reply is written; a lost reply is still handled by
+`server.stop` keeps a 200 ms grace (`STOP_REPLY_GRACE` in `packages/server/src/serve.ts`) before the server closes so its reply is written; a lost reply is still handled by
 the client, which watches Ping. Each vibestd has its own plugin registry (a service, never a global), and one event bus that
 Db and Runtimes depend on, so a commit is visible to whoever subscribed first. The services form one graph
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
@@ -82,7 +85,7 @@ same graph. The RPC and HTTP servers list the whole services group (`packages/se
 ## Admission while draining
 
 Changes are counted at the RPC and HTTP entry until they end, failed or interrupted ones too, and refused once a
-`daemon.stop` drains (`DaemonStopping` over RPC, 503 over HTTP), except settlements of work already handed out: a
+`server.stop` drains (`ServerStopping` over RPC, 503 over HTTP), except settlements of work already handed out: a
 hook's execution start (`Prompt`) or execution end (`ExecutionEnd`) and an inbox ack. While it drains these are still admitted;
 after the Stop is accepted they are refused too. Refused while draining, a run's first execution would never show its
 pickup proof (its launch then holds the drain open) and an execution end would lose its result. An execution end is one

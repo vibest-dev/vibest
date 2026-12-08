@@ -1186,7 +1186,7 @@ Plugins add subcommands through the `command` catalog.
 `<Tag>: <message>` on stderr; exit codes 0, 1 failure, 2 usage, 130 interrupted; text is a literal argument or
 `-` for stdin, empty text is `EmptyInput`, `@file` is not expanded.
 
-**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and a loopback HTTP UI listener (`127.0.0.1:<port>` with `vibest-token`). Every endpoint except `daemon.ping` and `daemon.stop` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleServer` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
+**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and a loopback HTTP UI listener (`127.0.0.1:<port>` with `vibest-token`). Every endpoint except `server.ping` and `server.stop` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleServer` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
 Ping's `capabilities` gets a boolean flag, and a client uses the feature only when the flag is there. Flags: `http`,
 `requests` (`Send` and `Run` take an optional `request` id: `vibest send` and `vibest run` make one per
 invocation and send a call whose connection dropped once more with it, and vibestd answers a repeat as the first;
@@ -1201,7 +1201,7 @@ compile time: open (integration notifications), subagent (`Report`), entry sessi
 `Interrupt`, `Stop`, …, only on Runs of its Project), user only (server, update). Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
-**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `daemon.ping` and `daemon.stop`),
+**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `server.ping` and `server.stop`),
 `CallerGate` on scoped methods (resolves the caller for that request only, from its headers and the stored row; a
 session never declares itself entry session), and `Admission` on methods that change something (see
 [drain admission](server.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
@@ -1253,7 +1253,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   with `NoSuchSession`), or the whole log in commit order with each aggregate's `seq` rising. It reads the log by cursor in
   pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
   A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
-- `daemon.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
+- `server.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
   watches Ping. `vibest update` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.
 - A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.

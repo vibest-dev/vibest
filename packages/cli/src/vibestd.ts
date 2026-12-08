@@ -83,11 +83,8 @@ const serverLog = Layer.unwrap(
   }),
 )
 
-const startedByAnOlderVibest = (argv: ReadonlyArray<string>) =>
-  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
-
 export const runVibestd = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
-  if (argv.length > 0 && !startedByAnOlderVibest(argv)) {
+  if (argv.length > 0) {
     process.stderr.write("vibestd takes no arguments; start it with vibest server start\n")
     process.exitCode = 2
 

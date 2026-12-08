@@ -50,7 +50,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 	machines := `[{"name":"mini","target":"u@mini","id":"m1","state":"connected","since":1,"reason":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"reason":"offline","connectedAt":0}]`
 	done := configServe(t, h.sock, 4, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
-		case "/api/daemon/ping":
+		case "/api/server/ping":
 			return "200 OK", "application/json", pingWith("0.0.1", `"events":true,"load":true`)
 		case "/api/machine":
 			return "200 OK", "application/json", machines

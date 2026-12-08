@@ -229,7 +229,7 @@ func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 	})
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":8888,"instance":"inst_old","command":["/old/vibest"]}`
 	spawnLifecycleRouter(t, h.sock, func(_, route string) (string, string) {
-		if route == "/api/daemon/ping" {
+		if route == "/api/server/ping" {
 			return "200 OK", ping
 		}
 		return "404 Not Found", "{}"
@@ -262,11 +262,11 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 	var stopped, restarted atomic.Bool
 	spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
 		switch {
-		case method == "GET" && route == "/api/daemon/ping" && stopped.Load():
+		case method == "GET" && route == "/api/server/ping" && stopped.Load():
 			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":2002,"instance":"inst_new","command":[` + sock.JSON(newCommand) + `]}`
-		case method == "GET" && route == "/api/daemon/ping":
+		case method == "GET" && route == "/api/server/ping":
 			return "200 OK", `{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":["/old/bin/vibest"]}`
-		case method == "POST" && route == "/api/daemon/stop":
+		case method == "POST" && route == "/api/server/stop":
 			stopped.Store(true)
 			return "200 OK", `{"instance":"inst_old"}`
 		case method == "GET" && route == "/api/agent/outdated":
