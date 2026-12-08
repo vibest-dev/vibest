@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -312,3 +313,13 @@ func TestLossyUTF8ReplacesMaximalInvalidPrefixes(t *testing.T) {
 }
 
 const utf8RuneError = rune(0xFFFD)
+
+func TestBusyBacklogIsRetriedOtherTimeoutsAreNot(t *testing.T) {
+	dial := &net.OpError{Op: "dial", Net: "unix", Err: &os.SyscallError{Syscall: "connect", Err: syscall.EAGAIN}}
+	if got := failure(sock.ClassifyIO(dial)); !got.retry {
+		t.Fatalf("dial EAGAIN not retried: %+v", got)
+	}
+	if got := failure(&sock.RequestError{Kind: sock.Timeout}); got.retry || got.reason != "vibest harness hook failed (timeout)" {
+		t.Fatalf("timeout retried: %+v", got)
+	}
+}

@@ -1,10 +1,8 @@
 package sock
 
 import (
-	"net"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -100,12 +98,5 @@ func TestEncodeRequest(t *testing.T) {
 		if _, err := EncodeRequest("POST", "/api/test", Headers{header}, []byte("{}")); err == nil {
 			t.Fatal(header)
 		}
-	}
-}
-
-func TestDialEAGAINIsUnreachable(t *testing.T) {
-	err := &net.OpError{Op: "dial", Net: "unix", Err: &os.SyscallError{Syscall: "connect", Err: syscall.EAGAIN}}
-	if got := classifyDial(err); got.Kind != Unreachable {
-		t.Fatalf("EAGAIN from dial classified as %v", got.Kind)
 	}
 }

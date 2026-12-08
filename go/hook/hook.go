@@ -94,6 +94,10 @@ func postOnce(socketPath, route string, headers sock.Headers, body []byte, timeo
 			"vibest harness hook failed (HTTP "+status+")",
 			"http="+status+": "+lossyUTF8(response.Body))
 	}
+	return failure(err)
+}
+
+func failure(err error) attempt {
 	var requestErr *sock.RequestError
 	if !errors.As(err, &requestErr) {
 		return failed(false, "vibest harness hook failed (EIO)", "EIO: "+err.Error())
@@ -102,7 +106,7 @@ func postOnce(socketPath, route string, headers sock.Headers, body []byte, timeo
 	case sock.Unreachable:
 		return failed(true, "vibestd unreachable", requestErr.Error())
 	case sock.Timeout:
-		return failed(false, "vibest harness hook failed (timeout)", "timeout: request timed out")
+		return failed(requestErr.Code == "EAGAIN", "vibest harness hook failed (timeout)", "timeout: request timed out")
 	case sock.InvalidResponse:
 		return failed(false, "vibest harness hook failed (response)", requestErr.Message)
 	}
