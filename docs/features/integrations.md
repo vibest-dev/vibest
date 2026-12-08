@@ -30,8 +30,12 @@ behind.
 ## I7. Every Claude execution end reaches vibest
 
 Every end of a Claude main-loop execution reaches vibest: an answer is a completed execution; the person pressing Esc in the
-pane gives exactly one interrupted execution and no notice, the same as `vibest interrupt`, whose aborted execution's end reaches
-vibest too, also while a background shell keeps the terminal busy.
+pane gives exactly one interrupted execution and no notice, and so does `vibest interrupt`, also while a background shell keeps
+the terminal busy. `vibest interrupt` presses no key: the plugin's held inbox wait answers interrupt and the plugin ends the
+running turn itself. The next message after it is submitted by the plugin as usual (after a person's Esc, Claude refuses a
+plugin's submit until the person types, and vibestd types the message instead). A turn vibest interrupted leaves no
+interruption marker and its prompt stays in the conversation, so the model's next request carries that prompt and the next
+message as two user messages in a row.
 
 ## I9. Claude's guard without settings
 

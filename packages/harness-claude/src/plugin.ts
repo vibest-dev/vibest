@@ -60,6 +60,7 @@ function nativeHost($: EngineInterface) {
     fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string) => $.prompt.submit({ text }),
+    abort: (turnId: string) => $.turn.abort({ turnId }),
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
@@ -240,7 +241,15 @@ export function register(on: On) {
     if (waited.status === 409) return false
     answered(host, waited, "wait")
 
-    if (member(waited.body, "ready") !== true || !idle() || draining) return true
+    if (member(waited.body, "interrupt") === true) {
+      await abortRunning(host)
+
+      return true
+    }
+
+    if (member(waited.body, "ready") !== true) return true
+
+    if (!idle() || draining || queue.length > 0) return false
     const r = await post(host, TAKE_ROUTE, {}, REPORT_TRY_MS)
 
     if (r.status === 409) return false
@@ -255,8 +264,14 @@ export function register(on: On) {
     return true
   }
 
+  const abortRunning = async (host: Host) => {
+    const turn = running
+
+    if (turn !== undefined && turn !== LAUNCH_TURN) await host.abort(turn).catch(() => undefined)
+  }
+
   const ask = async (host: Host) => {
-    if (asking || !idle() || draining || queue.length > 0) return
+    if (asking) return
     asking = true
     let pause = 0
 
@@ -271,7 +286,7 @@ export function register(on: On) {
       asking = false
     }
 
-    if (idle() && queue.length === 0) host.after(pause, () => void ask(host))
+    host.after(pause, () => void ask(host))
   }
 
   const reportTyped = (host: Host, text: string, origin: string) =>

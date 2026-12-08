@@ -1011,7 +1011,11 @@ end (Claude `session_id`, agy `conversationId`, grok `sessionId`) and at Pi `ses
 vibest's Claude plugin uses the hooks module's native `turn.complete`, `prompt.submit` and `tool.call`, not the
 classic `Stop`, `StopFailure`, `UserPromptSubmit` and `PreToolUse`: Claude fires no `Stop` for an execution stopped with Esc,
 and `prompt.submit` names its origin. `turn.complete` carries no API error kind (`StopFailure`'s `rate_limit`, ...),
-so a Claude usage limit is a failed result without failure kind `limit`.
+so a Claude usage limit is a failed result without failure kind `limit`. Claude's definition interrupts by the integration:
+the plugin holds `inbox.wait` during turns as well (re-held every 25 s, inside the hooks module's 30 s fetch limit), and on
+its `interrupt` answer ends the running turn with `$.turn.abort`. That turn's `aborted` end and an Esc's both map to one
+interrupted execution; the typed fallback after Claude refuses a plugin submit stays, because a person's Esc still causes
+that refusal.
 
 **Claude Code: the plugin only.** vibest writes nothing into `~/.claude/settings.json`. The plugin (omac
 `packages/claude`, copied) is a hooks module (`hooks/hooks.json` → `register.mjs`, no command hooks, no shell) whose native

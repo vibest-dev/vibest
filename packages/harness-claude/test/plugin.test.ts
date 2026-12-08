@@ -65,6 +65,7 @@ const host = (env: Record<string, string> = SESSION) => {
   const submitted: string[] = []
   const statuses: Array<string | undefined> = []
   const after: Array<{ ms: number; fn: () => void; cancelled: boolean }> = []
+  const aborted: Array<string | undefined> = []
 
   const state = {
     conversation: "c1",
@@ -101,6 +102,7 @@ const host = (env: Record<string, string> = SESSION) => {
       },
     },
     ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
+    turn: { abort: async (input: { turnId?: string }) => void aborted.push(input.turnId) },
     process: { run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }) },
     clock: {
       after: (ms: number, fn: () => void) => {
@@ -119,8 +121,10 @@ const host = (env: Record<string, string> = SESSION) => {
     hooks,
     catches,
     requests,
+    $,
     submitted,
     statuses,
+    aborted,
     state,
     paths: () =>
       requests.flatMap((r) => {
@@ -190,6 +194,34 @@ const inbox = (r: Request, takes: Array<Answer>): Answer =>
     : r.url.endsWith("/take")
       ? (takes.shift() ?? { status: 204 })
       : { status: 204 })
+
+describe("Claude plugin interrupt", () => {
+  it("the held inbox wait answering interrupt aborts the running turn, aborts nothing at idle, and stays held while a turn runs", async () => {
+    const h = host()
+    let interrupt = false
+
+    h.state.answer = (r) =>
+      accepted(r) ??
+      (r.url.endsWith("/wait")
+        ? { status: 200, body: interrupt ? { ready: false, interrupt: true } : { ready: false } }
+        : { status: 204 })
+
+    await h.start()
+    interrupt = true
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, [], "nothing runs, so nothing is aborted")
+    await h.turnStart("typed by the person", "t7")
+    const waits = h.requests.filter((r) => r.url.endsWith("/wait")).length
+    await h.tick()
+    assert.deepStrictEqual(h.aborted, ["t7"])
+    assert.isAbove(h.requests.filter((r) => r.url.endsWith("/wait")).length, waits, "the wait is held during the turn")
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "an interrupt takes nothing",
+    )
+  })
+})
 
 describe("Claude plugin requests", () => {
   it("does nothing outside VIBEST: no take, no report, tool calls pass", async () => {
@@ -372,6 +404,7 @@ describe("Claude plugin inbox", () => {
       origin: "vibest",
       ids: [1],
     })
+    await h.turnStart(first, "t1")
     await h.tick()
     assert.lengthOf(
       h.requests.filter((r) => r.url.endsWith("/take")),
@@ -416,7 +449,7 @@ describe("Claude plugin inbox", () => {
     const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
     assert.deepStrictEqual(prompts(), [{ hook_event_name: "PromptSubmit", text: "typed now", origin: "composer" }])
     await h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )
@@ -454,7 +487,7 @@ describe("Claude plugin inbox", () => {
     await h.start()
     await h.turnStart("first", "t1")
     await h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "withdrawn", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )
@@ -505,7 +538,7 @@ describe("Claude plugin inbox", () => {
     const started = new Promise<void>((resolve) => (release = resolve))
 
     const entering = h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "typed", origin: { kind: "composer" } },
       async (e: HookEvent) => {
         await started
@@ -632,7 +665,7 @@ describe("Claude plugin inbox", () => {
     await h.prompt("QUESTION", { kind: "composer" })
     await h.turnStart("QUESTION", "t1")
     await h.hooks["prompt.submit"]!(
-      {},
+      h.$,
       { text: "BATCH", origin: { kind: "composer" }, turnId: "t1" },
       async (e: HookEvent) => e,
     )
