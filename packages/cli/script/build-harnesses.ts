@@ -4,7 +4,7 @@ import path from "node:path"
 import { skillFiles } from "./skill-files.ts"
 
 const app = path.dirname(import.meta.dir)
-const outdir = path.resolve(process.argv[2] ?? path.join(app, "harnesses"))
+const outdir = path.resolve(process.argv[2] ?? path.join(app, "dist", "harnesses"))
 const packagesDir = path.join(app, "..")
 const skills = skillFiles()
 const names = new Set(skills.flatMap(({ rel }) => /^([^/]+)\/SKILL\.md$/.exec(rel)?.[1] ?? []))
