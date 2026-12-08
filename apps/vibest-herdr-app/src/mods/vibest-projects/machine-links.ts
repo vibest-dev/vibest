@@ -7,7 +7,21 @@ export interface MachineLink {
   readonly status: MachineLinkStatus
 }
 
-export type ConnectAttempt = "connecting" | "failed"
+export type ConnectAttempt = "connecting" | "failed" | "incompatible" | "taken"
+
+export const refusedAttempt = (tag: string): ConnectAttempt => {
+  if (tag === "MachineIncompatible") return "incompatible"
+
+  return tag === "AlreadyAdded" ? "taken" : "failed"
+}
+
+const failureNote = (name: string, attempt: ConnectAttempt): string => {
+  if (attempt === "incompatible") return "Runs another vibest version"
+
+  if (attempt === "taken") return "Is connected under another name"
+
+  return `Couldn't connect ${name}. Check that vibest is installed there and ssh needs no password`
+}
 
 export type ConnectAttempts = ReadonlyMap<string, ConnectAttempt>
 
@@ -60,7 +74,7 @@ export const machineLinkRows = (links: readonly MachineLink[], attempts: Connect
 
     if (attempt === "connecting") return [{ name: link.name, note: CONNECTING, canConnect: false }]
 
-    if (attempt === "failed") return [{ name: link.name, note: `Couldn't connect ${link.name}`, canConnect: true }]
+    if (attempt !== undefined) return [{ name: link.name, note: failureNote(link.name, attempt), canConnect: true }]
 
     return [{ name: link.name, note: NOTES[link.status], canConnect: link.status === "not-added" }]
   })

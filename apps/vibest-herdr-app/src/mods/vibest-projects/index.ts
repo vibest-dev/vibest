@@ -43,6 +43,7 @@ import {
   machineLinkRows,
   machineLinks,
   openAttempts,
+  refusedAttempt,
   sshTarget,
 } from "./machine-links.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
@@ -139,12 +140,12 @@ export default class Projects extends View implements ProjectsUi {
     this.connectAttempts = new Map([...this.connectAttempts, [name, "connecting"]])
     cx.notify()
     this.cx.spawn(async (task) => {
-      const connected = await connectToVibest(name).then(
-        () => true,
-        () => false,
+      const refused = await connectToVibest(name).then(
+        (): null => null,
+        (err: Error) => refusedAttempt("tag" in err ? String(err.tag) : ""),
       )
 
-      if (!connected) this.connectAttempts = new Map([...this.connectAttempts, [name, "failed"]])
+      if (refused !== null) this.connectAttempts = new Map([...this.connectAttempts, [name, refused]])
 
       task.notify()
     })
