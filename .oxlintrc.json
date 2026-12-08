@@ -142,7 +142,7 @@
                   "!../schema.sql.ts",
                   "!./*.ts"
                 ],
-                "message": "A ledger migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
+                "message": "A migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
               }
             ]
           }

@@ -10,7 +10,7 @@ import { TestClock } from "effect/testing"
 
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
-const ledger = Effect.gen(function* () {
+const opened = Effect.gen(function* () {
   yield* installBaseline
 
   return { bus: yield* Bus.Service, sql: yield* SqlClient.SqlClient }
@@ -23,7 +23,7 @@ describe("bus stamps", () => {
     "events stamped by the clock are strictly later than the one before, even when the clock stands or steps back",
     () =>
       Effect.gen(function* () {
-        const { bus, sql } = yield* ledger
+        const { bus, sql } = yield* opened
         yield* TestClock.setTime(1000)
         yield* bus.publish(MachineEvent.Connected, { name: "mb" })
         yield* bus.publish(MachineEvent.Connected, { name: "mb" })
@@ -42,9 +42,9 @@ describe("bus stamps", () => {
       }).pipe(Effect.provide(memory())),
   )
 
-  it.effect("a restarted bus stamps after the last event in the ledger", () =>
+  it.effect("a restarted bus stamps after the last event in the opened", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
       yield* TestClock.setTime(5000)
       yield* bus.publish(MachineEvent.Connected, { name: "mb" })
       yield* TestClock.setTime(4000)
@@ -59,9 +59,9 @@ describe("bus stamps", () => {
     }).pipe(Effect.provide(memory())),
   )
 
-  it.effect("a restarted bus stamps after the latest stamp in the ledger, not after the newest event", () =>
+  it.effect("a restarted bus stamps after the latest stamp in the opened, not after the newest event", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
       yield* TestClock.setTime(1000)
       yield* bus.publish(MachineEvent.Connected, { name: "mb" })
       yield* TestClock.setTime(900)

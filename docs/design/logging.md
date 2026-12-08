@@ -6,7 +6,7 @@ What `vibestd.log` is for, what goes in it and how the file stays bounded. The m
 ## What a line is for
 
 The log is read afterwards, by a person or an agent, to work out why vibestd did or did not do something. A line
-earns its place only when it answers a question that reader will ask and that the ledger, the read model or a
+earns its place only when it answers a question that reader will ask and that the event log, the read model or a
 command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot answer. So the log keeps:
 
 - the start and stop of vibestd: `vibestd <version> listening on <socket>` with its pid, `shutdown started` with
@@ -18,7 +18,7 @@ command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot 
   server's error-response logger), a defect, a plugin or runtime error, a harness hook that did not reach vibestd.
 
 It does not keep what is already a fact or a success path: no line per request, no line per conversation or
-integration noted for a session (both are ledger facts), no line per plugin hook that changed nothing, no MCP
+integration noted for a session (both are events), no line per plugin hook that changed nothing, no MCP
 request started or succeeded.
 
 ## Levels
@@ -52,7 +52,7 @@ file logger (`packages/client/src/logging.ts`), the standard output and error of
 when a report does not reach vibestd. Every line is logfmt: `timestamp`, `level`, `run`, `message`, then the
 structured fields, spans and annotations; the hook writes `run=hook`. vibestd's file logger hands each line to one writer fiber that
 appends it as soon as it can (lines logged together go out in one write), with no timer while nothing is logged; a
-reader may still see a ledger fact a moment before the line about it.
+reader may still see a event a moment before the line about it.
 
 The file is bounded by compacting it in place, never by renaming: each process that opens the file logger trims at
 once and then every hour. A trim takes the lock directory `vibestd.log.trim` (`mkdir` is atomic), skips when another

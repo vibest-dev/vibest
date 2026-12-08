@@ -20,6 +20,7 @@ export const ISSUE_MIGRATION_ID = "20261203000000_issue"
 
 export const INBOX_STEER_MIGRATION_ID = "20261204000000_inbox_steer"
 export const SESSION_CHOICE_MIGRATION_ID = "20261204000000_session_choice"
+export const EVENT_LOG_MIGRATION_ID = "20261208000000_event_log"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -30,6 +31,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   ISSUE_MIGRATION_ID,
   INBOX_STEER_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
+  EVENT_LOG_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -92,9 +94,6 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
 
 export const mismatch = (version: number, applicationId: number, detail?: string) =>
   new SchemaMismatch({ version, applicationId, ...(detail !== undefined && { detail }) })
-
-export const ledgerOf = (sql: SqlClient.SqlClient) =>
-  sql<{ value: string }>`SELECT value FROM kv WHERE key = 'ledger'`.pipe(Effect.map((rows) => rows[0]?.value))
 
 const boardSchema = (applied: ReadonlySet<string>) =>
   applied.has(ISSUE_MIGRATION_ID)

@@ -155,7 +155,7 @@ export const EXECUTIONS = `(SELECT id, session_id, coalesce(outcome, 'working') 
 
 const READ_MODEL = ["session", "process", "execution", "inbox"] as const
 
-export const ledgerSnapshot = (home: string) => {
+export const eventSnapshot = (home: string) => {
   const file = path.join(home, "vibest.db")
 
   if (!fs.existsSync(file)) return undefined

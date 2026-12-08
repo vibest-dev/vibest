@@ -27,7 +27,7 @@ const AUTOMATION = "aut_000000000001EEEEEEEEEEEEEE"
 const PROJECT_ID = /^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$/
 const FOLDER_FILES = ["preferences.md", "notes.md", "memory/a.md", "artifacts/b.md"]
 
-const seedOldLedger = Effect.gen(function* () {
+const seedOldLog = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const bus = yield* Bus.Service
   yield* open()
@@ -135,7 +135,7 @@ describe("20261130000000_project_id", () => {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const layout = yield* Layout.make(yield* tempDirectory("vibest-project-id-"))
-        yield* seedOldLedger
+        yield* seedOldLog
         yield* seedFolder(layout, UUID_PROJECT)
         yield* seedFolder(layout, SHA_PROJECT)
 

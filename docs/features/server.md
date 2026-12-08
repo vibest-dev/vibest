@@ -43,7 +43,7 @@ operation that has not finished refuses the restart and names itself.
 ## D8. Update with work in flight
 
 `vibest update` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
-running and its reply arrives, and an agent on an old integration is restarted in place and continues its execution. The
+running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted in place and continues its execution. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 
@@ -82,3 +82,15 @@ objects and JavaScript heap stay level. The footprint is the memory vibestd itse
 footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
 Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
 calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.
+
+## D16. Heap snapshot
+
+`vibest server heap-dump [file]` has the running vibestd write its JavaScript heap snapshot in V8's format (Chrome
+DevTools opens it: Memory, Load) and prints the file's absolute path. Without a file it goes to
+`heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a real folder (not a symbolic link, which is refused) set to
+mode `0700` on every dump; a relative file is taken from the caller's directory. The file is owner-only (`0600`). A file
+that already exists is refused (`HeapSnapshotExists`, never overwritten), and a folder that is missing or cannot be
+written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothing of the snapshot goes to the log. The
+user or an agent runs it, on this machine only. The help says the file holds secrets, that nothing deletes the
+files, and not to run it while agents work: vibestd answers nothing while it writes (seconds, and over a gigabyte of
+extra memory), so tool calls are refused, a turn can be marked lost and a delivery can fail meanwhile.

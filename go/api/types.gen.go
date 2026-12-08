@@ -22,6 +22,7 @@ const CapabilityAutomation = "automation"
 const CapabilityCodemode = "codemode"
 const CapabilityEvents = "events"
 const CapabilityHarnessSetup = "harnessSetup"
+const CapabilityHeapDump = "heapDump"
 const CapabilityHttp = "http"
 const CapabilityMcp = "mcp"
 const CapabilityProjects = "projects"
@@ -59,6 +60,7 @@ var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE
 var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialID}/activate", SSE: false}
 var EndpointDaemonPing = Endpoint{ID: "daemon.ping", Method: "GET", Path: "/api/daemon/ping", SSE: false}
 var EndpointDaemonStop = Endpoint{ID: "daemon.stop", Method: "POST", Path: "/api/daemon/stop", SSE: false}
+var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false}
@@ -169,6 +171,7 @@ var AllEndpoints = []Endpoint{
 	EndpointCredentialActivate,
 	EndpointDaemonPing,
 	EndpointDaemonStop,
+	EndpointDebugHeapDump,
 	EndpointEventSubscribe,
 	EndpointExperimentalGenerateDecisions,
 	EndpointHarnessList,
@@ -2471,6 +2474,35 @@ func (v HarnessUnavailableEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *HarnessUnavailableEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HeapSnapshotExistsEncoded struct {
+	Tag     string `json:"_tag"`
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+func (v HeapSnapshotExistsEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HeapSnapshotExistsEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HeapSnapshotUnwritableEncoded struct {
+	Tag     string `json:"_tag"`
+	Path    string `json:"path"`
+	Cause   string `json:"cause"`
+	Message string `json:"message"`
+}
+
+func (v HeapSnapshotUnwritableEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HeapSnapshotUnwritableEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5170,6 +5202,30 @@ func (v DaemonStopResponse) MarshalJSON() ([]byte, error) {
 }
 
 func (v *DaemonStopResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type DebugHeapDumpRequest struct {
+	Path *string `json:"path,omitzero"`
+}
+
+func (v DebugHeapDumpRequest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *DebugHeapDumpRequest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type DebugHeapDumpResponse struct {
+	Path string `json:"path"`
+}
+
+func (v DebugHeapDumpResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *DebugHeapDumpResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

@@ -14,7 +14,7 @@ const SUB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
-const ledger = Effect.gen(function* () {
+const opened = Effect.gen(function* () {
   yield* installBaseline
   const bus = yield* Bus.Service
   const subscription = yield* bus.subscribe()
@@ -42,7 +42,7 @@ describe("log", () => {
 
   it.effect("a session read pages past 1000 events in seq order and a log read keeps each seq rising", () =>
     Effect.gen(function* () {
-      const { bus } = yield* ledger
+      const { bus } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, project)
@@ -81,7 +81,7 @@ describe("log", () => {
 
   it.effect("a follow started before two commits yields each event once and in order", () =>
     Effect.gen(function* () {
-      const { bus } = yield* ledger
+      const { bus } = yield* opened
 
       const fiber = yield* Stream.runCollect(bus.log({ aggregate: MAIN, follow: true }).pipe(Stream.take(2))).pipe(
         Effect.forkChild,
@@ -107,7 +107,7 @@ describe("log", () => {
 
   it.effect("a finite read stops at the watermark taken when it starts and a resume starts after a seq", () =>
     Effect.gen(function* () {
-      const { bus } = yield* ledger
+      const { bus } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, project)

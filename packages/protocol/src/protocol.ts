@@ -113,4 +113,5 @@ export const CAPABILITIES = {
   codemode: true,
   automation: true,
   harnessSetup: true,
+  heapDump: true,
 } as const

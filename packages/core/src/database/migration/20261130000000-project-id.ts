@@ -31,7 +31,7 @@ const projectIds = (tx: SqlClient.SqlClient) =>
     )
   })
 
-const rewriteLedger = (tx: SqlClient.SqlClient, ids: ReadonlyMap<string, string>, rewrite: (value: string) => string) =>
+const rewriteEvents = (tx: SqlClient.SqlClient, ids: ReadonlyMap<string, string>, rewrite: (value: string) => string) =>
   Effect.gen(function* () {
     const sequences = yield* tx<{ aggregate: string; seq: number }>`SELECT aggregate_id AS aggregate, seq
       FROM event_sequence WHERE ${tx.in("aggregate_id", [...ids.keys()])}`
@@ -60,7 +60,7 @@ export const projectIdMigration: Migration = {
 
       if (ids.size === 0) return
       const rewrite = (value: string) => value.replace(OLD_PROJECT_ID, (old) => ids.get(old) ?? old)
-      yield* rewriteLedger(tx, ids, rewrite)
+      yield* rewriteEvents(tx, ids, rewrite)
       yield* rewriteTables(tx, rewrite)
     }),
 }

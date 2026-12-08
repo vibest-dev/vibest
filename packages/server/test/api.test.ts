@@ -458,7 +458,7 @@ describe("vibest.sock", () => {
 
       const bare = yield* client
       yield* withHeaders(
-        bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }),
+        bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }),
         sessionHeaders({ sessionId: id, pluginVersion: "1.2.3" }),
       )
       assert.deepStrictEqual(
@@ -470,7 +470,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(
-            withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), old),
+            withHeaders(bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }), old),
           ),
         ),
         "ProtocolRejected",

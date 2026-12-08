@@ -738,7 +738,7 @@ export class World {
   }
 }
 
-export { EXECUTIONS, herdrPane, ledgerSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
+export { EXECUTIONS, herdrPane, eventSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
 
 export const row = <A>(w: World, sql: string, ...args: Array<string | number>) => {
   const db = readDb(path.join(w.vibestHome, "vibest.db"))

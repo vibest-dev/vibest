@@ -34,7 +34,7 @@ const mainCreated = {
 
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
-const ledger = Effect.gen(function* () {
+const opened = Effect.gen(function* () {
   yield* installBaseline
   const bus = yield* Bus.Service
   const subscription = yield* bus.subscribe()
@@ -50,7 +50,7 @@ const eventCount = (sql: SqlClient.SqlClient) =>
   sql<{ n: number }>`SELECT count(*) AS n FROM event`.pipe(Effect.map((rows) => rows[0]!.n))
 
 const story = Effect.gen(function* () {
-  const { bus, sql } = yield* ledger
+  const { bus, sql } = yield* opened
   const { publish: emit, transaction: commit } = bus
 
   const ids = yield* commit(
@@ -296,7 +296,7 @@ describe("projectors", () => {
 
   it.effect("repositories_changed leaves a path owned by another project alone", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, {
@@ -484,7 +484,7 @@ describe("projectors", () => {
 
   it.effect("a first placeholder that fails to launch stays the session's process when there is no other", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
 
       const placeholder = yield* bus.transaction(
         Effect.gen(function* () {
@@ -709,7 +709,7 @@ describe("projectors", () => {
 describe("bus", () => {
   it.effect("publish outside a transaction commits and publishes it on its own", () =>
     Effect.gen(function* () {
-      const { bus, published, sql } = yield* ledger
+      const { bus, published, sql } = yield* opened
       yield* bus.publish(MachineEvent.Connected, { name: "mb" })
       assert.strictEqual(yield* eventCount(sql), 1)
       assert.deepStrictEqual(
@@ -721,7 +721,7 @@ describe("bus", () => {
 
   it.effect("publish from another fiber than the transaction's dies", () =>
     Effect.gen(function* () {
-      const { bus } = yield* ledger
+      const { bus } = yield* opened
 
       const exit = yield* bus
         .transaction(
@@ -735,7 +735,7 @@ describe("bus", () => {
 
   it.effect("a payload with a key the definition does not have dies and writes nothing", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
 
       const exit = yield* bus
         .transaction(bus.publish(MachineEvent.Connected, { name: "mb", extra: 1 } as never))
@@ -748,7 +748,7 @@ describe("bus", () => {
 
   it.effect("a rolled back commit publishes nothing; nested commits publish once, in seq order, after the outer", () =>
     Effect.gen(function* () {
-      const { bus, published } = yield* ledger
+      const { bus, published } = yield* opened
 
       const failed = yield* bus
         .transaction(
@@ -776,7 +776,7 @@ describe("bus", () => {
 
   it.effect("after-commit effects run only once the outermost transaction commits", () =>
     Effect.gen(function* () {
-      const { bus } = yield* ledger
+      const { bus } = yield* opened
       const ran: Array<string> = []
       const mark = (name: string) => bus.afterCommit(() => void ran.push(name))
       yield* bus.transaction(mark("rolled back").pipe(Effect.andThen(Effect.fail("stop")))).pipe(Effect.exit)
@@ -795,7 +795,7 @@ describe("bus", () => {
 
   it.effect("a commit publishes its events and then one change signal per session and per project it touched", () =>
     Effect.gen(function* () {
-      const { bus, published } = yield* ledger
+      const { bus, published } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, { projectId: P, repositories: [] })
@@ -812,7 +812,7 @@ describe("bus", () => {
 
   it.effect("each durable event numbers independently per aggregate_id and stores versioned type", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, { projectId: P, repositories: [] })
@@ -847,7 +847,7 @@ describe("bus", () => {
 
   it.effect("projects and publishes the stored form, so routing given in another key order equals its replay", () =>
     Effect.gen(function* () {
-      const { bus, sql, published } = yield* ledger
+      const { bus, sql, published } = yield* opened
 
       const routing = {
         trace: [{ ms: 1, plugin: "p", hook: "h", outcome: "ok", changes: [{ to: "pi", field: "harness" }] }],
@@ -880,7 +880,7 @@ describe("bus", () => {
 
   it.effect("an event may be earlier than the one before it", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(MachineEvent.Added, { name: "mb", target: "mb", remote: MACHINE }, { at: 500 })
@@ -896,7 +896,7 @@ describe("bus", () => {
 
   it.effect("the log refuses updates and never reuses a position or sequence", () =>
     Effect.gen(function* () {
-      const { bus, sql } = yield* ledger
+      const { bus, sql } = yield* opened
       const emitConnected = bus.transaction(bus.publish(MachineEvent.Connected, { name: "mb" }))
       const first = yield* emitConnected
       const second = yield* emitConnected

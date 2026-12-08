@@ -124,7 +124,7 @@ const automation: ReadonlyArray<Check> = [
     id: "AUTO1",
     covers: ["AUTO4", "AUTO7"],
     title:
-      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event ledger, and the CLI pauses, resumes, updates and removes it",
+      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event log, and the CLI pauses, resumes, updates and removes it",
     run: async (w) => {
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
@@ -148,8 +148,8 @@ const automation: ReadonlyArray<Check> = [
         `updated code: ${JSON.stringify(await auto(w, at.id))}`,
       )
 
-      const ledger = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
-      expect(ledger === 0, `automation rows in the event ledger: ${ledger}`)
+      const logged = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
+      expect(logged === 0, `automation rows in the event log: ${logged}`)
       expect(runCount(w, cron.id) === 0, "cron row missing before restart")
 
       await w.stopServer()
