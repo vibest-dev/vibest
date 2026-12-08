@@ -5,13 +5,12 @@ import { HttpApiMiddleware } from "effect/http-api"
 import { DaemonStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
 
 export type CallerIdentity =
-  | { readonly _tag: "Cli"; readonly repositoryRoot: string }
-  | { readonly _tag: "Ui" }
+  | { readonly _tag: "Cli"; readonly projectId?: string }
+  | { readonly _tag: "Ui"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
       readonly sessionId: string
       readonly projectId: string
-      readonly repositoryRoot?: string
     }
   | {
       readonly _tag: "Remote"

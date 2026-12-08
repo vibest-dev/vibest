@@ -2,8 +2,6 @@ package api
 
 import (
 	"strconv"
-	"syscall"
-	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -13,7 +11,6 @@ type CallerHeaders struct {
 	Caller           *string
 	SessionID        *string
 	ProjectID        *string
-	Repository       *string
 	Harness          *string
 	HarnessSessionID *string
 	Cwd              *string
@@ -30,10 +27,10 @@ func ProtocolOnly() CallerHeaders {
 	return CallerHeaders{Protocol: sock.ProtocolNumber()}
 }
 
-func CLIHeaders(repository string) CallerHeaders {
+func CLIHeaders(projectID *string) CallerHeaders {
 	headers := ProtocolOnly()
 	headers.Caller = new("cli")
-	headers.Repository = &repository
+	headers.ProjectID = projectID
 	return headers
 }
 
@@ -45,35 +42,6 @@ func SessionHeaders(sessionID string, projectID *string) CallerHeaders {
 	return headers
 }
 
-func CallerHeadersFromEnv() (CallerHeaders, bool) {
-	cwd, err := syscall.Getwd()
-	if err != nil || !utf8.ValidString(cwd) {
-		return CallerHeaders{}, false
-	}
-	headers := ProtocolOnly()
-	headers.Repository = &cwd
-	session, isSession := sock.AgentSessionFromEnv()
-	if !isSession {
-		headers.Caller = new("cli")
-		return headers, true
-	}
-	headers.Caller = new("session")
-	headers.SessionID = &session
-	headers.ProjectID = envValue("VIBEST_PROJECT_ID")
-	headers.Harness = envValue("VIBEST_HARNESS")
-	headers.Cwd = &cwd
-	headers.Runtime = envValue("VIBEST_RUNTIME")
-	headers.Process = envValue("VIBEST_PROCESS")
-	return headers, true
-}
-
-func envValue(name string) *string {
-	if value, ok := sock.NonEmptyEnv(name); ok {
-		return &value
-	}
-	return nil
-}
-
 func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 	entries := []struct {
 		name  string
@@ -83,7 +51,6 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{HeaderCaller, h.Caller},
 		{HeaderSessionId, h.SessionID},
 		{HeaderProjectId, h.ProjectID},
-		{HeaderRepository, h.Repository},
 		{HeaderHarness, h.Harness},
 		{HeaderHarnessSessionId, h.HarnessSessionID},
 		{HeaderCwd, h.Cwd},
