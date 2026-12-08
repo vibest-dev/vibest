@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { NoSuchProject } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -14,7 +15,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.create", "/api/automation", {
     payload: Automation.CreateInput,
     success: Automation.Info,
-    error: [Forbidden, Automation.InvalidError],
+    error: [Forbidden, Automation.InvalidError, NoSuchProject],
   }).pipe(described("Create a scheduled or MCP event automation", "agent")),
   HttpApiEndpoint.get("automation.list", "/api/automation", {
     query: {

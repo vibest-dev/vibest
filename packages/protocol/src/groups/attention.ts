@@ -1,4 +1,5 @@
 import { Attention } from "@vibest/schema/attention"
+import { NoSuchProject } from "@vibest/schema/project"
 import { NoSuchSession, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
@@ -13,13 +14,19 @@ const refParam = { ref: Schema.String }
 
 const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
-const LOOKUP_ERRORS = [Forbidden, NotInRepository, Attention.NoSuchAttention, Attention.AmbiguousAttention] as const
+const LOOKUP_ERRORS = [
+  Forbidden,
+  NotInRepository,
+  NoSuchProject,
+  Attention.NoSuchAttention,
+  Attention.AmbiguousAttention,
+] as const
 
 const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.open", "/api/attention", {
     payload: Attention.OpenInput,
     success: Attention.Info,
-    error: [Forbidden, NotInRepository, Attention.InvalidAttention],
+    error: [Forbidden, NotInRepository, NoSuchProject, Attention.InvalidAttention],
   }).pipe(
     described("Ask the user for a decision, review or unblock", "agent", {
       cli: {
@@ -76,7 +83,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     query: { all: Schema.optional(BooleanFromQuery), directory: Schema.optional(Schema.String) },
     success: Schema.Array(Attention.Info),
-    error: [Forbidden, NotInRepository],
+    error: [Forbidden, NotInRepository, NoSuchProject],
   }).pipe(
     described("List attention items", "agent", {
       cli: {

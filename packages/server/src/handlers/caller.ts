@@ -1,7 +1,7 @@
 import { type AgentMcpScope, mcpDisallowedMessage, sessionMcpScope } from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
-import { locateProject, resolveProject } from "@vibest/core/project/identity"
+import { knownProject, locateProject, resolveProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { SessionStore } from "@vibest/core/session/store"
@@ -73,15 +73,18 @@ export const make = Effect.gen(function* () {
       ),
     )
 
-  const resolveAt = (directory: string) =>
+  const openAt = (directory: string) =>
     atProject(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
+
+  const knownAt = (directory: string) =>
+    atProject(directory).pipe(Effect.flatMap((at) => knownProject(projectStore, at)))
 
   const findAt = (directory: string) =>
     atProject(directory).pipe(Effect.flatMap((at) => projectStore.projectAt(at.root)))
 
   const projectOf = (c: Agent, method: string) =>
     Effect.gen(function* () {
-      if (Predicate.isTagged(c, "Cli")) return yield* resolveAt(c.repositoryRoot)
+      if (Predicate.isTagged(c, "Cli")) return yield* knownAt(c.repositoryRoot)
 
       if (!Predicate.isTagged(c, "Session"))
         return yield* new Forbidden({ method, message: `${method} needs a project` })
@@ -90,7 +93,7 @@ export const make = Effect.gen(function* () {
       if (directory !== undefined) return { id: c.projectId, directory }
 
       if (c.repositoryRoot === undefined) return yield* new NotInRepository({ path: `project ${c.projectId}` })
-      const here = yield* resolveAt(c.repositoryRoot)
+      const here = yield* knownAt(c.repositoryRoot)
 
       if (here.id !== c.projectId)
         return yield* new Forbidden({
@@ -114,7 +117,7 @@ export const make = Effect.gen(function* () {
                   message: `${method} names no directory from a session; a session works in its own project`,
                 }),
               )
-            : resolveAt(directory),
+            : knownAt(directory),
       ),
     )
 
@@ -181,7 +184,8 @@ export const make = Effect.gen(function* () {
   return {
     agent,
     atProject,
-    resolveAt,
+    openAt,
+    knownAt,
     findAt,
     projectOf,
     scope,
