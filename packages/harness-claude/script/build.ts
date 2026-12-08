@@ -11,7 +11,7 @@ const { version } = pkg
 
 if (version === "") throw new Error("package.json has no version")
 
-const outdir = path.resolve(process.argv[2] ?? root)
+const outdir = path.resolve(process.argv[2] ?? path.join(root, "dist"))
 
 const write = (name: string, text: string | Buffer) => {
   fs.mkdirSync(path.dirname(path.join(outdir, name)), { recursive: true })
@@ -20,8 +20,7 @@ const write = (name: string, text: string | Buffer) => {
 
 write(".claude-plugin/plugin.json", `${JSON.stringify({ ...manifest, version }, null, 2)}\n`)
 
-if (outdir !== root)
-  for (const name of ["hooks/hooks.json", "README.md", "LICENSE"]) write(name, fs.readFileSync(path.join(root, name)))
+for (const name of ["hooks/hooks.json", "README.md", "LICENSE"]) write(name, fs.readFileSync(path.join(root, name)))
 
 process.chdir(root)
 
