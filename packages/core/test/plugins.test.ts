@@ -19,7 +19,7 @@ import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
 import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
-import { Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 import { projectOf } from "../fakes/directory.ts"
@@ -210,14 +210,16 @@ describe("plugins: start hook", () => {
         const starting = yield* Effect.forkChild(plugins.start(event))
         yield* Deferred.await(entered)
         yield* TestClock.adjust("5 seconds")
-        const refused = yield* Effect.flip(Fiber.join(starting))
+        const started = yield* Effect.exit(Fiber.join(starting))
+        yield* TestClock.adjust(pastUninterruptibleSleep)
+        assert.isTrue(Exit.isFailure(started), "a timed-out hook let the start through")
+        const refused = yield* Effect.flip(started)
         assert.strictEqual(refused._tag, "SessionRefused")
         assert.deepInclude(refused, {
           plugin: "stuck",
           reason: "plugin stuck timed out after 5s",
         })
         assert.deepStrictEqual(ran, [])
-        yield* TestClock.adjust(pastUninterruptibleSleep)
       }),
   )
 
