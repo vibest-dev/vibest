@@ -6,17 +6,27 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/vibest-dev/vibest/go/api"
 )
 
 func TestUnansweringServerOnlyWhenPingIsNotServed(t *testing.T) {
+	if os.Getenv("VIBEST_TEST_SLEEP") != "" {
+		time.Sleep(30 * time.Second)
+		return
+	}
 	home := t.TempDir()
-	vibestd := filepath.Join(home, "vibestd")
-	if err := os.Symlink("/bin/sleep", vibestd); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(vibestd, "30")
+	vibestd := filepath.Join(home, "vibestd")
+	if err := os.Symlink(self, vibestd); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(vibestd, "-test.run=^TestUnansweringServerOnlyWhenPingIsNotServed$")
+	cmd.Env = append(os.Environ(), "VIBEST_TEST_SLEEP=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
