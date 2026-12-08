@@ -89,6 +89,16 @@ const vibestdProtocol = async (socketPath: string) => {
   return String(parsed.protocol)
 }
 
+const cliHeadersAt = async (socketPath: string, repo: string) => {
+  const protocol = await vibestdProtocol(socketPath)
+  const base = { "vibest-protocol": protocol, "vibest-caller": "cli" }
+  const located = await unixHttp(socketPath, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`, base)
+
+  const parsed = JSON.parse(located.body) as { projectId: string }
+
+  return located.status === 200 ? { ...base, "vibest-project-id": parsed.projectId } : base
+}
+
 export const vibestd = async (
   w: { readonly vibestHome: string },
   repo: string,
@@ -97,19 +107,12 @@ export const vibestd = async (
   body?: Schema.Json,
 ) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
-
-  const headers = {
-    "vibest-protocol": protocol,
-    "vibest-caller": "cli",
-    "vibest-repository": repo,
-  }
 
   const reply = await unixHttp(
     socketPath,
     method,
     urlPath,
-    headers,
+    await cliHeadersAt(socketPath, repo),
     body === undefined ? undefined : JSON.stringify(body),
   )
 
@@ -120,20 +123,14 @@ export const vibestd = async (
 
 export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
-
-  const reply = await firstSseEvent(socketPath, "/api/watch", {
-    "vibest-protocol": protocol,
-    "vibest-caller": "cli",
-    "vibest-repository": repo,
-  })
+  const reply = await firstSseEvent(socketPath, "/api/watch", await cliHeadersAt(socketPath, repo))
 
   return reply.data
 }
 
 export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
+  const headers = await cliHeadersAt(socketPath, repo)
 
   const events: Array<{
     readonly _tag: string
@@ -146,7 +143,7 @@ export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, rep
       socketPath,
       method: "GET",
       path: "/api/watch",
-      headers: { "vibest-protocol": protocol, "vibest-caller": "cli", "vibest-repository": repo },
+      headers,
     },
     (res) => {
       let buf = ""

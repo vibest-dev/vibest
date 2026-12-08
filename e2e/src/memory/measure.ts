@@ -118,7 +118,7 @@ export const settle = async (w: World, cwd: string, ms = 2_000) => {
   await until(
     "every session idle",
     async () =>
-      (await w.json<{ sessions: Array<Listed> }>(["ls"], { cwd })).sessions.every(
+      (await w.json<{ data: Array<Listed> }>(["ls"], { cwd })).data.every(
         (s) => s.status !== "working" && s.executionState !== "running",
       ),
     180_000,
@@ -129,13 +129,15 @@ export const settle = async (w: World, cwd: string, ms = 2_000) => {
 export const watcher = async (w: World, repo: string) => {
   let events = 0
   const ping = (await vibestd(w, repo, "GET", "/api/daemon/ping")).result as { protocol: number }
+  const located = await vibestd(w, repo, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`)
+  const { projectId } = located.result as { projectId: string }
 
   const req = http.request(
     {
       socketPath: path.join(w.vibestHome, "vibest.sock"),
       method: "GET",
       path: "/api/watch",
-      headers: { "vibest-caller": "cli", "vibest-repository": repo, "vibest-protocol": String(ping.protocol) },
+      headers: { "vibest-caller": "cli", "vibest-project-id": projectId, "vibest-protocol": String(ping.protocol) },
     },
     (res) => res.on("data", () => events++),
   )

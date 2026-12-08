@@ -92,7 +92,10 @@ const checks: ReadonlyArray<Check> = [
         `paused automation: ${JSON.stringify(got)}`,
       )
 
-      const listed = JSON.parse(await w.ok(["automation", "ls", "--status", "paused"])) as ReadonlyArray<{ id: string }>
+      const listed = (
+        JSON.parse(await w.ok(["automation", "ls", "--status", "paused"])) as { data: ReadonlyArray<{ id: string }> }
+      ).data
+
       expect(
         listed.some((row) => row.id === created.id),
         `paused automations: ${JSON.stringify(listed)}`,
@@ -220,7 +223,7 @@ const checks: ReadonlyArray<Check> = [
       type Got = { status: string; runCount: number; lastOutput?: string }
 
       const others = async (entry: string) =>
-        (await w.json<{ sessions: Array<Row> }>(["ls"], opts)).sessions.filter((s) => s.id !== entry)
+        (await w.json<{ data: Array<Row> }>(["ls"], opts)).data.filter((s) => s.id !== entry)
 
       try {
         await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
@@ -350,7 +353,7 @@ const checks: ReadonlyArray<Check> = [
         expect(inbox(toSession)!.recipient === entry, `notice of ${toSession}: ${JSON.stringify(inbox(toSession))}`)
 
         const started = async () =>
-          (await w.json<{ sessions: Array<{ id: string; name?: string }> }>(["ls"], opts)).sessions.filter(
+          (await w.json<{ data: Array<{ id: string; name?: string }> }>(["ls"], opts)).data.filter(
             (s) => s.id !== entry && s.id !== creator,
           )
 

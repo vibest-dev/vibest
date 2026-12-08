@@ -526,7 +526,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const entryRows = async () =>
-          (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).filter(
+          (await w.json<{ data: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.data)).filter(
             (e) => e.agent === "coordinator",
           )
 

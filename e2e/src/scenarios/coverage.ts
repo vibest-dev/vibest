@@ -821,7 +821,7 @@ const exits: ReadonlyArray<Check> = [
         await until("the subagent is held", () => p.model.held() > 0, 60_000)
 
         const statusOf = async () =>
-          (await w.json<{ sessions: Array<{ id: string; status: string }> }>(["ls"], { cwd: p.repo })).sessions.find(
+          (await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
             (s) => s.id === sub,
           )?.status
 

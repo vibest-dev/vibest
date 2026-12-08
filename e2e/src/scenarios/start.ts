@@ -178,8 +178,8 @@ const move = (harness: "claude" | "pi"): Check => ({
 
       const entryRows = (
         await w
-          .json<{ sessions: Array<{ agent: string; terminal: { target: { pane?: string } } | null }> }>(["ls"])
-          .then((l) => l.sessions)
+          .json<{ data: Array<{ agent: string; terminal: { target: { pane?: string } } | null }> }>(["ls"])
+          .then((l) => l.data)
       ).filter((e) => e.agent === "coordinator")
 
       expect(

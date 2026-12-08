@@ -297,7 +297,7 @@ export const setup = async (
     const r = await w.run(options.aProject ?? w.repository, [binary, "ls"], { env: aEnv })
     expect(r.code === 0, `A: vibest ls exited ${r.code}: ${r.stderr}${r.stdout}`)
 
-    return (JSON.parse(r.stdout) as { sessions: Array<Listed> }).sessions.filter((s) => s.id === id)
+    return (JSON.parse(r.stdout) as { data: Array<Listed> }).data.filter((s) => s.id === id)
   }
 
   const refusalNotices = (marker: string) =>
@@ -446,7 +446,7 @@ const checks: ReadonlyArray<Check> = [
 
         const id8 = await s.run("mone")
         expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(id8), `run --machine id ${id8}`)
-        const bRows = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
+        const bRows = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
           bRows.some((r) => r.id === id8 && r.runtime === "hc"),
           `B's ls (no --runtime: A sends its entry session's hc): ${JSON.stringify(bRows)}`,
@@ -871,14 +871,14 @@ const checks: ReadonlyArray<Check> = [
 
         const id8 = await s.run("msix")
 
-        const bRow = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) =>
+        const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find((r) =>
           r.id?.startsWith(id8),
         )
 
         expect(bRow?.runtime === "hc", `B's row: ${JSON.stringify(bRow)}`)
 
         const shown = async () =>
-          (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
+          (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
             (r) => r.machine === "mb" && r.id?.startsWith(id8),
           )
 

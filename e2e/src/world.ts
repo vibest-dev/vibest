@@ -844,7 +844,7 @@ const waitForEntryInLs = async <A extends { agent: string }>(
   await until(
     "the entry session in vibest ls",
     async () => {
-      entry = (await w.json<{ sessions: Array<A> }>(["ls"], { cwd })).sessions.find((e) => e.agent === "coordinator")
+      entry = (await w.json<{ data: Array<A> }>(["ls"], { cwd })).data.find((e) => e.agent === "coordinator")
 
       return entry !== undefined && found(entry)
     },

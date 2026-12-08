@@ -330,11 +330,11 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     }
 
     const listed = await run(["ls"])
-    const ids = (JSON.parse(listed.stdout) as { sessions: Array<{ id: string }> }).sessions.map((s) => s.id)
+    const ids = (JSON.parse(listed.stdout) as { data: Array<{ id: string }> }).data.map((s) => s.id)
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
     const issues = await run(["issue", "ls"])
     expect(
-      (JSON.parse(issues.stdout) as Array<{ id: string }>).some((t) => t.id === issue),
+      (JSON.parse(issues.stdout) as { data: Array<{ id: string }> }).data.some((t) => t.id === issue),
       `vibest issue ls after the update: ${out(issues)}`,
     )
   }
