@@ -7,6 +7,7 @@ import {
 } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
+import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { type AgentStatus, NoSuchSession } from "@vibest/schema/session"
@@ -17,6 +18,7 @@ import type { SqlClient, Statement } from "effect/sql"
 
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { type Bus, SessionChanged } from "../bus.ts"
+import { pageLimit } from "../database/page.ts"
 import {
   archived,
   decodeRoutingJson,
@@ -304,7 +306,12 @@ export const sessionSql = (
 
   const running = sql`p_ended IS NULL`
 
-  const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
+  const selectRaw = (
+    where: ReadonlyArray<Statement.Fragment>,
+    filter?: Statement.Fragment,
+    process?: number,
+    page?: PageRequest,
+  ) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
@@ -320,7 +327,8 @@ export const sessionSql = (
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
           WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
       ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
-    ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id`
+    ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id
+    ${pageLimit(sql, page)}`
 
   const briefs = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -363,8 +371,13 @@ export const sessionSql = (
       return found
     })
 
-  const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
-    selectRaw(where, filter, process).pipe(
+  const selectSessions = (
+    where: ReadonlyArray<Statement.Fragment>,
+    filter?: Statement.Fragment,
+    process?: number,
+    page?: PageRequest,
+  ) =>
+    selectRaw(where, filter, process, page).pipe(
       Effect.flatMap((rows) =>
         Effect.forEach(rows, (row) =>
           Effect.gen(function* () {

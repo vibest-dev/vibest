@@ -32,7 +32,6 @@ import {
   REMOTE_BY_USER,
   REMOTE_HEADER,
   REMOTE_PROJECT_HEADER,
-  REPOSITORY_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
 import { ID, SessionPrefix } from "@vibest/schema/id"
@@ -174,6 +173,12 @@ export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, 
     }
   })
 
+export const userProject = (read: Read) => {
+  const projectId = read(PROJECT_HEADER)
+
+  return projectId === undefined || projectId === "" ? {} : { projectId }
+}
+
 export const resolveCaller = (
   sessionStore: SessionStore.Interface,
   remoteStore: RemoteStore.Interface,
@@ -184,7 +189,6 @@ export const resolveCaller = (
     const read = reader(headers)
     const kind = Headers.get(headers, CALLER_HEADER)
     const sessionId = Headers.get(headers, SESSION_HEADER)
-    const repository = read(REPOSITORY_HEADER)
     const bad = (message: string) => new InvalidCaller({ method, message })
     const invalid = notUtf8(headers)
 
@@ -222,17 +226,13 @@ export const resolveCaller = (
     if (kind.value === "cli") {
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims cli and a session id`)
 
-      if (repository === undefined || repository.trim() === "")
-        return yield* bad(`${method} claims cli without a repository`)
-
-      return Callers.Cli({ repositoryRoot: repository })
+      return Callers.Cli(userProject(read))
     }
 
     if (kind.value === "session") {
       if (Option.isNone(sessionId) || sessionId.value.trim() === "")
         return yield* bad(`${method} claims session without a session id`)
 
-      if (repository !== undefined && repository.trim() === "") return yield* bad(`${method} has an empty repository`)
       const who = yield* identify(sessionStore, read)
 
       if (Predicate.isTagged(who, "NoSession"))
@@ -249,7 +249,6 @@ export const resolveCaller = (
       return Callers.Session({
         sessionId: who.row.id,
         projectId: who.row.projectId,
-        ...(repository !== undefined && { repositoryRoot: repository }),
       })
     }
 

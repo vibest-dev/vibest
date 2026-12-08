@@ -1,9 +1,12 @@
+import { SessionPrefix } from "@vibest/schema/id"
+import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
 import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import { decodeRoutingJson, type RunBefore } from "../database/rows.ts"
 import { HANDOFF_REQUEST } from "../inbox/sql.ts"
+import { ofRemote, type RemoteScope } from "../remote/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
 
 const decodeStart = Schema.decodeSync(Schema.fromJsonString(SessionStart))
@@ -37,6 +40,32 @@ export const senderLabel = (sender: {
   )
 
 export const sessionReads = (sql: SqlClient.SqlClient) => ({
+  resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
+    Effect.gen(function* () {
+      if (!SessionPrefix.test(input))
+        return yield* new NoSuchSession({
+          id: input,
+          message:
+            input === "ses" || input === "ses_"
+              ? `${input}: a session id (ses_…) or a unique prefix of one`
+              : `no session ${input}`,
+        })
+
+      const rows = yield* sql<{
+        id: string
+      }>`SELECT s.id FROM session s WHERE s.id >= ${input} AND s.id < ${`${input}~`}
+          ${scope === undefined ? sql`` : sql`AND ${ofRemote(sql, sql`s.id`, scope)}`} ORDER BY s.id LIMIT 11`.pipe(
+        Effect.orDie,
+      )
+
+      if (rows.length === 0) return yield* new NoSuchSession({ id: input, message: `no session ${input}` })
+
+      if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
+
+      return rows[0]!.id
+    }),
+  ),
+
   creatorOf: (id: string) => creatorOf(sql, id),
 
   nearestAlive: (id: string) => nearestAlive(sql, id),

@@ -19,6 +19,7 @@ import {
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
+import type { PageRequest } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Effect, Layer, Predicate } from "effect"
@@ -156,21 +157,41 @@ export const sessionListing = (deps: {
       )
     })
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>, shown: ReadonlyMap<string, SessionInfo>) =>
-    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), (rows) => listedRows(rows, shown))
+  const onIssue = (
+    projectId: string,
+    ids: ReadonlyArray<string>,
+    shown: ReadonlyMap<string, SessionInfo>,
+    page?: PageRequest,
+  ) =>
+    Effect.flatMap(sessions.list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) }), (rows) =>
+      listedRows(rows, shown),
+    )
 
-  const listed = (scope: ListScope, stopped: boolean, shown: ReadonlyMap<string, SessionInfo>, unarchived = false) =>
+  const listed = (
+    scope: ListScope,
+    stopped: boolean,
+    shown: ReadonlyMap<string, SessionInfo>,
+    unarchived = false,
+    page?: PageRequest,
+  ) =>
     Effect.gen(function* () {
-      if (Predicate.isTagged(scope, "Nothing")) return []
-
       const waiting = yield* sessionStore.waitQueue()
 
       if (Predicate.isTagged(scope, "Remote"))
-        return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }), shown)
+        return yield* listedRows(
+          yield* sessions.list({ remote: scope, stopped, unarchived, waiting, ...(page !== undefined && { page }) }),
+          shown,
+        )
       const projectId = Predicate.isTagged(scope, "Project") ? scope.id : undefined
 
       return yield* listedRows(
-        yield* sessions.list({ ...(projectId !== undefined && { projectId }), stopped, unarchived, waiting }),
+        yield* sessions.list({
+          ...(projectId !== undefined && { projectId }),
+          stopped,
+          unarchived,
+          waiting,
+          ...(page !== undefined && { page }),
+        }),
         shown,
       )
     })

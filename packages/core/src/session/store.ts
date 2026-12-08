@@ -1,8 +1,9 @@
 import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
-import { entryLabel, SessionPrefix } from "@vibest/schema/id"
+import { entryLabel } from "@vibest/schema/id"
+import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { AmbiguousSession, type ExecutionState, NoSuchSession, type HarnessId } from "@vibest/schema/session"
+import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
 import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -11,6 +12,7 @@ import { Clock, Context, Effect, Layer, Predicate } from "effect"
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { pageAfter } from "../database/page.ts"
 import {
   failureOf,
   limitFailure,
@@ -70,6 +72,7 @@ export type SessionFilter = {
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
+  readonly page?: PageRequest
 }
 
 export const make = Effect.gen(function* () {
@@ -301,32 +304,6 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
-      Effect.gen(function* () {
-        if (!SessionPrefix.test(input))
-          return yield* new NoSuchSession({
-            id: input,
-            message:
-              input === "ses" || input === "ses_"
-                ? `${input}: a session id (ses_…) or a unique prefix of one`
-                : `no session ${input}`,
-          })
-
-        const rows = yield* sql<{
-          id: string
-        }>`SELECT s.id FROM session s WHERE s.id >= ${input} AND s.id < ${`${input}~`}
-          ${scope === undefined ? sql`` : sql`AND ${ofRemote(sql, sql`s.id`, scope)}`} ORDER BY s.id LIMIT 11`.pipe(
-          Effect.orDie,
-        )
-
-        if (rows.length === 0) return yield* new NoSuchSession({ id: input, message: `no session ${input}` })
-
-        if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
-
-        return rows[0]!.id
-      }),
-    ),
-
     newSessionId: unusedId.pipe(Effect.orDie),
 
     getSession: Effect.fn("SessionStore.getSession")(findSession, Effect.orDie),
@@ -338,12 +315,15 @@ export const make = Effect.gen(function* () {
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
+          ...pageAfter(sql, filter.page, "s.created_at", "s.id"),
         ],
         filter.stopped || filter.unarchived
           ? undefined
           : sql`((${running} AND (p_id IS NOT NULL OR ended_at IS NULL)) OR ${
               (filter.waiting ?? []).length === 0 ? sql`0` : sql.in("id", filter.waiting!)
             })`,
+        undefined,
+        filter.page,
       ).pipe(Effect.orDie),
     ),
 
