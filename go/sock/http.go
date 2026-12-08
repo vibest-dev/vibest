@@ -276,6 +276,13 @@ func ParseResponse(buf []byte) (*Response, error) {
 	}
 }
 
+func classifyDial(err error) *RequestError {
+	if errno, ok := ErrnoOf(err); ok && errno == syscall.EAGAIN {
+		return &RequestError{Kind: Unreachable, Code: "EAGAIN", Message: OSErrorText(err)}
+	}
+	return ClassifyIO(err)
+}
+
 func Request(socketPath, method, route string, headers Headers, body []byte, timeout time.Duration) (*Response, error) {
 	request, err := EncodeRequest(method, route, headers, body)
 	if err != nil {
@@ -284,7 +291,7 @@ func Request(socketPath, method, route string, headers Headers, body []byte, tim
 	deadline := time.Now().Add(timeout)
 	conn, err := net.DialTimeout("unix", socketPath, timeout)
 	if err != nil {
-		return nil, ClassifyIO(err)
+		return nil, classifyDial(err)
 	}
 	defer conn.Close()
 	if err := conn.SetDeadline(deadline); err != nil {

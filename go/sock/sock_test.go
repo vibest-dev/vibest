@@ -1,23 +1,13 @@
 package sock
 
 import (
+	"net"
 	"os"
 	"path/filepath"
-	"regexp"
+	"syscall"
 	"testing"
 	"time"
 )
-
-func TestProtocolMatchesTypeScriptSchema(t *testing.T) {
-	source, err := os.ReadFile("../../packages/schema/src/version.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	match := regexp.MustCompile("(?m)^export const PROTOCOL = (\\d+)").FindSubmatch(source)
-	if match == nil || string(match[1]) != Protocol {
-		t.Fatalf("PROTOCOL %q, version.ts %q", Protocol, match)
-	}
-}
 
 func TestVibestHeadersEncodeCwd(t *testing.T) {
 	headers := VibestHeaders{Caller: "session", SessionID: "ses_1", Cwd: "/tmp/my repo/100%/中文/a-_.!~*'()"}.ToHeaders()
@@ -141,5 +131,12 @@ func TestFormatFloatMatchesSerdeJSON(t *testing.T) {
 		if got := FormatNumber(c[0]); got != c[1] {
 			t.Fatalf("%s: %s != %s", c[0], got, c[1])
 		}
+	}
+}
+
+func TestDialEAGAINIsUnreachable(t *testing.T) {
+	err := &net.OpError{Op: "dial", Net: "unix", Err: &os.SyscallError{Syscall: "connect", Err: syscall.EAGAIN}}
+	if got := classifyDial(err); got.Kind != Unreachable {
+		t.Fatalf("EAGAIN from dial classified as %v", got.Kind)
 	}
 }

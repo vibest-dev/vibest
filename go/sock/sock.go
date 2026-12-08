@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-var Protocol = "27"
-
 func NonEmptyEnv(name string) (string, bool) {
 	value := os.Getenv(name)
 	return value, value != ""

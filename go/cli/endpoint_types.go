@@ -14,7 +14,6 @@ const (
 	KindText Kind = iota
 	KindInt
 	KindBool
-	KindJSON
 )
 
 type Output int

@@ -1,7 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { GO_ENDPOINTS, GO_TYPES, OPENAPI_JSON, render, renderGo } from "@vibest/protocol/script/contract"
+import { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES, OPENAPI_JSON, render, renderGo } from "@vibest/protocol/script/contract"
 
 describe("contract", () => {
   it("openapi.json is what VibestApi generates", () => {
@@ -20,6 +20,14 @@ describe("contract", () => {
     assert.strictEqual(
       fs.readFileSync(GO_ENDPOINTS, "utf8"),
       renderGo().endpoints,
+      "run pnpm --filter @vibest/protocol contract",
+    )
+  })
+
+  it("go/sock/protocol.gen.go is the PROTOCOL of version.ts", () => {
+    assert.strictEqual(
+      fs.readFileSync(GO_PROTOCOL, "utf8"),
+      renderGo().protocol,
       "run pnpm --filter @vibest/protocol contract",
     )
   })

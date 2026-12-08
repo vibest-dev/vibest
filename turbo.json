@@ -140,7 +140,12 @@
     },
     "@vibest/protocol#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/go/api/types.gen.go", "$TURBO_ROOT$/go/cli/endpoints.gen.go"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/go/api/types.gen.go",
+        "$TURBO_ROOT$/go/cli/endpoints.gen.go",
+        "$TURBO_ROOT$/go/sock/protocol.gen.go"
+      ],
       "outputs": []
     }
   }

@@ -105,20 +105,6 @@ func runHarnessHook(tail []string) int {
 	return hook.Run(tail, os.Stdin, os.Stdout, os.Stderr)
 }
 
-func notPorted(m *Matches) int {
-	return notPortedText(strings.Join(m.Path, " "))
-}
-
-func notPortedText(command string) int {
-	if command == "" {
-		command = "vibest"
-	} else {
-		command = "vibest " + command
-	}
-	WriteStderrLine(command + ": not ported to Go yet")
-	return 1
-}
-
 func WriteStdout(text string) {
 	_, _ = os.Stdout.WriteString(text)
 }

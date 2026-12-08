@@ -107,7 +107,7 @@ func ignore(call func() error) {
 	_ = call()
 }
 
-func TestRequestBytesMatchTheRustClient(t *testing.T) {
+func TestRequestBytesOnTheWire(t *testing.T) {
 	path, listener := listen(t)
 	done := serve(t, listener, 13, func(conn net.Conn, request capturedRequest) {
 		if request.headers["accept"] == "text/event-stream" {
@@ -155,7 +155,7 @@ func TestRequestBytesMatchTheRustClient(t *testing.T) {
 	for _, request := range <-done {
 		got.WriteString("=====\n" + request.raw + "\n")
 	}
-	want, err := os.ReadFile("testdata/rust-wire.txt")
+	want, err := os.ReadFile("testdata/wire.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

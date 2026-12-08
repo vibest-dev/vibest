@@ -1,5 +1,6 @@
 import path from "node:path"
 
+import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
@@ -28,6 +29,9 @@ import {
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
 export const GO_TYPES = path.resolve(PACKAGE_DIR, "../../go/api/types.gen.go")
 export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.gen.go")
+export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
+
+export const renderGoProtocol = (): string => `package sock\n\nconst Protocol = "${PROTOCOL}"\n`
 
 const RAW = "json.RawMessage"
 
@@ -605,8 +609,6 @@ const fieldKind = (root: Json, schema: Json | undefined): FieldKind => {
 
   if (type === "boolean") return { kind: "Bool", list: false, choices: [] }
 
-  if (type === "object") return { kind: "Json", list: false, choices: [] }
-
   if (type === "array") return { ...fieldKind(root, member(resolved, "items")), list: true }
 
   throw new Error(`x-cli cannot express a field of type ${String(type)}`)
@@ -623,7 +625,6 @@ const GO_KINDS = new Map([
   ["Text", "KindText"],
   ["Int", "KindInt"],
   ["Bool", "KindBool"],
-  ["Json", "KindJSON"],
 ])
 
 const GO_OUTPUTS = new Map([
