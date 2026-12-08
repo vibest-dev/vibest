@@ -148,6 +148,7 @@ jobs:
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
+            /tmp/vbe-*/b/home/vibestd.log
           if-no-files-found: ignore
           retention-days: 7
 
