@@ -32,7 +32,6 @@ import {
   REPOSITORY_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
-import { decodeHeaderValue } from "@vibest/schema/header"
 import { ID, SessionPrefix } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
@@ -43,7 +42,9 @@ const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.pro
 
 export type Read = (name: string) => string | undefined
 
-const utf8 = Option.liftThrowable(decodeHeaderValue)
+const utf8 = Option.liftThrowable((value: string) =>
+  new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(value, (char) => char.charCodeAt(0))),
+)
 
 export const reader =
   (headers: Headers.Headers): Read =>
