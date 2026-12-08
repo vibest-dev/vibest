@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { until, untilVirtual } from "@vibest/testkit/fakes"
-import { inboxOf, type Net, onB, twoMachines } from "@vibest/testkit/machines-fakes"
+import { fakeRuns, inboxOf, type Net, onB, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
 import { Effect, Fiber } from "effect"
@@ -50,21 +50,9 @@ describe("what B answers to a held send or a waiting session", () => {
       const { net, a, b, entryId, asEntry, x, y } = yield* twoOnMb()
       yield* away(net, a)
 
-      const mbRemote = (yield* a.run(Effect.flatMap(RemoteStore.Service, (store) => store.machineNamed("mb"))))!
-        .remoteId
-
-      yield* a.run(
-        Effect.flatMap(RemoteStore.Service, (store) =>
-          store.holdSend({
-            remoteId: mbRemote,
-            recipient: x.id,
-            content: "m1",
-            request: "00000000-0000-0000-0000-000000000000",
-            from: { session: entryId },
-          }),
-        ),
-      )
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m1" } }))
       yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: y.id }, payload: { message: "m2" } }))
+      net.rewrite("b-host", { toServer: true, from: '"message":"m1"', to: '"messagE":"m1"' })
       net.route("b-host", b.layout.socket)
 
       assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, y.id), (sent) => sent.length === 1), ["m2"])
@@ -79,6 +67,101 @@ describe("what B answers to a held send or a waiting session", () => {
       assert.include(told[0]!.content, "updating one side (vibest update) may help")
       yield* untilVirtual(heldOnA(a), (held) => held.length === 0)
       assert.deepStrictEqual(yield* sendsOn(b, x.id), [])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a held send whose answer A cannot read is not reported undelivered and reaches B once", () =>
+    Effect.gen(function* () {
+      const { net, a, b, entryId, asEntry, x, y } = yield* twoOnMb()
+      yield* away(net, a)
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m1" } }))
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: y.id }, payload: { message: "m2" } }))
+
+      const unreadable = net.rewrite("b-host", {
+        toServer: false,
+        from: `{"id":"${onB(x.id)}"`,
+        to: `{"iD":"${onB(x.id)}"`,
+      })
+
+      net.route("b-host", b.layout.socket)
+
+      assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, y.id), (sent) => sent.length === 1), ["m2"])
+      yield* untilVirtual(heldOnA(a), (held) => held.length === 1 && held[0]!.content === "m1")
+      assert.deepStrictEqual(yield* sendsOn(b, x.id), ["m1"])
+
+      unreadable()
+      yield* away(net, a)
+      net.route("b-host", b.layout.socket)
+
+      yield* untilVirtual(heldOnA(a), (held) => held.length === 0)
+      assert.deepStrictEqual(yield* sendsOn(b, x.id), ["m1"])
+      assert.lengthOf(
+        (yield* a.run(inboxOf(entryId))).filter((row) => row.content.includes("was not delivered")),
+        0,
+      )
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a reconcile B fails on holds back no send to mb", () =>
+    Effect.gen(function* () {
+      const defect = { on: false }
+
+      const { net, a, b, asEntry, x } = yield* twoOnMb({
+        b: {
+          sessionStore: (store) => ({
+            ...store,
+            replicasFrom: (remote) => (defect.on ? Effect.die("a store constraint") : store.replicasFrom(remote)),
+          }),
+        },
+      })
+
+      yield* away(net, a)
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m1" } }))
+      defect.on = true
+      net.route("b-host", b.layout.socket)
+
+      assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, x.id), (sent) => sent.length === 1), ["m1"])
+
+      const direct = yield* asEntry(
+        a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m2" } }),
+      )
+
+      assert.isUndefined(direct.notes)
+      assert.deepStrictEqual(yield* sendsOn(b, x.id), ["m1", "m2"])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("B goes on archiving the sessions A no longer keeps on it after one of them fails", () =>
+    Effect.gen(function* () {
+      const tried: Array<string> = []
+
+      const { net, a, b, x, y } = yield* twoOnMb({
+        b: {
+          sessions: (sessions, sessionStore, bus) => {
+            const base = fakeRuns([])(sessions, sessionStore, bus)
+
+            return {
+              ...base,
+              archive: (id, ...rest) => {
+                tried.push(id)
+
+                return tried.length === 1 ? Effect.die("a store constraint") : base.archive(id, ...rest)
+              },
+            }
+          },
+        },
+      })
+
+      yield* away(net, a)
+      yield* a.db.session.archive(x.id)
+      yield* a.db.session.archive(y.id)
+      net.route("b-host", b.layout.socket)
+
+      yield* untilVirtual(
+        Effect.sync(() => tried),
+        (ids) => ids.length === 2,
+      )
+      assert.sameMembers(tried, [onB(x.id), onB(y.id)])
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -104,16 +187,18 @@ describe("what B answers to a held send or a waiting session", () => {
       net.route("b-host", b.layout.socket)
 
       assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, y.id), (sent) => sent.length === 1), ["m2"])
-      assert.deepStrictEqual(
-        (yield* heldOnA(a)).map((held) => held.content),
-        ["m1"],
+      yield* untilVirtual(heldOnA(a), (held) => held.length === 1 && held[0]!.content === "m1")
+
+      const later = yield* asEntry(
+        a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m3" } }),
       )
 
+      assert.include(later.notes?.[0]?.message, `held for mb: ${x.id} waits for the next connection: mb failed on it (`)
       defect.on = false
       yield* away(net, a)
       net.route("b-host", b.layout.socket)
 
-      assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, x.id), (sent) => sent.length === 1), ["m1"])
+      assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, x.id), (sent) => sent.length === 2), ["m1", "m3"])
       assert.lengthOf(
         (yield* a.run(inboxOf(entryId))).filter((row) => row.content.includes("was not delivered")),
         0,
@@ -163,7 +248,10 @@ describe("what B answers to a held send or a waiting session", () => {
 
         const toBroken = yield* send(broken.id, "m2")
 
-        assert.include(toBroken.notes?.[0]?.message, `held for mb: ${broken.id} is not on mb yet`)
+        assert.include(
+          toBroken.notes?.[0]?.message,
+          `held for mb: ${broken.id} waits for the next connection: mb failed on it (`,
+        )
         yield* send(fine.id, "m3")
         assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, fine.id), (sent) => sent.length === 2), ["m1", "m3"])
 

@@ -509,30 +509,8 @@ describe("cross-machine directed session graph", () => {
 
   it.effect("a relayed message mc rejects is dropped with its sender told once why", () =>
     Effect.gen(function* () {
-      const older = "00000000-0000-0000-0000-000000000000"
-      const real = { id: undefined as string | undefined }
-
-      const { b, c, rbId, rcId } = yield* threeMachinesLinked({
-        b: {
-          remoteStore: (store) => ({
-            ...store,
-            outboxOf: (remoteId, ...rest) =>
-              Effect.map(store.outboxOf(remoteId, ...rest), (items) =>
-                items.map((item) => {
-                  if (!item.content.includes("from an older release")) return item
-                  real.id = item.id
-
-                  return { ...item, id: older }
-                }),
-              ),
-            ackOutbox: (remoteId, ids) =>
-              store.ackOutbox(
-                remoteId,
-                ids.map((id) => (id === older ? real.id! : id)),
-              ),
-          }),
-        },
-      })
+      const { net, b, c, rbId, rcId } = yield* threeMachinesLinked()
+      net.rewrite("c-host", { toServer: true, from: '"message":"from an older', to: '"messagE":"from an older' })
 
       yield* asSession(
         rbId,
