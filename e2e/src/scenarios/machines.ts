@@ -714,59 +714,6 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "M5",
-    title:
-      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, and a different vibestd behind the target",
-    run: async (w) => {
-      let s: Setup | undefined
-
-      try {
-        s = await setup(w)
-
-        const failed = async (args: ReadonlyArray<string>, text: string) => {
-          const r = args[0] === "run" ? await w.viaEntry(args, { env: s!.aEnv, asIs: true }) : await s!.onA(args)
-          expect(r.code !== 0 && r.stderr.includes(text), `vibest ${args.join(" ")}: ${r.code} ${r.stderr}${r.stdout}`)
-        }
-
-        await failed(["run", "--machine", "nosuch", "pi", "--", "x"], `unknown machine "nosuch"`)
-        await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
-        await failed(["machine", "add", "m", "refused-host"], "Connection refused")
-        await failed(["machine", "add", "m", "self-host"], "m is this vibestd")
-        expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
-
-        await s.okA(["machine", "add", "mb", "b-host"])
-
-        const agent = { VIBEST_SESSION_ID: crypto.randomUUID() }
-
-        for (const args of [["connect"], ["machine", "add", "x", "b-host"]]) {
-          const r = await w.run(w.repository, [binary, ...args], { env: { ...s.aEnv, ...agent } })
-          expect(
-            r.code !== 0 && /agent may not run|only the user/.test(r.stderr),
-            `agent ran vibest ${args.join(" ")}: ${r.stderr}`,
-          )
-        }
-
-        await fs.writeFile(path.join(w.root, "down"), "")
-        await stopVibestd(s.bEnv.VIBEST_HOME)
-        await until("mb not connected", async () => (await s!.machineState()) !== "connected", 60_000)
-        await fs.rename(path.join(s.bEnv.VIBEST_HOME, "identity.json"), path.join(s.b, "identity.json.old"))
-        await fs.rm(path.join(w.root, "down"))
-        await until(
-          "mb unreachable: a different vibestd",
-          async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
-
-            return m?.state === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
-          },
-          60_000,
-        )
-        await failed(["harness", "ls", "--machine", "mb"], "mb is unreachable: a different vibestd answers there")
-      } finally {
-        await s?.stop()
-      }
-    },
-  },
-  {
     id: "M9",
     title:
       "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's watch stream gets B's harness rows tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",

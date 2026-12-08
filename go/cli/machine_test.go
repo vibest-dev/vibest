@@ -100,3 +100,10 @@ func TestMachineAddPrintsTheMachineAndItsNotes(t *testing.T) {
 		t.Fatal("the CLI stub ran")
 	}
 }
+
+func TestControlPathIsTheOneVibestdUses(t *testing.T) {
+	t.Setenv("VIBEST_HOME", "/home/.vibest")
+	if got := controlPath("root@h:2222"); got != "/home/.vibest/ssh-635ef4b2315d" {
+		t.Fatalf("got %s", got)
+	}
+}

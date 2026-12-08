@@ -26,6 +26,7 @@ import links from "./scenarios/links.ts"
 import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
 import machinesSessions from "./scenarios/machines-sessions.ts"
+import machinesStates from "./scenarios/machines-states.ts"
 import machines from "./scenarios/machines.ts"
 import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
@@ -78,7 +79,14 @@ const areas = {
   delivery: [...delivery, ...links, ...gaps.delivery],
   routing,
   entry: entrySession,
-  machines: [...machines, ...machinesSessions, ...machinesRepositories, ...machinesHerdr, ...gaps.machines],
+  machines: [
+    ...machines,
+    ...machinesSessions,
+    ...machinesRepositories,
+    ...machinesStates,
+    ...machinesHerdr,
+    ...gaps.machines,
+  ],
   "terminal-status": terminalStatus,
   providers,
   auth,

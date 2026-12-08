@@ -2,6 +2,7 @@ import { withHeaders } from "@vibest/client/client"
 import { type PipeClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
 import { RemotePort } from "@vibest/core/dispatch/remote-port"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
 import type { MachineRow } from "@vibest/core/remote/sql"
@@ -63,6 +64,7 @@ const ADD_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
+export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
 
 export const REPAIR_PAUSE = Duration.seconds(30)
 
@@ -362,6 +364,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       let given = first
       let backoff = RETRY_FIRST
+      let logins = 0
       yield* set(name, { state: "connecting", kind: entries.get(name)?.kind })
 
       for (;;) {
@@ -374,7 +377,14 @@ const make = Effect.gen(function* () {
 
         if (down.held === true) {
           backoff = RETRY_FIRST
+          logins = 0
           yield* set(name, { state: "connecting", kind })
+          continue
+        }
+
+        if (down.stop === "login") {
+          yield* set(name, { state: "needs_login", why: down.message, kind })
+          yield* Effect.sleep(LOGIN_RETRY[Math.min(logins++, LOGIN_RETRY.length - 1)]!)
           continue
         }
 
@@ -616,7 +626,13 @@ const make = Effect.gen(function* () {
           orElse: () => Effect.fail(new MachineDown({ message: `${name} did not answer in 30 s` })),
         }),
         Effect.mapError((e) =>
-          e.stop === "mismatch" ? new MachineIncompatible({ machine: name, message: e.message }) : failed(e.message),
+          e.stop === "mismatch"
+            ? new MachineIncompatible({ machine: name, message: e.message })
+            : failed(
+                e.stop === "login"
+                  ? `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`
+                  : e.message,
+              ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
@@ -746,5 +762,14 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [RemoteStore.node, RemotePort.node, machineTransportNode, Plugins.node, Runtimes.node, Identity.node, App.node],
+  deps: [
+    RemoteStore.node,
+    RemotePort.node,
+    machineTransportNode,
+    Plugins.node,
+    Runtimes.node,
+    Identity.node,
+    App.node,
+    PlatformNode.layout,
+  ],
 })

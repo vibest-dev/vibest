@@ -35,6 +35,15 @@ func machineCommand() *Command {
 				Run: machineUpdate,
 			},
 			{
+				Name:      "login",
+				About:     "Log in to a machine from this terminal, so ssh can ask for a password or a code, then reconnect to it at once",
+				LongAbout: "Runs ssh to the machine's saved target in this terminal, so ssh can ask for a password, a code or a host key. The login stays up for 10 minutes once unused, and vibestd's connections to that machine ride it; then vibestd reconnects to the machine at once. For a machine vibest machine ls shows as needs_login",
+				Args: []*Arg{
+					{ID: "name", ValueName: "NAME", Required: true},
+				},
+				Run: machineLogin,
+			},
+			{
 				Name:  "ls",
 				About: "The machines this vibestd connects to: connection, runtimes, whether this machine shows their terminals, and their load (cores, CPU in use, memory, working executions; loadError when it cannot be read). JSON",
 				Run:   machineLs,

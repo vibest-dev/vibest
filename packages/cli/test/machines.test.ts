@@ -18,7 +18,7 @@ import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
 import { RETRY_FIRST } from "@vibest/server/machine/machines"
-import { REMOTE_LINE, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/ssh"
+import { controlPath, nameProblem, REMOTE_LINE, sshArgv, targetProblem, wantsLogin } from "@vibest/server/machine/ssh"
 import { newSessionId, runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
@@ -137,11 +137,16 @@ describe("the remote caller", () => {
 })
 
 describe("machine add, ls and rm", () => {
-  it("ssh argv: options, the port as -p, the line last; bad names and targets are refused", () => {
-    const options = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
-    assert.deepStrictEqual(sshArgv("root@h"), [...options, "root@h", REMOTE_LINE])
-    assert.deepStrictEqual(sshArgv("root@h:2222"), [...options, "-p", "2222", "root@h", REMOTE_LINE])
-    assert.deepStrictEqual(sshArgv("racknerd"), [...options, "racknerd", REMOTE_LINE])
+  it("ssh argv: the shared login, options, the port as -p, the line last; bad names and targets are refused", () => {
+    const options = ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
+    const shared = ["ssh", "-S", "/c", "-o", "ControlMaster=no", ...options]
+    assert.deepStrictEqual(sshArgv("root@h", "/c"), [...shared, "root@h", REMOTE_LINE])
+    assert.deepStrictEqual(sshArgv("root@h:2222", "/c"), [...shared, "-p", "2222", "root@h", REMOTE_LINE])
+    assert.deepStrictEqual(sshArgv("racknerd", "/c"), [...shared, "racknerd", REMOTE_LINE])
+    assert.strictEqual(controlPath("/home/.vibest", "root@h:2222"), "/home/.vibest/ssh-635ef4b2315d")
+    assert.isTrue(wantsLogin("root@h: Permission denied (publickey,password)."))
+    assert.isTrue(wantsLogin("Received disconnect from h: Too many authentication failures"))
+    assert.isFalse(wantsLogin("ssh: connect to host h port 22: Connection refused"))
 
     for (const target of ["root:secret@h", "root@h x", "-oProxyCommand=x", "a\nb", ""])
       assert.isString(targetProblem(target), target)
@@ -403,6 +408,47 @@ describe("machine add, ls and rm", () => {
           assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
           wait = Math.min(wait * 2, 30_000)
         }
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "ssh refusing the key is needs_login, retried after 2, 5 and then every 10 minutes; machine.connect dials at once",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        net.fail("b-host", 255, "user@b-host: Permission denied (publickey,password).")
+        yield* net.cutAll("b-host")
+
+        const [login] = yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "needs_login",
+        )
+
+        assert.strictEqual(login!.why, "b-host wants a login typed by a person (a password or a code)")
+
+        for (const minutes of [2, 5, 10, 10]) {
+          const dials = net.argv.length
+          yield* TestClock.adjust(`${minutes * 60 - 1} seconds`)
+          yield* yieldToIo
+          assert.strictEqual(net.argv.length, dials, `no dial before ${minutes} minutes`)
+          yield* TestClock.adjust("1 second")
+          yield* until(
+            Effect.sync(() => net.argv.length),
+            (n) => n === dials + 1,
+          )
+        }
+
+        const failed = yield* Effect.flip(a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } })))
+
+        assert.include(String(failed), "mb needs a login typed by a person; in a terminal: vibest machine login mb")
+        net.route("b-host", b.layout.socket)
+        const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { name: "mb" } }))
+        assert.strictEqual(now.state, "connected")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

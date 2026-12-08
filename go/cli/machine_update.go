@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,10 +33,16 @@ const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL:-$HOME/.local/shar
 
 var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 
+func controlPath(target string) string {
+	hash := fnv.New64a()
+	hash.Write([]byte(target))
+	return filepath.Join(sock.VibestHome(), fmt.Sprintf("ssh-%012x", hash.Sum64()&0xffffffffffff))
+}
+
 func sshArgv(target string, person bool, script string, args ...string) []string {
-	argv := []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "BatchMode=yes"}
+	argv := []string{"-S", controlPath(target), "-o", "ControlMaster=no", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "BatchMode=yes"}
 	if person {
-		argv = append(argv[:4], "-t")
+		argv = append(argv[:8], "-t")
 	}
 	host := target
 	if port := portTarget.FindStringSubmatch(target); port != nil {
@@ -215,18 +223,9 @@ func machineUpdate(m *Matches) int {
 	}
 	name, _ := m.Value("name")
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var machines []savedMachine
-		if err := client.GetJSON(api.EndpointMachineList.Path, &machines); err != nil {
+		target, err := savedTarget(client, name)
+		if err != nil {
 			return 1, err
-		}
-		target := ""
-		for _, machine := range machines {
-			if machine.Name == name {
-				target = machine.Target
-			}
-		}
-		if target == "" {
-			return 1, bridgeError("UnknownMachine: unknown machine " + strconv.Quote(name) + "; vibest machine ls lists them")
 		}
 		at, err := probe(target)
 		if err != nil {
@@ -252,4 +251,64 @@ func machineUpdate(m *Matches) int {
 		WriteStdoutLine(name + " now runs vibest " + valueOr(now.Version, Version) + "; connected")
 		return 0, nil
 	})
+}
+
+func machineLogin(m *Matches) int {
+	if refusedToAgent("machine login") {
+		return 1
+	}
+	name, _ := m.Value("name")
+	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		target, err := savedTarget(client, name)
+		if err != nil {
+			return 1, err
+		}
+		argv := []string{"-S", controlPath(target), "-o", "ControlMaster=auto", "-o", "ControlPersist=600", "-o", "BatchMode=no"}
+		host := target
+		if port := portTarget.FindStringSubmatch(target); port != nil {
+			argv, host = append(argv, "-p", port[2]), port[1]
+		}
+		login := exec.Command("ssh", append(argv, "--", host, "exit")...)
+		login.Stdin, login.Stdout, login.Stderr = os.Stdin, os.Stderr, os.Stderr
+		login.Env = append(withoutEnv(os.Environ(), "SSH_ASKPASS"), "SSH_ASKPASS_REQUIRE=never")
+		if err := login.Run(); err != nil {
+			return 1, bridgeError("MachineLoginFailed: logging in to " + target + " failed; ssh said why, above")
+		}
+		var now connectedMachine
+		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
+			return 1, err
+		}
+		line := "logged in to " + name + ": " + now.State
+		if now.State != "connected" {
+			line += " (" + valueOr(now.Why, "no reason given") + ")"
+		}
+		WriteStdoutLine(line)
+		if now.State != "connected" {
+			return 1, nil
+		}
+		return 0, nil
+	})
+}
+
+func withoutEnv(env []string, key string) []string {
+	kept := env[:0:0]
+	for _, entry := range env {
+		if !strings.HasPrefix(entry, key+"=") {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
+func savedTarget(client *api.Client, name string) (string, error) {
+	var machines []savedMachine
+	if err := client.GetJSON(api.EndpointMachineList.Path, &machines); err != nil {
+		return "", err
+	}
+	for _, machine := range machines {
+		if machine.Name == name {
+			return machine.Target, nil
+		}
+	}
+	return "", bridgeError("UnknownMachine: unknown machine " + strconv.Quote(name) + "; vibest machine ls lists them")
 }

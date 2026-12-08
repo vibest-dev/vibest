@@ -4,6 +4,7 @@ import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
 import type { DaemonStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
+import { Layout } from "@vibest/schema/layout"
 import { MachineIncompatible, MachineUnavailable } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Duration, Effect, Match, Option, Predicate, Schema, Scope, Stream } from "effect"
@@ -11,7 +12,7 @@ import type * as Sse from "effect/encoding/Sse"
 import type { HttpClientError } from "effect/http"
 import type * as Socket from "effect/socket/Socket"
 
-import { advice, sshArgv } from "./ssh.ts"
+import { advice, controlPath, sshArgv, wantsLogin } from "./ssh.ts"
 
 export * as Line from "./line.ts"
 
@@ -35,7 +36,7 @@ const LINE_CALLS = ["remote.hello", "remote.outbox", "remote.ack"]
 
 export class MachineDown extends Schema.TaggedError<MachineDown>()("MachineDown", {
   message: Schema.String,
-  stop: Schema.optional(Schema.Literals(["mismatch", "different"])),
+  stop: Schema.optional(Schema.Literals(["mismatch", "different", "login"])),
   held: Schema.optional(Schema.Boolean),
 }) {}
 
@@ -100,14 +101,23 @@ export const opener = Effect.gen(function* () {
   const transport = yield* MachineTransport
   const self = yield* Identity.Service
   const { version: here } = yield* App.Service
+  const layout = yield* Layout
 
   return (name: string, target: string, saved = true) =>
     Effect.gen(function* () {
-      const pipe = yield* transport(sshArgv(target)).pipe(
+      const pipe = yield* transport(sshArgv(target, controlPath(layout.home, target))).pipe(
         Effect.mapError((e) => new MachineDown({ message: `cannot run ssh: ${e.message}` })),
       )
 
-      const ended = pipe.exited.pipe(Effect.map((exit) => exitReason(name, exit)))
+      const lineDown = (exit: PipeExit) =>
+        wantsLogin(exit.stderr)
+          ? new MachineDown({
+              message: `${target} wants a login typed by a person (a password or a code)`,
+              stop: "login",
+            })
+          : new MachineDown({ message: exitReason(name, exit) })
+
+      const ended = pipe.exited.pipe(Effect.map((exit) => lineDown(exit).message))
 
       const down = (cause: unknown) =>
         ended.pipe(
@@ -163,7 +173,7 @@ export const opener = Effect.gen(function* () {
             }),
           )
 
-      const gone = Effect.flatMap(ended, (reason) => Effect.fail(new MachineDown({ message: reason })))
+      const gone = Effect.flatMap(pipe.exited, (exit) => Effect.fail(lineDown(exit)))
 
       const line =
         (lost: (reason: string) => string) =>
@@ -201,7 +211,20 @@ export const opener = Effect.gen(function* () {
               }),
             )
 
-          return Effect.flatMap(down(e), (reason) => Effect.fail(new MachineDown({ message: reason })))
+          return pipe.exited.pipe(
+            Effect.timeoutOption(EXIT_WAIT),
+            Effect.flatMap((exit) =>
+              Effect.fail(
+                Option.match(exit, {
+                  onNone: () =>
+                    new MachineDown({
+                      message: e instanceof Error && e.message !== "" ? e.message : `the connection to ${name} failed`,
+                    }),
+                  onSome: lineDown,
+                }),
+              ),
+            ),
+          )
         }),
       )
 
