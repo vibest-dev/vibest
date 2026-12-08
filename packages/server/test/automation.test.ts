@@ -31,7 +31,7 @@ const makeFakeCounterMcp = (countFile: string) =>
 
 describe("vibestd /api/automation endpoints", () => {
   it.effect(
-    "supports automation CRUD, pause/resume/remove, 0-token CodeMode gate over fake MCP, and zero automation.* ledger rows",
+    "supports automation CRUD, pause/resume/remove, 0-token CodeMode gate over fake MCP, and zero automation.* event rows",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout

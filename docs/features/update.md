@@ -62,7 +62,7 @@ second `vibest update` says vibest is up to date and keeps vibestd. The older re
 commit, packed and installed the way a release is.
 
 The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
-99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when a ledger migration or a
+99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when an event migration or a
 protocol change lands after it, so the older release is one this version can still take over.
 
 ## U13. Installing a channel

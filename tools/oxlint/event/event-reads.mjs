@@ -5,7 +5,7 @@ import { isSource, normalized } from "./shared.mjs"
 const eventTable = /\b(FROM|JOIN) event\b/
 const position = /\bposition\b/
 
-const ledgerFiles = ["/packages/core/src/bus.ts", "/packages/core/src/database/schema.sql.ts"]
+const logFiles = ["/packages/core/src/bus.ts", "/packages/core/src/database/schema.sql.ts"]
 
 const migrationFolder = "/packages/core/src/database/migration/"
 
@@ -13,7 +13,7 @@ export const eventReads = {
   create(context) {
     const file = normalized(context)
 
-    if (!isSource(file) || ledgerFiles.some((part) => file.endsWith(part)) || file.includes(migrationFolder)) return {}
+    if (!isSource(file) || logFiles.some((part) => file.endsWith(part)) || file.includes(migrationFolder)) return {}
     const message = "Only the bus reads the event table and its local position."
 
     const check = (node, text) => {

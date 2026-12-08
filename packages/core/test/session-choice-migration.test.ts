@@ -108,8 +108,8 @@ describe("20261204000000_session_choice", () => {
           { reason: "handoff" },
         ])
 
-        const ledger = yield* sql<{ data: string }>`SELECT data FROM event ORDER BY position`
-        assert.deepStrictEqual(JSON.parse(ledger[1]!.data), {
+        const logged = yield* sql<{ data: string }>`SELECT data FROM event ORDER BY position`
+        assert.deepStrictEqual(JSON.parse(logged[1]!.data), {
           ...created(RAN, "ran"),
           harness: "pi",
           provider: "openai",
@@ -117,7 +117,7 @@ describe("20261204000000_session_choice", () => {
           runtime: "herdr",
           machine: "",
         })
-        assert.strictEqual(JSON.parse(ledger[3]!.data).reason, "handoff")
+        assert.strictEqual(JSON.parse(logged[3]!.data).reason, "handoff")
         assert.deepStrictEqual(yield* sql`SELECT session_id, outcome FROM execution`, [
           { sessionId: QUEUED, outcome: "not_started" },
         ])
