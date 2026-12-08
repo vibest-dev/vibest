@@ -74,8 +74,8 @@ protocol change lands after it, so the older release is one this version can sti
 ## U12. This vibest replaces an older release's vibestd
 
 One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh`, replaces that
-vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session,
-conversation and pane with a new harness process, and the new vibestd is no child of a vibest process.
+vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session and
+conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
 
 ## U14. A download that fails installs nothing
 
