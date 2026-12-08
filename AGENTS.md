@@ -24,7 +24,7 @@ each push to main, each trusted same-repository pull request and on demand (work
 runners with the harnesses and runtimes pinned in `.github/actions/e2e-tools`: the release archive and npm tarballs are
 built once, then one Linux job per suite of areas on the curl install, one on the npm install, and one macOS job for
 the checks that need Rex. `.github/e2e-elsewhere` names the checks the Linux jobs leave out and why; release.yml reads
-it too. The agent tier (`pnpm e2e --tier agent`) is moving into CI too; until it is there, it runs locally. A pull request's full E2E is CI's; locally, run the checks you are changing
+it too. The agent tier (a real harness on a real model) runs in CI on each push to main, nightly and on demand, never on a pull request: `e2e · agent` (H17, H21, agy H9-H14) and the Rex job (RX3, RX4), each step only once the owner has set its repository secrets (`FX_TCPA_KEY`, `VIBEST_E2E_GLM_URL`, `GEMINI_API_KEY`); the provider address is read from `VIBEST_E2E_GLM_URL` only, and E2E redacts all three from its evidence. A pull request's full E2E is CI's; locally, run the checks you are changing
 (`pnpm e2e <area|id>`).
 
 Unit tests run no git: they state the repository facts they need on the in-memory `FakeGit`

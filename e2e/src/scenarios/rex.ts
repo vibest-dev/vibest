@@ -10,6 +10,7 @@ import { ask, creatorIn, type Message, piDir, reply, sendOrReply, text } from ".
 import { alive, expect, row, rows, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { recordingModel } from "./delivery.ts"
+import { GLM_PI_EXTENSION, glmSecrets } from "./glm.ts"
 import { project } from "./inbox.ts"
 
 const MIN_API_REVISION = 31
@@ -191,6 +192,22 @@ const childrenOf = (w: World, parent: string) =>
     (r) => r.id,
   )
 
+const glmPi = async (w: World, fakeUrl?: string) => {
+  const env = glmSecrets()
+
+  const dir = await piShadow(
+    path.join(w.root, "pi-real"),
+    w.profile,
+    fakeUrl === undefined ? {} : { fake: { baseUrl: fakeUrl } },
+    { provider: "glm", model: "glm-5.4" },
+  )
+
+  const extension = path.join(dir, "glm-provider.ts")
+  await fsPromises.writeFile(extension, GLM_PI_EXTENSION)
+
+  return { dir, flags: ["-e", extension, "--provider", "glm", "--model", "glm-5.4"], env }
+}
+
 export const realPi = async (w: World, fakeUrl?: string) => {
   const agent = path.join(w.home, ".pi", "agent")
 
@@ -201,8 +218,7 @@ export const realPi = async (w: World, fakeUrl?: string) => {
   const provider = settings.defaultProvider
   const model = settings.defaultModel
 
-  if (!Predicate.isString(provider) || !Predicate.isString(model))
-    throw new Skip("the user's Pi names no default provider and model")
+  if (!Predicate.isString(provider) || !Predicate.isString(model)) return glmPi(w, fakeUrl)
 
   const dir = await piShadow(
     path.join(w.root, "pi-real"),
@@ -226,7 +242,7 @@ export const realPi = async (w: World, fakeUrl?: string) => {
       await fsPromises.chmod(path.join(dir, name), 0o600)
     }
 
-  return { dir, flags: ["--provider", provider, "--model", model] }
+  return { dir, flags: ["--provider", provider, "--model", model], env: {} }
 }
 
 const CODEWORD = "REX-ORCHID-42"
@@ -518,7 +534,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w, evidence) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const real = await realPi(w)
-      const rex = await rexServer(w, { PI_CODING_AGENT_DIR: real.dir })
+      const rex = await rexServer(w, { PI_CODING_AGENT_DIR: real.dir, ...real.env })
 
       try {
         await w.freshServer({ env: rex.env })
@@ -659,7 +675,7 @@ const checks: ReadonlyArray<Check> = [
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const entry = recordingModel(() => reply("ok"))
       const real = await realPi(w, entry.url)
-      const rex = await rexServer(w, { PI_CODING_AGENT_DIR: real.dir })
+      const rex = await rexServer(w, { PI_CODING_AGENT_DIR: real.dir, ...real.env })
 
       try {
         await lifecycle(w, rex, {

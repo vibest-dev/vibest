@@ -4,7 +4,10 @@ import path from "node:path"
 import { userPrivateValues } from "./shadow.ts"
 import { secretName } from "./user-env.ts"
 
+const CI_SECRETS = ["FX_TCPA_KEY", "VIBEST_E2E_GLM_URL", "GEMINI_API_KEY"]
+
 const secrets = (login: Readonly<Record<string, string>>) => [
+  ...CI_SECRETS.flatMap((name) => process.env[name] ?? []).filter((value) => value.length >= 6),
   ...(process.env.VIBEST_E2E_ENV ?? "")
     .split("\n")
     .map((l) => l.trim())

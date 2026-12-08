@@ -5,6 +5,7 @@ import type { Check } from "../check.ts"
 import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
+import { glmSecrets } from "./glm.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 import { entryInRex, rexServer } from "./rex.ts"
@@ -137,19 +138,24 @@ const twoModelsNoDefault = (url: string): ProviderConfig => ({
   policies: [{ action: "provider.use", resource: "opencode", effect: "deny" }],
 })
 
-const glmProvider = (baseURL: string): ProviderConfig => ({
+const glmProvider = (): ProviderConfig => ({
   providers: {
     glm: {
       name: "GLM",
       package: "@opencode/ai/providers/anthropic-compatible",
-      settings: { baseURL, apiKey: "{env:FX_TCPA_KEY}" },
+      settings: { baseURL: "{env:VIBEST_E2E_GLM_URL}", apiKey: "{env:FX_TCPA_KEY}" },
       models: { "glm-5.4": { name: "GLM 5.4" } },
     },
   },
   model: "glm/glm-5.4",
 })
 
-const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => {
+const openCodeEnv = async (
+  w: World,
+  name: string,
+  provider: ProviderConfig,
+  secrets: Readonly<Record<string, string>>,
+) => {
   const dir = path.join(w.root, `opencode-${name}`)
   const config = path.join(dir, "opencode.json")
 
@@ -160,14 +166,20 @@ const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => 
   for (const d of Object.values(xdg)) await fs.mkdir(d, { recursive: true })
   await fs.writeFile(config, JSON.stringify(provider))
 
-  return { OPENCODE_CONFIG: config, ...xdg }
+  return { OPENCODE_CONFIG: config, ...xdg, ...secrets }
 }
 
-const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?: (url: string) => ProviderConfig) => {
+const openCodeWorld = async (
+  w: World,
+  runtime: Runtime,
+  name: string,
+  provider?: (url: string) => ProviderConfig,
+  secrets: Readonly<Record<string, string>> = {},
+) => {
   needs("opencode", ...(runtime === "hc" ? ["hc", "pi"] : ["pi"]))
   const ran = path.join(w.root, `${name}-ran.txt`)
   const model = fakeOpenCodeModel(ran)
-  const env = await openCodeEnv(w, name, (provider ?? fakeProvider)(model.url))
+  const env = await openCodeEnv(w, name, (provider ?? fakeProvider)(model.url), secrets)
   const repo = await project(w, name)
   await w.stopServer()
 
@@ -377,10 +389,7 @@ const realModel: Check = {
   title:
     "OpenCode (real model GLM 5.4) on herdr-core with vibest's plugin: the first task and a later send each complete with the model's reply",
   run: async (w) => {
-    const baseURL = process.env.VIBEST_E2E_GLM_URL
-
-    if (!process.env.FX_TCPA_KEY || !baseURL) throw new Skip("FX_TCPA_KEY or VIBEST_E2E_GLM_URL is not set")
-    const o = await openCodeWorld(w, "hc", "ocglm", () => glmProvider(baseURL))
+    const o = await openCodeWorld(w, "hc", "ocglm", glmProvider, glmSecrets())
     const ids: Array<string> = []
 
     try {

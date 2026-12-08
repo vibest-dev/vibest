@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { copyEvidence, privateIn, redactWith } from "../src/world/redact.ts"
+import { copyEvidence, privateIn, redactor, redactWith } from "../src/world/redact.ts"
 
 test("evidence loses the user's model value but keeps longer names that contain it", () => {
   const text = JSON.stringify({
@@ -30,4 +30,31 @@ test("copied pty evidence is redacted and otherwise kept byte for byte", async (
   await copyEvidence({}, from, to, ["opus"])
   expect([...(await fs.readFile(path.join(to, "a/out.pty")))]).toEqual(bytes)
   expect(await fs.readFile(path.join(to, "screen.txt"), "utf8")).toBe("model <redacted> ready")
+})
+
+test("the CI secrets of the agent tier, the provider address among them, are redacted from evidence", async () => {
+  const planted = {
+    FX_TCPA_KEY: "planted-key-0123",
+    VIBEST_E2E_GLM_URL: "https://planted.invalid/api/anthropic",
+    GEMINI_API_KEY: "planted-gemini-4567",
+  }
+
+  const saved = Object.fromEntries(Object.keys(planted).map((name) => [name, process.env[name]]))
+  Object.assign(process.env, planted)
+
+  try {
+    const text = `POST ${planted.VIBEST_E2E_GLM_URL}/v1/messages key=${planted.FX_TCPA_KEY} gemini ${planted.GEMINI_API_KEY}`
+    const from = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-ci-from-"))
+    const to = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-ci-to-"))
+    await fs.writeFile(path.join(from, "log.txt"), text)
+    await copyEvidence({}, from, to, [])
+    const outs = [redactor({})(text), await fs.readFile(path.join(to, "log.txt"), "utf8")]
+
+    for (const out of outs) for (const value of Object.values(planted)) expect(out).not.toContain(value)
+    expect(outs[0]).toBe("POST <redacted>/v1/messages key=<redacted> gemini <redacted>")
+  } finally {
+    for (const [name, value] of Object.entries(saved))
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+  }
 })

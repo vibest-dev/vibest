@@ -222,6 +222,7 @@ export class World {
         PI_CODING_AGENT_DIR: this.config.pi,
         CLAUDE_CONFIG_DIR: this.config.claude,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
+        GEMINI_API_KEY: process.env.GEMINI_API_KEY,
         GROK_DISABLE_AUTOUPDATER: "1",
         PATH: [path.dirname(binary), this.login.PATH].join(":"),
         TMPDIR: path.join(this.root, "tmp"),
