@@ -137,7 +137,6 @@ const checks: ReadonlyArray<Check> = [
           (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; why?: string }>)[0]
 
         const bRuns = async (bin: string | undefined) => {
-          await stopVibestd(s!.bEnv.VIBEST_HOME)
           const env = bin === undefined ? s!.bEnv : { ...s!.bEnv, PATH: `${path.dirname(bin)}:${s!.bEnv.PATH}` }
 
           const exports = Object.entries(env)
@@ -151,6 +150,7 @@ const checks: ReadonlyArray<Check> = [
               mode: 0o755,
             },
           )
+          await stopVibestd(s!.bEnv.VIBEST_HOME)
         }
 
         const shown = (advice: string) =>
