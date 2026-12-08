@@ -173,6 +173,13 @@ const integration = (ctx: Context, sessionId: string) =>
         }).pipe(Effect.ignore),
       )
 
+      const interrupt = Effect.gen(function* () {
+        const session = yield* Ref.get(current)
+
+        if (session === undefined) return
+        yield* Effect.tryPromise(() => ctx.session.interrupt({ sessionID: session })).pipe(Effect.ignore)
+      })
+
       const configuredModel = Effect.tryPromise(() =>
         ctx.model.default({ location: { directory: ctx.location.directory } }),
       ).pipe(
@@ -309,7 +316,11 @@ const integration = (ctx: Context, sessionId: string) =>
         (client) =>
           client["server.inbox"]
             ["inbox.subscribe"]()
-            .pipe(Effect.flatMap((stream) => Stream.runForEach(stream, () => takeNext))),
+            .pipe(
+              Effect.flatMap((stream) =>
+                Stream.runForEach(stream, (signal) => (signal.type === "interrupt" ? interrupt : takeNext)),
+              ),
+            ),
         { start: false },
       ).pipe(
         Effect.retry({

@@ -36,7 +36,7 @@ export const opencode: Harness.HarnessDefinition = {
   binary: "opencode",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interrupt: { keys: ["esc", "esc"] },
+  interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--prompt"],
   ready: "integration",
