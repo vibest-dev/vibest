@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -409,16 +408,8 @@ func classifyStopReply(err error, replyTimeout time.Duration) (string, *replaceF
 	return "The reply to Stop was lost or could not be read (" + tag + "); watching vibestd instead.", nil
 }
 
-func currentDirLossy() string {
-	cwd, err := syscall.Getwd()
-	if err != nil {
-		return "."
-	}
-	return lossyString([]byte(cwd))
-}
-
 func sendStopRequest(client *api.Client, oldInstance string, replyTimeout time.Duration) (string, *replaceFailed) {
-	stopClient := client.WithHeaders(api.CLIHeaders(currentDirLossy())).WithTimeout(replyTimeout)
+	stopClient := client.WithHeaders(api.CLIHeaders(nil)).WithTimeout(replyTimeout)
 	var reply api.DaemonStopResponse
 	err := stopClient.PostJSON(api.EndpointDaemonStop.Path, api.DaemonStopRequest{Instance: oldInstance}, &reply)
 	return classifyStopReply(err, replyTimeout)
@@ -465,7 +456,7 @@ const (
 
 func connectedCLIClient(home string) (*api.Client, error) {
 	socket := sock.SocketPathIn(home)
-	client := api.UnixWithHeaders(socket, api.CLIHeaders(currentDirLossy()))
+	client := api.UnixWithHeaders(socket, api.CLIHeaders(nil))
 	ping, err := client.Ping()
 	if err != nil {
 		return nil, errors.New(serverUnreachableForAgent(socket))

@@ -178,6 +178,11 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if notice, ok := update.UpdateNoticeMessage(Version, latest, ctx.SuppressUpdateNotice); ok {
 		ui.WriteStderr(notice)
 	}
+	var opened api.ProjectOpenResponse
+	if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: ctx.Here}, &opened); err != nil {
+		return entryOutcome{}, err
+	}
+	client = client.WithHeaders(api.CLIHeaders(&opened.ProjectId))
 	agentNamed := cmd.Agent != nil
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	onboarded := false
@@ -239,7 +244,6 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 
 func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, runtime string, harness *string, fresh, isMove bool, moveSessionID *string) (entryOutcome, error) {
 	request := api.SessionLaunchRequest{
-		ProjectId:      new(placed.ProjectId),
 		SessionId:      moveSessionID,
 		Fresh:          new(fresh),
 		Move:           optionalTrue(isMove),

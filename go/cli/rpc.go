@@ -51,6 +51,11 @@ func expectObject(value any) (any, bool) {
 	return value, ok
 }
 
+func expectPage(value any) (any, bool) {
+	_, ok := member(value, "data").([]any)
+	return value, ok
+}
+
 func expectArray(value any) (any, bool) {
 	_, ok := value.([]any)
 	return value, ok
