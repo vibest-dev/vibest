@@ -31,6 +31,7 @@ import {
   type BundleFailure,
   groupIssues,
   isClosedIssue,
+  ISSUES_NOT_LOADED,
   type IssueBoard,
   issueBoard,
   type IssueGroup,
@@ -44,7 +45,7 @@ import { chipButton, elsewhere, noProject, statusIcon } from "./panel-parts.ts"
 const TEXT_INDENT = ICON + INLINE_GAP
 
 const FAILURES: Readonly<Record<BundleFailure, string>> = {
-  load: "Couldn't load issues",
+  load: ISSUES_NOT_LOADED,
   reply: "Couldn't send the reply",
   dismiss: "Couldn't dismiss the item",
 }

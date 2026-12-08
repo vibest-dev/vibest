@@ -94,8 +94,7 @@ export default class VibestNewMenu extends View {
 
     this.handle.focus()
 
-    if (spaceMode) this.loadSpace(initial)
-    else this.load(initial)
+    this.load(initial)
   }
 
   menuProps(): NewMenuProps {
@@ -117,27 +116,6 @@ export default class VibestNewMenu extends View {
   }
 
   load(machine: string): void {
-    this.loadedMachine = machine
-    this.known = readAgentCache()[machine] ?? []
-    this.loading = false
-    this.error = ""
-
-    this.cx.spawn(async (task) => {
-      try {
-        const agents = await knownAgents({ on: machine === LOCAL ? null : machine })
-
-        if (this.loadedMachine !== machine) return
-
-        this.known = agents
-        writeAgentCache(machine, agents)
-        task.notify()
-      } catch {
-        return
-      }
-    })
-  }
-
-  loadSpace(machine: string): void {
     this.loadedMachine = machine
     this.known = readAgentCache()[machine] ?? []
     this.loading = this.known.length === 0

@@ -36,6 +36,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
+import { archiveFailure } from "./archive-failure.ts"
 import {
   type ConnectAttempts,
   type HerdrMachineRow,
@@ -184,7 +185,7 @@ export default class Projects extends View implements ProjectsUi {
             },
           })
         } else {
-          notify({ title: "Couldn't archive the project", level: "error" })
+          notify({ title: archiveFailure(member.machine), level: "error" })
         }
 
         break

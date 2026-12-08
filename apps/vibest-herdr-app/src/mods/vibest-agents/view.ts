@@ -33,7 +33,7 @@ const inspectorBody = (
 ): Element => {
   switch (ui.tab) {
     case "overview":
-      return overviewBody(t, shown, bundle)
+      return overviewBody(t, shown, member, bundle)
     case "agents":
       return agentsBody(t, shown, bundle, state, now, ui)
     case "issues":

@@ -7,6 +7,16 @@ export const LOCAL = "local"
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
+export const MODS_OUTDATED = "The vibest mods need updating to match vibest"
+
+export const REFUSED = "vibest refused the connection"
+
+const CANNOT_WATCH: ReadonlySet<string> = new Set([NOT_CONNECTED, MODS_OUTDATED, REFUSED])
+
+export const cannotWatch = (note: string): boolean => CANNOT_WATCH.has(note)
+
+export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" ? MODS_OUTDATED : REFUSED)
+
 export type Activity = ProjectActivity
 
 export interface VibestProject {

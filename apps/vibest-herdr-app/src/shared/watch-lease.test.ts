@@ -31,6 +31,12 @@ describe("watch lease", () => {
     expect(leaseRenewedSince(null, started, now)).toBe(false)
   })
 
+  it("is renewed every five seconds, so a holder that crashed is replaced within about fifteen", () => {
+    expect(LEASE_MS).toBe(5_000)
+    expect(leaseStep({ owner: "b", at: now - 12_000 }, "a", false, now)).toBe("wait")
+    expect(leaseStep({ owner: "b", at: now - 13_000 }, "a", false, now)).toBe("take")
+  })
+
   it("reads a stored lease, and nothing from an empty or partial one", () => {
     expect(parseLease(JSON.stringify({ owner: "a", at: 5 }))).toEqual({ owner: "a", at: 5 })
     expect(parseLease("")).toBeNull()

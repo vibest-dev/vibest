@@ -141,6 +141,9 @@ export const applyFrame = (state: WatchedState, frame: WatchFrame, now: number):
   return (frame.result ?? []).reduce((next, event) => applyEvent(next, event, now), state)
 }
 
+export const firstDelivery = (before: WatchedState, after: WatchedState): boolean =>
+  before.note !== "" && after.note === ""
+
 export interface Published {
   readonly view: string
   readonly harnesses: string

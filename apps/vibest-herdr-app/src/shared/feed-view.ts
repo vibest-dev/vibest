@@ -1,5 +1,5 @@
 import { TAB_PREFIX } from "./project-space.ts"
-import { markRead } from "./turn-replies.ts"
+import { liveSessionKeys, markRead } from "./turn-replies.ts"
 import { LOCAL } from "./vibest-model.ts"
 import { viewState } from "./view-state.ts"
 
@@ -24,21 +24,55 @@ export const tabSessionKey = (tab: string): string | null => {
 
 const FEED_READ = "vibest.feed-read"
 
-const readStore = (): Record<string, string[]> => {
+type ReadStore = Readonly<Record<string, readonly string[]>>
+
+const parseReadStore = (raw: string): ReadStore => {
   try {
-    return JSON.parse(localStorage.getItem(FEED_READ) ?? "{}")
+    return JSON.parse(raw)
   } catch {
     return {}
   }
 }
 
-export const readReplies = (key: string): string[] => readStore()[key] ?? []
+interface KnownReadStore {
+  readonly raw: string
+  readonly store: ReadStore
+}
 
-export const markRepliesRead = (key: string, ids: readonly string[]): string[] => {
+const readStore = ((): (() => ReadStore) => {
+  let known: KnownReadStore = { raw: "{}", store: {} }
+
+  return () => {
+    const raw = localStorage.getItem(FEED_READ) ?? "{}"
+
+    if (raw !== known.raw) known = { raw, store: parseReadStore(raw) }
+
+    return known.store
+  }
+})()
+
+export const readReplies = (key: string): readonly string[] => readStore()[key] ?? []
+
+export const markRepliesRead = (key: string, ids: readonly string[], loaded: readonly string[]): string[] => {
   const store = readStore()
-  const read = markRead(store[key] ?? [], ids)
+  const read = markRead(store[key] ?? [], ids, loaded)
 
   localStorage.setItem(FEED_READ, JSON.stringify({ ...store, [key]: read }))
 
   return read
+}
+
+export const pruneFeedSessions = (live: ReadonlySet<string>, loadedMachines: ReadonlySet<string>): void => {
+  const shown = viewState.feedSessions.get()
+  const stillShown = liveSessionKeys(shown, live, loadedMachines)
+
+  if (stillShown.length !== shown.length) viewState.feedSessions.set(stillShown)
+
+  const store = readStore()
+  const marked = Object.keys(store)
+  const stillMarked = liveSessionKeys(marked, live, loadedMachines)
+
+  if (stillMarked.length !== marked.length) {
+    localStorage.setItem(FEED_READ, JSON.stringify(Object.fromEntries(stillMarked.map((key) => [key, store[key]]))))
+  }
 }

@@ -3,7 +3,7 @@ import { type Color, div, type Element } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
-import { groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
+import { groupAgents, type MachineMember, type ProjectGroup } from "../../shared/project-groups.ts"
 import { type Selected, showSession } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -17,7 +17,15 @@ import {
   ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
-import { agentCards, type FocusItem, focusOf, type InspectorTab, type ProjectBundle } from "./panel-data.ts"
+import {
+  agentCards,
+  type FocusItem,
+  focusOf,
+  type InspectorTab,
+  overviewUnknown,
+  type ProjectBundle,
+} from "./panel-data.ts"
+import { paneText } from "./panel-parts.ts"
 
 const focusCard = (t: Theme, item: FocusItem, group: ProjectGroup | undefined, fallback: InspectorTab): Element =>
   card(t, v_flex().id(`focus-${item.id}`).flex_none(), "raised")
@@ -70,7 +78,16 @@ const workingRow = (t: Theme, item: FocusItem, group: ProjectGroup | undefined):
         ),
     )
 
-export const overviewBody = (t: Theme, shown: Selected | null, bundle: ProjectBundle | null): Element => {
+export const overviewBody = (
+  t: Theme,
+  shown: Selected | null,
+  member: MachineMember | null,
+  bundle: ProjectBundle | null,
+): Element => {
+  const unknown = overviewUnknown(member, bundle)
+
+  if (unknown !== "") return paneText(t, unknown)
+
   const group = shown?.group
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
@@ -91,7 +108,7 @@ export const overviewBody = (t: Theme, shown: Selected | null, bundle: ProjectBu
         .text_size(TEXT())
         .font_medium()
         .text_color(focus.needsYou.length > 0 ? t.foreground : t.muted)
-        .child(group ? focus.headline : "No vibest project selected."),
+        .child(focus.headline),
     )
     .when(focus.needsYou.length > 0, (el) =>
       el.child(focusSection(t, "Waiting for you", t.blocked, focus.needsYou, group, "issues")),

@@ -1,4 +1,4 @@
-export const LEASE_MS = 15_000
+export const LEASE_MS = 5_000
 
 const STALE_MS = 2.5 * LEASE_MS
 

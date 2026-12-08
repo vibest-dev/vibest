@@ -34,10 +34,72 @@ export const repliesPath = (sessionId: string, after: number): string =>
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
   replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)
 
-const READ_KEEP = 400
+export interface ReplyRun {
+  readonly sessionId: string
+  readonly run: number
+}
 
-export const markRead = (read: readonly string[], ids: readonly string[]): string[] =>
-  [...new Set([...read, ...ids])].slice(-READ_KEEP)
+export class FollowedReplies {
+  replies: readonly TurnReply[] = []
+  following: string | null = null
+  failed = false
+  seq = 0
+  run = 0
+
+  follow(sessionId: string | null): ReplyRun | null {
+    if (sessionId === this.following) return null
+
+    this.run += 1
+    this.following = sessionId
+    this.replies = []
+    this.failed = false
+    this.seq = 0
+
+    return sessionId === null ? null : { sessionId, run: this.run }
+  }
+
+  isLive(run: ReplyRun): boolean {
+    return run.run === this.run
+  }
+
+  take(run: ReplyRun, events: readonly StoredEvent[]): boolean {
+    if (!this.isLive(run)) return false
+
+    const found = events.flatMap((event): TurnReply[] => {
+      const reply = turnReplyOf(event)
+
+      return reply === null ? [] : [reply]
+    })
+
+    const changed = this.failed || found.length > 0
+
+    this.failed = false
+    this.seq = events.reduce((seq, event) => Math.max(seq, event.durable.seq), this.seq)
+    this.replies = found.reduce(addTurnReply, this.replies)
+
+    return changed
+  }
+
+  fail(run: ReplyRun): boolean {
+    if (!this.isLive(run) || this.failed) return false
+
+    this.failed = true
+
+    return true
+  }
+}
+
+export const markRead = (read: readonly string[], ids: readonly string[], loaded: readonly string[]): string[] => {
+  const marked = new Set([...read, ...ids])
+
+  return loaded.filter((id) => marked.has(id))
+}
+
+export const liveSessionKeys = (
+  keys: readonly string[],
+  live: ReadonlySet<string>,
+  loadedMachines: ReadonlySet<string>,
+): string[] => keys.filter((key) => live.has(key) || !loadedMachines.has(key.slice(0, key.lastIndexOf(":"))))
 
 export type FeedRow =
   | { readonly kind: "reply"; readonly reply: TurnReply; readonly read: boolean }

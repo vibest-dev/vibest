@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   addQuote,
+  composerEmpty,
   composerTall,
   inlineQuote,
   messageWithQuotes,
@@ -74,5 +75,15 @@ describe("composer", () => {
     expect(tokenSpacing("see this", 3, 3)).toEqual({ before: " ", after: "" })
     expect(tokenSpacing("seethis", 3, 3)).toEqual({ before: " ", after: " " })
     expect(tokenSpacing("see ", 4, 4)).toEqual({ before: "", after: " " })
+  })
+
+  it("is empty, so a draft that failed to send may come back, only with no text and no quote in it", () => {
+    expect(composerEmpty("", [])).toBe(true)
+    expect(composerEmpty(" \n", [])).toBe(true)
+  })
+
+  it("is not empty once the person typed or quoted something while the message was being sent", () => {
+    expect(composerEmpty("next", [])).toBe(false)
+    expect(composerEmpty("", ["quoted"])).toBe(false)
   })
 })

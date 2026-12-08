@@ -7,7 +7,7 @@ import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP_TIGHT, RADIUS, TAG_HEIGHT, TAG_INSET_X } from "../../shared/tokens.ts"
 import type { VibestIssueStatus } from "../../shared/vibest-source.ts"
-import { issueTone } from "./panel-data.ts"
+import { issueTone, NO_PROJECT, NOT_ON_THIS_MACHINE } from "./panel-data.ts"
 
 const CHIP_LABEL_WIDTH = 140
 
@@ -52,7 +52,6 @@ export const chipButton = (
 export const paneText = (t: Theme, text: string): Element =>
   div().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(TEXT()).text_color(t.muted).child(text)
 
-export const noProject = (t: Theme): Element => paneText(t, "No vibest project selected.")
+export const noProject = (t: Theme): Element => paneText(t, NO_PROJECT)
 
-export const elsewhere = (t: Theme): Element =>
-  paneText(t, "Issues, attention and notes are not available for a project on another machine.")
+export const elsewhere = (t: Theme): Element => paneText(t, NOT_ON_THIS_MACHINE)

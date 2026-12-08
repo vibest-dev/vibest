@@ -99,6 +99,15 @@ that value. It carries projects, sessions and machines, including other machines
 mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
+The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first snapshot arrives, so a
+view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
+within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
+`@vibest/schema/version`, a constant-only module, the one value import from vibest's packages), never the one in
+`vibestd.pid`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
+running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
+answer is never shown. A machine whose harness list could not be read is asked again after 30 seconds, unless the
+stream reconnected or the owner stopped first.
+
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.info`) from vibestd's interface server, naming the project by its directory, when the shown project changes,
 its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go

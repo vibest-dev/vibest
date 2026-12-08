@@ -4,6 +4,7 @@ import { checking, home, panes } from "herdr"
 
 import {
   addQuote,
+  composerEmpty,
   composerTall,
   inlineQuote,
   messageWithQuotes,
@@ -16,7 +17,7 @@ import { markRepliesRead, readReplies, sessionKey } from "../../shared/feed-view
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
-import { focusedProjectTarget } from "../../shared/project-tabs-store.ts"
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { TurnReply } from "../../shared/turn-replies.ts"
 import { LOCAL, type VibestSession } from "../../shared/vibest-model.ts"
@@ -74,7 +75,7 @@ export default class Feed extends View implements FeedUi {
   session(): VibestSession | null {
     const state = this.feed.state
 
-    return focusedProjectTarget(projectGroups(state), state.sessions, panes())?.session ?? null
+    return focusedVibestSession(projectGroups(state), state.sessions, panes())?.session ?? null
   }
 
   followInput(): boolean {
@@ -100,7 +101,13 @@ export default class Feed extends View implements FeedUi {
 
     if (session !== null) {
       this.readKey = sessionKey(session)
-      this.read = new Set(markRepliesRead(this.readKey, ids))
+      this.read = new Set(
+        markRepliesRead(
+          this.readKey,
+          ids,
+          this.replies.replies.map((reply) => reply.id),
+        ),
+      )
     }
 
     for (const id of ids) this.open.delete(id)
@@ -178,27 +185,40 @@ export default class Feed extends View implements FeedUi {
 
   send(cx: Context): void {
     const session = this.session()
-    const message = messageWithQuotes(this.quotes, sentText(this.input.content(), this.carried))
+    const draft = { content: this.input.content(), quotes: this.quotes, carried: this.carried }
+    const message = messageWithQuotes(draft.quotes, sentText(draft.content, draft.carried))
 
     if (session === null || message === "" || this.sending) return
 
     this.sending = true
     this.note = ""
+    this.quotes = []
+    this.carried = {}
     cx.notify()
 
-    this.cx.spawn(async (task) => {
-      try {
-        await sendMessage(session.id, message, session.machine)
-        this.input.set_value("")
-        this.quotes = []
-        this.carried = {}
-        this.followInput()
-      } catch {
-        this.note = "Couldn't send the message"
-      }
+    this.cx.timer.after(0, (cleared) => {
+      this.input.set_value("")
+      this.followInput()
+      cleared.notify()
 
-      this.sending = false
-      task.notify()
+      cleared.spawn(async (task) => {
+        const sent = await sendMessage(session.id, message, session.machine).then(
+          () => true,
+          () => false,
+        )
+
+        if (!sent) this.note = "Couldn't send the message"
+
+        if (!sent && composerEmpty(this.input.value(), this.quotes)) {
+          this.input.set_value(draft.content)
+          this.quotes = draft.quotes
+          this.carried = { ...this.carried, ...draft.carried }
+          this.followInput()
+        }
+
+        this.sending = false
+        task.notify()
+      })
     })
   }
 
@@ -221,6 +241,7 @@ export default class Feed extends View implements FeedUi {
         home: home(),
         head: findNode(liveLayout(), "terminals")?.content?.pane?.header?.height ?? 0,
         replies: this.replies.replies,
+        repliesFailed: this.replies.failed,
         read: this.readOf(session === null ? null : sessionKey(session)),
         open: this.open,
         openRuns: this.openRuns,

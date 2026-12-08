@@ -6,17 +6,40 @@ import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
 import type { ProjectInfoResult } from "@vibest/schema/project"
 import type { HarnessInfo } from "@vibest/schema/session"
+import { PROTOCOL } from "@vibest/schema/version"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
-import { harnessesListed, harnessListFailed, listingHarnesses, unlistedMachines } from "./harness-list.ts"
+import {
+  HARNESS_RETRY_MS,
+  harnessesListed,
+  harnessListFailed,
+  harnessListRetried,
+  listingHarnesses,
+  unlistedMachines,
+} from "./harness-list.ts"
 import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
-import { addTurnReply, repliesPath, type TurnReply, turnReplyOf } from "./turn-replies.ts"
-import { type HarnessList, LOCAL, NOT_CONNECTED, type VibestState, type WatchedState } from "./vibest-model.ts"
+import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
+import {
+  type HarnessList,
+  LOCAL,
+  NOT_CONNECTED,
+  refusalNote,
+  type VibestState,
+  type WatchedState,
+} from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { applyFrame, harnessListsOf, NOTHING_PUBLISHED, published, RECONNECTING, viewOf } from "./watch-state.ts"
+import {
+  applyFrame,
+  firstDelivery,
+  harnessListsOf,
+  NOTHING_PUBLISHED,
+  published,
+  RECONNECTING,
+  viewOf,
+} from "./watch-state.ts"
 
 const RETRY_MS = 3000
 
@@ -24,7 +47,6 @@ interface Daemon {
   readonly url: string
   readonly port: number
   readonly token: string
-  readonly protocol: number
 }
 
 interface FeedConfig {
@@ -46,7 +68,7 @@ const daemon = async (): Promise<Daemon | null> => {
 
 const auth = (d: Daemon) => ({
   "vibest-token": d.token,
-  "vibest-protocol": String(d.protocol),
+  "vibest-protocol": String(PROTOCOL),
 })
 
 interface SeenParams {
@@ -267,6 +289,9 @@ export class VibestFeed {
   state: WatchedState = sharedWatched()
   written = NOTHING_PUBLISHED
   run = 0
+  stream = 0
+
+  constructor(readonly delivered: () => void) {}
 
   start(cx: AsyncContext): void {
     this.run += 1
@@ -293,6 +318,7 @@ export class VibestFeed {
     if (run !== this.run) return
 
     const next = published(state)
+    const first = firstDelivery(this.state, state)
 
     if (next.view !== this.written.view) setShared(STATE, next.view)
 
@@ -300,6 +326,9 @@ export class VibestFeed {
 
     this.state = state
     this.written = next
+
+    if (first) this.delivered()
+
     cx.notify()
   }
 
@@ -310,16 +339,25 @@ export class VibestFeed {
 
     this.set(cx, machines.reduce(listingHarnesses, this.state), run)
 
+    const stream = this.stream
+
     for (const machine of machines) {
       cx.spawn(async (task) => {
-        const listed = await harnessInfos(machine).then(
-          (infos) => (state: WatchedState) => harnessesListed(state, machine, infos),
-          () => (state: WatchedState) => harnessListFailed(state, machine),
-        )
+        const infos = await harnessInfos(machine).catch((): null => null)
 
-        this.set(task, listed(this.state), run)
+        if (infos !== null) return this.set(task, harnessesListed(this.state, machine, infos), run)
+
+        this.set(task, harnessListFailed(this.state, machine), run)
+        task.timer.after(HARNESS_RETRY_MS, (again) => this.retryHarnesses(again, run, stream, machine))
       })
     }
+  }
+
+  retryHarnesses(cx: AsyncContext, run: number, stream: number, machine: string): void {
+    if (run !== this.run || stream !== this.stream) return
+
+    this.set(cx, harnessListRetried(this.state, machine), run)
+    this.listHarnesses(cx, run)
   }
 
   async watch(cx: AsyncContext, run: number): Promise<void> {
@@ -331,6 +369,8 @@ export class VibestFeed {
     const sse = new SseResponse()
     const headers = Object.entries(auth(d)).map(([k, v]) => `${k}: ${v}\r\n`)
 
+    this.stream += 1
+
     await socket.write(`GET /api/watch HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`)
 
     try {
@@ -340,9 +380,9 @@ export class VibestFeed {
         if (run !== this.run) return
 
         if (bytes === null) {
-          if (sse.status !== 200) throw new Error(sse.refusal())
+          const note = sse.status === 200 ? RECONNECTING : refusalNote(sse.refusalTag())
 
-          return this.set(cx, { ...this.state, note: RECONNECTING }, run)
+          return this.set(cx, { ...this.state, note }, run)
         }
 
         const frames = sse.push(bytes)
@@ -366,7 +406,7 @@ export class VibestFeed {
 
 export class WatchOwner {
   id = `${Date.now()}-${Math.random()}`
-  feed = new VibestFeed()
+  feed = new VibestFeed(() => this.renew())
   seen = new SharedVibestState()
   owning = false
 
@@ -385,6 +425,10 @@ export class WatchOwner {
     this.owning = false
     this.feed.stop()
     setShared(LEASE, "")
+  }
+
+  renew(): void {
+    if (this.owning) setShared(LEASE, JSON.stringify({ owner: this.id, at: Date.now() }))
   }
 
   step(cx: AsyncContext): void {
@@ -406,37 +450,43 @@ export class WatchOwner {
 }
 
 export class TurnReplies {
-  replies: readonly TurnReply[] = []
-  following: string | null = null
-  seq = 0
+  followed = new FollowedReplies()
 
-  follow(sessionId: string | null, cx: AsyncContext): void {
-    if (sessionId === this.following) return
-
-    this.following = sessionId
-    this.replies = []
-    this.seq = 0
-
-    if (sessionId !== null) this.start(sessionId, cx)
+  get replies(): readonly TurnReply[] {
+    return this.followed.replies
   }
 
-  start(sessionId: string, cx: AsyncContext): void {
-    cx.spawn(async (task) => {
-      await this.read(sessionId, task).catch((): undefined => undefined)
+  get failed(): boolean {
+    return this.followed.failed
+  }
 
-      if (this.following === sessionId) task.timer.after(RETRY_MS, (again) => this.start(sessionId, again))
+  follow(sessionId: string | null, cx: AsyncContext): void {
+    const run = this.followed.follow(sessionId)
+
+    if (run !== null) this.start(run, cx)
+  }
+
+  start(run: ReplyRun, cx: AsyncContext): void {
+    if (!this.followed.isLive(run)) return
+
+    cx.spawn(async (task) => {
+      const answered = await this.read(run, task).catch(() => false)
+
+      if (!answered && this.followed.fail(run)) task.notify()
+
+      task.timer.after(RETRY_MS, (again) => this.start(run, again))
     })
   }
 
-  async read(sessionId: string, cx: AsyncContext): Promise<void> {
+  async read(run: ReplyRun, cx: AsyncContext): Promise<boolean> {
     const d = await daemon()
 
-    if (!d) return
+    if (!d) return false
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()
     const headers = Object.entries(auth(d)).map(([k, v]) => `${k}: ${v}\r\n`)
-    const path = repliesPath(sessionId, this.seq)
+    const path = repliesPath(run.sessionId, this.followed.seq)
 
     await socket.write(`GET ${path} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`)
 
@@ -444,22 +494,11 @@ export class TurnReplies {
       for (;;) {
         const bytes = await socket.read()
 
-        if (bytes === null || this.following !== sessionId) return
+        if (bytes === null || !this.followed.isLive(run)) return sse.status === 200
 
         const events = sse.messages(bytes).map((body): StoredEvent => JSON.parse(body))
 
-        const found = events.flatMap((event): TurnReply[] => {
-          const reply = turnReplyOf(event)
-
-          return reply === null ? [] : [reply]
-        })
-
-        this.seq = events.reduce((seq, event) => Math.max(seq, event.durable.seq), this.seq)
-
-        if (found.length > 0) {
-          this.replies = found.reduce(addTurnReply, this.replies)
-          cx.notify()
-        }
+        if (sse.status === 200 && this.followed.take(run, events)) cx.notify()
       }
     } finally {
       socket.close()

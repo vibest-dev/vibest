@@ -11,8 +11,6 @@ export interface FocusedVibestSession {
   readonly session: VibestSession
 }
 
-export type FocusedProjectTarget = FocusedVibestSession
-
 export const resolveActiveFocus = (
   focus: FocusInfo | null,
   allSpaces: readonly Pick<SpaceInfo, "id" | "active">[],

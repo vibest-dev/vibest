@@ -41,6 +41,9 @@ export const addQuote = (quotes: readonly string[], quoted: string): string[] =>
 export const messageWithQuotes = (quotes: readonly string[], text: string): string =>
   [...quotes.map(quoteBlock), text.trim()].filter((part) => part !== "").join("\n\n")
 
+export const composerEmpty = (typed: string, quotes: readonly string[]): boolean =>
+  typed.trim() === "" && quotes.length === 0
+
 const LABEL_LENGTH = 40
 
 export interface InlineQuote {

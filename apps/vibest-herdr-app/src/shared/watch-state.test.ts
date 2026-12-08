@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest"
 
 import { harnessesListed, listingHarnesses } from "./harness-list.ts"
 import { LOCAL, type WatchedState } from "./vibest-model.ts"
-import { applyFrame, emptyState, harnessListsOf, published, viewOf, type WatchFrame } from "./watch-state.ts"
+import {
+  applyFrame,
+  emptyState,
+  firstDelivery,
+  harnessListsOf,
+  published,
+  viewOf,
+  type WatchFrame,
+} from "./watch-state.ts"
 
 const wire = (text: string): WatchFrame => JSON.parse(text)
 
@@ -148,5 +156,14 @@ describe("applyFrame", () => {
     expect({ ...viewOf(view, "x"), harnesses: harnessListsOf(harnesses) }).toEqual(state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])
+  })
+
+  it("knows the first snapshot of a connection from every later change", () => {
+    const connecting = emptyState("Connecting…")
+
+    expect(firstDelivery(connecting, snap)).toBe(true)
+    expect(firstDelivery(snap, snap)).toBe(false)
+    expect(firstDelivery(connecting, connecting)).toBe(false)
+    expect(firstDelivery(snap, { ...snap, note: "Reconnecting to vibest…" })).toBe(false)
   })
 })

@@ -55,6 +55,24 @@ export const mayRead = (
 ): boolean =>
   state.note === "" && leaseRenewedSince(lease, since, now) && member.machine === LOCAL && isListed(state, member)
 
+export const NO_PROJECT = "No vibest project selected."
+
+export const NOT_ON_THIS_MACHINE = "Issues, attention and notes are not available for a project on another machine."
+
+export const LOADING = "Loading…"
+
+export const ISSUES_NOT_LOADED = "Couldn't load issues"
+
+export const overviewUnknown = (member: MachineMember | null, bundle: ProjectBundle | null): string => {
+  if (member === null) return NO_PROJECT
+
+  if (member.machine !== LOCAL) return NOT_ON_THIS_MACHINE
+
+  if (bundle?.failure === "load") return ISSUES_NOT_LOADED
+
+  return bundle === null || bundle.loadedAt === 0 ? LOADING : ""
+}
+
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,
   selectedSession: VibestSession | null,

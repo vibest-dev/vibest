@@ -1,10 +1,10 @@
 import type { HarnessInfo } from "@vibest/schema/session"
 
 import {
+  cannotWatch,
   type HarnessAvailability,
   type HarnessList,
   LOCAL,
-  NOT_CONNECTED,
   type VibestHarness,
   type VibestState,
   type WatchedState,
@@ -47,6 +47,11 @@ export const harnessListFailed = (state: WatchedState, machine: string): Watched
     ? withList(state, { machine, progress: "failed", harnesses: [] })
     : state
 
+export const HARNESS_RETRY_MS = 30_000
+
+export const harnessListRetried = (state: WatchedState, machine: string): WatchedState =>
+  listOn(state, machine)?.progress === "failed" ? withoutHarnessList(state, machine) : state
+
 export const harnessChanged = (state: WatchedState, machine: string, info: HarnessInfo): WatchedState => {
   const list = listOn(state, machine)
 
@@ -78,7 +83,7 @@ export const harnessView = (state: VibestState, lists: readonly HarnessList[], m
   if (list?.progress === "listed") return { harnesses: list.harnesses, loading: false, failed: false }
 
   const failed =
-    list?.progress === "failed" || (list === undefined && (state.note === NOT_CONNECTED || !reachable(state, machine)))
+    list?.progress === "failed" || (list === undefined && (cannotWatch(state.note) || !reachable(state, machine)))
 
   return { harnesses: [], loading: !failed, failed }
 }

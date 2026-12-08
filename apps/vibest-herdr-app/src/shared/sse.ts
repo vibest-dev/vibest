@@ -91,13 +91,11 @@ export class SseResponse {
     return this.blocks(bytes).flatMap((block) => (block.event === "message" ? [block.body] : []))
   }
 
-  refusal(): string {
-    const body = text(this.pending)
-
+  refusalTag(): string {
     try {
-      return JSON.parse(body).message ?? `vibestd answered ${this.status}`
+      return String(JSON.parse(text(this.pending))._tag ?? "")
     } catch {
-      return `vibestd answered ${this.status}`
+      return ""
     }
   }
 }

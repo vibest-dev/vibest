@@ -1,4 +1,3 @@
-import { h_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
@@ -10,7 +9,7 @@ import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import {
   activeFocus,
-  focusedProjectTarget,
+  focusedVibestSession,
   readProjectTabs,
   recordActivatedProjectTab,
   removeProjectTab,
@@ -72,23 +71,6 @@ export const statusText = (t: Theme, status: string): Element | null => {
 }
 
 export const statusLabel = (status: string): string => labelOf(status) ?? "Idle"
-
-export const statusMark = (t: Theme, status: string, lastActive: number | null, now: number): Element => {
-  const label = labelOf(status)
-
-  if (label === null) return div().text_size(SMALL()).text_color(t.dim).child(relativeTime(lastActive, now))
-
-  const color = t[status] ?? t.foreground
-
-  return h_flex()
-    .gap(8)
-    .items_center()
-    .text_size(SMALL())
-    .font_medium()
-    .text_color(color)
-    .when(status !== "working", (el) => el.child(div().size(8).flex_none().rounded_full().bg(color)))
-    .child(label)
-}
 
 const RECENT_KEEP = 8
 const FOCUS_TRIES = 30
@@ -568,7 +550,7 @@ const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly Vi
   if (viewMode() === "space") return null
 
   const tabs = readProjectTabs()
-  const target = focusedProjectTarget(groups, sessions, panes())
+  const target = focusedVibestSession(groups, sessions, panes())
 
   if (target !== null) return target.group.key
 
@@ -655,7 +637,7 @@ export const closeActiveTab = (
   }
 
   const tabs = readProjectTabs()
-  const target = focusedProjectTarget(groups, sessions, panes())
+  const target = focusedVibestSession(groups, sessions, panes())
 
   if (target !== null) {
     const entry = sessionTabEntryFrom(target.session)

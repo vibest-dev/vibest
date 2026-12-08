@@ -57,6 +57,7 @@ export interface FeedState {
   readonly home: string
   readonly head: number
   readonly replies: readonly TurnReply[]
+  readonly repliesFailed: boolean
   readonly read: ReadonlySet<string>
   readonly open: ReadonlySet<string>
   readonly openRuns: ReadonlySet<string>
@@ -366,7 +367,9 @@ export const feedView = (t: Theme, state: FeedState, ui: FeedUi): Element => {
         .gap(CARD_STACK_GAP)
         .overflow_y_scrollbar()
         .when(!state.here, (el) => el.child(note(t, "Replies show here for conversations on this machine.")))
-        .when(state.here && state.replies.length === 0, (el) => el.child(note(t, "No replies yet.")))
+        .when(state.here && state.replies.length === 0, (el) =>
+          el.child(note(t, state.repliesFailed ? "Couldn't load replies" : "No replies yet.")),
+        )
         .when(searching && items.length === 0, (el) => el.child(note(t, "No replies match.")))
         .children(items.map((item) => row(t, item, cards, ui)))
         .when(!searching && unread.length > 1, (el) =>

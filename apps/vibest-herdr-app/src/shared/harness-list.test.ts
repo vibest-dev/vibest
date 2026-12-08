@@ -5,12 +5,13 @@ import {
   harnessChanged,
   harnessesListed,
   harnessListFailed,
+  harnessListRetried,
   harnessProblem,
   harnessView,
   listingHarnesses,
   unlistedMachines,
 } from "./harness-list.ts"
-import { LOCAL, NOT_CONNECTED, type WatchedState } from "./vibest-model.ts"
+import { LOCAL, MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "./vibest-model.ts"
 import { emptyState } from "./watch-state.ts"
 
 const info = (id: string, status: HarnessInfo["status"]): HarnessInfo => ({
@@ -39,12 +40,27 @@ describe("harness lists", () => {
     expect(unlistedMachines({ ...connected, note: "Connecting…" })).toEqual([])
   })
 
-  it("does not ask again for a machine that is being listed, is listed, or failed", () => {
+  it("does not ask again for a machine that is being listed, is listed, or has just failed", () => {
     const asked = listingHarnesses(connected, LOCAL)
 
     expect(unlistedMachines(asked)).toEqual(["mini"])
     expect(unlistedMachines(harnessesListed(asked, LOCAL, []))).toEqual(["mini"])
     expect(unlistedMachines(harnessListFailed(asked, LOCAL))).toEqual(["mini"])
+  })
+
+  it("asks again for a machine whose list failed once its retry is due", () => {
+    const failed = harnessListFailed(listingHarnesses(connected, LOCAL), LOCAL)
+
+    expect(unlistedMachines(harnessListRetried(failed, LOCAL))).toEqual([LOCAL, "mini"])
+  })
+
+  it("leaves a list alone when a retry comes due after it was asked for again or arrived", () => {
+    const asked = listingHarnesses(connected, LOCAL)
+    const listed = harnessesListed(asked, LOCAL, [info("pi", AVAILABLE)])
+
+    expect(harnessListRetried(asked, LOCAL)).toBe(asked)
+    expect(harnessListRetried(listed, LOCAL)).toBe(listed)
+    expect(harnessListRetried(connected, LOCAL)).toBe(connected)
   })
 
   it("keeps only each harness's id and whether it can start, never the daemon's message", () => {
@@ -117,6 +133,8 @@ describe("harness lists", () => {
 
   it("shows a failure instead of loading forever when vibest or the machine cannot be reached", () => {
     expect(view({ ...connected, note: NOT_CONNECTED }, LOCAL).failed).toBe(true)
+    expect(view({ ...connected, note: MODS_OUTDATED }, LOCAL).failed).toBe(true)
+    expect(view({ ...connected, note: REFUSED }, LOCAL).failed).toBe(true)
     expect(view(connected, "devbox").failed).toBe(true)
     expect(view(connected, "unknown").failed).toBe(true)
     expect(view(connected, "mini").loading).toBe(true)

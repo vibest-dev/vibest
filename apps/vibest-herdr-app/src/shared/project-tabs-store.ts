@@ -1,7 +1,7 @@
 import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
+import { pruneFeedSessions, sessionKey } from "./feed-view.ts"
 import {
-  type FocusedProjectTarget,
   type FocusedVibestSession,
   type FocusInfo,
   resolveActiveFocus,
@@ -108,7 +108,7 @@ export const removeProjectTab = (projectKey: string, key: string): CloseProjectT
   return result
 }
 
-export type { FocusedProjectTarget, FocusedVibestSession, FocusInfo }
+export type { FocusedVibestSession, FocusInfo }
 
 export const activeFocus = (): FocusInfo | null => resolveActiveFocus(focused(), spaces())
 
@@ -117,12 +117,6 @@ export const focusedVibestSession = (
   sessions: readonly VibestSession[],
   allPanes: readonly PaneInfo[],
 ): FocusedVibestSession | null => resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
-
-export const focusedProjectTarget = (
-  groups: readonly ProjectGroup[],
-  sessions: readonly VibestSession[],
-  allPanes: readonly PaneInfo[],
-): FocusedProjectTarget | null => focusedVibestSession(groups, sessions, allPanes)
 
 export interface SyncProjectTabsInput {
   readonly groups: readonly ProjectGroup[]
@@ -135,7 +129,7 @@ export interface SyncProjectTabsInput {
 
 export interface SyncedProjectTabs {
   readonly tabs: ProjectTabsState
-  readonly focused: FocusedProjectTarget | null
+  readonly focused: FocusedVibestSession | null
 }
 
 const sameSync = (a: SyncState, b: SyncState): boolean =>
@@ -173,9 +167,11 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
 
   let next = pruneProjectTabs(before, { sessions: liveSessions, loadedSessionMachines })
 
+  pruneFeedSessions(new Set(input.sessions.map(sessionKey)), loadedSessionMachines)
+
   const syncBefore = readSyncState()
   let syncNext = syncBefore
-  const liveFocus = focusedProjectTarget(input.groups, input.sessions, input.panes)
+  const liveFocus = focusedVibestSession(input.groups, input.sessions, input.panes)
 
   const ownedFocus = liveFocus !== null && liveFocus.session.parentId !== null
 

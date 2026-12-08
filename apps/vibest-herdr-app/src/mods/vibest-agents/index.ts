@@ -5,7 +5,7 @@ import { checking, nextCommand, panes } from "herdr"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
-import { focusedProjectTarget } from "../../shared/project-tabs-store.ts"
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
@@ -227,7 +227,7 @@ export default class Agents extends View {
     const state = this.feed.state
     const groups = projectGroups(state)
     const chosen = shownGroup(groups, selected(groups))
-    const focusedTarget = checking() ? null : focusedProjectTarget(groups, state.sessions, panes())
+    const focusedTarget = checking() ? null : focusedVibestSession(groups, state.sessions, panes())
     const fallbackMachine = focusedTarget ? focusedTarget.session.machine : null
 
     const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallbackMachine)

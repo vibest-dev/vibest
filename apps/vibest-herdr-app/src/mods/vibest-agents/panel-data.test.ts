@@ -3,7 +3,7 @@ import { Issue } from "@vibest/schema/issue"
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
+import { MODS_OUTDATED, REFUSED, type VibestMachine, type VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { emptyState } from "../../shared/watch-state.ts"
 import {
@@ -19,6 +19,7 @@ import {
   failedBundle,
   loadedBundle,
   mayRead,
+  overviewUnknown,
   type ProjectBundle,
 } from "./panel-data.ts"
 
@@ -150,6 +151,8 @@ describe("panel-data", () => {
 
     expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now - 1, now)).toBe(false)
     expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...cached, note: MODS_OUTDATED }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...cached, note: REFUSED }, lease, local!, now - 1, now)).toBe(false)
     expect(mayRead(cached, null, local!, now - 1, now)).toBe(false)
     expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now - 1, now)).toBe(false)
     expect(mayRead(cached, { owner: "a", at: now - 5_000 }, local!, now - 1_000, now)).toBe(false)
@@ -205,6 +208,45 @@ describe("reloading a project's issues", () => {
     notes: null,
     loadedAt: 0,
   }
+
+  const [here, elsewhere] = group.members
+
+  it("says nothing about what needs the person until the shown project's issues have loaded", () => {
+    expect(overviewUnknown(here!, null)).toBe("Loading…")
+    expect(overviewUnknown(here!, empty)).toBe("Loading…")
+  })
+
+  it("lets the overview speak once the shown project's issues are loaded", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+
+    expect(overviewUnknown(here!, shown)).toBe("")
+    expect(overviewUnknown(here!, { ...shown, loading: true })).toBe("")
+  })
+
+  it("says the issues could not be loaded instead of claiming nothing needs the person", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+
+    expect(overviewUnknown(here!, failedBundle(empty, "load"))).toBe("Couldn't load issues")
+    expect(overviewUnknown(here!, failedBundle(shown, "load"))).toBe("Couldn't load issues")
+  })
+
+  it("keeps the overview when only a reply or a Dismiss failed", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
+
+    expect(overviewUnknown(here!, failedBundle(shown, "reply"))).toBe("")
+    expect(overviewUnknown(here!, failedBundle(shown, "dismiss"))).toBe("")
+  })
+
+  it("says a project on another machine has no overview here, loaded or not", () => {
+    const said = "Issues, attention and notes are not available for a project on another machine."
+
+    expect(overviewUnknown(elsewhere!, null)).toBe(said)
+    expect(overviewUnknown(elsewhere!, empty)).toBe(said)
+  })
+
+  it("says no project is selected when none is", () => {
+    expect(overviewUnknown(null, null)).toBe("No vibest project selected.")
+  })
 
   it("keeps the shown attention when a reply fails, and says why", () => {
     const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
