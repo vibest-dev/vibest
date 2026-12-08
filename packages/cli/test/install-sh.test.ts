@@ -26,7 +26,7 @@ const publishSums = (release: string) =>
       .join(""),
   )
 
-it("install.sh keeps the new version, the one before it, and a version directory a running process uses", () => {
+const installWithOldVersions = (psFails: boolean) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
   const share = path.join(root, "share")
   const releaseArchiveReporting999 = path.join(root, "pkg")
@@ -45,21 +45,34 @@ it("install.sh keeps the new version, the one before it, and a version directory
   ])
   publishSums(release)
 
-  for (const v of ["1.0.0", "2.0.0", "3.0.0"]) fs.mkdirSync(path.join(share, "versions", v, "bin"), { recursive: true })
+  const versions = path.join(share, "versions")
+  const live = `.download.${process.pid}-a1`
+
+  for (const v of ["0.9.0", "1.0.0", "2.0.0", "3.0.0", live, ".download.999999999-a1", ".download.Ab3xYz"])
+    fs.mkdirSync(path.join(versions, v, "bin"), { recursive: true })
   fs.writeFileSync(path.join(share, "current"), "3.0.0\n")
+  const fakePs = path.join(root, "fake-ps")
+  fs.mkdirSync(fakePs)
+  fs.writeFileSync(path.join(fakePs, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 })
 
   const pluginDirUser = childProcess.spawn(
     "sh",
-    ["-c", "sleep 30; :", path.join(share, "versions", "1.0.0", "harnesses", "claude")],
-    {
-      stdio: "ignore",
-    },
+    ["-c", "sleep 30; :", path.join(versions, "1.0.0", "harnesses", "claude")],
+    { stdio: "ignore" },
   )
+
+  const agentBin = path.join(versions, "0.9.0", "bin")
+
+  const agent = childProcess.spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    stdio: "ignore",
+    env: { ...process.env, VIBEST_CLI: path.join(agentBin, "vibest"), PATH: `${agentBin}:${process.env.PATH}` },
+  })
 
   try {
     const out = childProcess.spawnSync("sh", [script], {
       env: {
         ...process.env,
+        PATH: psFails ? `${fakePs}:${process.env.PATH}` : process.env.PATH,
         VIBEST_DOWNLOAD_URL: `file://${release}`,
         VIBEST_INSTALL: share,
         VIBEST_BIN: path.join(root, "bin"),
@@ -68,11 +81,28 @@ it("install.sh keeps the new version, the one before it, and a version directory
     })
 
     assert.strictEqual(out.status, 0, out.stderr)
-    assert.deepStrictEqual(fs.readdirSync(path.join(share, "versions")).sort(), ["1.0.0", "3.0.0", "9.9.9"])
+
+    return { left: fs.readdirSync(versions).sort(), live }
   } finally {
     pluginDirUser.kill()
+    agent.kill()
     fs.rmSync(root, { recursive: true, force: true })
   }
+}
+
+it("install.sh keeps the new version, the one before it, any version a running process uses in its arguments or its environment, and download folders it cannot attribute to a dead process", () => {
+  const { left, live } = installWithOldVersions(false)
+
+  assert.deepStrictEqual(left, [".download.Ab3xYz", live, "0.9.0", "1.0.0", "3.0.0", "9.9.9"].sort())
+})
+
+it("install.sh removes nothing when it cannot list the running processes", () => {
+  const { left, live } = installWithOldVersions(true)
+
+  assert.deepStrictEqual(
+    left,
+    [".download.999999999-a1", ".download.Ab3xYz", live, "0.9.0", "1.0.0", "2.0.0", "3.0.0", "9.9.9"].sort(),
+  )
 })
 
 const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>) => {

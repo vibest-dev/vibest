@@ -89,7 +89,7 @@ if [ -z "$expected" ]; then
 fi
 
 mkdir -p "$share/versions" "$bin"
-work=$(mktemp -d "$share/versions/.download.XXXXXX")
+work=$(mktemp -d "$share/versions/.download.$-XXXXXX")
 trap 'rm -rf "$work"; rm -f "$bin/.vibest.new"' EXIT
 curl -fsSL "$url/$archive" -o "$work/$archive"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -144,16 +144,30 @@ if [ "$("$bin/vibest" --version 2>/dev/null)" != "vibest v$version" ]; then
   exit 1
 fi
 
-# Keep this version, the one installed before it, and any a running process still uses: vibestd runs its bin/vibest, and
-# each agent loaded its harness plugin from there (a deleted --plugin-dir unloads Claude's hooks).
+# Keep this version, the one installed before it, and any a running process can still execute: vibestd runs its
+# bin/vibest, and each agent reaches its version through its environment (VIBEST_CLI, and that bin first on PATH) and
+# loaded its harness plugin from there (a deleted --plugin-dir unloads Claude's hooks). ps axeww lists each process's
+# arguments and environment, unabridged; when it cannot be read, nothing is removed. A download folder is removed only
+# when the process its name holds is gone. vibest update follows the same rule (go/update/prune.go).
 # ponytail: processes of this machine only; agents on a remote machine are not seen.
-running=$(ps -A -o args= 2>/dev/null || true)
-for old in "$share/versions"/*; do
-  name=$(basename "$old")
-  [ "$name" = "$version" ] || [ "$name" = "$previous" ] && continue
-  case "$running" in *"$old/"*) continue ;; esac
-  rm -rf "$old" || true
-done
+if running=$(ps axeww -o command= 2>/dev/null) && [ -n "$running" ]; then
+  for old in "$share/versions"/* "$share/versions"/.download.*; do
+    name=$(basename "$old")
+    case "$name" in
+      .download.*)
+        pid=${name#.download.}
+        case "$pid" in *-*) pid=${pid%%-*} ;; *) continue ;; esac
+        case "$pid" in '' | *[!0-9]*) continue ;; esac
+        ps -p "$pid" >/dev/null 2>&1 && continue
+        ;;
+      *)
+        [ "$name" = "$version" ] || [ "$name" = "$previous" ] && continue
+        case "$running" in *"$old/"*) continue ;; esac
+        ;;
+    esac
+    rm -rf "$old" || true
+  done
+fi
 
 echo "vibest $version installed: $bin/vibest"
 case ":$PATH:" in

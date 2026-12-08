@@ -3,12 +3,24 @@ package update
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
 )
 
-func PruneVersions(versionsDir string, keep []string, running string) []string {
+func Processes() (string, error) {
+	out, err := exec.Command("ps", "axeww", "-o", "command=").Output()
+	if err != nil {
+		return "", err
+	}
+	if len(strings.TrimSpace(string(out))) == 0 {
+		return "", errors.New("ps listed no process")
+	}
+	return string(out), nil
+}
+
+func PruneVersions(versionsDir string, keep []string, processes string) []string {
 	entries, err := os.ReadDir(versionsDir)
 	if err != nil {
 		return nil
@@ -17,12 +29,11 @@ func PruneVersions(versionsDir string, keep []string, running string) []string {
 	for _, entry := range entries {
 		name := entry.Name()
 		dir := joinPath(versionsDir, name)
-		switch {
-		case strings.HasPrefix(name, ".download."):
-			if downloadAlive(name) {
+		if strings.HasPrefix(name, ".") {
+			if !strings.HasPrefix(name, ".download.") || !downloadAbandoned(name) {
 				continue
 			}
-		case strings.HasPrefix(name, "."), contains(keep, name), strings.Contains(running, dir+"/"):
+		} else if contains(keep, name) || strings.Contains(processes, dir+"/") {
 			continue
 		}
 		if os.RemoveAll(dir) == nil {
@@ -32,14 +43,13 @@ func PruneVersions(versionsDir string, keep []string, running string) []string {
 	return removed
 }
 
-func downloadAlive(name string) bool {
-	pidText, _, _ := strings.Cut(strings.TrimPrefix(name, ".download."), "-")
+func downloadAbandoned(name string) bool {
+	pidText, _, found := strings.Cut(strings.TrimPrefix(name, ".download."), "-")
 	pid, err := strconv.Atoi(pidText)
-	if err != nil || pid <= 0 {
+	if !found || err != nil || pid <= 0 {
 		return false
 	}
-	err = syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
+	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
 func contains(list []string, value string) bool {
