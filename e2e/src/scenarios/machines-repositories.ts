@@ -124,8 +124,6 @@ const checks: ReadonlyArray<Check> = [
 
         const firstConnection = (await mb())?.since
 
-        await stopVibestd(s.bEnv.VIBEST_HOME)
-
         const oldBEnv = { ...s.bEnv, PATH: `${path.dirname(oldBin)}:${s.bEnv.PATH}` }
 
         const exports = Object.entries(oldBEnv)
@@ -134,6 +132,7 @@ const checks: ReadonlyArray<Check> = [
 
         const empty = path.join(w.root, "empty-zdotdir")
         await fs.writeFile(path.join(w.root, "bin", "ssh"), fakeSsh(w.root, exports, empty), { mode: 0o755 })
+        await stopVibestd(s.bEnv.VIBEST_HOME)
 
         await until(
           "mb answered from the old vibestd",
