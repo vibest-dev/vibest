@@ -19,16 +19,14 @@
     },
     "@vibest/cli#build": {
       "dependsOn": ["^build"],
-      "env": ["VIBEST_RUST_BINS_DIR"],
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.cargo/config.toml",
-        "$TURBO_ROOT$/Cargo.toml",
-        "$TURBO_ROOT$/Cargo.lock",
-        "$TURBO_ROOT$/rust-toolchain.toml",
-        "$TURBO_ROOT$/crates/**",
-        "!$TURBO_ROOT$/crates/*/tests/**",
+        "$TURBO_ROOT$/go.mod",
+        "$TURBO_ROOT$/go.sum",
+        "$TURBO_ROOT$/go/**/*.go",
+        "$TURBO_ROOT$/go/**/*.sh",
+        "!$TURBO_ROOT$/go/**/*_test.go",
+        "!$TURBO_ROOT$/go/**/testdata/**",
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
@@ -81,7 +79,6 @@
     },
     "@vibest/cli#test": {
       "dependsOn": ["build"],
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "outputs": []
     },
     "@vibest/platform-bun#test": {
@@ -139,6 +136,11 @@
         "$TURBO_ROOT$/packages/cli/package.json",
         "$TURBO_ROOT$/packages/protocol/openapi.json"
       ],
+      "outputs": []
+    },
+    "@vibest/protocol#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/go/api/types.gen.go", "$TURBO_ROOT$/go/cli/endpoints.gen.go"],
       "outputs": []
     }
   }

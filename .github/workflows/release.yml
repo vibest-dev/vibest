@@ -215,47 +215,13 @@ jobs:
             awk '!/^#/ && $2 == "all" { id = $1; $1 = $2 = $3 = ""; sub(/^ +/, ""); print "- " id ": " $0 }' .github/e2e-elsewhere
           } >> "$GITHUB_STEP_SUMMARY"
 
-  rust-darwin:
-    needs: plan
-    if: >-
-      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
-      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
-    runs-on: macos-latest
-    timeout-minutes: 15
-    env:
-      VIBEST_VERSION: ${{ needs.plan.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-      - name: Build macOS Rust vibest entrypoints
-        run: |
-          cargo build --release --package vibest --target aarch64-apple-darwin
-          cargo build --release --package vibest --target x86_64-apple-darwin
-          mkdir -p "$RUNNER_TEMP/rust-bins/darwin-arm64" "$RUNNER_TEMP/rust-bins/darwin-x64"
-          cp target/aarch64-apple-darwin/release/vibest "$RUNNER_TEMP/rust-bins/darwin-arm64/vibest"
-          cp target/x86_64-apple-darwin/release/vibest "$RUNNER_TEMP/rust-bins/darwin-x64/vibest"
-          chmod 755 "$RUNNER_TEMP/rust-bins/darwin-arm64/vibest" "$RUNNER_TEMP/rust-bins/darwin-x64/vibest"
-          test "$("$RUNNER_TEMP/rust-bins/darwin-arm64/vibest" --version)" = "vibest v$VIBEST_VERSION"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: rust-darwin
-          path: ${{ runner.temp }}/rust-bins
-          if-no-files-found: error
-          retention-days: 7
-
   # The release gate is pnpm verify (tools/verify/src/verify.ts), whose stages run as parallel jobs on the same tree:
   # this job builds once (build, archive, pack) and keeps the bytes that ship; typecheck and test are jobs of their own;
   # e2e runs every check of the gate on the curl install of those exact bytes, one job per functional suite; e2e-npm runs the
   # install and launch checks on their npm install.
   # --no-cache everywhere, so every check runs.
   build:
-    needs: [plan, rust-darwin]
+    needs: plan
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -268,45 +234,13 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: rust-darwin
-          path: ${{ runner.temp }}/rust-bins
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
-      - uses: Swatinem/rust-cache@v2
-      - uses: mlugg/setup-zig@v2
-      - uses: taiki-e/install-action@cargo-zigbuild
-      - name: Build Linux Rust vibest entrypoints
-        env:
-          VIBEST_VERSION: ${{ env.VERSION }}
-        run: |
-          cargo zigbuild --release --package vibest --target x86_64-unknown-linux-gnu.2.17
-          cargo zigbuild --release --package vibest --target x86_64-unknown-linux-musl
-          cargo zigbuild --release --package vibest --target aarch64-unknown-linux-gnu.2.17
-          cargo zigbuild --release --package vibest --target aarch64-unknown-linux-musl
-          for spec in \
-            "linux-x64:x86_64-unknown-linux-gnu" \
-            "linux-x64-musl:x86_64-unknown-linux-musl" \
-            "linux-arm64:aarch64-unknown-linux-gnu" \
-            "linux-arm64-musl:aarch64-unknown-linux-musl"; do
-            id="${spec%%:*}"
-            triple="${spec#*:}"
-            mkdir -p "$RUNNER_TEMP/rust-bins/$id"
-            cp "target/$triple/release/vibest" "$RUNNER_TEMP/rust-bins/$id/vibest"
-            chmod 755 "$RUNNER_TEMP/rust-bins/$id/vibest"
-          done
-          test "$("$RUNNER_TEMP/rust-bins/linux-x64/vibest" --version)" = "vibest v$VIBEST_VERSION"
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/set-version
         with:
           version: ${{ env.VERSION }}
       # What ships: the curl archives for all targets except darwin-arm64 (built natively on macOS), and every npm
       # package tarball, packed once. The e2e jobs install from these files, not from anything they build.
-      - env:
-          VIBEST_RUST_BINS_DIR: ${{ runner.temp }}/rust-bins
-        run: >-
+      - run: >-
           pnpm run verify --no-cache --stage build,archive,pack
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           --exclude-archive darwin-arm64
@@ -380,8 +314,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
@@ -491,7 +423,7 @@ jobs:
   # check build's npm tarballs again, then check the archive with --version and --help and record its SHA-256.
   # No curl install, no npm install, and no E2E check: those run on Linux.
   darwin:
-    needs: [plan, build, rust-darwin]
+    needs: [plan, build]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -508,17 +440,11 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
-      - uses: actions/download-artifact@v8
-        with:
-          name: rust-darwin
-          path: ${{ runner.temp }}/rust-bins
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/set-version
         with:
           version: ${{ env.VERSION }}
-      - env:
-          VIBEST_RUST_BINS_DIR: ${{ runner.temp }}/rust-bins
-        run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
+      - run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
       - name: Check the tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
       - name: Check the archive and record its hash
