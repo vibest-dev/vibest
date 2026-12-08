@@ -124,6 +124,7 @@ func releaseArchive(t testing.TB, dir, name, reported string) (string, []byte, s
 	t.Helper()
 	release := filepath.Join(dir, "release-"+name)
 	testkit.WriteExecutable(t, filepath.Join(release, "bin", "vibest"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v"+reported+"'; exit 0; fi\nexit 0\n")
+	testkit.WriteExecutable(t, filepath.Join(release, "libexec", "vibestd"), "#!/bin/sh\necho 'vibestd takes no arguments; start it with vibest server start' >&2\nexit 2\n")
 	target, err := update.DetectPlatformTarget()
 	if err != nil {
 		t.Fatal(err)
