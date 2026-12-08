@@ -357,8 +357,12 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 		return nil, nil, errors.New("UpdateError: vibest " + latest + " cannot take over: " + reason + ". Nothing was installed: vibest " + Version + " stays, and " + keptServer(client) + ". Once that is fixed, run vibest update again")
 	}
 	progress.stage("Installing vibest " + latest + "…")
-	if _, err := update.InstallVersionedLayout(stageDir, latest, shareDir, binDir, false); err != nil {
+	layout, err := update.InstallVersionedLayout(stageDir, latest, shareDir, binDir, false)
+	if err != nil {
 		return nil, nil, errors.New("UpdateError: installing vibest " + latest + " failed (" + err.Error() + "); vibestd not touched")
+	}
+	if processes, err := update.Processes(); err == nil {
+		update.PruneVersions(versionsDir, []string{latest, layout.PreviousVersion, Version}, processes)
 	}
 	progress.say("vibest " + latest + " installed (was " + Version + ")")
 	target := &serverTarget{version: latest, command: []string{joinPath(joinPath(joinPath(joinPath(shareDir, "versions"), latest), "bin"), "vibest")}}

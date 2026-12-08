@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-func TestVibestHeadersEncodeCwd(t *testing.T) {
+func TestVibestHeadersSendCwdAsItIs(t *testing.T) {
 	headers := VibestHeaders{Caller: "session", SessionID: "ses_1", Cwd: "/tmp/my repo/100%/中文/a-_.!~*'()"}.ToHeaders()
 	if value, _ := headers.Get("vibest-protocol"); value != Protocol {
 		t.Fatal(value)
 	}
-	if value, _ := headers.Get("vibest-cwd"); value != "%2Ftmp%2Fmy%20repo%2F100%25%2F%E4%B8%AD%E6%96%87%2Fa-_.!~*'()" {
+	if value, _ := headers.Get("vibest-cwd"); value != "/tmp/my repo/100%/中文/a-_.!~*'()" {
 		t.Fatal(value)
 	}
 	if _, ok := headers.Get("vibest-harness"); ok {

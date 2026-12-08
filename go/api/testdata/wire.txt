@@ -4,7 +4,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -15,7 +15,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -26,7 +26,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -37,7 +37,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 content-type: application/json
 accept: */*
 host: vibest
@@ -50,7 +50,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -61,7 +61,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 content-type: application/json
 accept: */*
 host: vibest
@@ -74,7 +74,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 content-type: application/json
 accept: */*
 host: vibest
@@ -87,7 +87,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -98,7 +98,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -109,7 +109,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: */*
 host: vibest
 
@@ -120,7 +120,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 content-type: application/json
 accept: */*
 host: vibest
@@ -133,7 +133,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: text/event-stream
 host: vibest
 
@@ -144,7 +144,7 @@ vibest-protocol: 28
 vibest-caller: session
 vibest-session-id: ses_1
 vibest-project-id: prj_1
-vibest-cwd: %2Ftmp%2Fa%20b
+vibest-cwd: /tmp/a b
 accept: text/event-stream
 content-type: application/json
 host: vibest

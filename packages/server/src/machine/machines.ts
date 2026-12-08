@@ -495,7 +495,7 @@ const make = Effect.gen(function* () {
           name,
           offered,
           version: ping.version,
-          advice: advice(name, ping.version, here),
+          advice: advice(name, ping.version, here, saved),
         } satisfies Link,
       }
     })

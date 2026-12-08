@@ -44,10 +44,17 @@ const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.pro
 
 export type Read = (name: string) => string | undefined
 
+const utf8 = Option.liftThrowable((value: string) =>
+  new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(value, (char) => char.charCodeAt(0))),
+)
+
 export const reader =
   (headers: Headers.Headers): Read =>
   (name) =>
-    Option.getOrUndefined(Headers.get(headers, name))
+    Option.getOrUndefined(Option.flatMap(Headers.get(headers, name), utf8))
+
+const notUtf8 = (headers: Headers.Headers) =>
+  Object.keys(headers).find((name) => name.startsWith("vibest-") && Option.isNone(utf8(headers[name]!)))
 
 export const processOf = (read: Read) => {
   const process = Number(read(PROCESS_HEADER))
@@ -171,8 +178,11 @@ export const resolveCaller = (
     const read = reader(headers)
     const kind = Headers.get(headers, CALLER_HEADER)
     const sessionId = Headers.get(headers, SESSION_HEADER)
-    const repository = Headers.get(headers, REPOSITORY_HEADER)
+    const repository = read(REPOSITORY_HEADER)
     const bad = (message: string) => new InvalidCaller({ method, message })
+    const invalid = notUtf8(headers)
+
+    if (invalid !== undefined) return yield* bad(`${method}: the ${invalid} header is not UTF-8`)
 
     if (Option.isNone(kind))
       return yield* bad(`${method} needs an ${CALLER_HEADER} header (cli or session); it does not default to cli`)
@@ -208,18 +218,17 @@ export const resolveCaller = (
     if (kind.value === "cli") {
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims cli and a session id`)
 
-      if (Option.isNone(repository) || repository.value.trim() === "")
+      if (repository === undefined || repository.trim() === "")
         return yield* bad(`${method} claims cli without a repository`)
 
-      return Callers.Cli({ repositoryRoot: repository.value })
+      return Callers.Cli({ repositoryRoot: repository })
     }
 
     if (kind.value === "session") {
       if (Option.isNone(sessionId) || sessionId.value.trim() === "")
         return yield* bad(`${method} claims session without a session id`)
 
-      if (Option.isSome(repository) && repository.value.trim() === "")
-        return yield* bad(`${method} has an empty repository`)
+      if (repository !== undefined && repository.trim() === "") return yield* bad(`${method} has an empty repository`)
       const who = yield* identify(sessionStore, read)
 
       if (Predicate.isTagged(who, "NoSession"))
@@ -236,7 +245,7 @@ export const resolveCaller = (
       return Callers.Session({
         sessionId: who.row.id,
         projectId: who.row.projectId,
-        ...(Option.isSome(repository) && { repositoryRoot: repository.value }),
+        ...(repository !== undefined && { repositoryRoot: repository }),
       })
     }
 

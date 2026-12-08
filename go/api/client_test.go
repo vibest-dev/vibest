@@ -213,7 +213,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		HeaderSessionId:  "ses_123",
 		HeaderProjectId:  "prj_456",
 		HeaderRepository: "/tmp/my repo",
-		HeaderCwd:        "%2Ftmp%2Fmy%20repo%2F%E4%B8%AD%E6%96%87",
+		HeaderCwd:        "/tmp/my repo/中文",
 	}
 	for _, request := range captured {
 		for name, value := range want {
