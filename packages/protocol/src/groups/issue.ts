@@ -1,4 +1,5 @@
 import { Issue } from "@vibest/schema/issue"
+import { NoSuchProject } from "@vibest/schema/project"
 import { NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
@@ -25,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   HttpApiEndpoint.post("issue.create", "/api/issue", {
     payload: Issue.CreateInput,
     success: Issue.Info,
-    error: [Forbidden, NotInRepository, Issue.InvalidIssue],
+    error: [Forbidden, NotInRepository, NoSuchProject, Issue.InvalidIssue],
   }).pipe(
     described("Create an issue in the project", "agent", {
       cli: {
@@ -49,7 +50,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     params: refParam,
     payload: Issue.UpdateInput,
     success: Issue.Info,
-    error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, NotInRepository, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Update an issue", "agent", {
       cli: {
@@ -72,7 +73,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   HttpApiEndpoint.get("issue.list", "/api/issue", {
     query: { status: Schema.optional(Issue.Status), directory: Schema.optional(Schema.String) },
     success: Schema.Array(Issue.Info),
-    error: [Forbidden, NotInRepository],
+    error: [Forbidden, NotInRepository, NoSuchProject],
   }).pipe(
     described("List the project's issues", "agent", {
       cli: {
@@ -88,7 +89,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     params: refParam,
     query: { directory: Schema.optional(Schema.String) },
     success: IssueDetail,
-    error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, NotInRepository, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
       cli: {

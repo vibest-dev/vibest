@@ -501,8 +501,8 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Pull plain Alpine and build an Alpine image with libstdc++ and libgcc for the musl vibestd
         run: |
-          docker pull -q alpine:3.22
-          printf 'FROM alpine:3.22\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
+          docker pull -q alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+          printf 'FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
       - name: Start each binary
         run: |
           failed=0
@@ -526,7 +526,7 @@ jobs:
           for libc in "" -musl; do
             check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-linux-$ARCH$libc.tar.gz" -C "$check"
             run=""
-            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check alpine:3.22"; fi
+            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"; fi
             start "$check/bin/vibest" --version
             expect 0 "vibest v$VERSION"
             start "$check/bin/vibest" --help
@@ -536,6 +536,22 @@ jobs:
             expect 2 "vibestd takes no arguments; start it with vibest server start"
           done
           exit "$failed"
+      - name: Run install.sh in Alpine with curl and without libstdc++, and expect the one line saying vibestd cannot start, naming apk add libstdc++ libgcc
+        run: |
+          check=$(mktemp -d)
+          cp "$RUNNER_TEMP/release/github/install.sh" "$RUNNER_TEMP/release/github/vibest-linux-$ARCH-musl.tar.gz" "$check/"
+          (cd "$check" && sha256sum vibest-*.tar.gz > SHA256SUMS)
+          set +e
+          said=$(docker run --rm -v "$check:/release" -e VIBEST_DOWNLOAD_URL=file:///release alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'apk add -q --no-cache curl >/dev/null && ! test -e /usr/lib/libstdc++.so.6 && sh /release/install.sh' 2>&1)
+          status=$?
+          set -e
+          printf '%s\nexit status %s\n' "$said" "$status"
+          test "$status" = 1
+          test "$(printf '%s\n' "$said" | wc -l)" -eq 1
+          case "$said" in
+            "vibest: vibestd cannot start on this system (Error loading shared library libstdc++.so.6: "*"); on musl it needs libstdc++ and libgcc (on Alpine: apk add libstdc++ libgcc). Nothing was installed") ;;
+            *) exit 1 ;;
+          esac
 
   publish:
     needs: [plan, build, darwin, linux, typecheck, test, e2e, e2e-npm]

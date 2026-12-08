@@ -36,7 +36,7 @@ Transient failures in scheduled CodeMode runs back off by 1 minute and auto-paus
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
-`vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`.
+`vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`. `automation create` from the user belongs to the recorded Project of the directory it names: a directory that is no Project answers `NoSuchProject`, and no automation is recorded with a folder as its project (P14).
 
 ## AUTO8. Decision models inside a code gate
 
