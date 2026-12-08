@@ -24,7 +24,7 @@ left by an earlier attempt is replaced by the copy just downloaded.
 
 `vibest update` replaces vibestd with the new version and restarts an old Pi entry session that is mid-execution, in its own
 terminal: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
-continue (`vibest update is done and restarted this agent; …`), which resumes the same session and conversation in the same terminal with a new harness process; the next
+continue (`vibest update is done and restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
 execution takes that message and continues the work, and messages still arrive.
 
 ## U3. A refused stop leaves the old vibestd serving
@@ -50,14 +50,14 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 `vibest server restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
 in place: each harness process ends, vibest queues the same continue message as in
-U2, and the session resumes on it in the same
-pane and conversation, with a new harness process and the new integration version.
+U2, and the session resumes on it in a new
+pane on the same conversation, with a new harness process and the new integration version.
 
 ## U11. An older release updates itself
 
 An older release, installed with `install.sh`, with vibestd and Pi agents running, is updated by its own `vibest update`
-to this version: it exits 0, vibestd answers with the new version, the entry session and the subagent restart in their
-own panes with their session and conversation and a new harness process, sessions are still listed, and the tasks the older release made are listed as issues. A
+to this version: it exits 0, vibestd answers with the new version, the entry session and the subagent restart in new
+panes with their session and conversation and a new harness process, sessions are still listed, and the tasks the older release made are listed as issues. A
 second `vibest update` says vibest is up to date and keeps vibestd. The older release is a real build of an earlier
 commit, packed and installed the way a release is.
 
@@ -134,11 +134,11 @@ new version is downloaded once.
 
 An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
 `npm install -g` of this version and then `vibest update`: it exits 0, vibestd answers with the new version, and the entry
-session and the subagent restart in their panes with their session and conversation and a new harness process.
+session and the subagent restart in new panes with their session and conversation and a new harness process.
 
 ## U21. A turn that ends before the restart keeps its reply
 
 After `vibest update` replaced vibestd and the agents on the older integration were not restarted (the person answered
 No, or there was no terminal and no `--yes`), an agent on the older integration that ends its turn has its execution
 completed with its reply, readable by its creator; the end is not refused for its older protocol and the execution is not closed as lost. A
-later `vibest update --yes` still restarts that agent in place.
+later `vibest update --yes` still restarts that agent.

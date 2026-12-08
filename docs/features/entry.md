@@ -11,7 +11,7 @@ Project folder. Passing `--detach` (`-d`) always opens the entry session in a ne
 attaching to the current terminal, even inside an existing runtime terminal. Taking over a runtime terminal without
 `--detach` requires an interactive TTY and is refused otherwise, hinting `--detach`. After its pane closes, `vibest`
 reopens the same session and conversation; `vibest --new` starts a new
-one. `vibest` in another terminal, answered yes, moves the entry session there: the first terminal keeps only its shell, and
+one. `vibest` in another terminal, answered yes, moves the entry session there: vibest closes the first terminal, and
 the second resumes the same conversation.
 
 ## S69. Starting from a plain terminal and `vibest onboard`

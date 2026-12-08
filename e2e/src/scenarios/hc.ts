@@ -289,7 +289,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S34",
     title:
-      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the entry session in place, in that terminal on that core, and labels it for herdr-app",
+      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the entry session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -342,6 +342,22 @@ const checks: ReadonlyArray<Check> = [
         )
         const all = await core.terminals()
         expect(all.length === 1, `vibest opened terminals of its own: ${JSON.stringify(all)}`)
+
+        const harness = () =>
+          row<{ pid: number | null; ended: number | null }>(
+            w,
+            "SELECT pid, ended_at AS ended FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            entryId,
+          )
+
+        await until("the entry session's harness pid recorded", () => (harness()?.pid ?? null) !== null, 30_000)
+        process.kill(harness()!.pid!, "SIGTERM")
+        await until("the entry session's exit recorded", () => (harness()?.ended ?? null) !== null, 60_000)
+        await until(
+          "the user's terminal closed with the entry session's harness",
+          async () => !(await core.terminals()).some((t) => t.address === users.address && t.state === "live"),
+          30_000,
+        )
       } finally {
         model.stop()
         await w.stopServer()
@@ -544,7 +560,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S59",
     title:
-      "herdr-core runtime: a subagent's harness starts after the user's shell rc, with the vibest that started it still first on PATH when the rc puts another vibest first; when it exits before it started working, its terminal is back at the login shell and the creator is told at once with the terminal's last lines",
+      "herdr-core runtime: a subagent's harness starts after the user's shell rc, with the vibest that started it still first on PATH when the rc puts another vibest first; when it exits before it started working, the creator is told at once with the terminal's last lines and vibest closes that terminal",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -561,7 +577,8 @@ const checks: ReadonlyArray<Check> = [
       const ran = path.join(w.root, "hc-exit-other-vibest-ran")
       await fs.mkdir(other, { recursive: true })
       await fs.writeFile(path.join(other, "vibest"), `#!/bin/sh\necho "$@" >> '${ran}'\nexit 1\n`, { mode: 0o755 })
-      await fs.writeFile(path.join(zdotdir, ".zshrc"), `echo vbt-rc-ran\nPATH='${other}':$PATH\n`)
+      const rcRan = path.join(w.root, "hc-exit-rc-ran")
+      await fs.writeFile(path.join(zdotdir, ".zshrc"), `echo rc >> '${rcRan}'\nPATH='${other}':$PATH\n`)
       const zsh = (Bun.env.SHELL ?? "").endsWith("/zsh")
 
       try {
@@ -610,6 +627,8 @@ const checks: ReadonlyArray<Check> = [
           `the vibest the rc put first ran: ${await fs.readFile(ran, "utf8").catch(() => "")}`,
         )
 
+        if (zsh) expect(await fs.exists(rcRan), "the rc did not run before the pinned subagent's harness")
+
         const sub = await runId(
           w,
           [
@@ -645,25 +664,13 @@ const checks: ReadonlyArray<Check> = [
         expect(notice.includes("ENOTDIR"), `the notice does not carry the terminal's last lines: ${notice}`)
         expect(Date.now() - started < 30_000, "the notice came only after the ready timeout")
 
-        const at = runtimeOf(w, sub)
-
-        const terminal = await core.get(addressOf(at.id!))
-        expect(terminal.state === "live", `the subagent's terminal is gone: ${JSON.stringify(terminal)}`)
-
-        if (zsh) {
-          const screen = (await core.hc("read", terminal.address)).stdout
-          const rc = screen.indexOf("vbt-rc-ran")
-          expect(rc >= 0 && rc < screen.indexOf("ENOTDIR"), `the harness did not start after the rc:\n${screen}`)
-        }
-
-        const typed = await core.hc("send", terminal.address, "echo vbt-shell-$((40+2))")
-        expect(typed.code === 0, `hc send: ${typed.stderr}`)
+        const address = addressOf(runtimeOf(w, sub).id!)
         await until(
-          "the subagent's terminal runs a typed command in the user's shell",
-          async () => (await core.hc("read", terminal.address)).stdout.includes("vbt-shell-42"),
-          15_000,
+          `the subagent's terminal ${address} closed after its harness exited`,
+          async () => !(await core.terminals()).some((t) => t.address === address && t.state === "live"),
+          30_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; screen:\n${(await core.hc("read", terminal.address)).stdout}`)
+          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
         })
       } finally {
         model.stop()

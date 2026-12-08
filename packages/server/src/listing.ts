@@ -65,7 +65,7 @@ export const toInfo = (
   executionState: executionStateOf(session),
   projectId: session.projectId,
   runtime: session.choice.runtime,
-  terminal: exitedAt(session) !== null ? null : terminalOf(session),
+  terminal: terminalOf(session),
   worktree: session.worktree,
   repositoryRoot: session.repositoryRoot ?? null,
   git: session.git ?? null,

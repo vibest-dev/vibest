@@ -183,8 +183,8 @@ describe.concurrent("vibest archive: process proof", () => {
       yield* settled
       assert.deepInclude(
         yield* a.sessions.archive(a.id),
-        { processes: "exited", pane: "closed", worktree: "gone" },
-        "closed by hand: the pane is already gone, so archive finds it closed",
+        { processes: "exited", pane: "none", worktree: "gone" },
+        "closed by hand: its harness exited with it, so archive has no terminal left to close",
       )
       assert.strictEqual(yield* reportedExecutionEndEvent(a.id), `result of ${a.id}`)
       assert.isFalse(yield* fs.exists(a.rules))

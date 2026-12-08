@@ -36,14 +36,14 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 ## D7. Restart while agents work
 
 `vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
-results and sends still arrive after the restart; agents on an old integration can be restarted in place, and each
+results and sends still arrive after the restart; agents on an old integration can be restarted, each in a new terminal on the same conversation, and each
 shows idle once its harness reports ready again, whether or not its terminal reports a status. A vibestd
 operation that has not finished refuses the restart and names itself.
 
 ## D8. Update with work in flight
 
 `vibest update` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
-running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted in place and continues its execution. The
+running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted and continues its execution. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 
