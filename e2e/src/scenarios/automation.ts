@@ -56,6 +56,7 @@ const checks: ReadonlyArray<Check> = [
       "a script that does not fit the current CodeMode API is refused at create, and a saved one pauses when vibestd restarts",
     run: async (w) => {
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
 
       const missing = path.join(w.root, "missing.js")
       await fs.writeFile(missing, "return await tools.vibest.no_such_tool({})")

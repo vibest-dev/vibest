@@ -74,7 +74,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.get("project.info", "/api/project/info", {
     query: { directory: Schema.optional(Schema.String) },
     success: ProjectInfoResult,
-    error: [Forbidden, NotInRepository],
+    error: [Forbidden, NotInRepository, NoSuchProject],
   }).pipe(described("Project info", "agent", { codemode: "default" })),
   HttpApiEndpoint.get("project.search", "/api/project/search", {
     query: Schema.Struct({
@@ -82,7 +82,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       kind: Schema.optional(ProjectKind),
     }),
     success: Schema.Array(Schema.String),
-    error: [Forbidden, NotInRepository],
+    error: [Forbidden, NotInRepository, NoSuchProject],
   }).pipe(described("Search project folder", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {
     payload: Schema.Struct(CloneRequest),

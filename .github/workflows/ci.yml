@@ -13,6 +13,12 @@ permissions:
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
 # Agent-tier checks (a real model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
 
+# The e2e jobs build and check this commit under a release-shaped version (the development version with -dev made
+# -beta.999, newer than any published beta of that line), set as release.yml sets the release version, so what differs
+# between a development and a release build fails here and not first in a release.
+env:
+  VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -78,11 +84,19 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: A release-shaped version
+        id: version
+        run: echo "version=$(node -p "require('./packages/cli/package.json').version.replace(/-dev$/, '-beta.999')")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ steps.version.outputs.version }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
@@ -132,6 +146,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cli-build
@@ -165,6 +182,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cli-build
@@ -195,6 +215,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cli-build
@@ -242,11 +265,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: A release-shaped version
+        id: version
+        run: echo "version=$(node -p "require('./packages/cli/package.json').version.replace(/-dev$/, '-beta.999')")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ steps.version.outputs.version }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
+          key: turbo-e2e-macos-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-macos-${{ runner.os }}-
       - uses: ./.github/actions/e2e-tools
       - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

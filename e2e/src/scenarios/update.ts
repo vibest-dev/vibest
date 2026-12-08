@@ -700,7 +700,7 @@ const checks: ReadonlyArray<Check> = [
       expect(extracted.code === 0, `tar: ${out(extracted)}`)
       await fs.writeFile(
         path.join(unpacked, "libexec", "vibestd"),
-        "#!/bin/sh\necho 'vibestd: cannot open the catalog' >&2\nexit 1\n",
+        '#!/bin/sh\nif [ "$#" -gt 0 ]; then echo "vibestd takes no arguments" >&2; exit 2; fi\necho "vibestd: cannot open the catalog" >&2\nexit 1\n',
         { mode: 0o755 },
       )
       const broken = path.join(root, "broken", archive)

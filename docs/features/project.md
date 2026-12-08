@@ -47,7 +47,8 @@ the issues it is on and its state. An artifact is `artifacts/<path>` or an http(
 `artifacts/` is refused.
 The local interface, which acts for the user and has no repository of its own, names the Project by its directory to
 list its issues or get one (`issue.list`, `issue.get` with `directory`) and to read its info (`project.info`); without
-a directory it is told the call needs a project, and a session that names a directory is refused.
+a directory it is told the call needs a project, and a session that names a directory is refused. None of these
+records a Project: from a repository or directory that is no Project they answer `NoSuchProject` (P14).
 
 ## P11. Attention queue
 
@@ -57,7 +58,8 @@ user's message and resolves the item. An agent can withdraw only its own item. A
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved.
 The local interface lists a Project's items and resolves them (`attention.list`, `attention.resolve`) by naming the
-Project's directory, as it does to reply.
+Project's directory, as it does to reply. From a repository that is no Project every attention command answers
+`NoSuchProject` and records nothing (P14).
 
 ## S14. Several repositories
 
@@ -70,13 +72,25 @@ repository.
 ## S37. Listing outside a project
 
 `vibest ls` outside any project lists the sessions of every project. In a git repository that is no Project it lists
-nothing, and the CLI runs no git to find that out.
+nothing and records nothing, and the CLI runs no git to find that out; `vibest ls --issue` there answers
+`NoSuchProject` (P14).
 
 ## P13. Any characters in a path
 
 vibest works in a repository whose path has non-ASCII characters (Chinese, accented letters, emoji): `vibest project
 add` records that exact path, and commands run there find the same Project. A path travels in a request header as its
 UTF-8 bytes; vibestd reads each header value as UTF-8, whichever client sent it.
+
+## P14. Only opening registers a Project
+
+A folder becomes a Project only when the user opens it: bare `vibest` there (`session.attach` and `session.claim`),
+`vibest project add` (`project.open`) or the local interface's Add project; `vibest project create` and `vibest
+project clone` make a new one. Every other call finds a recorded Project or answers `NoSuchProject`, whose message
+tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
+holds for `vibest issue create|update|ls|get`, `vibest attention open|reply|resolve|ls`, `vibest ls --issue`,
+`vibest session link|unlink`, `vibest automation create`, and `project.info` and `project.search`. It counts as
+working when each of them, run there, fails with `NoSuchProject`, the project table is unchanged, and after `vibest
+project add` the same `vibest issue ls` answers.
 
 ## P12. Archiving a Project
 

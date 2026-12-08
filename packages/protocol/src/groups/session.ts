@@ -72,7 +72,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       issue: Schema.optional(Schema.String),
     }),
     success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
-    error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
+    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue],
   }).pipe(
     described("List sessions", ["agent", "remote"], {
       codemode: "default",
@@ -155,6 +155,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       AllocationFailed,
       HarnessUnavailable,
       NotInRepository,
+      NoSuchProject,
       NoCallingSession,
       NoHarnessChosen,
       NoRuntime,
@@ -351,14 +352,14 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.link", "/api/session/link", {
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Link sessions", "agent")),
   HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink sessions", "agent")),
