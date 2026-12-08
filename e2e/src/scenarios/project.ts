@@ -14,7 +14,7 @@ import {
   subagentFolder,
   type Step,
 } from "../fake-model.ts"
-import { needs, replyOf, binary, expect, row, runId, until } from "../world.ts"
+import { needs, replyOf, binary, expect, row, runId, until, vibestd } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memory: string; artifacts: string }
@@ -298,6 +298,52 @@ const checks: ReadonlyArray<Check> = [
       expect(init.code === 0, init.stderr)
       const none = (JSON.parse(await w.ok(["ls"], { cwd: repo, env })) as { sessions: Array<unknown> }).sessions
       expect(none.length === 0, `ls in a repository that is no project: ${JSON.stringify(none)}`)
+    },
+  },
+  {
+    id: "P14",
+    title:
+      "only opening registers a Project: issue, attention, ls --issue, session link and unlink, automation create, project info and search from a git repository that is no Project answer NoSuchProject and record nothing; after vibest project add the same issue ls works",
+    run: async (w) => {
+      needs("git")
+      await w.ok(["server", "start"])
+      const repo = await newRepository(w, "p14-no-project")
+      const cwd = { cwd: repo }
+      const projects = () => row<{ n: number }>(w, "SELECT COUNT(*) AS n FROM project")?.n ?? 0
+      const before = projects()
+
+      const calls: ReadonlyArray<ReadonlyArray<string>> = [
+        ["issue", "create", "x"],
+        ["issue", "update", "1", "--status", "done"],
+        ["issue", "ls"],
+        ["issue", "get", "1"],
+        ["attention", "open", "x"],
+        ["attention", "reply", "att_x", "--", "hi"],
+        ["attention", "resolve", "att_x"],
+        ["attention", "ls"],
+        ["ls", "--issue", "1"],
+        ["session", "link", "ses_a", "ses_b"],
+        ["session", "unlink", "ses_a", "ses_b"],
+        ["automation", "create", "p14", "--every", "1 hour", "--code", "return null"],
+      ]
+
+      for (const argv of calls) {
+        const ran = await w.vibest(argv, cwd)
+        expect(
+          ran.code !== 0 && ran.stderr.includes("NoSuchProject") && ran.stderr.includes("run vibest in its folder"),
+          `vibest ${argv.join(" ")} in a repository that is no project: ${ran.code} ${ran.stderr}${ran.stdout}`,
+        )
+      }
+
+      for (const urlPath of ["/api/project/info", "/api/project/search?query=x"]) {
+        const reply = (await vibestd(w, repo, "GET", urlPath)) as { error?: { _tag?: string } }
+        expect(reply.error?._tag === "NoSuchProject", `GET ${urlPath}: ${JSON.stringify(reply)}`)
+      }
+
+      expect(projects() === before, `a project was recorded: ${projects()} projects, were ${before}`)
+      await w.ok(["project", "add"], cwd)
+      expect(projects() === before + 1, `vibest project add recorded ${projects() - before} projects`)
+      expect((await w.json<Array<unknown>>(["issue", "ls"], cwd)).length === 0, "issue ls after project add")
     },
   },
   {

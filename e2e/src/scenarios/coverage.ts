@@ -127,6 +127,7 @@ const automation: ReadonlyArray<Check> = [
       "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event ledger, and the CLI pauses, resumes, updates and removes it",
     run: async (w) => {
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/daemon/ping")
       expect(ping.capabilities?.automation === true, `daemon ping capabilities: ${JSON.stringify(ping.capabilities)}`)
 
@@ -180,6 +181,7 @@ const automation: ReadonlyArray<Check> = [
       "a code automation that returns nothing spends no session; a bad return pauses at once; a thrown error pauses after three runs",
     run: async (w) => {
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       const quiet = await created(w, ["quiet", "--every", "1 hour", "--code", "return null"])
       await w.ok(["automation", "run-now", quiet.id])
       const after = await auto(w, quiet.id)
@@ -308,6 +310,7 @@ const automation: ReadonlyArray<Check> = [
       const truncated = path.join(w.root, "event-trunc.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       await w.ok(["mcp", "add", "events", "--", process.execPath, script, pidfile])
       await w.ok(["mcp", "add", "gap", "--", process.execPath, script, truncated, "truncate"])
       const listed = await w.ok(["mcp", "ls", "events", "--events"])
