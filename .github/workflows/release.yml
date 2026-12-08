@@ -22,7 +22,9 @@ name: Release
 # typecheck and test run the unit gates; e2e runs every E2E check of the gate on the curl install (the archive) of
 # build's exact bytes, one job per functional suite of areas, and e2e-npm the install and launch checks on the npm install (the tarballs). darwin
 # (macos-latest) builds the darwin-arm64 archive on the same commit and keeps it, checks build's tarballs, then checks that
-# archive with --version and --help and records its SHA-256. It installs nothing and runs no E2E check. publish waits for every job and for the owner's approval
+# archive with --version and --help and records its SHA-256, and starts the darwin-x64 archive's binaries under Rosetta.
+# It installs nothing and runs no E2E check. linux starts every Linux archive's binaries on a runner of their
+# architecture, the musl ones in Alpine. publish waits for every job and for the owner's approval
 # (environment `release`), checks those hashes, tags that commit v<version> (GITHUB_TOKEN; no ruleset covers tags),
 # publishes exactly those npm tarballs and makes the GitHub Release from exactly those archives (notes from
 # release_notes, else CHANGELOG.md when it has this version, else GitHub's). Nothing is rebuilt after verify checked it.
@@ -455,8 +457,15 @@ jobs:
           test -x "$check/libexec/vibestd"
           test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
           "$check/bin/vibest" --help >/dev/null
+          test "$("$check/libexec/vibestd" --version 2>&1)" = "vibestd takes no arguments; start it with vibest server start"
           shasum -a 256 github/vibest-darwin-arm64.tar.gz > SHA256SUMS-darwin
           { echo '```'; cat SHA256SUMS-darwin; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Start the darwin-x64 binaries under Rosetta
+        run: |
+          check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-darwin-x64.tar.gz" -C "$check"
+          test "$(arch -x86_64 "$check/bin/vibest" --version)" = "vibest v$VERSION"
+          arch -x86_64 "$check/bin/vibest" --help >/dev/null
+          test "$(arch -x86_64 "$check/libexec/vibestd" --version 2>&1)" = "vibestd takes no arguments; start it with vibest server start"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-darwin
@@ -464,8 +473,72 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # Every Linux archive build made is started once before publish, on a GitHub-hosted runner of its architecture: the
+  # glibc binaries directly, the musl ones in Alpine: vibest in plain Alpine, vibestd in Alpine with libstdc++ and libgcc,
+  # which Bun's musl build links dynamically. vibestd started with an argument says so and exits, which is enough to show
+  # it runs there.
+  linux:
+    name: linux · ${{ matrix.arch }}
+    needs: [plan, build]
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Pull plain Alpine and build an Alpine image with libstdc++ and libgcc for the musl vibestd
+        run: |
+          docker pull -q alpine:3.22
+          printf 'FROM alpine:3.22\nRUN apk add --no-cache libstdc++ libgcc\n' | docker build -t vibest-alpine-cxx -
+      - name: Start each binary
+        run: |
+          failed=0
+          start() {
+            echo "::group::linux-$ARCH$libc: ${*#"$check/"}"
+            set +e
+            $run "$@" >"$RUNNER_TEMP/out" 2>&1
+            status=$?
+            set -e
+            cat "$RUNNER_TEMP/out"
+            echo "exit status $status"
+            echo "::endgroup::"
+            got=$(cat "$RUNNER_TEMP/out")
+          }
+          expect() {
+            if [ "$status" != "$1" ] || [ "$got" != "$2" ]; then
+              echo "::error::linux-$ARCH$libc: expected exit status $1 and the output above to be: $2"
+              failed=1
+            fi
+          }
+          for libc in "" -musl; do
+            check=$(mktemp -d) && tar -xzf "$RUNNER_TEMP/release/github/vibest-linux-$ARCH$libc.tar.gz" -C "$check"
+            run=""
+            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check alpine:3.22"; fi
+            start "$check/bin/vibest" --version
+            expect 0 "vibest v$VERSION"
+            start "$check/bin/vibest" --help
+            if [ "$status" != 0 ]; then echo "::error::linux-$ARCH$libc: vibest --help exited $status"; failed=1; fi
+            if [ -n "$libc" ]; then run="docker run --rm -v $check:$check vibest-alpine-cxx"; fi
+            start "$check/libexec/vibestd" --version
+            expect 2 "vibestd takes no arguments; start it with vibest server start"
+          done
+          exit "$failed"
+
   publish:
-    needs: [plan, build, darwin, typecheck, test, e2e, e2e-npm]
+    needs: [plan, build, darwin, linux, typecheck, test, e2e, e2e-npm]
     if: >-
       !inputs.dry_run &&
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
