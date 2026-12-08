@@ -62,7 +62,7 @@ than the deadline.
 
 ## D12. Log file
 
-vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way every hour. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
+vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way before the first lines it writes after each hour; no line vibestd writes is lost or cut by a trim. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
 
 ## D13. Stopping the server
 
