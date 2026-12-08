@@ -43,10 +43,15 @@ const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.pro
 
 export type Read = (name: string) => string | undefined
 
+const utf8 = Option.liftThrowable(decodeHeaderValue)
+
 export const reader =
   (headers: Headers.Headers): Read =>
   (name) =>
-    Option.getOrUndefined(Option.map(Headers.get(headers, name), decodeHeaderValue))
+    Option.getOrUndefined(Option.flatMap(Headers.get(headers, name), utf8))
+
+const notUtf8 = (headers: Headers.Headers) =>
+  Object.keys(headers).find((name) => name.startsWith("vibest-") && Option.isNone(utf8(headers[name]!)))
 
 export const processOf = (read: Read) => {
   const process = Number(read(PROCESS_HEADER))
@@ -155,6 +160,9 @@ export const resolveCaller = (
     const sessionId = Headers.get(headers, SESSION_HEADER)
     const repository = read(REPOSITORY_HEADER)
     const bad = (message: string) => new InvalidCaller({ method, message })
+    const invalid = notUtf8(headers)
+
+    if (invalid !== undefined) return yield* bad(`${method}: the ${invalid} header is not UTF-8`)
 
     if (Option.isNone(kind))
       return yield* bad(`${method} needs an ${CALLER_HEADER} header (cli or session); it does not default to cli`)
