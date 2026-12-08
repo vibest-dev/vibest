@@ -60,7 +60,7 @@ func TestExtractsAtomTagsAndCLIVersionOutput(t *testing.T) {
 	}
 }
 
-func TestStrictSemverMatchesSemverCrate(t *testing.T) {
+func TestStrictSemver(t *testing.T) {
 	valid := []string{"0.0.0", "1.2.3-beta.1", "1.2.3-0", "1.2.3-a.b-c", "1.2.3+build.01", "1.2.3-rc.1+b", "18446744073709551615.0.0"}
 	invalid := []string{"", "1.0", "01.0.0", "1.00.0", "1.0.0-", "1.0.0+", "1.0.0-01", "1.0.0-a..b", "1.0.0 ", " 1.0.0", "v1.0.0", "1.0.0-.", "18446744073709551616.0.0", "1.0.0-a_b"}
 	for _, value := range valid {

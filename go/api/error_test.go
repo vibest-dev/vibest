@@ -58,7 +58,7 @@ func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
 	}
 }
 
-func TestBuildURLEncodesLikeTheURLCrate(t *testing.T) {
+func TestBuildURLPercentEncodesPathAndQuery(t *testing.T) {
 	client := Unix("/nowhere")
 	cases := map[string]string{
 		"/api/a b\"<>{}|^`é?q=a b\"<>'é#frag": "http://vibest/api/a%20b%22%3C%3E%7B%7D|%5E%60%C3%A9?q=a%20b%22%3C%3E%27%C3%A9",
