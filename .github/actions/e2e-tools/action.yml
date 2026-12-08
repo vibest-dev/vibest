@@ -6,7 +6,7 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.cache/vibest-e2e-tools
-        key: e2e-tools-5-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/e2e-tools/action.yml', 'crates/vibest/src/commands/onboard/mod.rs') }}
+        key: e2e-tools-5-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/e2e-tools/action.yml', 'go/cli/onboard.go') }}
     # Into ~/.local/bin, which the login shell puts on PATH: E2E runs the harnesses with the login environment.
     # E2E answers every harness with a fake model: no login.
     - name: Install herdr, hc, pi, claude, opencode, grok and Rex
@@ -22,7 +22,7 @@ runs:
       run: |
         set -euo pipefail
         # The herdr-core vibest onboard installs, so E2E proves the runtime users are given.
-        HC_VERSION=$(sed -n 's/^pub const HC_INSTALL_VERSION: &str = "\(.*\)";$/\1/p' crates/vibest/src/commands/onboard/mod.rs)
+        HC_VERSION=$(sed -n 's/^[[:space:]]*hcInstallVersion[[:space:]]*= "\(.*\)"$/\1/p' go/cli/onboard.go)
         if [ "$HC_VERSION" != 0.1.22 ]; then
           echo "::error::vibest onboard installs herdr-core $HC_VERSION; pin its SHA-256 here (from releases.herdr.dev/core/$HC_VERSION/manifest.json)"; exit 1
         fi

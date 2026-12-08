@@ -90,12 +90,22 @@ export const PRESENT_PROJECT_ID = "projectId"
 
 const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
 
-export const atShell = (foreground: Pick<api.Foreground, "name" | "argv"> | null | undefined): boolean => {
-  if (foreground === null || foreground === undefined) return false
+const shellLike = (foreground: Pick<api.Foreground, "name" | "argv">): boolean => {
   const name = foreground.name.replace(/^-/, "").replace(/^.*\//, "")
 
   return INTERACTIVE_SHELLS.has(name) && foreground.argv.slice(1).every((arg) => arg.startsWith("-"))
 }
+
+export const atShell = (
+  root: number | null | undefined,
+  foreground: Pick<api.Foreground, "name" | "argv" | "pid"> | null | undefined,
+): boolean =>
+  root !== null &&
+  root !== undefined &&
+  foreground !== null &&
+  foreground !== undefined &&
+  foreground.pid === root &&
+  shellLike(foreground)
 
 const POSIX_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 
@@ -215,7 +225,13 @@ export const make = (deps: {
     }
 
     const track = (core: Core, t: api.Terminal) => {
-      if (t.state === "live" && t.argv.length > 0 && !atShell(t.foreground ?? { name: t.argv[0]!, argv: t.argv }))
+      if (
+        t.state === "live" &&
+        t.argv.length > 0 &&
+        !(t.foreground === null || t.foreground === undefined
+          ? shellLike({ name: t.argv[0]!, argv: t.argv })
+          : atShell(t.pid, t.foreground))
+      )
         core.busy.add(t.address)
     }
 
@@ -263,7 +279,9 @@ export const make = (deps: {
         })
 
       if (type === "foreground") {
-        if (!atShell(decodeForeground(data))) {
+        const foreground = decodeForeground(data)
+
+        if (foreground === null || foreground === undefined || !shellLike(foreground)) {
           core.busy.add(terminal)
 
           return core.hc
@@ -271,7 +289,16 @@ export const make = (deps: {
             .pipe(Effect.asVoid, Effect.ignore)
         }
 
-        return core.busy.has(terminal) ? exited(socket, core, terminal) : wake(core, terminal)
+        return core.hc.call("terminal.get", { terminal }).pipe(
+          Effect.flatMap((t) =>
+            !atShell(t.pid, t.foreground)
+              ? Effect.void
+              : core.busy.has(terminal)
+                ? exited(socket, core, terminal)
+                : wake(core, terminal),
+          ),
+          Effect.ignore,
+        )
       }
 
       return Effect.void
@@ -493,7 +520,7 @@ export const make = (deps: {
             )
 
           return Effect.succeed({
-            running: !atShell(t.foreground) || shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs),
+            running: !atShell(t.pid, t.foreground) || shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs),
           })
         }),
       )
@@ -527,7 +554,7 @@ export const make = (deps: {
                 message: `terminal ${formatHcTerminal(terminal)} has finished`,
               })
 
-            if (atShell(t.foreground)) return
+            if (atShell(t.pid, t.foreground)) return
             yield* Deferred.await(back).pipe(
               Effect.timeoutOrElse({
                 duration: SHELL_WAIT,

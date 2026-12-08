@@ -49,7 +49,8 @@ const endpointRef = (ep: ResolvedEndpoint): SessionRef =>
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
-    const { projectOf, scope, machineFromCaller, userOnly, userDirectory, resolveAt } = yield* CallerChecks.Service
+    const { projectOf, scope, machineFromCaller, userOnly, userDirectory, openAt, knownAt } =
+      yield* CallerChecks.Service
 
     const { reach, routed, runOn, listScope } = yield* Routing
     const secrets = yield* Secret.Service
@@ -196,7 +197,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       ref: SessionRef,
     ): Effect.Effect<
       ResolvedEndpoint,
-      Forbidden | NoSuchSession | AmbiguousSession | UnknownMachine | MachineUnavailable | MachineIncompatible
+      | Forbidden
+      | NoSuchSession
+      | AmbiguousSession
+      | NoSuchProject
+      | UnknownMachine
+      | MachineUnavailable
+      | MachineIncompatible
     > =>
       Effect.gen(function* () {
         if (ref.machine === undefined) {
@@ -487,7 +494,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             const { machine: _, ...forwarded } = input
 
-            return yield* machines.ask(input.machine!, (client) =>
+            return yield* machines.ask(input.machine!, "session.launch", (client) =>
               client["server.session"]["session.launch"]({ payload: forwarded }),
             )
           }
@@ -503,7 +510,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               return { id: input.projectId, directory }
             }
 
-            if (Predicate.isTagged(caller, "Cli")) return yield* resolveAt(caller.repositoryRoot)
+            if (Predicate.isTagged(caller, "Cli")) return yield* knownAt(caller.repositoryRoot)
 
             return yield* new InvalidCaller({ method: "session.launch", message: "session.launch needs projectId" })
           })
@@ -544,7 +551,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.attach", ({ payload: { callerEnv, runtime, sessionId, fresh, detach, agent, agentNamed } }) =>
         Effect.gen(function* () {
-          const project = yield* resolveAt(yield* userDirectory("session.attach", undefined))
+          const project = yield* openAt(yield* userDirectory("session.attach", undefined))
           const specs = yield* runtimes.callers
           const env = filterCallerEnv(specs, callerEnv)
           const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
@@ -584,7 +591,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           payload: { sessionId, harness, agent, agentNamed, fresh, move, terminal, runtime, provider, model, pid },
         }) =>
           Effect.gen(function* () {
-            const { id, directory } = yield* resolveAt(yield* userDirectory("session.claim", undefined))
+            const { id, directory } = yield* openAt(yield* userDirectory("session.claim", undefined))
 
             return yield* sessionLaunch.claim({
               projectId: id,

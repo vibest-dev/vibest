@@ -23,11 +23,11 @@ interface Mirror {
 }
 
 const listedFor = (machine: ListedMachine, link: Machines.Link | undefined): ListedMachine =>
-  machine.state === "connected" && link !== undefined && link.capabilities.remoteWatch !== true
+  machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
         state: "incompatible",
-        reason: `${machine.name} runs an older vibest that does not stream Watch; run vibest update on ${machine.name}`,
+        reason: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
 
@@ -58,7 +58,7 @@ const make = Effect.gen(function* () {
 
   const relayHarnesses = (name: string) =>
     machines
-      .ask(name, (client) => client["server.harness"]["harness.list"]({ query: {} }))
+      .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]({ query: {} }))
       .pipe(
         Effect.flatMap(({ data }) =>
           Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {

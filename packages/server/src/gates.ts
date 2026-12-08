@@ -13,6 +13,7 @@ import {
   type CallerIdentity,
   CallerMiddleware,
   ProtocolMiddleware,
+  RemoteCallsMiddleware,
   UserCaller,
   UserMiddleware,
 } from "@vibest/protocol/middleware"
@@ -23,6 +24,8 @@ import {
   PLUGIN_VERSION_HEADER,
   PROCESS_HEADER,
   PROJECT_HEADER,
+  GENERATION,
+  GENERATION_HEADER,
   PROTOCOL_HEADER,
   protocolMismatch,
   REMOTE_BY_HEADER,
@@ -42,10 +45,17 @@ const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.pro
 
 export type Read = (name: string) => string | undefined
 
+const utf8 = Option.liftThrowable((value: string) =>
+  new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(value, (char) => char.charCodeAt(0))),
+)
+
 export const reader =
   (headers: Headers.Headers): Read =>
   (name) =>
-    Option.getOrUndefined(Headers.get(headers, name))
+    Option.getOrUndefined(Option.flatMap(Headers.get(headers, name), utf8))
+
+const notUtf8 = (headers: Headers.Headers) =>
+  Object.keys(headers).find((name) => name.startsWith("vibest-") && Option.isNone(utf8(headers[name]!)))
 
 export const processOf = (read: Read) => {
   const process = Number(read(PROCESS_HEADER))
@@ -124,9 +134,31 @@ export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
 export const noteOpen = (sessionStore: SessionStore.Interface, read: Read, sessionId: string) =>
   read(SESSION_HEADER) === sessionId ? Effect.asVoid(identify(sessionStore, read)) : Effect.void
 
+const generationMismatch = (read: Read, version: string) => {
+  const generation = read(GENERATION_HEADER)
+
+  if (generation === String(GENERATION)) return undefined
+
+  return {
+    sent: generation ?? null,
+    mismatch: {
+      protocol: GENERATION,
+      version,
+      message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
+      action: "vibest update",
+    },
+  }
+}
+
+const protocolRejected = (method: string, rejected: NonNullable<ReturnType<typeof generationMismatch>>) =>
+  new ProtocolRejected({ ...rejected.mismatch, method, callerProtocol: rejected.sent })
+
 export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, version: string) =>
   Effect.gen(function* () {
     yield* noteIntegration(sessionStore, read)
+
+    if (read(CALLER_HEADER) === "remote") return generationMismatch(read, version)
+
     const sent = read(PROTOCOL_HEADER)
 
     if (sent === String(PROTOCOL)) return undefined
@@ -152,8 +184,11 @@ export const resolveCaller = (
     const read = reader(headers)
     const kind = Headers.get(headers, CALLER_HEADER)
     const sessionId = Headers.get(headers, SESSION_HEADER)
-    const repository = Headers.get(headers, REPOSITORY_HEADER)
+    const repository = read(REPOSITORY_HEADER)
     const bad = (message: string) => new InvalidCaller({ method, message })
+    const invalid = notUtf8(headers)
+
+    if (invalid !== undefined) return yield* bad(`${method}: the ${invalid} header is not UTF-8`)
 
     if (Option.isNone(kind))
       return yield* bad(`${method} needs an ${CALLER_HEADER} header (cli or session); it does not default to cli`)
@@ -165,8 +200,6 @@ export const resolveCaller = (
         return yield* bad(`${method} claims remote without a valid ${REMOTE_HEADER}`)
 
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims remote and a session id`)
-
-      if (!REMOTE_CALLS.has(method)) return yield* bad(`a remote vibestd may not call ${method}`)
 
       if (method !== "remote.hello" && !(yield* remoteStore.remoteKnown(remote)))
         return yield* bad(`remote ${remote} has not said remote.hello; call it first`)
@@ -189,18 +222,17 @@ export const resolveCaller = (
     if (kind.value === "cli") {
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims cli and a session id`)
 
-      if (Option.isNone(repository) || repository.value.trim() === "")
+      if (repository === undefined || repository.trim() === "")
         return yield* bad(`${method} claims cli without a repository`)
 
-      return Callers.Cli({ repositoryRoot: repository.value })
+      return Callers.Cli({ repositoryRoot: repository })
     }
 
     if (kind.value === "session") {
       if (Option.isNone(sessionId) || sessionId.value.trim() === "")
         return yield* bad(`${method} claims session without a session id`)
 
-      if (Option.isSome(repository) && repository.value.trim() === "")
-        return yield* bad(`${method} has an empty repository`)
+      if (repository !== undefined && repository.trim() === "") return yield* bad(`${method} has an empty repository`)
       const who = yield* identify(sessionStore, read)
 
       if (Predicate.isTagged(who, "NoSession"))
@@ -217,7 +249,7 @@ export const resolveCaller = (
       return Callers.Session({
         sessionId: who.row.id,
         projectId: who.row.projectId,
-        ...(Option.isSome(repository) && { repositoryRoot: repository.value }),
+        ...(repository !== undefined && { repositoryRoot: repository }),
       })
     }
 
@@ -243,6 +275,33 @@ const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effe
     yield* sessionStore.noteIntegration(sessionId, integration, processOf(read))
   })
 
+export const RemoteCallsLive = Layer.effect(
+  RemoteCallsMiddleware,
+  Effect.gen(function* () {
+    const { version } = yield* App.Service
+
+    return RemoteCallsMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const read = reader((yield* HttpServerRequest.HttpServerRequest).headers)
+
+        if (read(CALLER_HEADER) !== "remote") return yield* effect
+
+        const rejected = generationMismatch(read, version)
+
+        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
+
+        if (!REMOTE_CALLS.has(endpoint.identifier))
+          return yield* new InvalidCaller({
+            method: endpoint.identifier,
+            message: `a remote vibestd may not call ${endpoint.identifier}`,
+          })
+
+        return yield* effect
+      }),
+    )
+  }),
+)
+
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
   Effect.gen(function* () {
@@ -254,12 +313,7 @@ export const ProtocolMiddlewareLive = Layer.effect(
         const request = yield* HttpServerRequest.HttpServerRequest
         const rejected = yield* checkProtocol(sessionStore, reader(request.headers), version)
 
-        if (rejected)
-          return yield* new ProtocolRejected({
-            ...rejected.mismatch,
-            method: endpoint.identifier,
-            callerProtocol: rejected.sent,
-          })
+        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
 
         return yield* effect
       }),

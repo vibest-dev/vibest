@@ -38,6 +38,8 @@ const callsFor = (kind: Access): ReadonlyArray<string> =>
 
 export const REMOTE_CALLS: ReadonlySet<string> = new Set(callsFor("remote"))
 
+export const STABLE_CALLS: ReadonlySet<string> = new Set(["daemon.ping", "daemon.stop"])
+
 export const FORWARDED_CALLS: ReadonlySet<string> = new Set(
   [...REMOTE_CALLS].filter(
     (method) =>

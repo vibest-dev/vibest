@@ -1,7 +1,7 @@
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
-import { moveProjectHere, resolveProject } from "@vibest/core/project/identity"
+import { moveProjectHere } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
@@ -19,7 +19,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { scope, userOnly, userDirectory, atProject, findAt } = yield* CallerChecks.Service
+    const { scope, userOnly, userDirectory, atProject, findAt, openAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const machines = yield* Machines.Service
     const project = yield* Project.Service
@@ -84,7 +84,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
               })
 
             return yield* machines
-              .ask(machine!, (client) =>
+              .ask(machine!, "project.open", (client) =>
                 client["server.project"]["project.open"]({ payload: directory === undefined ? {} : { directory } }),
               )
               .pipe(Effect.catchTag("NoSuchSession", (e) => Effect.die(e)))
@@ -96,7 +96,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           if (target === undefined)
             return yield* new Forbidden({ method: "project.open", message: "project.open needs directory" })
 
-          const opened = yield* resolveProject(projectStore, yield* atProject(target))
+          const opened = yield* openAt(target)
           yield* projectStore.setArchived(opened.id, false)
 
           return { projectId: opened.id, directory: opened.directory }
