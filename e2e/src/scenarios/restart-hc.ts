@@ -13,7 +13,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest restarts an old Pi entry session in place in its herdr-core terminal, on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
+      "vibest server restart onto another vibest restarts an old Pi entry session on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
     run: async (w) => {
       needs("pi", "hc", "python3")
       const model = holdsSlowMessageModel()
@@ -118,7 +118,7 @@ const checks: ReadonlyArray<Check> = [
             (p) => p.reason === "restart",
           )
 
-        expect(restarted(sub), `the subagent ${sub} was not restarted in place: ${out}`)
+        expect(restarted(sub), `the subagent ${sub} was not restarted: ${out}`)
 
         const statuses = async () =>
           (await w.json<{ sessions: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })).sessions.filter(

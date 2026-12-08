@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { exitedAt } from "@vibest/core/database/rows"
+import { exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
@@ -23,21 +23,12 @@ describe.concurrent("an exited session", () => {
   })
 
   test(
-    "archive leaves its pane open, and says so, when another live session now runs at that terminal",
+    "its terminal closes when its harness exits, and it reports no terminal after",
     Effect.gen(function* () {
       const w = yield* exitedSession
       const target = w.row.process!.terminal!
-      yield* w.sessionStore.startRoot(
-        w.row.projectId,
-        "claude",
-        false,
-        { runtime: RUNTIME, target },
-        { agent: "general" },
-      )
-      const [other] = yield* w.sessionStore.processesAt(RUNTIME, target)
-      const out = (yield* w.sessions.archive(w.id))!
-      assert.deepStrictEqual(yield* w.herdr.callsTo("close"), [])
-      assert.include(out.reasons.join("\n"), `left open: session ${other!.sessionId} runs in it`)
+      yield* until(w.herdr.callsTo("close"), (calls) => calls.some((c) => c.terminal === target["id"]))
+      assert.isNull(terminalOf((yield* w.sessionStore.getSession(w.id))!))
     }),
   )
 

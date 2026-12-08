@@ -20,7 +20,7 @@ import {
   untilVirtual,
 } from "@vibest/testkit/fakes"
 import { client, test } from "@vibest/testkit/rpc-helpers"
-import { Cause, Effect, Exit, Fiber, HashMap } from "effect"
+import { Cause, Effect, Exit, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
@@ -170,16 +170,15 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
   )
 
   test(
-    "move: SIGTERM to the harness PID only, its terminal kept, resumes the same conversation and keeps pending messages",
+    "move: SIGTERM to the harness PID only, its old terminal closed, resumes the same conversation and keeps pending messages",
     Effect.gen(function* () {
       const s = yield* workingPiRoot
       yield* s.processes.set(7777, "alive")
       yield* s.sessionStore.patchLive(s.started.sessionId, { pid: 7777 })
       const moved = yield* s.moveTo("test/p2")
       assert.deepStrictEqual(yield* s.processes.signaled, [7777])
-      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [])
+      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [{ terminal: s.paneId }])
       assert.deepStrictEqual(yield* s.herdr.callsTo("send"), [])
-      assert.isTrue(HashMap.has(yield* s.herdr.panes, s.paneId))
       assert.deepInclude(moved, { sessionId: s.started.sessionId, harnessSessionId: "conversation-1" })
       const row = (yield* s.sessionStore.latestRoot(s.projectId))!
       assert.strictEqual(terminalOf(row)?.target["id"], "test/p2")

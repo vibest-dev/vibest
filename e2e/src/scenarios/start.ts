@@ -52,7 +52,7 @@ const piWrote = async (agentDir: string, cwd: string) => {
 
 const move = (harness: "claude" | "pi"): Check => ({
   id: harness === "claude" ? "S10" : "S10-pi",
-  title: `a ${harness === "claude" ? "Claude" : "Pi"} entry session in terminal A; \`vibest\` in terminal B answered y: A's harness ends and A keeps its shell, B resumes the same conversation`,
+  title: `a ${harness === "claude" ? "Claude" : "Pi"} entry session in terminal A; \`vibest\` in terminal B answered y: A's harness ends and vibest closes A, B resumes the same conversation`,
   run: async (w) => {
     needs("herdr", harness)
     const pi = heldModel()
@@ -170,10 +170,13 @@ const move = (harness: "claude" | "pi"): Check => ({
       }
 
       await until("A's harness gone", () => !alive(first.pid!), 20_000)
-      const kept = ((await herdr(socket, "pane.list", {})) as { panes: Array<{ pane_id: string }> }).panes
-      expect(
-        kept.some((p) => p.pane_id === a),
+      await until(
         `pane ${a} closed`,
+        async () =>
+          !((await herdr(socket, "pane.list", {})) as { panes: Array<{ pane_id: string }> }).panes.some(
+            (p) => p.pane_id === a,
+          ),
+        20_000,
       )
 
       const entryRows = (

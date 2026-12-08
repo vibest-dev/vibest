@@ -276,7 +276,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     session,
     cwd: repo,
     env: { PI_CODING_AGENT_DIR: agentDir },
-    processEnv: env,
+    processEnv: { ...env, PI_CODING_AGENT_DIR: agentDir },
     bin: link,
     timeoutMs: 60_000,
   })
@@ -337,7 +337,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
         `the ${name}'s conversation changed: ${row.harness_session_id} -> ${now()?.harness_session_id}`,
       )
       expect(!alive(row.pid!), `the ${name}'s old harness ${row.pid} still runs`)
-      expect(pane !== undefined && paneOf(w, row.id) === pane, `the ${name} left its pane ${pane}`)
+      expect(pane !== undefined && paneOf(w, row.id) !== pane, `the ${name} is still in its old pane ${pane}`)
     }
 
     const listed = await run(["ls"])
@@ -431,7 +431,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions are still listed, and the tasks the older release made are listed as issues",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and the tasks the older release made are listed as issues",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -475,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in their panes on the same sessions and conversations",
+      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in new panes on the same sessions and conversations",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -868,7 +868,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U20",
     title:
-      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in their panes on the same sessions and conversations",
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in new panes on the same sessions and conversations",
     run: async (w) => {
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")

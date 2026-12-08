@@ -329,6 +329,20 @@ export const make = Effect.gen(function* () {
   yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
   yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
   yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(event.data.sessionId))
+  yield* reactor.on([ProcessEvent.Ended], (event) =>
+    Effect.gen(function* () {
+      const left = yield* sessionStore.leftTerminal(event.data.sessionId, event.data.processId)
+
+      if (left === undefined) return
+      const h = yield* runtimes.route(left.runtime)
+      yield* h.close(left.target).pipe(
+        Effect.catchIf(
+          (e) => e.code === "not_found",
+          () => Effect.void,
+        ),
+      )
+    }),
+  )
   yield* reactor.on([RuntimeReset], (event) =>
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
   )

@@ -205,7 +205,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S22",
     title:
-      "harness killed (kill -9, the pane stays): as S21, the pane still exists and the notice shows its last lines; vibest archive then closes the pane",
+      "harness killed (kill -9): as S21, the notice shows the last lines of its pane, and vibest then closes that pane",
     run: async (w, evidence) => {
       let pane = ""
 
@@ -216,21 +216,11 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const panes = async () => (await herdr(p.socket, "pane.list", {})).panes as Array<{ pane_id: string }>
-        const before = await panes()
-        expect(
-          before.some((x) => x.pane_id === pane),
-          `pane ${pane} is gone`,
-        )
         expect(p.notices(sub, "Its terminal shows") === 1, "the exit notice does not show the terminal's last lines")
-        await w.ok(["archive", sub], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
-        const after = await panes()
-        await w.writeEvidence(
-          path.join(evidence, "S22-panes.json"),
-          `${JSON.stringify({ before: before.length, after: after.length })}\n`,
-        )
-        expect(
-          !after.some((x) => x.pane_id === pane) && after.length === before.length - 1,
-          `after vibest archive: pane ${pane} ${after.some((x) => x.pane_id === pane) ? "still open" : "closed"}, ${before.length} panes before, ${after.length} after`,
+        await until(
+          `pane ${pane} closed after its harness was killed`,
+          async () => !(await panes()).some((x) => x.pane_id === pane),
+          30_000,
         )
       } finally {
         await p.close()
