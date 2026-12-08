@@ -229,8 +229,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::warning::agy (H9-H14) not run: the secrets GEMINI_API_KEY are not set"
-            echo "- agy (H9-H14): not run, the secrets GEMINI_API_KEY are not set" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::agy (H9-H14) not run: the secret GEMINI_API_KEY is not set"
+            echo "- agy (H9-H14): not run, the secret GEMINI_API_KEY is not set" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if pnpm run verify --stage e2e --leg curl --jobs 1 --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" H9 H10 H11 H12 H13 H14; then echo "- agy (H9-H14): passed" >> "$GITHUB_STEP_SUMMARY"
