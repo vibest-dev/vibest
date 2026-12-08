@@ -43,8 +43,8 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()(
   { httpApiStatus: 403 },
 ) {}
 
-export class DaemonStopping extends Schema.TaggedError<DaemonStopping>()(
-  "DaemonStopping",
+export class ServerStopping extends Schema.TaggedError<ServerStopping>()(
+  "ServerStopping",
   { method: Schema.String },
   { httpApiStatus: 503 },
 ) {
@@ -53,8 +53,8 @@ export class DaemonStopping extends Schema.TaggedError<DaemonStopping>()(
   }
 }
 
-export class DaemonBusy extends Schema.TaggedError<DaemonBusy>()(
-  "DaemonBusy",
+export class ServerBusy extends Schema.TaggedError<ServerBusy>()(
+  "ServerBusy",
   { blockers: Schema.Array(Blocker) },
   { httpApiStatus: 409 },
 ) {
@@ -77,6 +77,18 @@ export class WrongInstance extends Schema.TaggedError<WrongInstance>()(
     return `vibestd instance ${this.actual ?? "unknown"} answers, not ${this.expected}; nothing was stopped`
   }
 }
+
+export class HeapSnapshotExists extends Schema.TaggedError<HeapSnapshotExists>()(
+  "HeapSnapshotExists",
+  { path: Schema.String, message: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+export class HeapSnapshotUnwritable extends Schema.TaggedError<HeapSnapshotUnwritable>()(
+  "HeapSnapshotUnwritable",
+  { path: Schema.String, cause: Schema.String, message: Schema.String },
+  { httpApiStatus: 422 },
+) {}
 
 export class WatchLagged extends Schema.TaggedError<WatchLagged>()(
   "WatchLagged",

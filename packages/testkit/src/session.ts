@@ -51,6 +51,7 @@ import { Layout } from "@vibest/schema/layout"
 import type { MachineKind } from "@vibest/schema/machine"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { ServerHandlers } from "@vibest/server/handlers/server"
+import { HeapDump } from "@vibest/server/heap-dump"
 import { Kind } from "@vibest/server/machine/kind"
 import { Line } from "@vibest/server/machine/line"
 import { Load } from "@vibest/server/machine/load"
@@ -362,6 +363,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       services,
       App.node,
       UpdateCheck.node,
+      HeapDump.node,
       plugins,
       Agents.node,
       readyOnStart,
@@ -371,6 +373,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       PlatformNode.layout.replace(home),
       App.node.replace(Layer.succeed(App.Service, { version: "test" })),
       UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(NOT_CHECKED))),
+      HeapDump.snapshotNode.replace(Layer.succeed(HeapDump.Snapshot, () => new Uint8Array())),
       Runtimes.node.replace(runtimes),
       Harness.node.replace(harnessLayer()),
       Harnesses.node.replace(harnessesLayer()),

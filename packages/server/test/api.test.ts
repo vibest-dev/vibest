@@ -22,7 +22,7 @@ describe("vibest.sock", () => {
     Effect.gen(function* () {
       const raw = yield* client
       const repo = yield* makeRepository
-      assert.strictEqual((yield* raw["server.server"]["daemon.ping"]({})).protocol, PROTOCOL)
+      assert.strictEqual((yield* raw["server.server"]["server.ping"]({})).protocol, PROTOCOL)
 
       const newer = yield* Effect.exit(
         withHeaders(raw["server.session"]["session.list"]({ query: {} }), { "vibest-protocol": String(PROTOCOL + 1) }),
@@ -440,7 +440,7 @@ describe("vibest.sock", () => {
 
       const bare = yield* client
       yield* withHeaders(
-        bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }),
+        bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }),
         sessionHeaders({ sessionId: id, pluginVersion: "1.2.3" }),
       )
       assert.deepStrictEqual(
@@ -452,7 +452,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(
-            withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), old),
+            withHeaders(bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }), old),
           ),
         ),
         "ProtocolRejected",

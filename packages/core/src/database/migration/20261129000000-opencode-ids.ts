@@ -75,7 +75,7 @@ const automationIds = (tx: SqlClient.SqlClient) =>
     return ids
   })
 
-const rewriteLedger = (
+const rewriteEvents = (
   tx: SqlClient.SqlClient,
   events: ReadonlyArray<EventRow>,
   sessions: ReadonlyMap<string, string>,
@@ -181,7 +181,7 @@ export const opencodeIdsMigration: Migration = {
       const sessions = sessionIds(events)
       const ids = new Map([...sessions, ...(yield* automationIds(tx))])
       const rewrite = rewriter(ids)
-      yield* rewriteLedger(tx, events, sessions, rewrite)
+      yield* rewriteEvents(tx, events, sessions, rewrite)
       yield* rewriteTables(tx, rewrite)
       yield* recreateProjectTable(tx)
       yield* dropUnmappedRemoteReferences(tx)

@@ -83,7 +83,7 @@ const firstSseEvent = (socketPath: string, urlPath: string, headers: Readonly<Re
   })
 
 const vibestdProtocol = async (socketPath: string) => {
-  const ping = await unixHttp(socketPath, "GET", "/api/daemon/ping", {})
+  const ping = await unixHttp(socketPath, "GET", "/api/server/ping", {})
   const parsed = JSON.parse(ping.body) as { protocol?: number }
 
   return String(parsed.protocol)
