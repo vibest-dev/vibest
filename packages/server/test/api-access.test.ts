@@ -3,9 +3,16 @@ import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
-import { ACCESS, REMOTE_CALLS } from "@vibest/protocol/access"
+import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
-import { REPOSITORY_HEADER, remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
+import {
+  GENERATION,
+  GENERATION_HEADER,
+  REPOSITORY_HEADER,
+  remoteHeaders,
+  sessionHeaders,
+} from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
@@ -217,6 +224,24 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
       ]
 
+      const openCalls = (
+        c: Client,
+      ): ReadonlyArray<readonly [string, Effect.Effect<unknown, { readonly _tag: string }>]> => [
+        ["daemon.ping", c["server.server"]["daemon.ping"]({})],
+        ["plugin.list", c["server.plugin"]["plugin.list"]({})],
+        ["server.concurrency", c["server.server"]["server.concurrency"]({})],
+        ["server.requests", c["server.server"]["server.requests"]({})],
+        ["harness.list", c["server.harness"]["harness.list"]({ query: {} })],
+        ["harness.get", c["server.harness"]["harness.get"]({ params: { harnessID: "pi" }, query: {} })],
+        ["harness.models", c["server.harness"]["harness.models"]({ params: { harnessID: "pi" }, query: {} })],
+        ["agent.list", c["server.agent"]["agent.list"]({ query: {} })],
+        ["worktree.list", c["server.worktree"]["worktree.list"]({ query: {} })],
+        ["runtime.doctor", c["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } })],
+        ["subscription.list", c["server.subscription"]["subscription.list"]({})],
+        ["hook.executionEnd", c["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" })],
+        ["hook.prompt", c["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" })],
+      ]
+
       const bare = yield* client
 
       for (const [method, call] of protectedCalls(bare))
@@ -263,8 +288,30 @@ describe("vibest.sock access and endpoint coverage", () => {
       const remote = authed(bare, remoteHeaders(remoteId))
       yield* remote["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "r", callsMe: "a" } })
 
-      for (const [method, call] of protectedCalls(remote).filter(([m]) => !REMOTE_CALLS.has(m)))
+      for (const [method, call] of [...protectedCalls(remote), ...openCalls(remote)].filter(
+        ([m]) => !REMOTE_CALLS.has(m) && !STABLE_CALLS.has(m),
+      ))
         assert.strictEqual(yield* refusal(call), `InvalidCaller: a remote vibestd may not call ${method}`, method)
+      const otherGeneration = authed(bare, { ...remoteHeaders(remoteId), [GENERATION_HEADER]: String(GENERATION + 1) })
+
+      for (const [method, call] of [...protectedCalls(otherGeneration), ...openCalls(otherGeneration)].filter(
+        ([m]) => !STABLE_CALLS.has(m),
+      ))
+        assert.strictEqual(failureTag(yield* Effect.exit(call)), "ProtocolRejected", method)
+      assert.isTrue(REMOTE_CALLS.has("daemon.ping"))
+      assert.match(
+        yield* refusal(remote["server.server"]["daemon.stop"]({ payload: { instance: "x" } })),
+        /^Forbidden: only the user stops vibestd/,
+      )
+      assert.deepStrictEqual([...STABLE_CALLS].sort(), ["daemon.ping", "daemon.stop"])
+
+      for (const endpoint of Object.values(VibestApi.groups).flatMap((group) => Object.values(group.endpoints)))
+        assert.strictEqual(
+          endpoint.middlewares.has(RemoteCallsMiddleware),
+          !STABLE_CALLS.has(endpoint.identifier),
+          endpoint.identifier,
+        )
+
       const entryBefore = yield* sessionStore.latestRoot((yield* sessionStore.getSession(id))!.projectId)
 
       const entryCalls: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
@@ -321,22 +368,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         "ProtocolRejected",
       )
 
-      const covered = [
-        ...protectedCalls(bare).map(([method]) => method),
-        "daemon.ping",
-        "plugin.list",
-        "server.concurrency",
-        "server.requests",
-        "harness.list",
-        "harness.get",
-        "harness.models",
-        "agent.list",
-        "worktree.list",
-        "runtime.doctor",
-        "subscription.list",
-        "hook.executionEnd",
-        "hook.prompt",
-      ]
+      const covered = [...protectedCalls(bare), ...openCalls(bare)].map(([method]) => method)
 
       const allEndpoints = Object.values(VibestApi.groups).flatMap((group) => Object.keys(group.endpoints))
       assert.sameMembers(covered, allEndpoints)

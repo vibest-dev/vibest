@@ -47,12 +47,14 @@ jobs:
         with:
           node-version: 26.13.0
           cache: pnpm
-      # Turborepo's local cache, carried between runs (a run saves under its commit, restores the newest earlier one).
+      # Turborepo's local cache, carried between runs (a run saves under its commit, restores the newest earlier one). Each job
+      # has its own key prefix: a key is saved once, so a job sharing check's key and ending first would keep check's
+      # typecheck and test results out of it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
+          key: turbo-check-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-check-${{ runner.os }}-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
@@ -98,8 +100,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: turbo-release-shaped-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-release-shaped-${{ runner.os }}-
+          key: turbo-e2e-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-build-${{ runner.os }}-
       - run: pnpm run build
       - name: The gate checks the Linux e2e jobs leave out
         run: |
@@ -272,8 +274,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: turbo-release-shaped-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-release-shaped-${{ runner.os }}-
+          key: turbo-e2e-macos-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-macos-${{ runner.os }}-
       - uses: ./.github/actions/e2e-tools
       - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
