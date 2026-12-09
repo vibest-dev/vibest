@@ -15,7 +15,7 @@ import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STAT
 import { type HarnessList, LOCAL, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { harnessListsOf, viewOf } from "./watch-state.ts"
+import { type Failure, harnessListsOf, viewOf } from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -82,11 +82,14 @@ export type VibestAttention = Attention.Info
 export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
 export class VibestdError extends Error {
+  readonly tag: string
+
   constructor(
-    readonly tag: string,
-    message: string,
+    readonly status: number,
+    readonly failure: Failure,
   ) {
-    super(message)
+    super(failure.message ?? `vibestd answered ${status}`)
+    this.tag = failure._tag ?? ""
   }
 }
 
@@ -118,11 +121,14 @@ const call = async <T>(
 
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
-  const reply: (T & { _tag?: string; message?: string }) | null = text === "" ? null : JSON.parse(text)
 
   if (!response.ok) {
-    throw new VibestdError(reply?._tag ?? "", reply?.message ?? `vibestd answered ${response.status}`)
+    const failure: Failure = text.startsWith("{") ? JSON.parse(text) : { message: text || undefined }
+
+    throw new VibestdError(response.status, failure)
   }
+
+  const reply: T | null = text === "" ? null : JSON.parse(text)
 
   return reply
 }

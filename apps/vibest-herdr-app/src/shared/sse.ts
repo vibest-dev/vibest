@@ -45,7 +45,7 @@ const frame = ({ event, body }: Block): WatchFrame => {
     }
   })()
 
-  return { error: { _tag: error?._tag ?? event, message: error?.message } }
+  return { error: { ...error, _tag: error?._tag ?? event } }
 }
 
 export class SseResponse {

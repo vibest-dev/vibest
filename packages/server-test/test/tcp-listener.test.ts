@@ -189,7 +189,7 @@ describe("the TCP listener", () => {
       })
 
       assert.strictEqual(localhostOrigin.status, 403)
-      assert.deepStrictEqual(JSON.parse(localhostOrigin.body), { error: "browser origin refused" })
+      assert.strictEqual(JSON.parse(localhostOrigin.body)._tag, "Forbidden")
 
       const nullOrigin = yield* httpReq(info.port, "GET", "/api/machine", {
         [TOKEN_HEADER]: info.token,
