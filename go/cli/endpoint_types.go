@@ -49,18 +49,20 @@ type Operation struct {
 	Stream  bool
 	HasBody bool
 	Project bool
+	Machine bool
 	Fields  []Field
 }
 
 type Field struct {
-	Name     string
-	Place    Place
-	Type     string
-	Kind     Kind
-	List     bool
-	Required bool
-	About    string
-	Choices  []string
+	Name      string
+	Place     Place
+	Type      string
+	Kind      Kind
+	List      bool
+	Required  bool
+	LocalPath bool
+	About     string
+	Choices   []string
 }
 
 type Param struct {

@@ -43,7 +43,7 @@ You never see or handle secret values; the user does.
 
 - Check what exists with `vibest api secret.list` and `vibest api credential.list`. They show names, never values.
 - When a secret or a sign-in is missing, tell the user the exact command to run in a terminal of their own: `vibest secret set <name>` or `vibest auth login <integration>`. Never ask for a secret in chat; `vibest secret set`, `vibest secret import`, `vibest api secret.reveal`, `vibest api secret.remove` and `vibest auth login|logout|switch` refuse in a session.
-- Files holding secrets (`.env`, YAML, compose files): read them with `vibest api secret.read --path <absolute path>` and write them with `vibest api secret.write --path <absolute path> --content <text>` (`--content -` reads the content from stdin, `--content @<path>` from a file). Values show as `<vibest-secret:NAME>`; write a placeholder where a value belongs and vibest puts the value in. Keep `<vibest-secret:UNVAULTED:…>` placeholders as they are.
+- Files holding secrets (`.env`, YAML, compose files): read them with `vibest api secret.read --path <path>` and write them with `vibest api secret.write --path <path> --content <text>` (`--content -` reads the content from stdin, `--content @<path>` from a file). Values show as `<vibest-secret:NAME>`; write a placeholder where a value belongs and vibest puts the value in. Keep `<vibest-secret:UNVAULTED:…>` placeholders as they are.
 - Config that vibestd reads (`mcp.json` headers, provider settings) takes the same placeholders.
 
 ## Which skill

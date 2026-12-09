@@ -1,4 +1,5 @@
 import { ProjectId, SessionId } from "@vibest/schema/id"
+import { LocalPath } from "@vibest/schema/local-path"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   CloneFailed,
@@ -27,20 +28,20 @@ const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.open", "/api/project/location", {
     payload: Schema.Struct({
-      directory: Schema.String,
+      directory: LocalPath,
     }),
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", ["user", "remote"])),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
-    query: { directory: Schema.String },
+    query: { directory: LocalPath },
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, ProjectNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
   HttpApiEndpoint.post("project.create", "/api/project", {
-    payload: Schema.Struct({ directory: Schema.String, from: Schema.Array(Schema.String) }),
+    payload: Schema.Struct({ directory: LocalPath, from: Schema.Array(LocalPath) }),
     success: ProjectCreateSuccess,
     error: [Forbidden, ProjectCreateFailed],
   })
@@ -48,7 +49,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Create multi-repo project", "user")),
   HttpApiEndpoint.patch("project.move", "/api/project/location", {
-    payload: Schema.Struct({ from: Schema.String, directory: Schema.String }),
+    payload: Schema.Struct({ from: LocalPath, directory: LocalPath }),
     success: Schema.Struct({
       projectId: ProjectId,
       directory: Schema.String,

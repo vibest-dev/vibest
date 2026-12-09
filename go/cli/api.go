@@ -95,6 +95,9 @@ func operationCommand(op *Operation) *Command {
 		}
 		cmd.Args = append(cmd.Args, arg)
 	}
+	if op.Machine {
+		cmd.Args = append(cmd.Args, &Arg{ID: "machine", Long: "machine", Help: "Send the call to another machine (vibest api machine.list); its paths stay as given", ValueName: "MACHINE", Validate: nonEmpty})
+	}
 	cmd.Args = append(cmd.Args, &Arg{ID: "data", Long: "data", Help: "A JSON object of fields, for nested values; the flags override its keys. @path reads a file, - reads stdin", ValueName: "json"})
 	return cmd
 }
@@ -114,6 +117,9 @@ func fieldLine(field Field, width int) string {
 	}
 	if len(field.Choices) > 0 {
 		facts = append(facts, "one of: "+strings.Join(field.Choices, ", "))
+	}
+	if field.LocalPath {
+		facts = append(facts, "a path; a relative one is from this directory")
 	}
 	line := "  " + padRight(name, width+2) + strings.Join(facts, ", ")
 	if field.About != "" {
@@ -260,7 +266,21 @@ func givenData(m *Matches) (*sock.Object, error) {
 	return object, nil
 }
 
-func operationInput(op *Operation, m *Matches) (*sock.Object, error) {
+func localValue(value any, cwd string) any {
+	switch value := value.(type) {
+	case string:
+		return resolveLexicalPath(cwd, value)
+	case []any:
+		resolved := make([]any, len(value))
+		for i, item := range value {
+			resolved[i] = localValue(item, cwd)
+		}
+		return resolved
+	}
+	return value
+}
+
+func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Object, error) {
 	data, err := givenData(m)
 	if err != nil {
 		return nil, err
@@ -280,6 +300,11 @@ func operationInput(op *Operation, m *Matches) (*sock.Object, error) {
 			data.Set(field.Name, values)
 		} else {
 			data.Set(field.Name, values[0])
+		}
+	}
+	for _, field := range op.Fields {
+		if value, ok := data.Get(field.Name); ok && field.LocalPath && caller.Machine == "" {
+			data.Set(field.Name, localValue(value, caller.Cwd))
 		}
 	}
 	for _, field := range op.Fields {
@@ -338,7 +363,13 @@ func operationRequest(op *Operation, input *sock.Object) (string, any, error) {
 }
 
 func apiRun(op *Operation, m *Matches) int {
-	input, err := operationInput(op, m)
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	caller.Machine, _ = m.Value("machine")
+	input, err := operationInput(op, m, caller)
 	var target string
 	var body any
 	if err == nil {
@@ -351,11 +382,6 @@ func apiRun(op *Operation, m *Matches) int {
 		return 2
 	case err != nil:
 		WriteStderrLine(err.Error())
-		return 1
-	}
-	caller, ok := callerFromEnv()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
 		return 1
 	}
 	if op.Project && !caller.locateProject() {

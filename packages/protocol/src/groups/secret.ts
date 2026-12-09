@@ -1,4 +1,5 @@
 import { InvalidRequestError } from "@vibest/schema/error"
+import { LocalPath } from "@vibest/schema/local-path"
 import { ServiceUnavailableError } from "@vibest/schema/provider"
 import { Info, Name, SecretNotFound } from "@vibest/schema/secret"
 import { Schema } from "effect"
@@ -42,7 +43,7 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     }),
   ),
   HttpApiEndpoint.post("secret.read", "/api/secret/read", {
-    payload: Schema.Struct({ path: Schema.String }),
+    payload: Schema.Struct({ path: LocalPath }),
     success: Schema.Struct({ content: Schema.String }),
     error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
   }).pipe(
@@ -52,7 +53,7 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     }),
   ),
   HttpApiEndpoint.post("secret.write", "/api/secret/write", {
-    payload: Schema.Struct({ path: Schema.String, content: Schema.String }),
+    payload: Schema.Struct({ path: LocalPath, content: Schema.String }),
     success: Schema.Struct({ restored: Schema.Number }),
     error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
   }).pipe(

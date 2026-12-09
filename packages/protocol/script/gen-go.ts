@@ -1,6 +1,7 @@
 import path from "node:path"
 
 import { CALLER_ENV_KEYS } from "@vibest/schema/caller-env"
+import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
@@ -734,6 +735,15 @@ const RESERVED_FLAGS: ReadonlyArray<string> = ["data", "help"]
 const callableFromCli = (access: Json | undefined): boolean =>
   [access].flat().some((kind) => Predicate.isString(kind) && CLI_CALLERS.includes(kind))
 
+const forwardable = (access: Json | undefined): boolean => [access].flat().includes("remote")
+
+const localPath = (root: Json, schema: Json | undefined): boolean => {
+  const resolved = nonNull(root, schema)
+  const leaf = member(resolved, "type") === "array" ? nonNull(root, member(resolved, "items")) : resolved
+
+  return member(leaf, "format") === LOCAL_PATH_FORMAT
+}
+
 const nonNull = (root: Json, schema: Json | undefined): Json | undefined => {
   const reference = text(member(schema, "$ref"))
 
@@ -805,6 +815,7 @@ const renderOperationField = (
     `Kind: Kind${field.kind}`,
     ...(field.list ? ["List: true"] : []),
     ...(required ? ["Required: true"] : []),
+    ...(localPath(root, schema) ? ["LocalPath: true"] : []),
     ...(about === undefined ? [] : [`About: ${JSON.stringify(about)}`]),
     ...(field.choices.length > 0 ? [`Choices: ${goStrings(field.choices)}`] : []),
   ]
@@ -825,7 +836,13 @@ const cliHelp = (operation: Json, name: string): string | undefined => {
   return text(entry) ?? text(member(entry, "help"))
 }
 
-const renderOperation = (root: Json, routePath: string, method: string, operation: Json): string => {
+const renderOperation = (
+  root: Json,
+  routePath: string,
+  method: string,
+  operation: Json,
+  access: Json | undefined,
+): string => {
   const id = text(member(operation, "operationId"))!
   const parameters = items(member(operation, "parameters"))
   const fields: Array<string> = []
@@ -885,6 +902,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
     )
       ? ["Project: true"]
       : []),
+    ...(forwardable(access) && !names.has("machine") ? ["Machine: true"] : []),
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
   ]
 
@@ -904,8 +922,9 @@ export const renderGoEndpoints = (root: Json): string => {
 
   for (const [routePath, methods] of entries(member(member(root, "openapi"), "paths"))) {
     for (const [method, operation] of entries(methods)) {
-      if (callableFromCli(member(member(root, "access"), text(member(operation, "operationId"))!)))
-        lines.push(renderOperation(root, routePath, method, operation))
+      const access = member(member(root, "access"), text(member(operation, "operationId"))!)
+
+      if (callableFromCli(access)) lines.push(renderOperation(root, routePath, method, operation, access))
     }
   }
 

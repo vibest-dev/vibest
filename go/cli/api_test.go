@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,5 +81,45 @@ func TestApiAloneListsOperationsByGroup(t *testing.T) {
 	got := apiCase(t, "api")
 	if got.code != 0 || !strings.Contains(got.stdout, "\nsession\n  session.list ") || strings.Contains(got.stdout, "remote.") {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testing.T) {
+	h := newHarness(t, false)
+	call := func(args ...string) []string {
+		_ = os.Remove(h.sock)
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{}`))
+		out := h.run(t, args, "VIBEST_SESSION_ID=ses_caller")
+		reqs := server.wait(t)
+		last := reqs[len(reqs)-1]
+		if out.Code != 0 {
+			t.Fatalf("%q: %+v", args, out)
+		}
+		return []string{last.Route, last.Body, last.Headers["vibest-machine"]}
+	}
+	here, err := filepath.EvalSymlinks(h.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := call("api", "project.create", "--directory", "combo", "--from", "app", "--from", "/abs/sdk")
+	want := `{"directory":"` + filepath.Join(here, "combo") + `","from":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
+	if !sameJSON(t, got[1], want) || got[2] != "" {
+		t.Errorf("local: %q", got)
+	}
+	got = call("api", "harness.list", "--machine", "mini")
+	if got[0] != "/api/harness" || got[2] != "mini" {
+		t.Errorf("machine: %q", got)
+	}
+	got = call("api", "project.open", "--directory", "repo", "--machine", "mini")
+	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != "mini" {
+		t.Errorf("remote path: %q", got)
+	}
+}
+
+func TestApiOffersMachineOnlyWhereTheCallCanBeForwarded(t *testing.T) {
+	for _, op := range Operations {
+		if op.Machine != slices.Contains([]string{"server.ping", "project.open", "project.archive", "project.clone", "session.list", "session.get", "session.read", "session.launch", "session.send", "session.interrupt", "session.stop", "session.archive", "worktree.list", "agent.list", "harness.list", "harness.get", "harness.models", "watch.subscribe"}, op.ID) {
+			t.Errorf("%s: Machine %v", op.ID, op.Machine)
+		}
 	}
 }

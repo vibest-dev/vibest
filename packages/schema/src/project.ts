@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { SessionNotFound } from "./session.ts"
 
@@ -39,7 +40,7 @@ export const CloneFailed = Schema.Union([
 
 export const CloneRequest = {
   url: Schema.String,
-  directory: Schema.optional(Schema.String),
+  directory: Schema.optional(LocalPath),
 }
 
 export const CloneStep = Schema.Union([

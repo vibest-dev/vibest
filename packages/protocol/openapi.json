@@ -841,7 +841,8 @@
                   "type": "object",
                   "properties": {
                     "directory": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     }
                   },
                   "required": [
@@ -864,7 +865,8 @@
               "name": "directory",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "format": "local-path"
               },
               "required": true
             }
@@ -1081,10 +1083,12 @@
                   "type": "object",
                   "properties": {
                     "from": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     },
                     "directory": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     }
                   },
                   "required": [
@@ -1248,12 +1252,14 @@
                   "type": "object",
                   "properties": {
                     "directory": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     },
                     "from": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "local-path"
                       }
                     }
                   },
@@ -2163,7 +2169,8 @@
                     "directory": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "format": "local-path"
                         },
                         {
                           "type": "null"
@@ -12393,7 +12400,8 @@
                   "type": "object",
                   "properties": {
                     "path": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     }
                   },
                   "required": [
@@ -12514,7 +12522,8 @@
                   "type": "object",
                   "properties": {
                     "path": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     },
                     "content": {
                       "type": "string"
@@ -18279,13 +18288,14 @@
                     "path": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "format": "local-path"
                         },
                         {
                           "type": "null"
                         }
                       ],
-                      "description": "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
+                      "description": "Path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
                     }
                   },
                   "additionalProperties": false
