@@ -2,9 +2,9 @@ import type { Check } from "../check.ts"
 import { expect, row, until, type World } from "../world.ts"
 import { piProject } from "./exits.ts"
 
-type By = { type?: string; session?: string; harness?: string; harnessSessionId?: string }
+type Actor = { type?: string; session?: string }
 
-const factBy = (w: World, sessionId: string, type: string) => {
+const actorOf = (w: World, sessionId: string, type: string) => {
   const found = row<{ data: string }>(
     w,
     "SELECT data FROM event WHERE aggregate_id = ? AND type = ? ORDER BY seq DESC LIMIT 1",
@@ -12,13 +12,13 @@ const factBy = (w: World, sessionId: string, type: string) => {
     `${type}.1`,
   )
 
-  return found === undefined ? undefined : (JSON.parse(found.data) as { by?: By }).by
+  return found === undefined ? undefined : (JSON.parse(found.data) as { actor?: Actor }).actor
 }
 
 const S83: Check = {
   id: "S83",
   title:
-    "a session that archives another session is recorded as by in that session.archived event, with the archiving session's id",
+    "a session that archives another session is recorded as actor in that session.archived event, with the archiving session's id",
   run: async (w) => {
     const p = await piProject(w, "s83")
 
@@ -36,10 +36,10 @@ const S83: Check = {
       expect(entry != null, `${sub} has no creator`)
       await w.okViaEntry(["archive", sub], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
 
-      const by = factBy(w, sub, "session.archived")
+      const actor = actorOf(w, sub, "session.archived")
       expect(
-        by?.type === "agent" && by.session === entry,
-        `session.archived of ${sub} records by ${JSON.stringify(by)}`,
+        actor?.type === "agent" && actor.session === entry,
+        `session.archived of ${sub} records actor ${JSON.stringify(actor)}`,
       )
     } finally {
       await p.close()

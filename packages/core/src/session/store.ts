@@ -605,8 +605,8 @@ export const make = Effect.gen(function* () {
       tx(endProcess(id, reason, undefined, process)).pipe(Effect.orDie),
     ),
 
-    stopProcess: Effect.fn("SessionStore.stopProcess")((id: string, by: Sender) =>
-      tx(endProcess(id, "stopped", undefined, undefined, by)).pipe(Effect.orDie),
+    stopProcess: Effect.fn("SessionStore.stopProcess")((id: string, actor: Sender) =>
+      tx(endProcess(id, "stopped", undefined, undefined, actor)).pipe(Effect.orDie),
     ),
 
     detachSession: Effect.fn("SessionStore.detachSession")(
@@ -641,7 +641,7 @@ export const make = Effect.gen(function* () {
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
 
-    archive: Effect.fn("SessionStore.archive")((id: string, by?: Sender) =>
+    archive: Effect.fn("SessionStore.archive")((id: string, actor?: Sender) =>
       tx(
         Effect.gen(function* () {
           const execution = yield* openExecution(sql, id)
@@ -652,7 +652,7 @@ export const make = Effect.gen(function* () {
               execution,
               (yield* startedAt(sql, id, execution)) === null ? "not_started" : "lost",
             )
-          yield* session.archive(id, by)
+          yield* session.archive(id, actor)
         }),
       ).pipe(Effect.orDie),
     ),

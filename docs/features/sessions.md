@@ -97,8 +97,9 @@ whether the creator is the entry session or another session, and on another mach
 
 ## S83. Who acted
 
-An archive, an interrupt and a link or unlink asked for by a session or by the user record who asked as `by` in the
-event they write (`session.archived`, `session.execution.interrupted`, `session.linked` and `session.unlinked`):
+An archive, an interrupt and a link or unlink asked for by a session or by the user record who asked as `actor` in the
+event they write (`session.archived`, `session.execution.interrupted`, `session.linked` and `session.unlinked`),
+as a stop does in `process.ended` and a handoff in `session.handoff`:
 an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
 id: `session.harness` and the process that ran at the event's time.
 

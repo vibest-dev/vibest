@@ -73,7 +73,7 @@ export const carrierSql = (
           ...(start.model && { model: start.model }),
           runtime: start.runtime,
           ...(start.routing && { routing: start.routing }),
-          by: { type: "user" },
+          actor: { type: "user" },
         },
         { at },
       )

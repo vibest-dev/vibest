@@ -264,7 +264,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
             steer:
               "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
           },
-          hide: ["by"],
+          hide: ["actor"],
           output: "queued",
         },
       }),

@@ -141,7 +141,7 @@ export interface Interface {
   readonly interrupt: (
     id: string,
     only?: number,
-    by?: Sender,
+    actor?: Sender,
   ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,

@@ -131,7 +131,7 @@ export const queryRemoteEdges = (
 export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
   const { publish, transaction: tx } = bus
 
-  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, by?: Sender) =>
+  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, actor?: Sender) =>
     tx(
       Effect.gen(function* () {
         const out: Array<SessionEdge> = []
@@ -150,14 +150,14 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
               sessionId: edge.from,
               to: edge.to,
               ...(remote !== "" && { remote }),
-              ...(by !== undefined && { by }),
+              ...(actor !== undefined && { actor }),
             })
           else if (!add && exists)
             yield* publish(SessionEvent.Unlinked, {
               sessionId: edge.from,
               to: edge.to,
               ...(remote !== "" && { remote }),
-              ...(by !== undefined && { by }),
+              ...(actor !== undefined && { actor }),
             })
 
           out.push({ from: edge.from, to: edge.to, ...(remote !== "" && { remote }) })
@@ -247,12 +247,12 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
         queryRemoteEdges(sql, fromSessionId, target, remoteId).pipe(Effect.orDie),
     ),
 
-    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, by?: Sender) =>
-      mutateEdges(edges, true, by),
+    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Sender) =>
+      mutateEdges(edges, true, actor),
     ),
 
-    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, by?: Sender) =>
-      mutateEdges(edges, false, by),
+    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Sender) =>
+      mutateEdges(edges, false, actor),
     ),
   }
 }

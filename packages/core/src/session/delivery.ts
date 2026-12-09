@@ -239,7 +239,7 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, by?: Sender) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, actor?: Sender) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -260,7 +260,7 @@ export const make = Effect.gen(function* () {
         if (!(yield* sessionStore.executionAccepted(id)) && !busy(state))
           return { message: `${id} is not working; nothing to interrupt` }
 
-        if (!(yield* interruptAgent(h, session, terminal, by)))
+        if (!(yield* interruptAgent(h, session, terminal, actor)))
           return yield* new SessionBusy({
             sessionId: id,
             message: `${id} did not stop within ${Duration.format(STOP_WAIT)}; it may still be working`,

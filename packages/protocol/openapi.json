@@ -5183,7 +5183,7 @@
                         }
                       ]
                     },
-                    "by": {
+                    "actor": {
                       "anyOf": [
                         {
                           "type": "object",
@@ -5251,7 +5251,7 @@
               "steer": "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session"
             },
             "hide": [
-              "by"
+              "actor"
             ],
             "output": "queued"
           }
@@ -15630,7 +15630,7 @@
                             "content": {
                               "type": "string"
                             },
-                            "by": {
+                            "actor": {
                               "anyOf": [
                                 {
                                   "type": "object",

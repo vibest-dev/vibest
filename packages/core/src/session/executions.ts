@@ -113,7 +113,7 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
-    by?: Sender,
+    actor?: Sender,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
@@ -126,8 +126,8 @@ export const make = Effect.gen(function* () {
 
     const open = yield* sessionStore.openExecution(session.id)
 
-    if (by !== undefined && open !== undefined)
-      yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, by })
+    if (actor !== undefined && open !== undefined)
+      yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, actor })
 
     const ownInput =
       clearKeys !== undefined &&

@@ -22,7 +22,7 @@ import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
 
-export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly by?: Sender | undefined }
+export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly actor?: Sender | undefined }
 
 const interruptNote = (stopped: boolean) =>
   stopped
@@ -63,7 +63,7 @@ export const make = Effect.gen(function* () {
         let stopped = false
 
         if (working && h !== undefined && owned !== undefined) {
-          stopped = yield* interruptAgent(h, session, owned, options.by)
+          stopped = yield* interruptAgent(h, session, owned, options.actor)
           const still = execution !== undefined && (yield* sessionStore.openExecution(id)) === execution
           reasons.push(
             !stopped
@@ -78,7 +78,7 @@ export const make = Effect.gen(function* () {
       }
 
       if (!archived(session)) {
-        yield* sessionStore.archive(id, options.by)
+        yield* sessionStore.archive(id, options.actor)
         yield* dropQueue(session, "it was archived")
 
         session = yield* requireSession(sessionStore, id)

@@ -73,7 +73,7 @@ export const Archived = Event.durable({
   ...options,
   schema: {
     ...Base,
-    by: optional(Sender),
+    actor: optional(Sender),
   },
 })
 
@@ -86,7 +86,7 @@ export const Linked = Event.durable({
     ...Base,
     to: Text,
     remote: optional(Text),
-    by: optional(Sender),
+    actor: optional(Sender),
   },
 })
 
@@ -99,7 +99,7 @@ export const Unlinked = Event.durable({
     ...Base,
     to: Text,
     remote: optional(Text),
-    by: optional(Sender),
+    actor: optional(Sender),
   },
 })
 
@@ -163,7 +163,7 @@ export const ExecutionInterrupted = Event.durable({
     executionId: PositiveInt,
     reason: optional(Text),
     reply: optional(Schema.String),
-    by: optional(Sender),
+    actor: optional(Sender),
   },
 })
 
@@ -272,7 +272,7 @@ export const Handoff = Event.durable({
     runtime: Schema.String,
     routing: optional(Routing),
     process: optional(PositiveInt),
-    by: Sender,
+    actor: Sender,
   },
 })
 
