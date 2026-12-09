@@ -31,7 +31,7 @@ A plugin can pick the harness for `vibest run`. The builtin plugin `vibest.harne
 chosen (no `--harness`, nothing to inherit) and Claude is available; with `"-vibest.harness-default"` in `plugins` and no
 plugin of one's own, such a run fails saying there is no harness to inherit. With a plugin that picks Pi, the same run starts a Pi session, `vibest list`
 names the plugin as the one that decided the harness (the `routing` field of `vibest list` and `vibest api
-session.get`; `vibest run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
+session.get`; `vibest run` itself prints the `session.run` answer as JSON, `sessionId` first, with its `decidedBy` and `trace`), and the result arrives.
 
 ## G6. A plugin changes a builtin harness
 

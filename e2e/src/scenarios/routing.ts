@@ -62,8 +62,8 @@ const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.
 const runId = async (w: World, args: ReadonlyArray<string>) => {
   const printed = JSON.parse(await w.okViaEntry(["run", ...args], { timeoutMs: 90_000 })) as { sessionId: string }
   expect(
-    Object.keys(printed).join() === "sessionId",
-    `vibest run prints only the session id: ${JSON.stringify(printed)}`,
+    Object.keys(printed)[0] === "sessionId" && "decidedBy" in printed && "trace" in printed,
+    `vibest run prints the session.run answer, sessionId first: ${JSON.stringify(printed)}`,
   )
 
   return printed.sessionId
