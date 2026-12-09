@@ -135,7 +135,7 @@ const team = async (
     HOME: home,
     PATH: harnessPath(w),
     PI_OFFLINE: "1",
-    SHELL: "/bin/zsh",
+    SHELL: "/bin/bash",
     ...FIXED_DATES,
     CLAUDE_CONFIG_DIR: claude,
     ANTHROPIC_BASE_URL: model.url,
