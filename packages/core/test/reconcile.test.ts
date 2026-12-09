@@ -95,4 +95,36 @@ describe("reconcile: a terminal whose agent has not started", () => {
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(claimed.sessionId))!))
     }),
   )
+
+  test(
+    "reconcile keeps a claimed session whose recorded pid is alive while its runtime still shows the shell, as hc does until its next foreground sample",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const sessions = yield* Session.Service
+      const herdr = yield* FakeRuntime
+      const processes = yield* FakeProcesses
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+      const pane = "w8:typed"
+      yield* herdr.seedAgent(pane)
+      yield* herdr.updateAgent(pane, (agent) => ({ ...agent, alive: false }))
+      yield* startupSettled(sessions)
+
+      const claimed = yield* sessionStore.startRoot(
+        projectId,
+        "pi",
+        false,
+        { runtime: TEST_HERDR, target: { id: pane } },
+        { agent: "coordinator", pid: 77_002, projectDirectory: repo },
+      )
+
+      yield* processes.set(77_002, "alive")
+      yield* sessions.check(claimed.sessionId)
+      assert.isNull(exitedAt((yield* sessionStore.getSession(claimed.sessionId))!))
+
+      yield* processes.set(77_002, "exited")
+      yield* sessions.check(claimed.sessionId)
+      assert.isNotNull(exitedAt((yield* sessionStore.getSession(claimed.sessionId))!))
+    }),
+  )
 })
