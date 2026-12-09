@@ -3,36 +3,35 @@ package cli
 import (
 	"errors"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func sessionCommand() *Command {
+func linkArgs() []*Arg {
+	return []*Arg{
+		{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "sessionIds", Action: Append, Min: 1, Max: Unbounded, Required: true},
+		{ID: "to", Long: "to", Help: "Directed edges from the positional sessions to each --to session (an adapter for the spec field)", ValueName: "sessionId", Action: Append},
+		{ID: "chain", Long: "chain", Help: "Directed edges in sequence: id1 -> id2 -> id3 (an adapter for the spec field)", Action: SetTrue},
+	}
+}
+
+func linkCommand() *Command {
 	return &Command{
-		Name:      "session",
-		About:     "Messaging links between sessions",
-		LongAbout: "Manage messaging links between sessions in a project",
-		Subcommands: []*Command{
-			{
-				Name:  "link",
-				About: "Add messaging links between sessions: positional ids for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
-				Args: []*Arg{
-					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "IDS", Action: Append, Min: 1, Max: Unbounded, Required: true},
-					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "TO", Action: Append},
-					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
-				},
-				Run: sessionLink,
-			},
-			{
-				Name:  "unlink",
-				About: "Remove messaging links between sessions: positional ids for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
-				Args: []*Arg{
-					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "IDS", Action: Append, Min: 1, Max: Unbounded, Required: true},
-					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "TO", Action: Append},
-					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
-				},
-				Run: sessionUnlink,
-			},
-		},
+		Name:      "link",
+		Operation: api.EndpointSessionLink.ID,
+		About:     "Add messaging links between sessions: positional ids for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
+		Args:      linkArgs(),
+		Run:       sessionLink,
+	}
+}
+
+func unlinkCommand() *Command {
+	return &Command{
+		Name:      "unlink",
+		Operation: api.EndpointSessionUnlink.ID,
+		About:     "Remove messaging links between sessions: positional ids for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
+		Args:      linkArgs(),
+		Run:       sessionUnlink,
 	}
 }
 
@@ -77,26 +76,6 @@ func buildLinkSpec(m *Matches) (*sock.Object, bool) {
 	return sock.NewObject().Set("spec", spec), true
 }
 
-func transformEdgesResponse(value any) (any, bool) {
-	edges, ok := member(value, "edges").([]any)
-	if !ok {
-		return nil, false
-	}
-	for _, edge := range edges {
-		if _, ok := edge.(*sock.Object); !ok {
-			return nil, false
-		}
-		for _, end := range []string{"from", "to"} {
-			ref, ok := member(edge, end).(*sock.Object)
-			if !ok {
-				return nil, false
-			}
-			stripNullFields(ref, "machine")
-		}
-	}
-	return value, true
-}
-
 func sessionLinks(route string, m *Matches) int {
 	if m.Flag("chain") && len(m.Values("to")) > 0 {
 		WriteStderrLine("EmptyInput: give --chain or --to, not both")
@@ -123,10 +102,6 @@ func sessionLinks(route string, m *Matches) int {
 		WriteStderrLine(err.Error())
 		return 1
 	}
-	shaped, ok := transformEdgesResponse(value)
-	if !ok || !writeJSONLine(shaped) {
-		WriteStderrLine(unexpectedPayload)
-		return 1
-	}
+	writeJSONLine(value)
 	return 0
 }

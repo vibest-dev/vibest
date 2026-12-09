@@ -6,11 +6,13 @@ func visibleCommand() *Command {
 	root := defaultCommand()
 	root.Subcommands = []*Command{
 		runCommand(),
-		sessionCommand(),
+		linkCommand(),
+		unlinkCommand(),
 		projectCommand(),
 		harnessCommand(),
 		agentCommand(),
 		mcpCommand(),
+		codemodeCommand(),
 		automationCommand(),
 		machineCommand(),
 		skillCommand(),
@@ -22,6 +24,7 @@ func visibleCommand() *Command {
 		serverCommand(),
 		authCommand(),
 		secretCommand(),
+		debugCommand(),
 	}
 	for i := range Endpoints {
 		endpoint := &Endpoints[i]

@@ -15,15 +15,15 @@ func skillCommand() *Command {
 		LongAbout: "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
 		Subcommands: []*Command{
 			{
-				Name:  "ls",
+				Name:  "list",
 				About: "Each built-in skill with its description, as JSON",
-				Run:   skillLs,
+				Run:   skillList,
 			},
 			{
 				Name:  "get",
 				About: "Print a skill's SKILL.md as Markdown",
 				Args: []*Arg{
-					{ID: "name", Help: "A built-in skill, as vibest skill ls names it", ValueName: "NAME", Required: true},
+					{ID: "name", Help: "A built-in skill, as vibest skill list names it", ValueName: "NAME", Required: true},
 				},
 				Run: skillGet,
 			},
@@ -31,7 +31,7 @@ func skillCommand() *Command {
 	}
 }
 
-func skillLs(m *Matches) int {
+func skillList(m *Matches) int {
 	listed := make([]any, len(skills.Builtin))
 	for i, skill := range skills.Builtin {
 		listed[i] = sock.NewObject().Set("name", skill.Name).Set("description", skill.Description)
@@ -79,5 +79,5 @@ func unknownSkillError(name string) string {
 	for i, skill := range skills.Builtin {
 		known[i] = skill.Name
 	}
-	return "UnknownSkill: no built-in skill " + sock.JSON(name) + "; the skills are " + strings.Join(known, ", ")
+	return "SkillNotFound: no built-in skill " + sock.JSON(name) + "; the skills are " + strings.Join(known, ", ")
 }

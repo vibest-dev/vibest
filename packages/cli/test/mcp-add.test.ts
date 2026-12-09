@@ -103,11 +103,11 @@ describe("vibest mcp add positional command arguments", () => {
           })
 
           const env = { HOME: home, VIBEST_HOME: home }
-          const listed = yield* vibest(home, env, ["automation", "ls"])
+          const listed = yield* vibest(home, env, ["automation", "list"])
           assert.strictEqual(listed.code, 0, listed.stderr)
           assert.strictEqual(listed.stdout.trim(), '{"data":[],"cursor":{}}')
 
-          const oldAuto = yield* vibest(home, env, ["auto", "ls"])
+          const oldAuto = yield* vibest(home, env, ["auto", "list"])
           assert.notStrictEqual(oldAuto.code, 0)
         }),
       ).pipe(Effect.provide(Platform.services)),

@@ -126,7 +126,6 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 		Use:               useLine(spec),
 		Short:             spec.About,
 		Long:              longText(spec),
-		Aliases:           spec.Aliases,
 		Hidden:            spec.Hide,
 		DisableAutoGenTag: true,
 	}

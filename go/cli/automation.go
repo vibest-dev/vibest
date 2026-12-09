@@ -28,7 +28,7 @@ func automationInvalid(message string) int {
 func automationTarget(session, agent *string) (*api.AutomationTarget, error) {
 	switch {
 	case session != nil && agent != nil:
-		return nil, errors.New("Specify at most one of --session or --agent")
+		return nil, errors.New("Specify at most one of --to-session-id or --to-agent")
 	case session != nil:
 		return &api.AutomationTarget{AutomationTargetSession: &api.AutomationTargetSession{SessionId: *session}}, nil
 	case agent != nil:
@@ -164,7 +164,7 @@ func automationCreate(m *Matches) int {
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"),
 		eventServer: m.Optional("event_server"), event: m.Optional("event"), eventArgs: m.Optional("event_args"),
 		tz: m.Optional("tz"), expires: m.Optional("expires"), prompt: m.Optional("prompt"),
-		code: m.Optional("code"), args: m.Optional("args"), session: m.Optional("session"), agent: m.Optional("agent"),
+		code: m.Optional("code"), args: m.Optional("args"), session: m.Optional("to_session_id"), agent: m.Optional("to_agent"),
 	}
 	var file *codeFile
 	if path, ok := m.Value("code_file"); ok {
@@ -238,7 +238,7 @@ func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.Automat
 	}
 	input = api.AutomationUpdateInput{Trigger: trigger, Code: code, Prompt: opts.prompt, To: target}
 	if trigger == nil && code == nil && opts.prompt == nil && target == nil {
-		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --code-file, --session or --agent")
+		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --code-file, --to-session-id or --to-agent")
 	}
 	return input, nil
 }
@@ -246,7 +246,7 @@ func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.Automat
 func automationUpdate(m *Matches) int {
 	opts := automationUpdateOptions{
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), tz: m.Optional("tz"),
-		prompt: m.Optional("prompt"), code: m.Optional("code"), session: m.Optional("session"), agent: m.Optional("agent"),
+		prompt: m.Optional("prompt"), code: m.Optional("code"), session: m.Optional("to_session_id"), agent: m.Optional("to_agent"),
 	}
 	var file *codeFile
 	if path, ok := m.Value("code_file"); ok {
@@ -256,7 +256,7 @@ func automationUpdate(m *Matches) int {
 	if err != nil {
 		return automationInvalid(err.Error())
 	}
-	id, _ := m.Value("id")
+	id, _ := m.Value("automationId")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var value any

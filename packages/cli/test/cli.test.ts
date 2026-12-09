@@ -21,7 +21,7 @@ describe("vibest CLI without vibestd", () => {
         const home = yield* tempDirectory("vibest-cli-")
         const vibestHome = path.join(home, "vibest")
         const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
-        const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
+        const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["list"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
         assert.match(r.stderr, /^ServerUnavailable: vibestd is unreachable on .*; ask the user to check it/)
         assert.isFalse(yield* fs.exists(vibestHome))
@@ -99,7 +99,7 @@ describe("vibest CLI without vibestd", () => {
         const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id, queued: true })
+        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id })
         assert.lengthOf(d.sends, 2)
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)
@@ -121,7 +121,7 @@ describe("vibest CLI without vibestd", () => {
   )
 })
 
-describe("vibest run links and vibest session link/unlink", () => {
+describe("vibest run links and vibest link/unlink", () => {
   type RunCall = {
     harness?: string | null
     prompt?: string
@@ -195,7 +195,7 @@ describe("vibest run links and vibest session link/unlink", () => {
         ])
 
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(JSON.parse(r.stdout), { sessionId: runId })
+        assert.strictEqual(JSON.parse(r.stdout).sessionId, runId)
         assert.deepInclude(d.runs[0], {
           harness: "pi",
           prompt: "do work",
@@ -208,24 +208,24 @@ describe("vibest run links and vibest session link/unlink", () => {
   )
 
   it.effect(
-    "parses vibest session link and unlink for mutual, directed, and chain modes",
+    "parses vibest link and unlink for mutual, directed, and chain modes",
     () =>
       Effect.gen(function* () {
         const d = yield* linkServer()
 
-        const mutual = yield* d.run(["session", "link", "a", "b", "c"])
+        const mutual = yield* d.run(["link", "a", "b", "c"])
         assert.strictEqual(mutual.code, 0, mutual.stderr)
         assert.deepStrictEqual(JSON.parse(mutual.stdout), {
           edges: [{ from: { sessionId: "a" }, to: { sessionId: "b" } }],
         })
 
-        const directed = yield* d.run(["session", "link", "a", "b", "--to", "c", "--to", "d"])
+        const directed = yield* d.run(["link", "a", "b", "--to", "c", "--to", "d"])
         assert.strictEqual(directed.code, 0, directed.stderr)
 
-        const chain = yield* d.run(["session", "link", "--chain", "a", "b", "c"])
+        const chain = yield* d.run(["link", "--chain", "a", "b", "c"])
         assert.strictEqual(chain.code, 0, chain.stderr)
 
-        const unlinked = yield* d.run(["session", "unlink", "a", "--to", "b"])
+        const unlinked = yield* d.run(["unlink", "a", "--to", "b"])
         assert.strictEqual(unlinked.code, 0, unlinked.stderr)
 
         assert.deepStrictEqual(d.links, [
@@ -250,7 +250,7 @@ describe("vibest run links and vibest session link/unlink", () => {
           },
         ])
 
-        const bad = yield* d.run(["session", "link", "--chain", "a", "--to", "b"])
+        const bad = yield* d.run(["link", "--chain", "a", "--to", "b"])
         assert.notStrictEqual(bad.code, 0, bad.stdout)
         assert.include(bad.stderr, "EmptyInput: give --chain or --to, not both")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

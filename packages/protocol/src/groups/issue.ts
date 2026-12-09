@@ -17,7 +17,6 @@ export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schem
 })
 
 const ISSUE_REF = {
-  name: "issue",
   help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
 }
 
@@ -32,18 +31,13 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   }).pipe(
     described("Create an issue in the project", "agent", {
       cli: {
-        command: "issue create",
         output: "object",
         about: "Create an issue in this project; its status is todo unless --status says otherwise",
         args: ["title"],
         fields: {
           status: "backlog, todo, in_progress, in_review, blocked, done or canceled",
-          sessions: {
-            name: "session",
-            help: "A session working on it (ses_… or a unique prefix). Repeat for each",
-            default: [],
-          },
-          artifacts: { name: "artifact", help: "An artifact of it: " + ARTIFACT_HELP, default: [] },
+          sessions: { help: "A session working on it (ses_… or a unique prefix). Repeat for each", default: [] },
+          artifacts: { help: "An artifact of it: " + ARTIFACT_HELP, default: [] },
         },
       },
     }),
@@ -57,7 +51,6 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   }).pipe(
     described("Update an issue", "agent", {
       cli: {
-        command: "issue update",
         output: "object",
         about: "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
         args: ["issueId"],
@@ -65,10 +58,10 @@ const endpoints = HttpApiGroup.make("server.issue").add(
           issueId: { ...ISSUE_REF, nonEmpty: false },
           title: "Its new title",
           status: "Its new status",
-          addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
-          removeSessions: { name: "remove-session", help: "Unlink a session from it. Repeat for each", default: [] },
-          addArtifacts: { name: "add-artifact", help: "Add an artifact: " + ARTIFACT_HELP, default: [] },
-          removeArtifacts: { name: "remove-artifact", help: "Remove an artifact. Repeat for each", default: [] },
+          addSessions: { help: "Link a session to it. Repeat for each", default: [] },
+          removeSessions: { help: "Unlink a session from it. Repeat for each", default: [] },
+          addArtifacts: { help: "Add an artifact: " + ARTIFACT_HELP, default: [] },
+          removeArtifacts: { help: "Remove an artifact. Repeat for each", default: [] },
         },
       },
     }),
@@ -81,7 +74,6 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   }).pipe(
     described("List issues", "agent", {
       cli: {
-        command: "issue ls",
         output: "page",
         about:
           "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
@@ -97,9 +89,8 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   }).pipe(
     described("Get one issue and its sessions", "agent", {
       cli: {
-        command: "issue get",
-        output: "sessions",
-        about: "One issue, with its sessions listed as vibest ls --issue lists them",
+        output: "object",
+        about: "One issue, with its sessions listed as vibest list --issue lists them",
         args: ["issueId"],
         fields: { issueId: { ...ISSUE_REF, nonEmpty: false } },
       },

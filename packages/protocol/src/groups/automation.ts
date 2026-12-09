@@ -33,13 +33,12 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     described("List automations", "agent", {
       codemode: "default",
       cli: {
-        command: "automation ls",
         output: "page",
         about:
           "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
         fields: {
           status: "Filter by status: active, paused, or done",
-          sessionId: { name: "session", help: "Filter by creating session id" },
+          sessionId: "Only the automations this session created",
           ...PAGE_FIELDS,
         },
       },
@@ -53,12 +52,11 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     described("Get one automation by id", "agent", {
       codemode: "default",
       cli: {
-        command: "automation get",
         output: "object",
         preflight: true,
         about: "Show one automation as JSON",
         args: ["automationId"],
-        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
+        fields: { automationId: AUTOMATION_ID },
       },
     }),
   ),
@@ -69,11 +67,10 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   }).pipe(
     described("Pause an automation", "agent", {
       cli: {
-        command: "automation pause",
         output: "object",
         about: "Pause an active automation",
         args: ["automationId"],
-        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
+        fields: { automationId: AUTOMATION_ID },
       },
     }),
   ),
@@ -84,11 +81,10 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   }).pipe(
     described("Resume a paused automation", "agent", {
       cli: {
-        command: "automation resume",
         output: "object",
         about: "Resume a paused automation",
         args: ["automationId"],
-        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
+        fields: { automationId: AUTOMATION_ID },
       },
     }),
   ),
@@ -110,12 +106,9 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   }).pipe(
     described("Remove an automation", "agent", {
       cli: {
-        command: "automation remove",
-        aliases: ["rm"],
-        output: "removed",
         about: "Delete an automation",
         args: ["automationId"],
-        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
+        fields: { automationId: AUTOMATION_ID },
       },
     }),
   ),
@@ -129,12 +122,11 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   }).pipe(
     described("Run an automation once immediately", "agent", {
       cli: {
-        command: "automation run-now",
         output: "object",
         preflight: true,
         about: "Execute an automation immediately once",
         args: ["automationId"],
-        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
+        fields: { automationId: AUTOMATION_ID },
       },
     }),
   ),

@@ -1370,7 +1370,24 @@
               }
             }
           },
-          "summary": "List projects"
+          "summary": "List projects",
+          "x-cli": {
+            "output": "page",
+            "about": "The projects on this machine, a page at a time: {data, cursor}, each with id, directory and archivedAt; pass cursor.next as --cursor for the next page. Only the user runs this",
+            "fields": {
+              "all": {
+                "help": "Include archived projects",
+                "default": false
+              },
+              "limit": {
+                "help": "At most this many items (default 50, at most 500)",
+                "integer": true
+              },
+              "cursor": {
+                "help": "Continue after the previous page: its cursor.next"
+              }
+            }
+          }
         }
       },
       "/api/project/{projectId}/archive": {
@@ -2336,16 +2353,14 @@
           },
           "summary": "List sessions",
           "x-cli": {
-            "command": "ls",
-            "brief": "List sessions that have not exited, as JSON",
-            "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+            "brief": "List this project's sessions that have not exited, a page at a time: {data, cursor, machines}",
+            "about": "This project's sessions that have not exited, a page at a time: {data, cursor, machines}; pass cursor.next as --cursor for the next page. Each session has its agent, the issues it is on, its status and execution (outcome null while it runs), whether it waits for a slot, archivedAt, the machine it runs on, its harness, provider and model, and its task cut to 500 characters. vibest get has the full task and the latest reply",
             "fields": {
               "stopped": {
-                "name": "all",
-                "short": "a",
-                "help": "Include sessions that are not running, archived ones too",
+                "help": "Include sessions that have exited, stopped and archived ones too",
                 "default": false
               },
+              "all": "Every project's sessions, not only this project's; a session's own call lists its project's",
               "issue": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
               "limit": {
                 "help": "At most this many items (default 50, at most 500)",
@@ -2355,10 +2370,7 @@
                 "help": "Continue after the previous page: its cursor.next"
               }
             },
-            "hide": [
-              "all"
-            ],
-            "output": "sessions"
+            "output": "page"
           }
         }
       },
@@ -3072,7 +3084,6 @@
           },
           "summary": "Get session",
           "x-cli": {
-            "command": "result",
             "brief": "A session and its latest reply, as JSON",
             "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
             "args": [
@@ -3080,11 +3091,10 @@
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               }
             },
-            "output": "sessions"
+            "output": "object"
           }
         }
       },
@@ -3273,7 +3283,6 @@
           },
           "summary": "Read session terminal",
           "x-cli": {
-            "command": "read",
             "brief": "Print the last lines of a session's terminal",
             "about": "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
             "args": [
@@ -3281,11 +3290,9 @@
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               },
               "lines": {
-                "short": "n",
                 "help": "How many of the last lines to print, at most 500. Default 30",
                 "integer": true
               }
@@ -5233,7 +5240,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "send",
             "brief": "Queue a message for a session",
             "about": "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
             "args": [
@@ -5242,7 +5248,6 @@
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               },
               "message": {
@@ -5254,7 +5259,7 @@
             "hide": [
               "by"
             ],
-            "output": "queued"
+            "output": "object"
           }
         }
       },
@@ -5404,7 +5409,6 @@
           },
           "summary": "Interrupt session",
           "x-cli": {
-            "command": "interrupt",
             "brief": "Stop a session's running execution",
             "about": "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
             "args": [
@@ -5412,7 +5416,6 @@
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               }
             }
@@ -5565,7 +5568,6 @@
           },
           "summary": "Stop session process",
           "x-cli": {
-            "command": "stop",
             "brief": "End a session process; the next send resumes it",
             "about": "End the session process and keep the session; the next vibest send resumes it",
             "args": [
@@ -5573,7 +5575,6 @@
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               }
             }
@@ -5839,14 +5840,12 @@
             "required": true
           },
           "x-cli": {
-            "command": "handoff",
             "about": "hand this session over to another harness, provider or model; the session id and conversation continue",
             "args": [
               "sessionId"
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               },
               "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
@@ -6100,7 +6099,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "archive",
             "brief": "End a session for good and remove its clean worktree",
             "about": "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
             "args": [
@@ -6108,7 +6106,6 @@
             ],
             "fields": {
               "sessionId": {
-                "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               },
               "keepWorktree": {
@@ -9009,7 +9006,11 @@
               }
             }
           },
-          "summary": "List configured MCP servers"
+          "summary": "List configured MCP servers",
+          "x-cli": {
+            "output": "page",
+            "about": "The configured MCP servers with their status, a page: {data, cursor}"
+          }
         }
       },
       "/api/mcp/server/{server}": {
@@ -9182,7 +9183,16 @@
               }
             }
           },
-          "summary": "Remove an MCP server"
+          "summary": "Remove an MCP server",
+          "x-cli": {
+            "about": "Remove a configured MCP server from ~/.vibest/mcp.json and stop its connection",
+            "args": [
+              "server"
+            ],
+            "fields": {
+              "server": "An MCP server's name, as vibest mcp list names it"
+            }
+          }
         }
       },
       "/api/mcp/server/{server}/connect": {
@@ -9433,7 +9443,14 @@
               }
             }
           },
-          "summary": "List MCP tools"
+          "summary": "List MCP tools",
+          "x-cli": {
+            "output": "page",
+            "about": "The tools of every configured MCP server, or of one, a page: {data, cursor}",
+            "fields": {
+              "server": "Only this server's tools"
+            }
+          }
         }
       },
       "/api/mcp/tool/search": {
@@ -9512,7 +9529,17 @@
               }
             }
           },
-          "summary": "Search MCP tools"
+          "summary": "Search MCP tools",
+          "x-cli": {
+            "output": "page",
+            "about": "Search the cached tools of every configured MCP server, a page: {data, cursor}",
+            "args": [
+              "q"
+            ],
+            "fields": {
+              "q": "The search text"
+            }
+          }
         }
       },
       "/api/mcp/server/{server}/tool/{tool}": {
@@ -9609,7 +9636,19 @@
               }
             }
           },
-          "summary": "Describe an MCP tool"
+          "summary": "Describe an MCP tool",
+          "x-cli": {
+            "output": "object",
+            "about": "One MCP tool: its description and input schema",
+            "args": [
+              "server",
+              "tool"
+            ],
+            "fields": {
+              "server": "An MCP server's name, as vibest mcp list names it",
+              "tool": "The tool's name"
+            }
+          }
         }
       },
       "/api/mcp/server/{server}/tool/{tool}/call": {
@@ -9764,6 +9803,21 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "output": "object",
+            "about": "Call an MCP tool and print its result",
+            "args": [
+              "server",
+              "tool",
+              "arguments"
+            ],
+            "fields": {
+              "server": "An MCP server's name, as vibest mcp list names it",
+              "tool": "The tool's name",
+              "arguments": "The tool's arguments, a JSON object",
+              "maxBytes": "Cut text content at this many bytes and write the whole output to a file"
+            }
           }
         }
       },
@@ -9860,7 +9914,17 @@
               }
             }
           },
-          "summary": "List MCP server event types"
+          "summary": "List MCP server event types",
+          "x-cli": {
+            "output": "page",
+            "about": "The SEP-3415 event types an MCP server offers, a page: {data, cursor}",
+            "args": [
+              "server"
+            ],
+            "fields": {
+              "server": "An MCP server's name, as vibest mcp list names it"
+            }
+          }
         }
       },
       "/api/mcp/server/{server}/skill": {
@@ -9956,7 +10020,17 @@
               }
             }
           },
-          "summary": "List SEP-2640 skills advertised by an MCP server"
+          "summary": "List SEP-2640 skills advertised by an MCP server",
+          "x-cli": {
+            "output": "page",
+            "about": "The SEP-2640 skills an MCP server advertises, a page: {data, cursor}",
+            "args": [
+              "server"
+            ],
+            "fields": {
+              "server": "An MCP server's name, as vibest mcp list names it"
+            }
+          }
         }
       },
       "/api/mcp/server/{server}/resource/read": {
@@ -10099,6 +10173,19 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "output": "object",
+            "about": "Read a SEP-2640 skill:// URI (with SHA-256 verification) or an MCP resource",
+            "args": [
+              "server",
+              "uri"
+            ],
+            "fields": {
+              "server": "An MCP server's name, as vibest mcp list names it",
+              "uri": "The resource or skill:// URI",
+              "maxBytes": "Cut text content at this many bytes and write the whole output to a file"
+            }
           }
         }
       },
@@ -10258,7 +10345,14 @@
               }
             }
           },
-          "summary": "Render TypeScript declarations for MCP tools available in CodeMode"
+          "summary": "Render TypeScript declarations for MCP tools available in CodeMode",
+          "x-cli": {
+            "output": "object",
+            "about": "The TypeScript declarations of the MCP tools CodeMode mounts, as {declarations}",
+            "fields": {
+              "server": "Only this server's tools"
+            }
+          }
         }
       },
       "/api/automation": {
@@ -10486,15 +10580,11 @@
           },
           "summary": "List automations",
           "x-cli": {
-            "command": "automation ls",
             "output": "page",
             "about": "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
             "fields": {
               "status": "Filter by status: active, paused, or done",
-              "sessionId": {
-                "name": "session",
-                "help": "Filter by creating session id"
-              },
+              "sessionId": "Only the automations this session created",
               "limit": {
                 "help": "At most this many items (default 50, at most 500)",
                 "integer": true
@@ -10591,7 +10681,6 @@
           },
           "summary": "Get one automation by id",
           "x-cli": {
-            "command": "automation get",
             "output": "object",
             "preflight": true,
             "about": "Show one automation as JSON",
@@ -10599,10 +10688,7 @@
               "automationId"
             ],
             "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
+              "automationId": "Automation id (aut_...)"
             }
           }
         },
@@ -10784,20 +10870,12 @@
           },
           "summary": "Remove an automation",
           "x-cli": {
-            "command": "automation remove",
-            "aliases": [
-              "rm"
-            ],
-            "output": "removed",
             "about": "Delete an automation",
             "args": [
               "automationId"
             ],
             "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
+              "automationId": "Automation id (aut_...)"
             }
           }
         }
@@ -10887,17 +10965,13 @@
           },
           "summary": "Pause an automation",
           "x-cli": {
-            "command": "automation pause",
             "output": "object",
             "about": "Pause an active automation",
             "args": [
               "automationId"
             ],
             "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
+              "automationId": "Automation id (aut_...)"
             }
           }
         }
@@ -10994,17 +11068,13 @@
           },
           "summary": "Resume a paused automation",
           "x-cli": {
-            "command": "automation resume",
             "output": "object",
             "about": "Resume a paused automation",
             "args": [
               "automationId"
             ],
             "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
+              "automationId": "Automation id (aut_...)"
             }
           }
         }
@@ -11164,7 +11234,6 @@
           },
           "summary": "Run an automation once immediately",
           "x-cli": {
-            "command": "automation run-now",
             "output": "object",
             "preflight": true,
             "about": "Execute an automation immediately once",
@@ -11172,10 +11241,7 @@
               "automationId"
             ],
             "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
+              "automationId": "Automation id (aut_...)"
             }
           }
         }
@@ -12090,7 +12156,11 @@
             }
           },
           "description": "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
-          "summary": "List secrets"
+          "summary": "List secrets",
+          "x-cli": {
+            "output": "page",
+            "about": "Stored secrets' names, descriptions and update times, never their values, a page: {data, cursor}"
+          }
         }
       },
       "/api/secret/{secret}": {
@@ -12396,7 +12466,17 @@
             }
           },
           "description": "Return a stored secret value or the active key of auth/<integration>; the user only.",
-          "summary": "Reveal secret"
+          "summary": "Reveal secret",
+          "x-cli": {
+            "output": "object",
+            "about": "A stored secret's value, as {value}. Only the user runs this",
+            "args": [
+              "secret"
+            ],
+            "fields": {
+              "secret": "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)"
+            }
+          }
         }
       },
       "/api/secret/read": {
@@ -12856,7 +12936,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "issue create",
             "output": "object",
             "about": "Create an issue in this project; its status is todo unless --status says otherwise",
             "args": [
@@ -12865,12 +12944,10 @@
             "fields": {
               "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
               "sessions": {
-                "name": "session",
                 "help": "A session working on it (ses_… or a unique prefix). Repeat for each",
                 "default": []
               },
               "artifacts": {
-                "name": "artifact",
                 "help": "An artifact of it: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
                 "default": []
               }
@@ -12992,7 +13069,6 @@
           },
           "summary": "List issues",
           "x-cli": {
-            "command": "issue ls",
             "output": "page",
             "about": "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
             "fields": {
@@ -13131,7 +13207,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "issue update",
             "output": "object",
             "about": "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
             "args": [
@@ -13139,29 +13214,24 @@
             ],
             "fields": {
               "issueId": {
-                "name": "issue",
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
                 "nonEmpty": false
               },
               "title": "Its new title",
               "status": "Its new status",
               "addSessions": {
-                "name": "add-session",
                 "help": "Link a session to it. Repeat for each",
                 "default": []
               },
               "removeSessions": {
-                "name": "remove-session",
                 "help": "Unlink a session from it. Repeat for each",
                 "default": []
               },
               "addArtifacts": {
-                "name": "add-artifact",
                 "help": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
                 "default": []
               },
               "removeArtifacts": {
-                "name": "remove-artifact",
                 "help": "Remove an artifact. Repeat for each",
                 "default": []
               }
@@ -13280,15 +13350,13 @@
           },
           "summary": "Get one issue and its sessions",
           "x-cli": {
-            "command": "issue get",
-            "output": "sessions",
-            "about": "One issue, with its sessions listed as vibest ls --issue lists them",
+            "output": "object",
+            "about": "One issue, with its sessions listed as vibest list --issue lists them",
             "args": [
               "issueId"
             ],
             "fields": {
               "issueId": {
-                "name": "issue",
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
                 "nonEmpty": false
               }
@@ -13401,7 +13469,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "attention open",
             "output": "object",
             "about": "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
             "args": [
@@ -13532,7 +13599,6 @@
           },
           "summary": "List attention items",
           "x-cli": {
-            "command": "attention ls",
             "output": "page",
             "about": "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
             "fields": {
@@ -13693,7 +13759,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "attention reply",
             "output": "object",
             "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
             "args": [
@@ -13702,7 +13767,6 @@
             ],
             "fields": {
               "attentionId": {
-                "name": "id",
                 "help": "An attention item id (att_…), or a unique prefix of one",
                 "nonEmpty": false
               },
@@ -13832,7 +13896,6 @@
             "required": true
           },
           "x-cli": {
-            "command": "attention resolve",
             "output": "array",
             "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
             "args": [
@@ -13840,7 +13903,6 @@
             ],
             "fields": {
               "id": {
-                "name": "id",
                 "help": "An attention item id (att_…), or a unique prefix of one"
               },
               "all": "Every open item of this project (the user only)"
@@ -13968,7 +14030,11 @@
               }
             }
           },
-          "summary": "List machines"
+          "summary": "List machines",
+          "x-cli": {
+            "output": "page",
+            "about": "The machines this vibestd connects to, a page: {data, cursor}: connection, runtimes and whether this machine shows their terminals. vibest machine load reads one's load. Only the user runs this"
+          }
         },
         "post": {
           "tags": [
@@ -14402,7 +14468,14 @@
               }
             }
           },
-          "summary": "Read machine load"
+          "summary": "Read machine load",
+          "x-cli": {
+            "output": "object",
+            "about": "A machine's load: cores, CPU in use, memory and working executions",
+            "fields": {
+              "machine": "The machine to read, as vibest machine list names it. Default: this one"
+            }
+          }
         }
       },
       "/api/machine/{machine}/connect": {
@@ -14876,7 +14949,17 @@
               }
             }
           },
-          "summary": "Remove machine"
+          "summary": "Remove machine",
+          "x-cli": {
+            "output": "object",
+            "about": "Forget a machine and stop its connection. Agents there keep running; adding it again delivers their results. Only the user runs this",
+            "args": [
+              "machine"
+            ],
+            "fields": {
+              "machine": "The machine, as vibest machine list names it"
+            }
+          }
         }
       },
       "/api/remote/hello": {
