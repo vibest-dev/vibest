@@ -505,7 +505,6 @@ type AutomationInfo struct {
 	Name          string                   `json:"name"`
 	ProjectId     string                   `json:"projectId"`
 	SessionId     *string                  `json:"sessionId,omitzero"`
-	Directory     string                   `json:"directory"`
 	Trigger       AutomationTrigger        `json:"trigger"`
 	Tz            string                   `json:"tz"`
 	Action        AutomationAction         `json:"action"`

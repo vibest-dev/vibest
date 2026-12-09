@@ -177,7 +177,6 @@ export const Info = Schema.Struct({
   name: Schema.NonEmptyString,
   projectId: Schema.String,
   sessionId: optional(SessionId),
-  directory: Schema.String,
   trigger: Trigger,
   tz: Schema.String,
   action: Action,
