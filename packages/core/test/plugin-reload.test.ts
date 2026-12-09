@@ -475,6 +475,7 @@ describe("plugins: supervisor", () => {
         const dir = yield* packageHome
         yield* fs.writeFileString(path.join(dir, "vibest.json"), `{}`)
         yield* fs.writeFileString(path.join(dir, "plugins", "a.ts"), pluginFile("a", "rearm-a", `"a1"`))
+        watchGate.hold = true
         const { clocked, rescanned } = yield* timers
         const service = yield* clocked(supervise(dir))
         yield* service.start(event)
@@ -485,7 +486,11 @@ describe("plugins: supervisor", () => {
           (n) => n > opened,
           "the watch to be set up again",
         )
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => void (watchGate.hold = false))),
+        Effect.scoped,
+        Effect.provide(Platform.services),
+      ),
     TEST_TIMEOUT,
   )
 
