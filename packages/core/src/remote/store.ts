@@ -83,12 +83,13 @@ export const make = Effect.gen(function* () {
     receiveRemoteItem: Effect.fn("RemoteStore.receiveRemoteItem")(
       (item: {
         readonly id: string
+        readonly remoteId: string
         readonly recipient: string
         readonly kind: "send" | "notice"
         readonly sender: string
         readonly from: AgentFrom
         readonly content: string
-      }): Effect.Effect<"unknown" | "duplicate" | "queued"> =>
+      }): Effect.Effect<"unknown" | "ungranted" | "duplicate" | "queued"> =>
         tx(
           Effect.gen(function* () {
             const [route] = yield* sql<{ alive: number }>`SELECT s.ended_at IS NULL AS alive
@@ -96,12 +97,14 @@ export const make = Effect.gen(function* () {
 
             if (route === undefined) return "unknown" as const
 
+            const granted = yield* sql`SELECT 1 FROM session_edge
+              WHERE (from_session_id = ${item.recipient} AND to_remote_id = ${item.remoteId})
+                OR (from_session_id = ${item.sender} AND to_remote_id = '' AND to_session_id = ${item.recipient})
+              LIMIT 1`
+
+            if (granted.length === 0) return "ungranted" as const
+
             if (yield* hasRemoteItem(sql, item.id)) return "duplicate" as const
-
-            const [forwarded] = yield* sql<{ session: string }>`SELECT session_id AS session FROM outbox
-              WHERE id = ${item.id}`
-
-            if (forwarded !== undefined && forwarded.session === item.recipient) return "duplicate" as const
 
             const heir = route.alive === 1 ? { local: item.recipient } : yield* nearestAlive(sql, item.recipient)
 
@@ -113,41 +116,6 @@ export const make = Effect.gen(function* () {
               item.kind === "send"
                 ? sessionEnvelope(item.from.session, item.content, { machine: item.from.machine })
                 : noticeEnvelope(`${noticeSender}: ${item.content}`)
-
-            if (heir !== undefined && "remote" in heir) {
-              const id = forwarded === undefined ? item.id : randomId()
-
-              const queued = yield* queueForRemote(sql, publish, heir.remote, heir.session, {
-                id,
-                sessionId: item.recipient,
-                kind: item.kind,
-                ...(item.kind === "send" && { from: item.from }),
-                content: item.kind === "send" ? item.content : `${noticeSender}: ${item.content}`,
-              })
-
-              if (!queued) return "unknown" as const
-
-              if (id !== item.id) {
-                const receipt = yield* queueInbox(sql, publish, {
-                  recipient: item.recipient,
-                  sender,
-                  content,
-                  transfer: item.id,
-                })
-
-                yield* moveInbox(
-                  sql,
-                  bus,
-                  sql`recipient_session_id = ${item.recipient} AND id = ${receipt}`,
-                  "dropped",
-                  {
-                    reason: "forwarded",
-                  },
-                )
-              }
-
-              return "queued" as const
-            }
 
             const target = heir !== undefined && "local" in heir ? heir.local : undefined
 

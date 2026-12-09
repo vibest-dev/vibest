@@ -28,7 +28,9 @@ meanwhile `vibest ls` shows the machine as not connected.
 
 Two machines using the same B are two peers, and each gets only its own messages and sessions. A session on A
 reaches on B only the sessions it started, and B refuses a forwarded call that does not say whether the user or a session
-made it.
+made it. A takes a message from B only for a session linked to B (it started work there, or a link names a session
+there) or one the sending session is linked to; anything else is dropped and logged. A session on B never reaches a
+third machine through A: a send to a session on another machine B did not hear from is refused on B and nothing is sent.
 
 ## M4. Removing and re-adding a machine
 

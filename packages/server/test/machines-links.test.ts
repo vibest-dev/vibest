@@ -4,7 +4,7 @@ import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { FakeRuntime, newSessionId, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import { FakeRuntime, newSessionId, until, yieldToIo } from "@vibest/testkit/fakes"
 import { inboxOf, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
@@ -52,29 +52,6 @@ const threeMachinesLinked = (
     )
 
     return { net, a, b, c, rbId, rcId, asEntry }
-  })
-
-const heldOn = (machine: string) =>
-  Effect.gen(function* () {
-    const store = yield* RemoteStore.Service
-    const row = yield* store.machineNamed(machine)
-
-    return row === undefined ? [] : yield* store.heldFor(row.remoteId)
-  })
-
-const notDeliveredTo = (rbId: string, rcId: string) =>
-  Effect.map(inboxOf(rbId), (rows) =>
-    rows.filter((r) => r.content.includes(`A message to ${rcId} on mc was not delivered`)),
-  )
-
-type Machine = Effect.Success<ReturnType<typeof twoMachines>>["a"]
-
-const toldOnce = (a: Machine, b: Machine, rbId: string, rcId: string) =>
-  Effect.gen(function* () {
-    yield* until(b.run(notDeliveredTo(rbId, rcId)), (rows) => rows.length >= 1)
-    yield* until(a.run(heldOn("mb")), (rows) => rows.length === 0)
-    assert.lengthOf(yield* a.run(heldOn("mc")), 0)
-    assert.lengthOf(yield* b.run(notDeliveredTo(rbId, rcId)), 1)
   })
 
 describe("cross-machine directed session graph", () => {
@@ -252,23 +229,6 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("remote A -> remote B linked send relays through the initiator machine", () =>
-    Effect.gen(function* () {
-      const { b, c, rbId, rcId } = yield* threeMachinesLinked()
-
-      const asRb = asSession(rbId, b.project)
-      yield* asRb(
-        b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "relay from mb to mc" } }),
-      )
-
-      const cInbox = yield* until(c.run(inboxOf(rcId)), (rows) =>
-        rows.some((r) => r.content.includes("relay from mb to mc")),
-      )
-
-      assert.isTrue(cInbox.some((r) => r.content.includes("relay from mb to mc")))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
   it.effect(
     "invalid run --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
     () =>
@@ -353,294 +313,6 @@ describe("cross-machine directed session graph", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  const relayHeldOnA = (options: { readonly a?: TestOptions } = {}) =>
-    Effect.gen(function* () {
-      const linked = yield* threeMachinesLinked(options)
-      const { net, a, b, rbId, rcId } = linked
-
-      net.fail("c-host", 255, "connection refused")
-      yield* net.cutAll("c-host")
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
-      )
-
-      yield* asSession(
-        rbId,
-        b.project,
-      )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "queued while mc down" } }))
-
-      const held = yield* until(a.run(heldOn("mc")), (rows) => rows.length === 1)
-      assert.strictEqual(held[0]!.recipient, rcId)
-      assert.lengthOf(yield* until(b.run(outboxRows), (rows) => rows.length === 0), 0)
-
-      return linked
-    })
-
-  it.effect(
-    "a relay to a known machine that is down is held on the initiator and reaches it once after it reconnects",
-    () =>
-      Effect.gen(function* () {
-        const { net, a, c, rcId } = yield* relayHeldOnA()
-
-        net.route("c-host", c.layout.socket)
-        yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
-          rows.every((r) => r.state === "connected"),
-        )
-
-        const delivered = yield* until(c.run(inboxOf(rcId)), (rows) =>
-          rows.some((r) => r.content.includes("queued while mc down")),
-        )
-
-        assert.lengthOf(
-          delivered.filter((r) => r.content.includes("queued while mc down")),
-          1,
-        )
-        assert.lengthOf(yield* until(a.run(heldOn("mc")), (rows) => rows.length === 0), 0)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("removing the machine a relay is held for tells the sender on its own machine, once", () =>
-    Effect.gen(function* () {
-      const { a, b, rbId, rcId } = yield* relayHeldOnA()
-
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } }))
-
-      yield* toldOnce(a, b, rbId, rcId)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  const failOnce = <A>(match: (input: A) => boolean) => {
-    const state = { armed: false }
-
-    return {
-      armed: () => state.armed,
-      arm: () => (state.armed = true),
-      gate: (input: A) => {
-        if (!state.armed || !match(input)) return false
-        state.armed = false
-
-        return true
-      },
-    }
-  }
-
-  it.effect(
-    "a crash between telling the sender and dropping the held relay leaves neither, so the retry tells it once",
-    () =>
-      Effect.gen(function* () {
-        const ack = failOnce<ReadonlyArray<string>>((ids) => ids.length > 0)
-
-        const { a, b, rbId, rcId } = yield* relayHeldOnA({
-          a: {
-            remoteStore: (store) => ({
-              ...store,
-              ackOutbox: (remoteId, ids) =>
-                ack.gate(ids) ? Effect.die("crash before the ack") : store.ackOutbox(remoteId, ids),
-            }),
-          },
-        })
-
-        ack.arm()
-        assert.isTrue(
-          Exit.isFailure(
-            yield* Effect.exit(a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } }))),
-          ),
-        )
-        assert.lengthOf(yield* a.run(heldOn("mc")), 1)
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } }))
-        yield* toldOnce(a, b, rbId, rcId)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("a crash while telling the sender keeps the held relay, so the retry still tells it", () =>
-    Effect.gen(function* () {
-      const notice = failOnce<{ readonly content: string }>((row) => row.content.includes("was not delivered"))
-
-      const { a, b, rbId, rcId } = yield* relayHeldOnA({
-        a: {
-          remoteStore: (store) => ({
-            ...store,
-            holdSend: (row) => (notice.gate(row) ? Effect.die("crash while telling") : store.holdSend(row)),
-          }),
-        },
-      })
-
-      notice.arm()
-      assert.isTrue(
-        Exit.isFailure(
-          yield* Effect.exit(a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } }))),
-        ),
-      )
-      assert.lengthOf(yield* a.run(heldOn("mc")), 1)
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } }))
-      yield* toldOnce(a, b, rbId, rcId)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect(
-    "a crash after the relay notice is held and before B's item is acked tells the sender once after redelivery",
-    () =>
-      Effect.gen(function* () {
-        const ack = failOnce<string>(() => true)
-
-        const { a, b, c, rbId } = yield* threeMachinesLinked({
-          b: {
-            remoteStore: (store) => ({
-              ...store,
-              ackOutbox: (remoteId, ids) =>
-                ids.length > 0 && ack.gate(remoteId)
-                  ? Effect.die("crash before the ack")
-                  : store.ackOutbox(remoteId, ids),
-            }),
-          },
-        })
-
-        const ghost = newSessionId()
-        yield* b.db.session.linkSessions([{ from: rbId, to: ghost, remote: (yield* c.run(Identity.Service)).id }])
-        ack.arm()
-        yield* asSession(
-          rbId,
-          b.project,
-        )(b.raw["server.session"]["session.send"]({ params: { id: ghost }, payload: { message: "to nobody" } }))
-
-        yield* untilVirtual(
-          Effect.zip(b.run(outboxRows), a.run(heldOn("mb"))),
-          ([queued, held]) => !ack.armed() && queued.length === 0 && held.length === 0,
-        )
-        assert.lengthOf(yield* b.run(notDeliveredTo(rbId, ghost)), 1)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("a relayed message mc rejects is dropped with its sender told once why", () =>
-    Effect.gen(function* () {
-      const { net, b, c, rbId, rcId } = yield* threeMachinesLinked()
-      net.rewrite("c-host", { toServer: true, from: '"message":"from an older', to: '"messagE":"from an older' })
-
-      yield* asSession(
-        rbId,
-        b.project,
-      )(
-        b.raw["server.session"]["session.send"]({
-          params: { id: rcId },
-          payload: { message: "from an older release" },
-        }),
-      )
-
-      const [told] = yield* untilVirtual(b.run(notDeliveredTo(rbId, rcId)), (rows) => rows.length === 1)
-      assert.include(told!.content, "mc rejected it: ")
-      yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
-      assert.lengthOf(yield* b.run(notDeliveredTo(rbId, rcId)), 1)
-      assert.lengthOf(
-        (yield* c.run(inboxOf(rcId))).filter((row) => row.content.includes("from an older release")),
-        0,
-      )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("a relayed message mc fails on stays queued and reaches mc on a later connection", () =>
-    Effect.gen(function* () {
-      const defect = { on: true, hits: 0 }
-
-      const { net, a, b, c, rbId, rcId } = yield* threeMachinesLinked({
-        c: {
-          inboxStore: (store) => ({
-            ...store,
-            sendOnce: (recipient, message, ...rest) =>
-              defect.on && message.includes("relayed")
-                ? Effect.suspend(() => {
-                    defect.hits += 1
-
-                    return Effect.die("a store constraint")
-                  })
-                : store.sendOnce(recipient, message, ...rest),
-          }),
-        },
-      })
-
-      yield* asSession(
-        rbId,
-        b.project,
-      )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "relayed" } }))
-
-      yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 1 && defect.hits > 0)
-      yield* yieldToIo
-      assert.lengthOf(yield* b.run(outboxRows), 1)
-      defect.on = false
-      net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
-      yield* net.cutAll("b-host")
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (rows) => rows.find((r) => r.name === "mb")?.state === "unreachable",
-      )
-      net.route("b-host", b.layout.socket)
-
-      yield* untilVirtual(
-        Effect.map(c.run(inboxOf(rcId)), (rows) => rows.filter((row) => row.content.includes("relayed"))),
-        (rows) => rows.length === 1,
-      )
-      yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
-      assert.lengthOf(yield* b.run(notDeliveredTo(rbId, rcId)), 0)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("a relayed send held for mc that mc failed on once is delivered on the next connection", () =>
-    Effect.gen(function* () {
-      const defect = { armed: false }
-
-      const { net, a, b, c, rbId } = yield* threeMachinesLinked({
-        c: {
-          inboxStore: (store) => ({
-            ...store,
-            sendOnce: (recipient, message, ...rest) => {
-              if (!defect.armed || !message.includes("from the hub")) return store.sendOnce(recipient, message, ...rest)
-              defect.armed = false
-
-              return Effect.die("a store constraint")
-            },
-          }),
-        },
-      })
-
-      const local = newSessionId()
-      yield* c.db.session.insertSession(
-        { ...peerSession, id: local, name: "local", createdAt: 1, lastActive: 1 },
-        c.project,
-        {},
-      )
-      yield* b.db.session.linkSessions([{ from: rbId, to: local, remote: (yield* c.run(Identity.Service)).id }])
-
-      const cut = Effect.gen(function* () {
-        net.fail("c-host", 255, "connection refused")
-        yield* net.cutAll("c-host")
-        yield* until(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
-          (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
-        )
-      })
-
-      yield* cut
-      yield* asSession(
-        rbId,
-        b.project,
-      )(b.raw["server.session"]["session.send"]({ params: { id: local }, payload: { message: "from the hub" } }))
-      yield* until(a.run(heldOn("mc")), (rows) => rows.length === 1)
-      defect.armed = true
-      net.route("c-host", c.layout.socket)
-      yield* untilVirtual(a.run(heldOn("mc")), (rows) => !defect.armed && rows.length === 1)
-
-      yield* cut
-      net.route("c-host", c.layout.socket)
-
-      yield* untilVirtual(a.run(heldOn("mc")), (rows) => rows.length === 0)
-      assert.lengthOf(
-        (yield* c.run(inboxOf(local))).filter((row) => row.content.includes("from the hub")),
-        1,
-      )
-      assert.lengthOf(yield* b.run(notDeliveredTo(rbId, local)), 0)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
   it.effect("a send to a machine being removed is not held behind the removal", () =>
     Effect.gen(function* () {
       const entered = yield* Deferred.make<void>()
@@ -708,9 +380,9 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a B-local child cannot relay through the initiator: nothing is queued for it on B or held on A", () =>
+  it.effect("a B-local child cannot relay through the initiator: nothing is queued for it on B", () =>
     Effect.gen(function* () {
-      const { a, b, c, rbId, rcId } = yield* threeMachinesLinked()
+      const { b, c, rbId, rcId } = yield* threeMachinesLinked()
       const child = newSessionId()
       const at = Date.now()
       const cId = (yield* c.run(Identity.Service)).id
@@ -736,7 +408,6 @@ describe("cross-machine directed session graph", () => {
         (yield* b.run(outboxRows)).filter((row) => row.sessionId === child),
         0,
       )
-      assert.lengthOf(yield* a.run(heldOn("mc")), 0)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -967,5 +638,51 @@ describe("cross-machine directed session graph", () => {
           { from: { id: peer.id }, to: { id: remoteCollidingId, machine: "mb" } },
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a session on mb sending to a session on mc is refused on mb: nothing goes through A to mc", () =>
+    Effect.gen(function* () {
+      const { a, b, c, rbId, rcId } = yield* threeMachinesLinked()
+
+      const sent = yield* Effect.flip(
+        asSession(
+          rbId,
+          b.project,
+        )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "through A" } })),
+      )
+
+      assert.strictEqual(sent._tag, "NoSuchSession")
+      assert.lengthOf(yield* b.run(outboxRows), 0)
+      assert.isFalse((yield* a.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
+      assert.isFalse((yield* c.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("an item from mb for an A session with no link to mb is dropped and acked; a linked one arrives", () =>
+    Effect.gen(function* () {
+      const { a, b, entryId, asEntry } = yield* twoMachines()
+      const aId = (yield* a.run(Identity.Service)).id
+
+      const local = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", prompt: "local worker", callerEnv: {} },
+        }),
+      )
+
+      const remote = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+        }),
+      )
+
+      const queue = (recipient: string, message: string) =>
+        b.run(Effect.flatMap(RemoteStore.Service, (store) => store.sendToRemote(remote.id, aId, recipient, message)))
+
+      assert.isTrue(yield* queue(local.id, "not linked"))
+      assert.isTrue(yield* queue(entryId, "to my creator"))
+      yield* until(b.run(outboxRows), (rows) => rows.length === 0)
+      yield* until(a.run(inboxOf(entryId)), (rows) => rows.some((r) => r.content.includes("to my creator")))
+      assert.isFalse((yield* a.run(inboxOf(local.id))).some((r) => r.content.includes("not linked")))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

@@ -44,14 +44,6 @@ export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, 
       SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_remote = ${scope.remote}
         AND o.origin_project = ${scope.project} AND o.origin_session = ${scope.session})`
 
-export const origins = (sql: SqlClient.SqlClient, sessionId: string) =>
-  sql<{
-    remote: string | null
-    project: string | null
-    session: string | null
-  }>`SELECT origin_remote AS remote, origin_project AS project, origin_session AS session
-    FROM session WHERE id = ${sessionId}`.pipe(Effect.map((rows) => rows[0]))
-
 export const queueForRemote = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -70,16 +62,7 @@ export const queueForRemote = (
   Effect.gen(function* () {
     if (recipientSession === null) return false
 
-    let viaRemote = remote
-    let recipient = recipientSession
-
-    if ((yield* sql`SELECT 1 FROM remote WHERE id = ${remote}`).length === 0) {
-      const origin = yield* origins(sql, row.sessionId)
-
-      if (!origin?.remote || (yield* sql`SELECT 1 FROM remote WHERE id = ${origin.remote}`).length === 0) return false
-      viaRemote = origin.remote
-      recipient = `${remote}:${recipientSession}`
-    }
+    if ((yield* sql`SELECT 1 FROM remote WHERE id = ${remote}`).length === 0) return false
 
     const id = row.id ?? row.request ?? randomId()
 
@@ -94,9 +77,9 @@ export const queueForRemote = (
       MachineEvent.OutboxQueued,
       {
         id,
-        remoteId: viaRemote,
+        remoteId: remote,
         session: row.sessionId,
-        recipient,
+        recipient: recipientSession,
         kind: row.kind,
         content: row.content,
         ...(row.from !== undefined && { from: row.from }),

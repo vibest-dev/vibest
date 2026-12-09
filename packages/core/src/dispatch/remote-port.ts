@@ -1,4 +1,3 @@
-import type { AgentFrom } from "@vibest/schema/event"
 import type { MachineFailed, MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Layer } from "effect"
@@ -31,17 +30,8 @@ export interface SyncAnswer {
     | undefined
 }
 
-export interface Relayed {
-  readonly id: string
-  readonly remote: string
-  readonly session: string
-  readonly content: string
-  readonly from: AgentFrom
-}
-
 export interface Remote {
   readonly push: (machine: string, id: string, extra?: SyncExtra) => Effect.Effect<SyncAnswer, Unreached>
-  readonly relay: (item: Relayed) => Effect.Effect<boolean>
 }
 
 export const make = Effect.gen(function* () {
@@ -51,7 +41,6 @@ export const make = Effect.gen(function* () {
     bind: (remote: Remote) => Deferred.succeed(bound, remote),
     push: (machine: string, id: string, extra?: SyncExtra) =>
       Deferred.await(bound).pipe(Effect.flatMap((remote) => remote.push(machine, id, extra))),
-    relay: (item: Relayed) => Deferred.await(bound).pipe(Effect.flatMap((remote) => remote.relay(item))),
   }
 })
 
