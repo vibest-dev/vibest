@@ -4,7 +4,7 @@ import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
 
-import { checkout, Skip } from "../../e2e/src/world.ts"
+import { checkout } from "../../e2e/src/world.ts"
 import { piShadow } from "../../e2e/src/world/shadow.ts"
 
 type Recorded = {
@@ -189,15 +189,17 @@ export const recordedModel = async (
 ) => {
   const file = path.join(recordings, `${name}.json`)
 
-  const stored = (await Bun.file(file).exists()) ? ((await Bun.file(file).json()) as Cassette) : undefined
+  const recording = process.env.VIBEST_REPLAY_RECORD === "1"
 
-  if (stored === undefined && isCI())
-    throw new Error(
-      `${path.relative(checkout, file)} is missing: record it with pnpm replay on a developer machine (CI replays only)`,
-    )
+  if (recording && isCI()) throw new Error("pnpm replay:record does not run in CI")
 
-  if (stored === undefined && (!upstreamUrl || !upstreamKey))
-    throw new Skip(`no recording ${path.relative(checkout, file)}; recording needs VIBEST_E2E_GLM_URL and FX_TCPA_KEY`)
+  if (recording && (!upstreamUrl || !upstreamKey))
+    throw new Error("pnpm replay:record needs VIBEST_E2E_GLM_URL and FX_TCPA_KEY")
+
+  if (!recording && !(await Bun.file(file).exists()))
+    throw new Error(`${path.relative(checkout, file)} is missing: record it with pnpm replay:record ${name}`)
+
+  const stored = recording ? undefined : ((await Bun.file(file).json()) as Cassette)
 
   const scrubbed =
     stored === undefined

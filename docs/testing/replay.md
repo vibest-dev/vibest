@@ -13,11 +13,11 @@ package, the E2E world code it reuses (`e2e/src`), the pinned harness versions a
 - **Schedule.** Every model response is held, and one is released only when the team is at rest (every live session
   with an open execution has a request held, every idle session has an empty inbox). The recorded order is the
   schedule, and replay enforces it; a replay that cannot come to rest for 120 s fails, naming the busy sessions.
-- **Recording.** A check with no recording records it: delete `replay/recordings/<id>.json` and run
-  `pnpm replay <id>` on a developer machine with `VIBEST_E2E_GLM_URL` and `FX_TCPA_KEY` set and the harness
-  versions `.github/actions/e2e-tools` pins (`VIBEST_E2E_HARNESS_PATH` puts a folder of them first on the team's
-  PATH). Scan the new file for hosts, users, keys and addresses before committing it. CI never records: a missing
-  recording fails there.
+- **Recording.** A separate, explicit command, never run in CI: `pnpm replay:record <id …>` on a developer machine
+  with `VIBEST_E2E_GLM_URL` and `FX_TCPA_KEY` set and the harness versions `.github/actions/e2e-tools` pins
+  (`VIBEST_E2E_HARNESS_PATH` puts a folder of them first on the team's PATH). It runs the named checks against the real
+  model and writes `replay/recordings/<id>.json`, replacing what was there. Scan the new file for hosts, users, keys and
+  addresses before committing it. `pnpm replay` never records: a missing recording fails.
 - **CI.** The `replay` job runs each check on its own Linux runner on e2e-build's binary; S1-fanout replays 20 times.
   S62-pipeline was recorded on macOS (Claude Code's prompt names the platform) and runs only locally while macOS
   runners are not assigned.
