@@ -97,7 +97,7 @@ describe("applyFrame", () => {
   it("tracks machines and says it is reconnecting when the watch ends with an error", () => {
     const up = step(snap, wire(`{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"connected"}}]}`))
 
-    expect(up.machines).toEqual([{ name: "mini", state: "connected", reason: "" }])
+    expect(up.machines).toEqual([{ name: "mini", state: "connected", why: "" }])
     expect(step(up, wire(`{"result":[{"_tag":"MachineRemoved","name":"mini"}]}`)).machines).toEqual([])
     expect(step(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toBe("Reconnecting to vibest…")
   })

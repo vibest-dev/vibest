@@ -13,6 +13,7 @@ import {
   focusOf,
   groupIssues,
   issueBoard,
+  machineNote,
   openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
@@ -160,15 +161,25 @@ describe("panel-data", () => {
 
   it("returns only disconnected machines that belong to the selected project group", () => {
     const machines: VibestMachine[] = [
-      { name: "local", state: "connected", reason: "" },
-      { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
-      { name: "work.home", state: "unreachable", reason: "cannot reach 192.168.1.8" },
+      { name: "local", state: "connected", why: "" },
+      { name: "mac-mini", state: "unreachable", why: "ssh timed out" },
+      { name: "work.home", state: "unreachable", why: "cannot reach 192.168.1.8" },
     ]
 
     expect(projectOfflineMachines(group, machines)).toEqual([
-      { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
+      { name: "mac-mini", state: "unreachable", why: "ssh timed out" },
     ])
     expect(projectOfflineMachines(null, machines)).toEqual([])
+  })
+
+  it("words a machine that is not connected by its state and why, and gives the login command when it needs one", () => {
+    expect(machineNote({ name: "mac-mini", state: "unreachable", why: "ssh timed out" })).toBe(
+      "mac-mini · unreachable · ssh timed out",
+    )
+    expect(machineNote({ name: "vps", state: "connecting", why: "" })).toBe("vps · connecting")
+    expect(machineNote({ name: "vps", state: "needs_login", why: "ssh refused the key" })).toBe(
+      "vps needs a login: run vibest machine login vps",
+    )
   })
 })
 

@@ -27,8 +27,8 @@ const MISSING: HarnessInfo["status"] = { type: "missing", message: "pi is not on
 const connected: WatchedState = {
   ...emptyState(""),
   machines: [
-    { name: "mini", state: "connected", reason: "" },
-    { name: "devbox", state: "unreachable", reason: "" },
+    { name: "mini", state: "connected", why: "" },
+    { name: "devbox", state: "unreachable", why: "" },
   ],
 }
 

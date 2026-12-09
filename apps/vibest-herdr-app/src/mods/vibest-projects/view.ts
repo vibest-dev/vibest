@@ -23,6 +23,8 @@ export interface ProjectsUi {
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
   connectMachine(name: string, cx: Context): void
+  readonly copiedLogin: string | null
+  copyLogin(command: string, cx: Context): void
 }
 
 const ROW = 32
@@ -166,7 +168,11 @@ export class ProjectsView {
       .items_center()
       .flex_none()
       .text_size(SMALL())
-      .tooltip(`${row.name} · ${row.note}`)
+      .tooltip(
+        row.login !== null
+          ? `${row.name} needs a login: run ${row.login}`
+          : `${row.name} · ${row.why === "" ? row.note : row.why}`,
+      )
       .child(svg(machineIcon(row.name)).size(MARK).flex_none().text_color(t.dim))
       .child(
         v_flex()
@@ -179,6 +185,18 @@ export class ProjectsView {
         el.child(
           actionPill(t, `machine-connect-${row.name}`, "Connect", false, false, (cx) =>
             this.ui.connectMachine(row.name, cx),
+          ),
+        ),
+      )
+      .when(row.login !== null, (el) =>
+        el.child(
+          actionPill(
+            t,
+            `machine-login-copy-${row.name}`,
+            this.ui.copiedLogin === row.login ? "Copied" : "Copy login",
+            false,
+            false,
+            (cx) => this.ui.copyLogin(row.login!, cx),
           ),
         ),
       )

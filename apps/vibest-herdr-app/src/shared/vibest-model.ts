@@ -47,8 +47,10 @@ export interface VibestSession {
 export interface VibestMachine {
   readonly name: string
   readonly state: MachineState
-  readonly reason: string
+  readonly why: string
 }
+
+export const loginCommand = (name: string): string => `vibest machine login ${name}`
 
 export type HarnessAvailability = HarnessStatus["type"]
 

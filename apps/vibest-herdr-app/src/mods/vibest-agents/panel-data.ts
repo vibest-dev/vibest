@@ -1,5 +1,12 @@
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { isBusy, LOCAL, type VibestMachine, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
+import {
+  isBusy,
+  LOCAL,
+  loginCommand,
+  type VibestMachine,
+  type VibestSession,
+  type VibestState,
+} from "../../shared/vibest-model.ts"
 import type {
   ProjectSnapshot,
   VibestAttention,
@@ -292,6 +299,11 @@ export const focusOf = (
 
   return { needsYou, toReview, working, headline: headlineOf(needsYou.length, toReview.length, working.length) }
 }
+
+export const machineNote = (m: VibestMachine): string =>
+  m.state === "needs_login"
+    ? `${m.name} needs a login: run ${loginCommand(m.name)}`
+    : [m.name, m.state.replaceAll("_", " "), m.why].filter((part) => part !== "").join(" · ")
 
 export const projectOfflineMachines = (
   group: ProjectGroup | null | undefined,

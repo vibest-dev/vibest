@@ -95,6 +95,7 @@ export default class Projects extends View implements ProjectsUi {
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
   connectAttempts: ConnectAttempts = new Map()
+  copiedLogin: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
@@ -107,6 +108,7 @@ export default class Projects extends View implements ProjectsUi {
     this.pendingArchiveKey = null
     this.addedProjectId = null
     this.connectAttempts = new Map()
+    this.copiedLogin = null
     this.feed = new SharedVibestState()
     this.cx = cx
 
@@ -149,6 +151,12 @@ export default class Projects extends View implements ProjectsUi {
 
       task.notify()
     })
+  }
+
+  copyLogin(command: string, cx: Context): void {
+    cx.write_to_clipboard(command)
+    this.copiedLogin = command
+    cx.notify()
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {

@@ -25,7 +25,7 @@ import {
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { type AgentCard, agentCards, type ProjectBundle, projectOfflineMachines } from "./panel-data.ts"
+import { type AgentCard, agentCards, machineNote, type ProjectBundle, projectOfflineMachines } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const FINISHED = "agents-finished"
@@ -181,7 +181,7 @@ export const agentsBody = (
           .text_size(SMALL())
           .text_color(t.dim)
           .truncate()
-          .child(`${m.name} is offline`),
+          .child(machineNote(m)),
       ),
     )
 }

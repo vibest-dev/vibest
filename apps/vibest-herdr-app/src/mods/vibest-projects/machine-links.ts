@@ -1,10 +1,11 @@
-import type { VibestMachine } from "../../shared/vibest-model.ts"
+import { loginCommand, type VibestMachine } from "../../shared/vibest-model.ts"
 
 export type MachineLinkStatus = "not-added" | VibestMachine["state"]
 
 export interface MachineLink {
   readonly name: string
   readonly status: MachineLinkStatus
+  readonly why: string
 }
 
 export type ConnectAttempt = "connecting" | "failed" | "incompatible" | "taken"
@@ -28,7 +29,9 @@ export type ConnectAttempts = ReadonlyMap<string, ConnectAttempt>
 export interface MachineLinkRow {
   readonly name: string
   readonly note: string
+  readonly why: string
   readonly canConnect: boolean
+  readonly login: string | null
 }
 
 export interface HerdrMachineRow {
@@ -42,21 +45,22 @@ const CONNECTING = "Connecting…"
 const NOTES = {
   "not-added": "Not connected to vibest",
   connecting: CONNECTING,
+  needs_login: "Needs a login",
+  needs_update: "Runs another vibest version",
   unreachable: "Can't be reached",
-  incompatible: "Runs another vibest version",
-  different: "Is a different vibest now",
 } as const satisfies Record<Exclude<MachineLinkStatus, "connected">, string>
 
 export const machineLinks = (
   herdrMachines: readonly (string | null)[],
   vibestMachines: readonly VibestMachine[],
 ): MachineLink[] => {
-  const states = new Map(vibestMachines.map((m) => [m.name, m.state]))
+  const known = new Map(vibestMachines.map((m) => [m.name, m]))
   const remote = herdrMachines.flatMap((name) => (name === null ? [] : [name]))
 
-  return [...new Set([...remote, ...states.keys()])].map((name) => ({
+  return [...new Set([...remote, ...known.keys()])].map((name) => ({
     name,
-    status: states.get(name) ?? "not-added",
+    status: known.get(name)?.state ?? "not-added",
+    why: known.get(name)?.why ?? "",
   }))
 }
 
@@ -72,11 +76,20 @@ export const machineLinkRows = (links: readonly MachineLink[], attempts: Connect
 
     const attempt = link.status === "not-added" ? attempts.get(link.name) : undefined
 
-    if (attempt === "connecting") return [{ name: link.name, note: CONNECTING, canConnect: false }]
+    const row: Pick<MachineLinkRow, "name" | "why" | "login"> = { name: link.name, why: link.why, login: null }
 
-    if (attempt !== undefined) return [{ name: link.name, note: failureNote(link.name, attempt), canConnect: true }]
+    if (attempt === "connecting") return [{ ...row, note: CONNECTING, canConnect: false }]
 
-    return [{ name: link.name, note: NOTES[link.status], canConnect: link.status === "not-added" }]
+    if (attempt !== undefined) return [{ ...row, note: failureNote(link.name, attempt), canConnect: true }]
+
+    return [
+      {
+        ...row,
+        note: NOTES[link.status],
+        canConnect: link.status === "not-added",
+        login: link.status === "needs_login" ? loginCommand(link.name) : null,
+      },
+    ]
   })
 
 export const sshTarget = (rows: readonly HerdrMachineRow[], name: string): string | null => {

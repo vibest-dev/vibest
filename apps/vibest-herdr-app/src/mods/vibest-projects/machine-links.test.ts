@@ -3,16 +3,16 @@ import { describe, expect, it } from "vitest"
 import type { VibestMachine } from "../../shared/vibest-model.ts"
 import { machineLinkRows, machineLinks, openAttempts, sshTarget, refusedAttempt } from "./machine-links.ts"
 
-const added = (name: string, state: VibestMachine["state"]): VibestMachine => ({ name, state, reason: "" })
+const added = (name: string, state: VibestMachine["state"], why = ""): VibestMachine => ({ name, state, why })
 
 describe("machineLinks", () => {
   it("says a machine herdr knows and vibest does not is not added", () => {
-    expect(machineLinks(["mac-mini"], [])).toEqual([{ name: "mac-mini", status: "not-added" }])
+    expect(machineLinks(["mac-mini"], [])).toEqual([{ name: "mac-mini", status: "not-added", why: "" }])
   })
 
   it("gives a machine of the same name the state vibest reports", () => {
-    expect(machineLinks(["mac-mini"], [added("mac-mini", "unreachable")])).toEqual([
-      { name: "mac-mini", status: "unreachable" },
+    expect(machineLinks(["mac-mini"], [added("mac-mini", "unreachable", "ssh timed out")])).toEqual([
+      { name: "mac-mini", status: "unreachable", why: "ssh timed out" },
     ])
   })
 
@@ -22,15 +22,15 @@ describe("machineLinks", () => {
 
   it("lists a machine only vibest knows after herdr's machines", () => {
     expect(machineLinks(["mac-mini"], [added("vps", "connecting")])).toEqual([
-      { name: "mac-mini", status: "not-added" },
-      { name: "vps", status: "connecting" },
+      { name: "mac-mini", status: "not-added", why: "" },
+      { name: "vps", status: "connecting", why: "" },
     ])
   })
 
   it("treats names that differ in case as two machines", () => {
     expect(machineLinks(["Mac-Mini"], [added("mac-mini", "connected")])).toEqual([
-      { name: "Mac-Mini", status: "not-added" },
-      { name: "mac-mini", status: "connected" },
+      { name: "Mac-Mini", status: "not-added", why: "" },
+      { name: "mac-mini", status: "connected", why: "" },
     ])
   })
 })
@@ -39,54 +39,64 @@ describe("machineLinkRows", () => {
   const none = new Map<string, never>()
 
   it("shows no row for a connected machine", () => {
-    expect(machineLinkRows([{ name: "mac-mini", status: "connected" }], none)).toEqual([])
+    expect(machineLinkRows([{ name: "mac-mini", status: "connected", why: "" }], none)).toEqual([])
   })
 
   it("offers Connect for a machine that is not added", () => {
-    expect(machineLinkRows([{ name: "mac-mini", status: "not-added" }], none)).toEqual([
-      { name: "mac-mini", note: "Not connected to vibest", canConnect: true },
+    expect(machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], none)).toEqual([
+      { name: "mac-mini", note: "Not connected to vibest", why: "", canConnect: true, login: null },
     ])
   })
 
   it("words each state vibest reports with a fixed sentence and no action", () => {
     const rows = machineLinkRows(
       [
-        { name: "a", status: "connecting" },
-        { name: "b", status: "unreachable" },
-        { name: "c", status: "incompatible" },
-        { name: "d", status: "different" },
+        { name: "a", status: "connecting", why: "" },
+        { name: "b", status: "unreachable", why: "" },
+        { name: "c", status: "needs_update", why: "" },
       ],
       none,
     )
 
-    expect(rows.map((row) => row.note)).toEqual([
-      "Connecting…",
-      "Can't be reached",
-      "Runs another vibest version",
-      "Is a different vibest now",
-    ])
+    expect(rows.map((row) => row.note)).toEqual(["Connecting…", "Can't be reached", "Runs another vibest version"])
     expect(rows.some((row) => row.canConnect)).toBe(false)
   })
 
   it("says Connecting and withholds the action while an add is in flight", () => {
-    expect(machineLinkRows([{ name: "mac-mini", status: "not-added" }], new Map([["mac-mini", "connecting"]]))).toEqual(
-      [{ name: "mac-mini", note: "Connecting…", canConnect: false }],
-    )
+    expect(
+      machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], new Map([["mac-mini", "connecting"]])),
+    ).toEqual([{ name: "mac-mini", note: "Connecting…", why: "", canConnect: false, login: null }])
   })
 
   it("names the machine that could not be connected and keeps the action", () => {
-    expect(machineLinkRows([{ name: "mac-mini", status: "not-added" }], new Map([["mac-mini", "failed"]]))).toEqual([
+    expect(
+      machineLinkRows([{ name: "mac-mini", status: "not-added", why: "" }], new Map([["mac-mini", "failed"]])),
+    ).toEqual([
       {
         name: "mac-mini",
         note: "Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password",
+        why: "",
         canConnect: true,
+        login: null,
       },
     ])
   })
 
   it("lets the state vibest reports win over an earlier attempt", () => {
-    expect(machineLinkRows([{ name: "mac-mini", status: "unreachable" }], new Map([["mac-mini", "failed"]]))).toEqual([
-      { name: "mac-mini", note: "Can't be reached", canConnect: false },
+    expect(
+      machineLinkRows([{ name: "mac-mini", status: "unreachable", why: "" }], new Map([["mac-mini", "failed"]])),
+    ).toEqual([{ name: "mac-mini", note: "Can't be reached", why: "", canConnect: false, login: null }])
+  })
+
+  it("offers the login command for a machine that needs a login", () => {
+    expect(machineLinkRows([{ name: "mac-mini", status: "needs_login", why: "ssh refused the key" }], none)).toEqual([
+      {
+        name: "mac-mini",
+        note: "Needs a login",
+        why: "ssh refused the key",
+        canConnect: false,
+        login: "vibest machine login mac-mini",
+      },
     ])
   })
 })
@@ -95,13 +105,13 @@ describe("openAttempts", () => {
   it("keeps the attempt for a machine that is still not added", () => {
     const attempts = new Map([["mac-mini", "connecting"] as const])
 
-    expect(openAttempts(attempts, [{ name: "mac-mini", status: "not-added" }])).toEqual(attempts)
+    expect(openAttempts(attempts, [{ name: "mac-mini", status: "not-added", why: "" }])).toEqual(attempts)
   })
 
   it("forgets the attempt once vibest reports the machine", () => {
     const attempts = new Map([["mac-mini", "connecting"] as const])
 
-    expect(openAttempts(attempts, [{ name: "mac-mini", status: "connected" }]).size).toBe(0)
+    expect(openAttempts(attempts, [{ name: "mac-mini", status: "connected", why: "" }]).size).toBe(0)
   })
 })
 
@@ -120,8 +130,10 @@ describe("sshTarget", () => {
 
   it("says why a connect was refused when vibest names the reason, and what to check when it does not", () => {
     const note = (tag: string): string | undefined =>
-      machineLinkRows([{ name: "mac-mini", status: "not-added" }], new Map([["mac-mini", refusedAttempt(tag)]]))[0]
-        ?.note
+      machineLinkRows(
+        [{ name: "mac-mini", status: "not-added", why: "" }],
+        new Map([["mac-mini", refusedAttempt(tag)]]),
+      )[0]?.note
 
     expect(note("MachineIncompatible")).toBe("Runs another vibest version")
     expect(note("AlreadyAdded")).toBe("Is connected under another name")
