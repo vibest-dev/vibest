@@ -34,4 +34,6 @@ export type CredentialEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const CredentialGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "credential" }))
+  .annotateMerge(
+    OpenApi.annotations({ title: "credential", description: "Stored integration credentials: list, activate, remove" }),
+  )

@@ -1,4 +1,5 @@
 import { ProjectId, SessionId } from "@vibest/schema/id"
+import { LocalPath } from "@vibest/schema/local-path"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   CloneFailed,
@@ -27,20 +28,20 @@ const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.open", "/api/project/location", {
     payload: Schema.Struct({
-      directory: Schema.String,
+      directory: LocalPath,
     }),
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", "user")),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
-    query: { directory: Schema.String },
+    query: { directory: LocalPath },
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, ProjectNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
   HttpApiEndpoint.post("project.create", "/api/project", {
-    payload: Schema.Struct({ directory: Schema.String, from: Schema.Array(Schema.String) }),
+    payload: Schema.Struct({ directory: LocalPath, from: Schema.Array(LocalPath) }),
     success: ProjectCreateSuccess,
     error: [Forbidden, ProjectCreateFailed],
   })
@@ -48,7 +49,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Create multi-repo project", "user")),
   HttpApiEndpoint.patch("project.move", "/api/project/location", {
-    payload: Schema.Struct({ from: Schema.String, directory: Schema.String }),
+    payload: Schema.Struct({ from: LocalPath, directory: LocalPath }),
     success: Schema.Struct({
       projectId: ProjectId,
       directory: Schema.String,
@@ -85,7 +86,11 @@ const endpoints = HttpApiGroup.make("server.project").add(
     headers: ProjectHeaders,
     success: ProjectInfoResult,
     error: [Forbidden, ProjectNotFound],
-  }).pipe(described("Project info", "agent", { codemode: "default" })),
+  }).pipe(
+    described("The project folder: its directory and its preferences, notes, memory and artifacts paths", "agent", {
+      codemode: "default",
+    }),
+  ),
   HttpApiEndpoint.get("project.search", "/api/project/current/search", {
     headers: ProjectHeaders,
     query: Schema.Struct({
@@ -94,7 +99,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     }),
     success: Page("ProjectSearchPage", Schema.String),
     error: [Forbidden, ProjectNotFound],
-  }).pipe(described("Search project folder", "agent", { codemode: "default" })),
+  }).pipe(described("Search the project folder's memory and artifacts for text", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {
     payload: Schema.Struct(CloneRequest),
     success: HttpApiSchema.StreamSse({ data: CloneStep, error: Schema.Union([Forbidden, CloneFailed]) }),
@@ -109,4 +114,9 @@ export type ProjectEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const ProjectGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "project" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "project",
+      description: "Projects: open, locate, create, clone, move, archive, list, its folder and search",
+    }),
+  )

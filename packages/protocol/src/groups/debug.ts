@@ -1,3 +1,4 @@
+import { LocalPath } from "@vibest/schema/local-path"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -8,9 +9,9 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 const endpoints = HttpApiGroup.make("server.debug").add(
   HttpApiEndpoint.post("debug.heapDump", "/api/debug/heap-dump", {
     payload: Schema.Struct({
-      path: Schema.optional(Schema.String).annotate({
+      path: Schema.optional(LocalPath).annotate({
         description:
-          "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot.",
+          "Path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot.",
       }),
     }),
     success: Schema.Struct({ path: Schema.String }),
@@ -28,4 +29,6 @@ export type DebugEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const DebugGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "debug" }))
+  .annotateMerge(
+    OpenApi.annotations({ title: "debug", description: "Diagnostics of vibestd itself, such as a heap snapshot" }),
+  )

@@ -9,7 +9,7 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
-const idParam = { automationId: Schema.String }
+const idParam = { automationId: Schema.String.annotate({ description: "Automation id (aut_…)" }) }
 
 const AUTOMATION_ID = "Automation id (aut_...)"
 
@@ -24,7 +24,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     headers: ProjectHeaders,
     query: {
       status: Schema.optional(Automation.Status),
-      sessionId: Schema.optional(Schema.String),
+      sessionId: Schema.optional(Schema.String.annotate({ description: "Only automations this session created" })),
       ...PageQuery,
     },
     success: Page("AutomationPage", Automation.Info),
@@ -145,4 +145,9 @@ export type AutomationEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const AutomationGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "automation" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "automation",
+      description: "Scheduled or MCP event automations that run a script or prompt a session",
+    }),
+  )

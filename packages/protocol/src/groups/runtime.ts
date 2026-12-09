@@ -16,4 +16,6 @@ export type RuntimeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const RuntimeGroup = endpoints
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "runtime" }))
+  .annotateMerge(
+    OpenApi.annotations({ title: "runtime", description: "Terminal runtimes (herdr, Rex) and their doctor checks" }),
+  )

@@ -28,4 +28,9 @@ export type CodeModeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const CodeModeGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "codemode" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "codemode",
+      description: "Run JavaScript over MCP tools in the CodeMode sandbox, and its tool declarations",
+    }),
+  )

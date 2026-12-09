@@ -12,7 +12,9 @@ import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
-const refParam = { attentionId: Schema.String }
+const refParam = {
+  attentionId: Schema.String.annotate({ description: "An attention item id (att_…), or a unique prefix of one" }),
+}
 
 const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
@@ -42,7 +44,9 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
-    payload: Schema.Struct({ message: Schema.String }),
+    payload: Schema.Struct({
+      message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+    }),
     success: Attention.Info,
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
   })
@@ -79,7 +83,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
-    query: { all: Schema.optional(BooleanFromQuery), ...PageQuery },
+    query: { all: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }), ...PageQuery },
     success: Page("AttentionPage", Attention.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
@@ -100,4 +104,9 @@ export type AttentionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const AttentionGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "attention" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "attention",
+      description: "Items that wait on the user: ask for a decision, review or unblock, list, answer, resolve",
+    }),
+  )

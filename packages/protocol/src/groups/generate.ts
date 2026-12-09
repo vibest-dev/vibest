@@ -38,4 +38,9 @@ export type GenerateEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const GenerateGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "generate" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "generate",
+      description: "Experimental: ask a decision model typed questions about some input",
+    }),
+  )
