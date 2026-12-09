@@ -2,8 +2,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { withHeaders } from "@vibest/client/unix-http"
-import { Identity } from "@vibest/core/identity"
-import { Plugin } from "@vibest/plugin/effect"
 import { WatchLagged } from "@vibest/protocol/errors"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
 import { ServerGroup } from "@vibest/protocol/groups/server"
@@ -22,15 +20,15 @@ import { Effect, Layer, Predicate, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
-const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
+const makeStack = (net: Net) =>
   Effect.gen(function* () {
-    const context = yield* Layer.build(served({ transport: net.transport(), plugins }))
+    const context = yield* Layer.build(served({ transport: net.transport() }))
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)
     const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
 
-    return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
+    return { raw, cli }
   })
 
 const remoteSession = (id: string, projectId: string, name: string) => ({
@@ -71,25 +69,19 @@ const remoteProject = (id: string) => ({
 
 const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup)
 
-const fakeRemoteSocket = (options: {
-  readonly protocol: number
-  readonly version: string
-  readonly remoteWatch?: boolean
-  readonly id?: string
-  readonly watch?: () => Stream.Stream<WatchEvent, WatchLagged>
-}) =>
+const fakeRemoteSocket = (watch: () => Stream.Stream<WatchEvent, WatchLagged>) =>
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
     const socket = `${dir}/remote.sock`
-    const remoteId = options.id ?? randomId()
+    const remoteId = randomId()
 
     const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers
         .handle("daemon.ping", () =>
           Effect.succeed({
-            version: options.version,
-            protocol: options.protocol,
-            capabilities: { ...(options.remoteWatch === true && { remoteWatch: true }) },
+            version: "0.0.2-dev",
+            protocol: PROTOCOL,
+            capabilities: { remoteWatch: true },
           }),
         )
         .handle("daemon.stop", () => Effect.die("unused"))
@@ -100,7 +92,7 @@ const fakeRemoteSocket = (options: {
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
       handlers
         .handle("remote.hello", () =>
-          Effect.succeed({ id: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
+          Effect.succeed({ id: remoteId, name: "legacy-box", version: "0.0.2-dev", runtimes: [] }),
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)
@@ -111,7 +103,7 @@ const fakeRemoteSocket = (options: {
     )
 
     const watchHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.watch", (handlers) =>
-      handlers.handle("watch.subscribe", () => Effect.succeed(options.watch ? options.watch() : Stream.never)),
+      handlers.handle("watch.subscribe", () => Effect.succeed(watch())),
     )
 
     const noopMiddleware = Layer.mergeAll(
@@ -145,7 +137,7 @@ const fakeRemoteSocket = (options: {
       (ready) => ready,
     )
 
-    return { socket, remoteId }
+    return { socket }
   })
 
 describe("remote projects leave the client when the machine is gone", () => {
@@ -163,53 +155,44 @@ describe("remote projects leave the client when the machine is gone", () => {
         const s3 = newSessionId()
         let watchAttempts = 0
 
-        const flaky = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
-          version: "0.0.2-dev",
-          remoteWatch: true,
-          watch: () => {
-            watchAttempts++
+        const flaky = yield* fakeRemoteSocket(() => {
+          watchAttempts++
 
-            return watchAttempts === 1
-              ? Stream.concat(
-                  Stream.make(
-                    Listing.WatchEvents.Snapshot({
-                      projects: [remoteProject(p1), remoteProject(p2)],
-                      sessions: [remoteSession(s1, p1, "sess-1")],
-                      machines: [],
-                    }),
-                  ),
-                  Stream.fail(new WatchLagged({ message: "simulated lag on remote" })),
-                )
-              : Stream.concat(
-                  Stream.make(
-                    Listing.WatchEvents.Snapshot({
-                      projects: [remoteProject(p2)],
-                      sessions: [remoteSession(s2, p2, "sess-2")],
-                      machines: [],
-                    }),
-                  ),
-                  Stream.never,
-                )
-          },
+          return watchAttempts === 1
+            ? Stream.concat(
+                Stream.make(
+                  Listing.WatchEvents.Snapshot({
+                    projects: [remoteProject(p1), remoteProject(p2)],
+                    sessions: [remoteSession(s1, p1, "sess-1")],
+                    machines: [],
+                  }),
+                ),
+                Stream.fail(new WatchLagged({ message: "simulated lag on remote" })),
+              )
+            : Stream.concat(
+                Stream.make(
+                  Listing.WatchEvents.Snapshot({
+                    projects: [remoteProject(p2)],
+                    sessions: [remoteSession(s2, p2, "sess-2")],
+                    machines: [],
+                  }),
+                ),
+                Stream.never,
+              )
         })
 
-        const gone = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
-          version: "0.0.2-dev",
-          remoteWatch: true,
-          watch: () =>
-            Stream.concat(
-              Stream.make(
-                Listing.WatchEvents.Snapshot({
-                  projects: [remoteProject(p3)],
-                  sessions: [remoteSession(s3, p3, "sess-3")],
-                  machines: [],
-                }),
-              ),
-              Stream.never,
+        const gone = yield* fakeRemoteSocket(() =>
+          Stream.concat(
+            Stream.make(
+              Listing.WatchEvents.Snapshot({
+                projects: [remoteProject(p3)],
+                sessions: [remoteSession(s3, p3, "sess-3")],
+                machines: [],
+              }),
             ),
-        })
+            Stream.never,
+          ),
+        )
 
         net.route("flaky-host", flaky.socket)
         net.route("gone-host", gone.socket)
