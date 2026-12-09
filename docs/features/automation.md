@@ -95,3 +95,13 @@ neither loses it nor runs the automation again. A run whose start is refused (an
 automation with the reason in `lastOutput` and leaves no session. Working means one session waits for a slot after
 `run-now` with the only slot taken, it is still the one session after vibestd restarts, and a refused run pauses the
 automation.
+
+## AUTO12. Only the creating session or the user changes an automation
+
+`pause`, `resume`, `update` and `remove` of an automation are accepted from the user (the CLI or the UI) and from the
+session that created it. Another session is refused with `Forbidden`, and the refusal names the creating session to
+ask. When no session can repair it any more (the user created it, or its creating session is archived), the session
+that AUTO10 hands the repair to has to be able to change it, so then any session of the automation's project may;
+a session of another project is still refused. `get`, `ls` and `run-now` stay open to every session. Working means
+another session's `pause`, `resume`, `update` and `remove` are refused with the creating session named, and the user
+and the creating session can still pause and resume it.
