@@ -3,7 +3,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { SessionNotFound } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
+import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
@@ -210,10 +210,7 @@ export const resolveCaller = (
         return yield* bad(`remote ${remote} has not said remote.hello; call it first`)
       const by = read(REMOTE_BY_HEADER)
 
-      if (
-        (by === undefined && FORWARDED_CALLS.has(method)) ||
-        (by !== undefined && by !== REMOTE_BY_USER && !SessionPrefix.test(by))
-      )
+      if (by !== undefined && by !== REMOTE_BY_USER && !SessionPrefix.test(by))
         return yield* bad(`${method} is forwarded for the user or for a session; ${REMOTE_BY_HEADER} says neither`)
       const project = read(REMOTE_PROJECT_HEADER)
 
@@ -353,6 +350,8 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   ),
 )
 
+export const forwardedUser = (c: CallerIdentity) => Predicate.isTagged(c, "Remote") && c.session === undefined
+
 export const userRefused = (method: string) => `only the user runs ${method}`
 
 export const askedHere = (method: string, things: string) =>
@@ -369,7 +368,7 @@ export const CallerGuardsLive = Layer.mergeAll(
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp"))
+        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || forwardedUser(c))
           return yield* Effect.provideService(effect, UserCaller, c)
 
         return yield* new Forbidden({
@@ -390,7 +389,10 @@ export const CallerGuardsLive = Layer.mergeAll(
 
         return yield* new Forbidden({
           method: endpoint.identifier,
-          message: `${endpoint.identifier} is an agent's own`,
+          message:
+            Predicate.isTagged(c, "Remote") && c.session !== undefined
+              ? `${endpoint.identifier} is ${c.session}'s own, on the machine it runs on`
+              : `${endpoint.identifier} is an agent's own`,
         })
       }),
     ),

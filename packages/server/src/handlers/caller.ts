@@ -14,7 +14,7 @@ import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
-import { userRefused } from "../gates.ts"
+import { forwardedUser, userRefused } from "../gates.ts"
 
 type Access = typeof ACCESS
 
@@ -24,7 +24,7 @@ export type MethodOf<A> = {
   [K in keyof Access]: [Extract<Allowed<K>, A>] extends [never] ? never : K
 }[keyof Access]
 
-export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Tcp" | "Session" }>
+const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
 
 export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
   Predicate.isTagged(lookup, "Success")
@@ -52,18 +52,6 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const git = yield* Git.Service
 
-  const agent = (method: MethodOf<"agent" | "owner">) =>
-    Effect.gen(function* () {
-      const c = yield* Caller
-
-      if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || Predicate.isTagged(c, "Session")) return c
-
-      return yield* new Forbidden({
-        method,
-        message: `only the user or a session calls ${method}`,
-      })
-    })
-
   const atProject = (directory: string) =>
     locateProject(directory).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
@@ -83,27 +71,22 @@ export const make = Effect.gen(function* () {
 
   const project = (method: MethodOf<"agent" | "owner" | "user" | "cli">) =>
     Effect.gen(function* () {
-      const c = yield* Caller
+      const id = projectOf(yield* Caller)
 
-      if (Predicate.isTagged(c, "Remote"))
-        return yield* new Forbidden({ method, message: `only the user or a session calls ${method}` })
-
-      if (c.projectId === undefined)
+      if (id === undefined)
         return yield* new Forbidden({
           method,
           message: `${method} acts on a project: run it in a project's folder, or send ${PROJECT_HEADER}`,
         })
-      const directory = yield* projectStore.projectDirectory(c.projectId)
+      const directory = yield* projectStore.projectDirectory(id)
 
-      if (directory === undefined) return yield* new ProjectNotFound({ project: c.projectId })
+      if (directory === undefined) return yield* new ProjectNotFound({ project: id })
 
-      return { id: c.projectId, directory }
+      return { id, directory }
     })
 
   const readProject = (method: MethodOf<"agent" | "owner" | "user">) =>
-    Effect.flatMap(Caller, (c) =>
-      !Predicate.isTagged(c, "Remote") && c.projectId === undefined ? Effect.succeed(undefined) : project(method),
-    )
+    Effect.flatMap(Caller, (c) => (projectOf(c) === undefined ? Effect.succeed(undefined) : project(method)))
 
   const machineFromCaller = (
     method: "session.launch" | "session.run",
@@ -124,7 +107,7 @@ export const make = Effect.gen(function* () {
 
   const userOnly = (method: MethodOf<"user">) =>
     Effect.flatMap(Caller, (c) =>
-      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp")
+      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || forwardedUser(c)
         ? Effect.succeed(c)
         : Effect.fail(new Forbidden({ method, message: userRefused(method), actionBy: "user" })),
     )
@@ -157,7 +140,6 @@ export const make = Effect.gen(function* () {
     )
 
   return {
-    agent,
     atProject,
     openAt,
     knownAt,

@@ -4,7 +4,7 @@ import path from "node:path"
 import { PROTOCOL } from "@vibest/schema/version"
 import { OpenApi } from "effect/http-api"
 
-import { ACCESS } from "../src/access.ts"
+import { ACCESS, HERE } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 import { CAPABILITIES, GENERATION } from "../src/protocol.ts"
 import { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES, renderGoEndpoints, renderGoProtocol, renderGoTypes } from "./gen-go.ts"
@@ -19,6 +19,7 @@ const contract = () => ({
   generation: GENERATION,
   capabilities: CAPABILITIES,
   access: ACCESS,
+  here: Object.fromEntries(HERE),
   openapi: OpenApi.fromApi(VibestApi),
 })
 

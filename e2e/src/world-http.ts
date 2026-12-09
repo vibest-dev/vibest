@@ -121,6 +121,32 @@ export const vibestd = async (
   return reply.status >= 400 ? { error: parsed } : { result: parsed }
 }
 
+export const vibestdAs = async (
+  w: { readonly vibestHome: string },
+  headers: Readonly<Record<string, string>>,
+  method: string,
+  urlPath: string,
+  body?: Schema.Json,
+) => {
+  const socketPath = path.join(w.vibestHome, "vibest.sock")
+  const sent = { "vibest-protocol": await vibestdProtocol(socketPath), ...headers }
+  const reply = await unixHttp(socketPath, method, urlPath, sent, body === undefined ? undefined : JSON.stringify(body))
+
+  return { status: reply.status, body: reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown) }
+}
+
+export const vibestdFirstEventAs = async (
+  w: { readonly vibestHome: string },
+  headers: Readonly<Record<string, string>>,
+  urlPath: string,
+) => {
+  const socketPath = path.join(w.vibestHome, "vibest.sock")
+
+  return (
+    await firstSseEvent(socketPath, urlPath, { "vibest-protocol": await vibestdProtocol(socketPath), ...headers })
+  ).data
+}
+
 export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
   const reply = await firstSseEvent(socketPath, "/api/watch", await cliHeadersAt(socketPath, repo))
