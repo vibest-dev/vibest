@@ -69,9 +69,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       pausedAutomations: Schema.Array(Schema.String),
     }),
     error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Archive project", "user")),
+  }).pipe(described("Archive project", ["user", "remote"])),
   HttpApiEndpoint.get("project.list", "/api/project/list", {
     query: Schema.Struct({ all: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page(

@@ -1,3 +1,10 @@
+import childProcess from "node:child_process"
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
+
 const quoted = (value: string): string => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
 
 export const seatbeltProfile = (deny: ReadonlyArray<string>, allow: ReadonlyArray<string>): string => {
@@ -43,6 +50,57 @@ export const isolationDeny = (paths: IsolationPaths): ReadonlyArray<string> => {
   if (paths.projectDir !== undefined && paths.projectDir !== "") deny.push(paths.projectDir)
 
   return deny
+}
+
+const gitCommonDir = (env: NodeJS.ProcessEnv): Promise<{ readonly code: number; readonly stdout: string }> =>
+  new Promise((resolve) => {
+    const child = childProcess.spawn("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      cwd: REPO_ROOT,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+
+    const out: Array<Buffer> = []
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk))
+
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL")
+      } catch {
+        void 0
+      }
+    }, 5_000)
+
+    const finish = (code: number) => {
+      clearTimeout(timer)
+      resolve({ code, stdout: Buffer.concat(out).toString("utf8") })
+    }
+
+    child.on("error", () => finish(1))
+    child.on("close", (code) => finish(code ?? 1))
+  })
+
+const canonical = (dir: string): Promise<string> => fs.realpath(dir).catch(() => path.resolve(dir))
+
+export const isolationProfile = async (env: NodeJS.ProcessEnv): Promise<string> => {
+  const common = await gitCommonDir(env)
+  const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
+
+  const deny = isolationDeny({
+    homeVibest: path.join(os.homedir(), ".vibest"),
+    ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
+    repoRoot: REPO_ROOT,
+    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
+      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
+    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
+      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
+  })
+
+  const denied: Array<string> = []
+
+  for (const dir of deny) denied.push(await canonical(dir))
+
+  return seatbeltProfile(denied, [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))])
 }
 
 const GRADER_ENV_KEYS = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME", "SHELL", "PNPM_HOME"] as const

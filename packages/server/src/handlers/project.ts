@@ -85,6 +85,14 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ payload }) =>
         Effect.gen(function* () {
+          const caller = yield* Caller
+
+          if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("project.archive")
+          else if (caller.session !== undefined)
+            return yield* new Forbidden({
+              method: "project.archive",
+              message: "project.archive from another machine is the user's own, not a session's",
+            })
           const target = yield* byId(payload.project)
 
           return yield* archives.archive(target.id, { force: payload.force })

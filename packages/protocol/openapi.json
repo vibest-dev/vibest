@@ -29,7 +29,10 @@
     "project.locate": "user",
     "project.create": "user",
     "project.move": "user",
-    "project.archive": "user",
+    "project.archive": [
+      "user",
+      "remote"
+    ],
     "project.list": "user",
     "project.info": "agent",
     "project.search": "agent",

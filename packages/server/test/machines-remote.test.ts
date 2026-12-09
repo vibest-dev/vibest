@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
 import { type InboxStore } from "@vibest/core/inbox/store"
 import type { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
-import { sessionHeaders } from "@vibest/protocol/protocol"
+import { MACHINE_HEADER, sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { OUTBOX_ITEM_MAX, PROMPT_MAX } from "@vibest/schema/machine"
 import {
@@ -638,6 +639,40 @@ describe("vibest run --machine and remote sessions", () => {
           { state: onIssue?.state, issues: onIssue?.issues, machine: onIssue?.machine },
           unfiltered,
         )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "project archive with vibest-machine mb archives B's project for the user on A; an A session's archive is refused there",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId } = yield* twoMachines()
+        const onMb = { [MACHINE_HEADER]: "mb" }
+
+        const refused = yield* Effect.flip(
+          withHeaders(a.raw["server.project"]["project.archive"]({ payload: { project: b.project } }), {
+            ...sessionHeaders({ sessionId: entryId, projectId: a.project }),
+            ...onMb,
+          }),
+        )
+
+        assert.strictEqual(refused._tag, "Forbidden")
+
+        const archived = yield* withHeaders(
+          a.raw["server.project"]["project.archive"]({ payload: { project: b.project } }),
+          { ...cliHeaders(), ...onMb },
+        )
+
+        assert.strictEqual(archived.id, b.project)
+
+        const [row] = yield* b.run(
+          Effect.flatMap(
+            SqlClient.SqlClient,
+            (sql) => sql<{ archivedAt: number | null }>`SELECT archived_at FROM project WHERE id = ${b.project}`,
+          ),
+        )
+
+        assert.isNotNull(row!.archivedAt)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
