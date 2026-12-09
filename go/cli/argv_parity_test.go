@@ -29,7 +29,8 @@ type route struct {
 
 var parityRoutes = []route{
 	{"GET", "/api/server/ping", `PING`},
-	{"GET", "/api/session", `{"sessions":[{"id":"ses_1","name":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"machines":[{"name":"mini","state":"connected","id":null}]}`},
+	{"GET", "/api/project/locate", `LOCATE`},
+	{"GET", "/api/session", `{"data":[{"id":"ses_1","name":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
 	{"GET", "/api/session/ses_pane/peek", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
 	{"POST", "/api/session/ses_m/send", `{"id":"ses_1","machine":"mini"}`},
 	{"GET", "/api/session/*/peek", `{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}`},
@@ -42,15 +43,15 @@ var parityRoutes = []route{
 	{"POST", "/api/session/*/archive", `null`},
 	{"POST", "/api/session/link", `{"edges":[{"from":{"id":"ses_1","machine":null},"to":{"id":"ses_2","machine":"mini"}}]}`},
 	{"POST", "/api/session/unlink", `{"edges":[{"from":{"id":"ses_1","machine":null},"to":{"id":"ses_2","machine":"mini"}}]}`},
-	{"GET", "/api/issue", `[{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}]`},
+	{"GET", "/api/issue", `{"data":[{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
 	{"GET", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"id":"ses_1","name":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/issue", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"PATCH", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/attention", `[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}]`},
+	{"GET", "/api/attention", `{"data":[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
 	{"POST", "/api/attention/resolve", `[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}]`},
 	{"POST", "/api/attention/*/reply", `{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/attention", `{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/automation", `[{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}]`},
+	{"GET", "/api/automation", `{"data":[{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
 	{"GET", "/api/automation/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/automation/*/run-now", `{"executionId":"exe_1"}`},
 	{"POST", "/api/automation/*/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
@@ -116,6 +117,9 @@ func answer(method, target, version string, reply *string) string {
 	}
 	if body == "PING" {
 		return pingBody(version)
+	}
+	if body == "LOCATE" {
+		return `{"projectId":"prj_1","directory":"/repo"}`
 	}
 	if reply != nil {
 		return *reply

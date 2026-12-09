@@ -7,6 +7,7 @@ import {
 } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
+import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { type AgentStatus, NoSuchSession } from "@vibest/schema/session"
@@ -17,6 +18,7 @@ import type { SqlClient, Statement } from "effect/sql"
 
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { type Bus, SessionChanged } from "../bus.ts"
+import { pageLimit } from "../database/page.ts"
 import {
   archived,
   decodeRoutingJson,
@@ -304,7 +306,12 @@ export const sessionSql = (
 
   const running = sql`p_ended IS NULL`
 
-  const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
+  const selectRaw = (
+    where: ReadonlyArray<Statement.Fragment>,
+    filter?: Statement.Fragment,
+    process?: number,
+    page?: PageRequest,
+  ) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
@@ -320,7 +327,8 @@ export const sessionSql = (
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
           WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
       ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
-    ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id`
+    ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id
+    ${pageLimit(sql, page)}`
 
   const briefs = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -363,8 +371,13 @@ export const sessionSql = (
       return found
     })
 
-  const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
-    selectRaw(where, filter, process).pipe(
+  const selectSessions = (
+    where: ReadonlyArray<Statement.Fragment>,
+    filter?: Statement.Fragment,
+    process?: number,
+    page?: PageRequest,
+  ) =>
+    selectRaw(where, filter, process, page).pipe(
       Effect.flatMap((rows) =>
         Effect.forEach(rows, (row) =>
           Effect.gen(function* () {
@@ -804,16 +817,11 @@ export const sessionSql = (
       JOIN process p ON p.session_id = s.id AND p.id = s.process_id
       WHERE p.runtime = ${runtime} AND p.terminal = ${canonicalTarget(target)} AND p.ended_at IS NULL`
 
-  const lastSessionAt = (runtime: string, target: TerminalTarget) =>
-    sql<{
-      sessionId: string
-    }>`SELECT session_id FROM process WHERE runtime = ${runtime} AND terminal = ${canonicalTarget(target)}
-      ORDER BY started_at DESC, rowid DESC LIMIT 1`.pipe(Effect.map((rows) => rows[0]?.sessionId))
-
-  const lastTerminal = (id: string) =>
-    sql<{ runtime: string; terminal: string }>`SELECT runtime, terminal FROM process
-      WHERE session_id = ${id} AND terminal IS NOT NULL
-      ORDER BY started_at DESC, rowid DESC LIMIT 1`.pipe(
+  const leftTerminal = (sessionId: string, process: number) =>
+    sql<{ runtime: string; terminal: string }>`SELECT p.runtime, p.terminal FROM process p
+      WHERE p.session_id = ${sessionId} AND p.id = ${process} AND p.terminal IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM process o
+          WHERE o.runtime = p.runtime AND o.terminal = p.terminal AND o.ended_at IS NULL)`.pipe(
       Effect.map((rows) =>
         rows[0] === undefined ? undefined : { runtime: rows[0].runtime, target: decodeTerminalJson(rows[0].terminal) },
       ),
@@ -922,9 +930,8 @@ export const sessionSql = (
     setStatus,
     liveSessionsAt,
     processesAt,
-    lastSessionAt,
-    lastTerminal,
     lastProjectTerminal,
+    leftTerminal,
     unusedId,
     fromCurrentHarness,
     canResumeConversation,

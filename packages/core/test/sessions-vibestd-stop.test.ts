@@ -1,5 +1,4 @@
 import { assert, describe } from "@effect/vitest"
-import { terminalOf } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
@@ -178,7 +177,7 @@ describe.concurrent("after a vibestd stop", () => {
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
       yield* heldAt(
-        "run",
+        "open",
         id,
         sessions.send(id, "next").pipe(Effect.orDie),
         Effect.gen(function* () {
@@ -188,8 +187,8 @@ describe.concurrent("after a vibestd stop", () => {
           assert.deepStrictEqual(yield* processEnds(id), ["exited", "launch_failed"])
           const after = (yield* sessionStore.getSession(id))!
           assert.deepStrictEqual(
-            [terminalOf(after), after.process?.placedAt ?? null],
-            [terminalOf(before), before.process?.placedAt ?? null],
+            [after.process?.terminal ?? null, after.process?.placedAt ?? null],
+            [before.process?.terminal ?? null, before.process?.placedAt ?? null],
           )
           assert.isTrue(yield* fs.exists(yield* sessionWorktree(id)))
           assert.match(

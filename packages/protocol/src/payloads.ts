@@ -62,7 +62,6 @@ export const HandoffSuccess = Schema.Struct({
 })
 
 export const LaunchPayload = Schema.Struct({
-  projectId: Schema.optional(Schema.String),
   sessionId: Schema.optional(Schema.String),
   fresh: Schema.optional(Schema.Boolean),
   move: Schema.optional(Schema.Boolean),

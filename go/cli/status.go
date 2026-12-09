@@ -58,8 +58,8 @@ func readRecordedPid(path string) any {
 	return pid
 }
 
-func fetchLoad(socket, cwd string) any {
-	headers := sock.VibestHeaders{Caller: "cli", Repository: cwd}.ToHeaders()
+func fetchLoad(socket string) any {
+	headers := sock.VibestHeaders{Caller: "cli"}.ToHeaders()
 	response, err := sock.Get(socket, "/api/machine/load", headers, loadTimeout)
 	if err != nil || !response.IsSuccess() {
 		return nil
@@ -128,9 +128,7 @@ func statusRun(m *Matches) int {
 	}
 	var load any
 	if ping != nil {
-		if cwd, ok := currentDirectory(); ok {
-			load = fetchLoad(socket, cwd)
-		}
+		load = fetchLoad(socket)
 	}
 	writeJSONLine(buildStatusValue(socket, Version, clientCommand(), ping, recordedPid, load))
 	return 0

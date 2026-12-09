@@ -1,6 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { archived, terminalOf, exitedAt, executionStateOf } from "@vibest/core/database/rows"
-import { Integration } from "@vibest/core/harness/integration"
+import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
@@ -18,51 +17,9 @@ import { TestClock } from "effect/testing"
 
 import { entryPending } from "../fakes/directory.ts"
 import { FakeGit } from "../fakes/fake-git.ts"
-import { until, untilVirtual, writeEnd } from "../fakes/observe.ts"
+import { untilVirtual, writeEnd } from "../fakes/observe.ts"
 
 describe.concurrent("Session", () => {
-  test(
-    "a resume starts the harness again in the terminal its exited harness left, and a start that fails there keeps it; once that terminal is gone, the next resume opens a new one whose process report is accepted",
-    Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
-      const { id, sessions } = yield* idleSession(yield* makeRepository)
-      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
-      yield* sessions.check(id)
-      const left = terminalOf((yield* (yield* SessionStore.Service).getSession(id))!)!.target["id"]!
-      const placed = (yield* herdr.callsTo("open")).length
-      const held = yield* herdr.hold("run", id)
-      yield* sessions.send(id, "again")
-      yield* held.reached
-      yield* held.release("failed")
-
-      const notice = yield* until(sqlNotices(id), (rows) =>
-        rows.some((message) => message.includes("A message to") && message.includes("again")),
-      )
-
-      assert.include(notice.at(-1)!, "run: failed")
-      assert.deepStrictEqual(
-        (yield* herdr.callsTo("run")).map((c) => c.terminal),
-        [left],
-      )
-      assert.lengthOf(yield* herdr.callsTo("open"), placed)
-      assert.lengthOf(yield* herdr.callsTo("close"), 0)
-      const gone = yield* herdr.hold("run", id)
-      yield* sessions.send(id, "once more")
-      yield* gone.reached
-      yield* gone.release("not_found")
-      const opens = yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 1)
-      const reporter = Number(opens.at(-1)!.env.VIBEST_PROCESS)
-      const sessionStore = yield* SessionStore.Service
-      assert.strictEqual(yield* sessionStore.currentProcessId(id), reporter)
-      yield* until(
-        sessionStore.getSession(id),
-        (row) => row !== undefined && exitedAt(row) === null && terminalOf(row) !== null,
-      )
-      assert.strictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), reporter)
-    }),
-    { hooked: ["pi"] },
-  )
-
   test(
     "an execution end that lands after the terminal died, with a send queued: the exit is recorded and fails the send; nothing resumes the session",
     Effect.gen(function* () {

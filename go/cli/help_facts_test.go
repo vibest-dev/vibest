@@ -134,7 +134,9 @@ type field struct {
 func (root openAPI) fields(operation map[string]any) []field {
 	var out []field
 	for _, parameter := range array(operation["parameters"]) {
-		out = append(out, field{text(object(parameter)["name"]), object(object(parameter)["schema"])})
+		if text(object(parameter)["in"]) != "header" {
+			out = append(out, field{text(object(parameter)["name"]), object(object(parameter)["schema"])})
+		}
 	}
 	body := root.resolve(object(object(object(object(operation["requestBody"])["content"])["application/json"])["schema"]))
 	properties := object(body["properties"])

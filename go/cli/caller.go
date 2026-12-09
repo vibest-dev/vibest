@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"net/url"
 	"syscall"
 	"unicode/utf8"
 
@@ -10,12 +12,12 @@ import (
 )
 
 type CallerContext struct {
-	RepositoryRoot string
-	SessionID      string
-	ProjectID      string
-	Harness        string
-	Runtime        string
-	Process        string
+	Cwd       string
+	SessionID string
+	ProjectID string
+	Harness   string
+	Runtime   string
+	Process   string
 }
 
 func callerFromEnv() (CallerContext, bool) {
@@ -28,7 +30,7 @@ func callerFromEnv() (CallerContext, bool) {
 	harness, _ := sock.NonEmptyEnv("VIBEST_HARNESS")
 	runtime, _ := sock.NonEmptyEnv("VIBEST_RUNTIME")
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS")
-	return CallerContext{RepositoryRoot: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Runtime: runtime, Process: process}, true
+	return CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Runtime: runtime, Process: process}, true
 }
 
 func (c CallerContext) isSession() bool {
@@ -37,17 +39,16 @@ func (c CallerContext) isSession() bool {
 
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
-		return sock.VibestHeaders{Caller: "cli", Repository: c.RepositoryRoot}.ToHeaders()
+		return sock.VibestHeaders{Caller: "cli", ProjectID: c.ProjectID}.ToHeaders()
 	}
 	return sock.VibestHeaders{
-		Caller:     "session",
-		SessionID:  c.SessionID,
-		ProjectID:  c.ProjectID,
-		Harness:    c.Harness,
-		Runtime:    c.Runtime,
-		Process:    c.Process,
-		Cwd:        c.RepositoryRoot,
-		Repository: c.RepositoryRoot,
+		Caller:    "session",
+		SessionID: c.SessionID,
+		ProjectID: c.ProjectID,
+		Harness:   c.Harness,
+		Runtime:   c.Runtime,
+		Process:   c.Process,
+		Cwd:       c.Cwd,
 	}.ToHeaders()
 }
 
@@ -60,15 +61,55 @@ func optional(value string) *string {
 
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
-		return api.CLIHeaders(c.RepositoryRoot)
+		return api.CLIHeaders(optional(c.ProjectID))
 	}
 	headers := api.SessionHeaders(c.SessionID, optional(c.ProjectID))
-	headers.Repository = new(c.RepositoryRoot)
 	headers.Harness = optional(c.Harness)
-	headers.Cwd = new(c.RepositoryRoot)
+	headers.Cwd = new(c.Cwd)
 	headers.Runtime = optional(c.Runtime)
 	headers.Process = optional(c.Process)
 	return headers
+}
+
+func (c *CallerContext) locateProject() bool {
+	if c.isSession() || c.ProjectID != "" {
+		return true
+	}
+	found, err := locateProject(c.Cwd)
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return false
+	}
+	c.ProjectID = found
+	return true
+}
+
+func locateProject(directory string) (string, error) {
+	socket := socketPath()
+	user := CallerContext{Cwd: directory}
+	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
+	response, err := sendSocketRequest(socket, user, "GET", route, nil)
+	if isUnreachable(err) {
+		if _, startErr := ensureServer(socket, false); startErr != nil {
+			return "", startErr
+		}
+		response, err = sendSocketRequest(socket, user, "GET", route, nil)
+	}
+	if err != nil {
+		return "", errors.New(requestErrorLine(err, socket))
+	}
+	if !response.IsSuccess() {
+		apiErr := api.ApiErrorFromResponse(response.Status, response.Body)
+		if apiErr.Tagged != nil && apiErr.Tagged.Tag == "NotInRepository" {
+			return "", nil
+		}
+		return "", errors.New(rawErrorLine(apiErr))
+	}
+	var found api.ProjectLocateResponse
+	if err := json.Unmarshal(response.Body, &found); err != nil {
+		return "", errors.New(malformedResponse)
+	}
+	return found.ProjectId, nil
 }
 
 func currentDirectory() (string, bool) {

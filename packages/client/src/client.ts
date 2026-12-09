@@ -3,12 +3,11 @@ import {
   CALLER_HEADER,
   MISMATCH_ACTION,
   PROTOCOL_HEADER,
+  PROJECT_HEADER,
   protocolMismatch,
-  REPOSITORY_HEADER,
   sessionHeaders,
 } from "@vibest/protocol/protocol"
 import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
-import { encodeHeaderValue } from "@vibest/schema/header"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
@@ -105,11 +104,10 @@ export const connect = (socket: string) =>
 export type VibestClient = Effect.Success<ReturnType<typeof connect>>
 
 export type Claim =
-  | { readonly _tag: "cli"; readonly repositoryRoot: string }
+  | { readonly _tag: "cli"; readonly projectId?: string }
   | {
       readonly _tag: "session"
       readonly sessionId: string
-      readonly repositoryRoot?: string
       readonly harnessSessionId?: string
       readonly pluginVersion?: string
       readonly process?: string
@@ -119,10 +117,10 @@ export const Claim = Data.taggedEnum<Claim>()
 
 export const protocolHeaders = () => ({ [PROTOCOL_HEADER]: String(PROTOCOL) })
 
-export const cliHeaders = (repositoryRoot: string) => ({
+export const cliHeaders = (projectId?: string) => ({
   ...protocolHeaders(),
   [CALLER_HEADER]: "cli",
-  [REPOSITORY_HEADER]: encodeHeaderValue(repositoryRoot),
+  ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
 })
 
 const fromEnv = Effect.gen(function* () {
@@ -143,12 +141,11 @@ const fromEnv = Effect.gen(function* () {
 
 export const claimHeaders = (claim: Claim) =>
   Predicate.isTagged(claim, "cli")
-    ? Effect.succeed(cliHeaders(claim.repositoryRoot))
+    ? Effect.succeed(cliHeaders(claim.projectId))
     : Effect.map(fromEnv, (more) =>
         sessionHeaders({
           ...more,
           sessionId: claim.sessionId,
-          repositoryRoot: claim.repositoryRoot,
           harnessSessionId: claim.harnessSessionId,
           pluginVersion: claim.pluginVersion,
           ...(claim.process !== undefined && { process: claim.process }),

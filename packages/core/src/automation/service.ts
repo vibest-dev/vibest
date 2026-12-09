@@ -12,10 +12,8 @@ import {
   Effect,
   FiberMap,
   FiberSet,
-  FileSystem,
   Layer,
   Option,
-  Path,
   Ref,
   Result,
   Semaphore,
@@ -25,15 +23,12 @@ import { sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
 import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
-import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
-import { knownProject, locateProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
-import { Git } from "../worktree/git.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
@@ -57,15 +52,15 @@ export * as AutomationService from "./service.ts"
 
 export { followingSlot, nextCron, parseTime }
 
+export type CreateRequest = Automation.CreateInput & { readonly projectId: string; readonly directory: string }
+
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
 export interface Interface {
-  readonly create: (
-    input: Automation.CreateInput,
-  ) => Effect.Effect<Automation.Info, Automation.InvalidError | NoSuchProject>
+  readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | NoSuchProject>
   readonly list: (filter?: ListFilter) => Effect.Effect<ReadonlyArray<Automation.Info>>
   readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
@@ -92,9 +87,6 @@ export const make = Effect.gen(function* () {
   const agents = yield* Agents.Service
   const projectStore = yield* ProjectStore.Service
   const ids = Identifier.make()
-  const path = yield* Path.Path
-  const fs = yield* FileSystem.FileSystem
-  const git = yield* Git.Service
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
   const armLock = yield* Semaphore.make(1)
@@ -133,27 +125,13 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
-  const projectOfDirectory = (directory: string): Effect.Effect<AutomationNotice.Project, NoSuchProject> =>
-    locateProject(directory).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.provideService(Git.Service, git),
-      Effect.mapError(() => new NoSuchProject({ project: directory })),
-      Effect.flatMap((located) => knownProject(projectStore, located)),
-    )
-
-  const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string, NoSuchProject> =>
-    explicitProjectId !== undefined
-      ? Effect.succeed(explicitProjectId)
-      : projectOfDirectory(directory).pipe(Effect.map((project) => project.id))
-
   const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project, NoSuchProject> =>
     projectStore
       .projectDirectory(info.projectId)
       .pipe(
         Effect.flatMap((directory) =>
           directory === undefined
-            ? projectOfDirectory(info.directory)
+            ? Effect.fail(new NoSuchProject({ project: info.projectId }))
             : Effect.succeed({ id: info.projectId, directory }),
         ),
       )
@@ -259,7 +237,7 @@ export const make = Effect.gen(function* () {
   yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
 
   const create = Effect.fn("Automation.create")(function* (
-    input: Automation.CreateInput,
+    input: CreateRequest,
   ): Effect.fn.Return<Automation.Info, Automation.InvalidError | NoSuchProject> {
     const now = yield* Clock.currentTimeMillis
     const tzInput = "tz" in input.trigger ? input.trigger.tz : undefined
@@ -296,7 +274,7 @@ export const make = Effect.gen(function* () {
       })
     }
 
-    const directory = input.directory ?? path.resolve(".")
+    const { projectId, directory } = input
 
     if (input.trigger.type === "event") {
       yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger, directory).pipe(
@@ -311,7 +289,6 @@ export const make = Effect.gen(function* () {
     }
 
     const normalizedTrigger = freezeAtTrigger(input.trigger, nextDueAt)
-    const projectId = yield* resolveProjectId(directory, input.projectId)
     const automationId = Automation.ID.make(`aut_${ids.ascending(now)}`)
 
     const created = yield* store.create({
@@ -545,8 +522,5 @@ export const node = LayerNode.make({
     SessionStore.node,
     Agents.node,
     ProjectStore.node,
-    Git.node,
-    PlatformNode.fileSystem,
-    PlatformNode.path,
   ],
 })

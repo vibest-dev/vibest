@@ -45,15 +45,18 @@ func TestFormatsDomainTaggedErrors(t *testing.T) {
 }
 
 func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
-	headers, err := CLIHeaders("/tmp/中文").HeaderList()
+	caller := SessionHeaders("ses_1", nil)
+	caller.Cwd = new("/tmp/中文")
+	headers, err := caller.HeaderList()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if value, _ := headers.Get(HeaderRepository); value != "/tmp/中文" {
-		t.Fatalf("repository %q", value)
+	if value, _ := headers.Get(HeaderCwd); value != "/tmp/中文" {
+		t.Fatalf("cwd %q", value)
 	}
-	_, err = CLIHeaders("/tmp/a\x1bb").HeaderList()
-	if err == nil || err.Error() != "invalid HTTP header \"vibest-repository\" = \"/tmp/a\\u{1b}b\"" {
+	caller.Cwd = new("/tmp/a\x1bb")
+	_, err = caller.HeaderList()
+	if err == nil || err.Error() != "invalid HTTP header \"vibest-cwd\" = \"/tmp/a\\u{1b}b\"" {
 		t.Fatalf("got %v", err)
 	}
 }

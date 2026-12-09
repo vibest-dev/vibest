@@ -2,11 +2,13 @@ import { Attention } from "@vibest/schema/attention"
 import { type Sender } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
 import { type Issue } from "@vibest/schema/issue"
+import type { PageRequest } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
+import { pageAfter, pageLimit } from "../database/page.ts"
 
 type AttentionRow = {
   readonly id: string
@@ -50,9 +52,12 @@ export const attentionSql = (sql: SqlClient.SqlClient) => ({
       Effect.flatMap((rows) => toInfo(rows[0]!)),
     ),
 
-  list: (projectId: string, all: boolean) =>
-    sql<AttentionRow>`${columns(sql)} WHERE project_id = ${projectId}
-      ${all ? sql`` : sql`AND resolved_at IS NULL`} ORDER BY updated_at DESC, id DESC`.pipe(
+  list: (projectId: string | undefined, all: boolean, page?: PageRequest) =>
+    sql<AttentionRow>`${columns(sql)} WHERE ${sql.and([
+      ...(projectId === undefined ? [] : [sql`project_id = ${projectId}`]),
+      ...(all ? [] : [sql`resolved_at IS NULL`]),
+      ...pageAfter(sql, page, "updated_at", "id", "<"),
+    ])} ORDER BY updated_at DESC, id DESC ${pageLimit(sql, page)}`.pipe(
       Effect.orDie,
       Effect.flatMap((rows) => Effect.forEach(rows, toInfo)),
     ),

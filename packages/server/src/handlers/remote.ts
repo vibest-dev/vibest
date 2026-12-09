@@ -139,12 +139,7 @@ const makeRouting = Effect.gen(function* () {
 
       if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
 
-      if (Predicate.isTagged(c, "Ui") || all === true) return ListScope.All()
-
-      return yield* deps.findAt(c.repositoryRoot).pipe(
-        Effect.map((row): ListScope => (row === undefined ? ListScope.Nothing() : ListScope.Project({ id: row.id }))),
-        Effect.catchTag("NotInRepository", () => Effect.succeed(ListScope.All())),
-      )
+      return all === true || c.projectId === undefined ? ListScope.All() : ListScope.Project({ id: c.projectId })
     })
 
   return {
