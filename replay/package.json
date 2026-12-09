@@ -7,6 +7,7 @@
   "scripts": {
     "replay": "bun src/main.ts",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test test",
     "lint": "cd .. && oxlint replay"
   },
   "dependencies": {

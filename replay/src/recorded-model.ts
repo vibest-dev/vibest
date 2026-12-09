@@ -186,8 +186,9 @@ export const recordedModel = async (
     readonly busy: ReadonlyArray<string>
     readonly ended: ReadonlySet<string>
   },
+  dir = recordings,
 ) => {
-  const file = path.join(recordings, `${name}.json`)
+  const file = path.join(dir, `${name}.json`)
 
   const recording = process.env.VIBEST_REPLAY_RECORD === "1"
 
@@ -434,13 +435,21 @@ export const recordedModel = async (
       }
 
       const unused = interactions.length - used.size
+      const { atRest, busy, ended } = stateOf()
+      dropEnded(ended)
 
-      if (misses.length > 0 || unused > 0)
+      const unsettled = [
+        ...(atRest ? [] : [`the team is not at rest: ${busy.join(", ")}`]),
+        ...held.map((h) => `a request of ${h.session} is still held`),
+      ]
+
+      if (misses.length > 0 || unused > 0 || unsettled.length > 0)
         throw new Error(
           [
             `replay of ${path.relative(checkout, file)}: ${misses.length} unmatched, ${unused} of ${interactions.length} recorded requests unused`,
             ...misses,
-            "a change to what a harness sends (vibest's prompts, skills, a harness version) needs a new recording: delete the file and run the check with VIBEST_E2E_GLM_URL and FX_TCPA_KEY set",
+            ...unsettled,
+            `a change to what a harness sends (vibest's prompts, skills, a harness version) needs a new recording: pnpm replay:record ${name}`,
           ].join("\n"),
         )
     },
