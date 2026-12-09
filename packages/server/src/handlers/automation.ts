@@ -1,7 +1,8 @@
 import { Automation } from "@vibest/core/automation"
-import { Session } from "@vibest/core/session"
+import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Caller } from "@vibest/protocol/middleware"
+import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -12,7 +13,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
   Effect.gen(function* () {
     const automation = yield* Automation.Service
     const checks = yield* CallerChecks.Service
-    const sessions = yield* Session.Service
+    const sessionStore = yield* SessionStore.Service
 
     return handlers
       .handle("automation.create", ({ payload }) =>
@@ -27,16 +28,18 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
             yield* checks.requireMcpServer("automation.create", payload.trigger.server)
           }
 
-          const worktree = yield* sessions.get(caller.sessionId).pipe(
-            Effect.map((view) => view.worktree),
-            Effect.orElseSucceed(() => ""),
-          )
+          const worktree = yield* sessionStore.sessionDirectory(caller.sessionId)
+
+          if (!worktree)
+            return yield* new AutomationSchema.InvalidError({
+              message: `session ${caller.sessionId} records no worktree`,
+            })
 
           return yield* automation.create({
             ...payload,
             sessionId: caller.sessionId,
             projectId: project.id,
-            directory: worktree === "" ? project.directory : worktree,
+            directory: worktree,
           })
         }),
       )

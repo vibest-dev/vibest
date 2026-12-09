@@ -56,7 +56,7 @@ export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: stri
           runtime: "herdr",
           target: { id: "test/entry" },
         },
-        { agent: "coordinator" },
+        { agent: "coordinator", projectDirectory: repositoryRoot },
       )).sessionId
 
     return authed(raw, sessionHeaders({ sessionId: entry, projectId }))
