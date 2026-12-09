@@ -179,11 +179,11 @@ describe.concurrent("vibestd.pid lock", () => {
   )
 
   it.live(
-    "omits http from ServerInfo when disabled via VIBEST_WEBSOCKET=0",
+    "omits http from ServerInfo when disabled via VIBEST_TCP_LISTENER=0",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout.make(yield* tempDirectory("vibest-ws-env-"))
-        const proc = yield* Effect.forkScoped(server(layout.home, { VIBEST_WEBSOCKET: "0" }))
+        const proc = yield* Effect.forkScoped(server(layout.home, { VIBEST_TCP_LISTENER: "0" }))
         const ping = yield* pingOf(layout.socket)
         const info = yield* recordedInfo(layout.serverInfo, ping.instance)
         assert.isUndefined(info.http)

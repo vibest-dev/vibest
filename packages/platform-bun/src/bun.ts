@@ -38,7 +38,7 @@ import { Line } from "@vibest/server/machine/line"
 import { Load } from "@vibest/server/machine/load"
 import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
-import * as Ui from "@vibest/server/ui"
+import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
 import * as effect from "effect"
@@ -471,9 +471,9 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Ui.uiServerLayer.replace(
+  TcpListener.listenerLayer.replace(
     Layer.succeed(
-      Ui.UiServerLayer,
+      TcpListener.ListenerLayer,
       BunHttpServer.layerServer({
         hostname: "127.0.0.1",
         port: 0,

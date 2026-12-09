@@ -317,6 +317,6 @@ export const layer = make((sessionStore, remoteStore, request, method) =>
   resolveCaller(sessionStore, remoteStore, request.headers, method),
 )
 
-export const uiLayer = make((_sessionStore, _remoteStore, request) =>
-  Effect.succeed(Data.taggedEnum<CallerIdentity>().Ui(userProject(reader(request.headers)))),
+export const tcpLayer = make((_sessionStore, _remoteStore, request) =>
+  Effect.succeed(Data.taggedEnum<CallerIdentity>().Tcp(userProject(reader(request.headers)))),
 )

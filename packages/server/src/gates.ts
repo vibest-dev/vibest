@@ -370,7 +370,7 @@ export const CallerGuardsLive = Layer.mergeAll(
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui"))
+        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp"))
           return yield* Effect.provideService(effect, UserCaller, c)
 
         return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
