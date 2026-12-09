@@ -296,7 +296,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const opened = yield* Ref.get(execution)
 
-        if (opened === undefined) return
+        if (opened === undefined || Cause.hasInterruptsOnly(cause)) return
         const failure = (yield* limitOf(session, messageOf(Cause.squash(cause))))?.failure
         yield* sessionStore.closeExecution(session.id, opened, failure === undefined ? "not_started" : "failed", {
           failure,
