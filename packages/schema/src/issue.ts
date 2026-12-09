@@ -2,6 +2,7 @@ import { Schema } from "effect"
 
 import { PositiveInt } from "./event.ts"
 import { ProjectId, SessionId } from "./id.ts"
+import { ProjectFolder } from "./project-folder.ts"
 
 export * as Issue from "./issue.ts"
 
@@ -30,7 +31,7 @@ export const NUMBER_REF = /^(?:[Ii]-)?([1-9]\d*)$/
 
 export const isNumberRef = (ref: string) => NUMBER_REF.test(ref)
 
-const ARTIFACTS_FOLDER = "artifacts/"
+const ARTIFACTS_FOLDER = `${ProjectFolder.artifacts}/`
 
 const URL_REF = /^https?:\/\/\S+$/i
 

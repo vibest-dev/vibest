@@ -218,7 +218,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
                 ...carrier,
                 routing,
                 ...(candidate !== undefined && { process: candidate }),
-                by,
+                actor: by,
               },
               text,
               `handed off to ${carrierLabel(choice)}`,

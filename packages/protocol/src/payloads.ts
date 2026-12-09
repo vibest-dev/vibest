@@ -109,7 +109,7 @@ export const LaunchSuccess = Schema.Struct({
 export const SendBody = Schema.Struct({
   message: Schema.String,
   request: Schema.optional(RequestId),
-  by: Schema.optional(AgentFrom),
+  actor: Schema.optional(AgentFrom),
   steer: Schema.optional(Schema.Boolean),
 })
 

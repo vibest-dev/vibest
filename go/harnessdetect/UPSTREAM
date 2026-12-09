@@ -1,0 +1,9 @@
+expo/agent-cli-detector fca15ecee09458487fc0fff574ec280db5995cf3
+
+detect.go ports src/agents.ts, src/hosts.ts and the environment strategy in src/strategies/environment.ts and
+src/detector.ts: same entries, signals and order (the first matching entry wins), with two ids in vibest's names:
+claude-code is claude and antigravity is agy. detect_test.go mirrors test/detector.test.mjs, except the cases for
+custom agents, hosts and strategies, which this port does not offer.
+
+To sync: git diff fca15ec..HEAD -- src/agents.ts src/hosts.ts src/strategies src/detector.ts test/detector.test.mjs
+in agent-cli-detector, port the change and its test cases, and put the new commit on the first line.
