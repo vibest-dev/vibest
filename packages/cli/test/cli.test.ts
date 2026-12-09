@@ -275,7 +275,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
       const claims: Array<unknown> = []
 
       yield* fakeVibestd(home, { agents: true }, async (req, res, url) => {
-        if (req.method === "POST" && url.pathname === "/api/project/open")
+        if (req.method === "POST" && url.pathname === "/api/project/location")
           return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
 
         if (req.method === "POST" && url.pathname === "/api/session/attach") {

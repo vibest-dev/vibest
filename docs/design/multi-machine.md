@@ -165,7 +165,7 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    package-manager handover already sets: it skips looking for a release and replaces B's vibestd the way a local
    update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
-5. A reconnects at once: `machine.connect` (`POST /api/machine/{name}/connect`) restarts the supervisor without its
+5. A reconnects at once: `machine.connect` (`POST /api/machine/{machine}/connect`) restarts the supervisor without its
    backoff and answers once the machine leaves `connecting` (within 30 s).
 
 `vibest machine add --install` runs the same steps when add fails and the probe finds no vibest or an older one; in a

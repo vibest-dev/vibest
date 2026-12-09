@@ -34,7 +34,11 @@ describe("project archive", () => {
       yield* fs.makeDirectory(folder, { recursive: true })
       yield* fs.writeFileString(`${folder}/notes.md`, "kept\n")
 
-      const archived = yield* cli["server.project"]["project.archive"]({ payload: { project: projectId } })
+      const archived = yield* cli["server.project"]["project.archive"]({
+        params: { projectId: projectId },
+        payload: {},
+      })
+
       assert.deepStrictEqual(archived, {
         id: projectId,
         archivedSessions: [],
@@ -51,7 +55,7 @@ describe("project archive", () => {
       )
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
-      yield* cli["server.project"]["project.archive"]({ payload: { project: projectId.slice(0, 12) } })
+      yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId.slice(0, 12) }, payload: {} })
       assert.deepStrictEqual(yield* listed(cli, false), [])
     }),
   )
@@ -90,7 +94,7 @@ describe("project archive", () => {
       yield* sessionStore.endProcess(entryId, "exited")
       yield* sessionStore.endProcess(childId, "stopped")
 
-      const result = yield* cli["server.project"]["project.archive"]({ payload: { project: projectId } })
+      const result = yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} })
       assert.strictEqual(result.id, projectId)
       assert.deepStrictEqual([...result.archivedSessions].sort(), [entryId, childId].sort())
       assert.isTrue(result.keptWorktrees.includes(childWorktree))
@@ -129,7 +133,10 @@ describe("project archive", () => {
       yield* until(sessionStore.getSession(exitedChildId), (row) => (row?.process?.placedAt ?? null) !== null)
       yield* sessionStore.endProcess(exitedChildId, "exited")
 
-      const refused = yield* Effect.exit(cli["server.project"]["project.archive"]({ payload: { project: projectId } }))
+      const refused = yield* Effect.exit(
+        cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} }),
+      )
+
       assert.strictEqual(failureTag(refused), "ProjectArchiveRefused")
       const message = Option.getOrElse(failureMessage(refused), () => "")
       assert.isTrue(message.includes(entryId), message)
@@ -137,7 +144,11 @@ describe("project archive", () => {
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
       assert.isFalse(archived((yield* sessionStore.getSession(exitedChildId))!))
 
-      const forced = yield* cli["server.project"]["project.archive"]({ payload: { project: projectId, force: true } })
+      const forced = yield* cli["server.project"]["project.archive"]({
+        params: { projectId: projectId },
+        payload: { force: true },
+      })
+
       assert.deepStrictEqual([...forced.archivedSessions].sort(), [entryId, exitedChildId].sort())
       assert.deepStrictEqual(forced.pausedAutomations, [automation.id])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
@@ -183,7 +194,7 @@ describe("project archive", () => {
       const repo = yield* makeRepository
       const { cli, projectId } = yield* openProject(repo)
       yield* cli["server.issue"]["issue.create"]({ headers: {}, payload: { title: "kept" } })
-      yield* cli["server.project"]["project.archive"]({ payload: { project: projectId } })
+      yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} })
 
       assert.deepStrictEqual(
         (yield* cli["server.issue"]["issue.list"]({ headers: {}, query: {} })).data.map((issue) => issue.title),
@@ -203,12 +214,12 @@ describe("project archive", () => {
       })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
-      yield* cli["server.project"]["project.archive"]({ payload: { project: projectId, force: true } })
+      yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: { force: true } })
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
       yield* cli["server.issue"]["issue.create"]({ headers: {}, payload: { title: "again" } })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
-      yield* cli["server.project"]["project.archive"]({ payload: { project: projectId } })
+      yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} })
       yield* cli["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "need a decision" } })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
     }),

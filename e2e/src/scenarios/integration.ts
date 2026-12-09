@@ -735,7 +735,7 @@ const checks: ReadonlyArray<Check> = [
 
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
-      const own = await w.api<Info>("/api/project/info")
+      const own = await w.api<Info>("/api/project/current")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
       const ran = path.join(w.root, "guard-ran.txt")

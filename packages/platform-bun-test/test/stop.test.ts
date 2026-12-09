@@ -189,7 +189,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* herdr.updateAgent("wC:p1", (a) => ({ ...a, status: "working" }))
       const user = yield* cli(repo)
       yield* user["server.session"]["session.send"]({
-        params: { id: worker },
+        params: { sessionId: worker },
         payload: { message: "keep the exact task" },
       })
       const pending = yield* inboxStore.pendingInbox(worker)
@@ -231,7 +231,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         tagOf(
           yield* Effect.exit(
             user["server.session"]["session.send"]({
-              params: { id: "00000000-0000-4000-8000-000000000000" },
+              params: { sessionId: "00000000-0000-4000-8000-000000000000" },
               payload: { message: "x" },
             }),
           ),
@@ -405,7 +405,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         tagOf(
           yield* Effect.exit(
             user["server.session"]["session.send"]({
-              params: { id: "00000000-0000-4000-8000-000000000000" },
+              params: { sessionId: "00000000-0000-4000-8000-000000000000" },
               payload: { message: "x" },
             }),
           ),

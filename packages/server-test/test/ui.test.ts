@@ -356,7 +356,7 @@ describe("local UI HTTP+SSE server", () => {
         assert.strictEqual(resolved.status, 200, resolved.body)
         assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
 
-        const project = yield* ask("GET", "/api/project/info")
+        const project = yield* ask("GET", "/api/project/current")
         assert.strictEqual(project.status, 200, project.body)
 
         const global = { [TOKEN_HEADER]: info.token, [PROTOCOL_HEADER]: String(PROTOCOL) }
@@ -469,7 +469,7 @@ describe("local UI HTTP+SSE server", () => {
         assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 
-        const opened = (yield* call("POST", "/api/project/open", { directory: repo })) as {
+        const opened = (yield* call("POST", "/api/project/location", { directory: repo })) as {
           readonly projectId: string
           readonly directory: string
         }
@@ -523,18 +523,18 @@ describe("local UI HTTP+SSE server", () => {
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
 
-        const other = (yield* call("POST", "/api/project/open", { directory: yield* makeRepository })) as {
+        const other = (yield* call("POST", "/api/project/location", { directory: yield* makeRepository })) as {
           readonly projectId: string
         }
 
-        const archived = (yield* call("POST", "/api/project/archive", { project: other.projectId })) as {
+        const archived = (yield* call("POST", `/api/project/${other.projectId}/archive`, {})) as {
           readonly id: string
         }
 
         assert.strictEqual(archived.id, other.projectId)
 
         const listed = (query: string) =>
-          call("GET", `/api/project/list${query}`).pipe(
+          call("GET", `/api/project${query}`).pipe(
             Effect.map((rows) =>
               (rows as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id),
             ),
@@ -581,8 +581,8 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.strictEqual(replied.id, asked.id)
         assert.isArray(yield* ok("GET", "/api/agent/outdated"))
-        yield* ok("PUT", "/api/mcp/demo", { type: "local", command: ["echo"] })
-        yield* ok("DELETE", "/api/mcp/demo")
+        yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
+        yield* ok("DELETE", "/api/mcp/server/demo")
 
         const noProject = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
         assert.strictEqual(noProject.status, 403)

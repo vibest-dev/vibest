@@ -268,7 +268,10 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          const autoBetaRun = yield* cli["server.automation"]["automation.runNow"]({ params: { id: autoBeta.id } })
+          const autoBetaRun = yield* cli["server.automation"]["automation.runNow"]({
+            params: { automationId: autoBeta.id },
+          })
+
           assert.strictEqual(autoBetaRun.lastOutcome, "failed")
           assert.include(autoBetaRun.lastOutput ?? "", "not included in the allowed servers list")
 
@@ -281,7 +284,10 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          const autoAlphaRun = yield* cli["server.automation"]["automation.runNow"]({ params: { id: autoAlpha.id } })
+          const autoAlphaRun = yield* cli["server.automation"]["automation.runNow"]({
+            params: { automationId: autoAlpha.id },
+          })
+
           assert.strictEqual(autoAlphaRun.lastOutcome, "fired")
           assert.deepStrictEqual(autoAlphaRun.state, { from: "alpha" })
 

@@ -9,7 +9,7 @@ import (
 )
 
 func modelsOf(client *api.Client, harness string, provider *string) (api.HarnessModelsResponse, error) {
-	path := strings.ReplaceAll(api.EndpointHarnessModels.Path, "{harnessID}", sock.EncodeURIComponent(harness))
+	path := strings.ReplaceAll(api.EndpointHarnessModels.Path, "{harness}", sock.EncodeURIComponent(harness))
 	var listed api.HarnessModelsResponse
 	err := client.GetJSONQuery(path, api.HarnessModelsQuery{Provider: provider}, &listed)
 	return listed, err

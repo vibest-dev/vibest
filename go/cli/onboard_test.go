@@ -87,7 +87,7 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 				if err != nil {
 					return
 				}
-				if request.Route == "/api/project/open" {
+				if request.Route == "/api/project/location" {
 					_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"prj_1","directory":"/repo/root"}`)
 					return
 				}

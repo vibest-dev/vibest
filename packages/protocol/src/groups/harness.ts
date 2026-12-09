@@ -23,13 +23,13 @@ const endpoints = HttpApiGroup.make("server.harness").add(
       codemode: "default",
     }),
   ),
-  HttpApiEndpoint.get("harness.get", "/api/harness/:harnessID", {
-    params: Schema.Struct({ harnessID: Schema.String }),
+  HttpApiEndpoint.get("harness.get", "/api/harness/:harness", {
+    params: Schema.Struct({ harness: Schema.String }),
     success: Schema.Struct({ data: HarnessInfo }),
     error: [Forbidden, HarnessNotFound, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Get one harness", ["open", "remote"], { codemode: "default" })),
-  HttpApiEndpoint.get("harness.models", "/api/harness/:harnessID/model", {
-    params: Schema.Struct({ harnessID: Schema.String }),
+  HttpApiEndpoint.get("harness.models", "/api/harness/:harness/model", {
+    params: Schema.Struct({ harness: Schema.String }),
     query: Schema.Struct({
       provider: Schema.optional(Schema.String),
     }),

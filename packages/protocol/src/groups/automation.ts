@@ -9,7 +9,7 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
-const idParam = { id: Schema.String }
+const idParam = { automationId: Schema.String }
 
 const AUTOMATION_ID = "Automation id (aut_...)"
 
@@ -45,7 +45,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("automation.get", "/api/automation/:id", {
+  HttpApiEndpoint.get("automation.get", "/api/automation/:automationId", {
     params: idParam,
     success: Automation.Info,
     error: [Automation.AutomationNotFound],
@@ -57,12 +57,12 @@ const endpoints = HttpApiGroup.make("server.automation").add(
         output: "object",
         preflight: true,
         about: "Show one automation as JSON",
-        args: ["id"],
-        fields: { id: AUTOMATION_ID },
+        args: ["automationId"],
+        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
       },
     }),
   ),
-  HttpApiEndpoint.post("automation.pause", "/api/automation/:id/pause", {
+  HttpApiEndpoint.post("automation.pause", "/api/automation/:automationId/pause", {
     params: idParam,
     success: Automation.Info,
     error: [Forbidden, Automation.AutomationNotFound],
@@ -72,12 +72,12 @@ const endpoints = HttpApiGroup.make("server.automation").add(
         command: "automation pause",
         output: "object",
         about: "Pause an active automation",
-        args: ["id"],
-        fields: { id: AUTOMATION_ID },
+        args: ["automationId"],
+        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
       },
     }),
   ),
-  HttpApiEndpoint.post("automation.resume", "/api/automation/:id/resume", {
+  HttpApiEndpoint.post("automation.resume", "/api/automation/:automationId/resume", {
     params: idParam,
     success: Automation.Info,
     error: [Forbidden, Automation.AutomationNotFound, Automation.InvalidError],
@@ -87,12 +87,12 @@ const endpoints = HttpApiGroup.make("server.automation").add(
         command: "automation resume",
         output: "object",
         about: "Resume a paused automation",
-        args: ["id"],
-        fields: { id: AUTOMATION_ID },
+        args: ["automationId"],
+        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
       },
     }),
   ),
-  HttpApiEndpoint.patch("automation.update", "/api/automation/:id", {
+  HttpApiEndpoint.patch("automation.update", "/api/automation/:automationId", {
     params: idParam,
     payload: Automation.UpdateInput,
     success: Automation.Info,
@@ -103,7 +103,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       "agent",
     ),
   ),
-  HttpApiEndpoint.delete("automation.remove", "/api/automation/:id", {
+  HttpApiEndpoint.delete("automation.remove", "/api/automation/:automationId", {
     params: idParam,
     success: Schema.Void,
     error: [Forbidden, Automation.AutomationNotFound],
@@ -114,15 +114,15 @@ const endpoints = HttpApiGroup.make("server.automation").add(
         aliases: ["rm"],
         output: "removed",
         about: "Delete an automation",
-        args: ["id"],
-        fields: { id: AUTOMATION_ID },
+        args: ["automationId"],
+        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
       },
     }),
   ),
   HttpApiEndpoint.post("automation.tick", "/api/automation/tick", {
     success: Schema.Void,
   }).pipe(described("Trigger all due automations immediately", "agent")),
-  HttpApiEndpoint.post("automation.runNow", "/api/automation/:id/run-now", {
+  HttpApiEndpoint.post("automation.runNow", "/api/automation/:automationId/run-now", {
     params: idParam,
     success: Automation.Info,
     error: [Automation.AutomationNotFound, Automation.InvalidError],
@@ -133,8 +133,8 @@ const endpoints = HttpApiGroup.make("server.automation").add(
         output: "object",
         preflight: true,
         about: "Execute an automation immediately once",
-        args: ["id"],
-        fields: { id: AUTOMATION_ID },
+        args: ["automationId"],
+        fields: { automationId: { name: "id", help: AUTOMATION_ID } },
       },
     }),
   ),

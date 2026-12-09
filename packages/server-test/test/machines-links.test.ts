@@ -83,7 +83,7 @@ describe("cross-machine directed session graph", () => {
       const blockedForward = yield* Effect.flip(
         asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { id: remoteRef.sessionId },
+            params: { sessionId: remoteRef.sessionId },
             payload: { message: "blocked" },
           }),
         ),
@@ -94,7 +94,7 @@ describe("cross-machine directed session graph", () => {
       const blockedBack = yield* Effect.flip(
         asRemote(
           b.raw["server.session"]["session.send"]({
-            params: { id: local.sessionId },
+            params: { sessionId: local.sessionId },
             payload: { message: "blocked back" },
           }),
         ),
@@ -111,7 +111,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
-          params: { id: remoteRef.sessionId },
+          params: { sessionId: remoteRef.sessionId },
           payload: { message: "local to remote" },
         }),
       )
@@ -125,7 +125,7 @@ describe("cross-machine directed session graph", () => {
       const stillBlockedBack = yield* Effect.flip(
         asRemote(
           b.raw["server.session"]["session.send"]({
-            params: { id: local.sessionId },
+            params: { sessionId: local.sessionId },
             payload: { message: "still blocked" },
           }),
         ),
@@ -141,7 +141,7 @@ describe("cross-machine directed session graph", () => {
       )
       yield* asRemote(
         b.raw["server.session"]["session.send"]({
-          params: { id: local.sessionId },
+          params: { sessionId: local.sessionId },
           payload: { message: "remote to local" },
         }),
       )
@@ -187,7 +187,7 @@ describe("cross-machine directed session graph", () => {
       const afterUnlink = yield* Effect.flip(
         asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { id: remoteRef.sessionId },
+            params: { sessionId: remoteRef.sessionId },
             payload: { message: "after unlink" },
           }),
         ),
@@ -225,7 +225,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
-          params: { id: remote.sessionId },
+          params: { sessionId: remote.sessionId },
           payload: { message: "ping via --with" },
         }),
       )
@@ -233,7 +233,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asRemote(
         b.raw["server.session"]["session.send"]({
-          params: { id: local.sessionId },
+          params: { sessionId: local.sessionId },
           payload: { message: "pong via --with" },
         }),
       )
@@ -290,7 +290,7 @@ describe("cross-machine directed session graph", () => {
         const shortSend = yield* Effect.flip(
           asS1(
             a.raw["server.session"]["session.send"]({
-              params: { id: remoteId.slice(0, 4) },
+              params: { sessionId: remoteId.slice(0, 4) },
               payload: { message: "short" },
             }),
           ),
@@ -346,7 +346,10 @@ describe("cross-machine directed session graph", () => {
           child,
           b.project,
         )(
-          b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "from a local child" } }),
+          b.raw["server.session"]["session.send"]({
+            params: { sessionId: rcId },
+            payload: { message: "from a local child" },
+          }),
         ),
       )
 
@@ -450,7 +453,7 @@ describe("cross-machine directed session graph", () => {
         const ambigSend = yield* Effect.flip(
           asLocal(
             a.raw["server.session"]["session.send"]({
-              params: { id: "mb/ses_756c38b6" },
+              params: { sessionId: "mb/ses_756c38b6" },
               payload: { message: "ambig" },
             }),
           ),
@@ -464,7 +467,7 @@ describe("cross-machine directed session graph", () => {
 
         const sent = yield* asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { id: "mb/ses_756c38b6101c" },
+            params: { sessionId: "mb/ses_756c38b6101c" },
             payload: { message: "resolved-13-chars" },
           }),
         )
@@ -486,7 +489,7 @@ describe("cross-machine directed session graph", () => {
         const asRun = asSession(localWithRemote.sessionId, a.project)
         yield* asRun(
           a.raw["server.session"]["session.send"]({
-            params: { id: "mb/ses_756c38b6202d" },
+            params: { sessionId: "mb/ses_756c38b6202d" },
             payload: { message: "from ran --with" },
           }),
         )
@@ -618,7 +621,7 @@ describe("cross-machine directed session graph", () => {
         asSession(
           rbId,
           b.project,
-        )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "through A" } })),
+        )(b.raw["server.session"]["session.send"]({ params: { sessionId: rcId }, payload: { message: "through A" } })),
       )
 
       assert.strictEqual(sent._tag, "SessionNotFound")
@@ -661,7 +664,7 @@ describe("cross-machine directed session graph", () => {
         b.project,
       )(
         b.raw["server.session"]["session.send"]({
-          params: { id: local.sessionId },
+          params: { sessionId: local.sessionId },
           payload: { message: "linked on A" },
         }),
       )

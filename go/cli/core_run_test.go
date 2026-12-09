@@ -168,7 +168,7 @@ try:
         first = raw.splitlines()[0] if raw else ""
         if "/api/server/ping" in first:
             respond(conn, ping_body)
-        elif "/api/project/locate" in first:
+        elif "/api/project/location" in first:
             respond(conn, locate_body)
         elif "/api/session" in first:
             respond(conn, ls_body)

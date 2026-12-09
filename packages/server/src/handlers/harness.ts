@@ -26,11 +26,11 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
         UserCaller.use(() => harness.install(id, reviewed)),
       )
       .handle("harness.list", () => Effect.map(here(harnessList), (data) => ({ data })))
-      .handle("harness.get", ({ params: { harnessID } }) =>
-        Effect.map(here(harnessGet(harnessID)), (data) => ({ data })),
+      .handle("harness.get", ({ params: { harness: name } }) =>
+        Effect.map(here(harnessGet(name)), (data) => ({ data })),
       )
-      .handle("harness.models", ({ params: { harnessID }, query: { provider } }) =>
-        Effect.map(here(harnessModels(harnessID, provider ?? null)), (data) => ({ data })),
+      .handle("harness.models", ({ params: { harness: name }, query: { provider } }) =>
+        Effect.map(here(harnessModels(name, provider ?? null)), (data) => ({ data })),
       )
   }),
 )

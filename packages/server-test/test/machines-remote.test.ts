@@ -249,7 +249,7 @@ describe("vibest run --machine and remote sessions", () => {
         yield* until(b.run(outboxRows), (rows) => rows.length === 0)
         const prefix = ran.sessionId.slice(0, 20)
 
-        const got = yield* asEntry(a.raw["server.session"]["session.get"]({ params: { id: prefix } }))
+        const got = yield* asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: prefix } }))
 
         assert.strictEqual(got.sessionId, ran.sessionId)
         assert.strictEqual(got.machine, "mb")
@@ -257,7 +257,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.deepStrictEqual(
           yield* asEntry(
             a.raw["server.session"]["session.send"]({
-              params: { id: prefix },
+              params: { sessionId: prefix },
               payload: { message: "more" },
             }),
           ),
@@ -403,7 +403,7 @@ describe("vibest run --machine and remote sessions", () => {
       assert.strictEqual(nosuch.message, 'unknown machine "nosuch"; machines: mb')
 
       const missing = yield* Effect.flip(
-        asEntry(a.raw["server.session"]["session.get"]({ params: { id: "deadbeef" } })),
+        asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: "deadbeef" } })),
       )
 
       assert.strictEqual(missing._tag, "SessionNotFound")
@@ -424,7 +424,7 @@ describe("vibest run --machine and remote sessions", () => {
       assert.include(down.message, "mb is unreachable")
 
       const forwarded = yield* Effect.flip(
-        asEntry(a.raw["server.session"]["session.get"]({ params: { id: there.sessionId } })),
+        asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: there.sessionId } })),
       )
 
       assert.strictEqual(forwarded._tag, "MachineUnavailable")
@@ -510,7 +510,7 @@ describe("vibest run --machine and remote sessions", () => {
 
         const send = asEntry(
           a.raw["server.session"]["session.send"]({
-            params: { id: ran.sessionId },
+            params: { sessionId: ran.sessionId },
             payload: { message: "again", request },
           }),
         )
@@ -551,7 +551,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* finish(b.db, onB(first.sessionId), "while away")
       net.route("b-host", b.layout.socket)
       yield* untilVirtual(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
       yield* finish(b.db, onB(second.sessionId), "after rm")
       assert.lengthOf(yield* b.run(outboxRows), 1, "it waits on B")
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb2", target: "b-host" } }))
@@ -635,7 +635,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
 
         const onIssue = (yield* asEntry(
-          a.raw["server.issue"]["issue.get"]({ headers: {}, params: { ref: "I-1" } }),
+          a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }),
         )).sessions.find((session) => session.sessionId === id)
 
         assert.deepStrictEqual(
@@ -653,7 +653,7 @@ describe("vibest run --machine and remote sessions", () => {
         const onMb = { [MACHINE_HEADER]: "mb" }
 
         const refused = yield* Effect.flip(
-          withHeaders(a.raw["server.project"]["project.archive"]({ payload: { project: b.project } }), {
+          withHeaders(a.raw["server.project"]["project.archive"]({ params: { projectId: b.project }, payload: {} }), {
             ...sessionHeaders({ sessionId: entryId, projectId: a.project }),
             ...onMb,
           }),
@@ -662,7 +662,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.strictEqual(refused._tag, "Forbidden")
 
         const archived = yield* withHeaders(
-          a.raw["server.project"]["project.archive"]({ payload: { project: b.project } }),
+          a.raw["server.project"]["project.archive"]({ params: { projectId: b.project }, payload: {} }),
           { ...cliHeaders(), ...onMb },
         )
 

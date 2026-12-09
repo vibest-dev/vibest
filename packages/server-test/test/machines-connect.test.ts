@@ -25,7 +25,7 @@ describe("machine.connect", () => {
         all.map((m) => m.state),
         Array.from({ length: 8 }, () => "connected"),
       )
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
       const dialed = net.argv.length
       yield* Effect.sleep("300 millis")
       assert.strictEqual(net.open("b-host"), 0)

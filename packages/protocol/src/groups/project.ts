@@ -25,21 +25,21 @@ import { BooleanFromQuery } from "../schemas.ts"
 const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.String })
 
 const endpoints = HttpApiGroup.make("server.project").add(
-  HttpApiEndpoint.post("project.open", "/api/project/open", {
+  HttpApiEndpoint.post("project.open", "/api/project/location", {
     payload: Schema.Struct({
       directory: Schema.String,
     }),
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", ["user", "remote"])),
-  HttpApiEndpoint.get("project.locate", "/api/project/locate", {
+  HttpApiEndpoint.get("project.locate", "/api/project/location", {
     query: { directory: Schema.String },
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, ProjectNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
-  HttpApiEndpoint.post("project.create", "/api/project/create", {
+  HttpApiEndpoint.post("project.create", "/api/project", {
     payload: Schema.Struct({ directory: Schema.String, from: Schema.Array(Schema.String) }),
     success: ProjectCreateSuccess,
     error: [Forbidden, ProjectCreateFailed],
@@ -47,7 +47,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
     .pipe(described("Create multi-repo project", "user")),
-  HttpApiEndpoint.post("project.move", "/api/project/move", {
+  HttpApiEndpoint.patch("project.move", "/api/project/location", {
     payload: Schema.Struct({ from: Schema.String, directory: Schema.String }),
     success: Schema.Struct({
       projectId: ProjectId,
@@ -60,8 +60,9 @@ const endpoints = HttpApiGroup.make("server.project").add(
   })
     .middleware(UserMiddleware)
     .pipe(described("Move project", "user")),
-  HttpApiEndpoint.post("project.archive", "/api/project/archive", {
-    payload: Schema.Struct({ project: Schema.String, force: Schema.optional(Schema.Boolean) }),
+  HttpApiEndpoint.post("project.archive", "/api/project/:projectId/archive", {
+    params: Schema.Struct({ projectId: Schema.String }),
+    payload: Schema.Struct({ force: Schema.optional(Schema.Boolean) }),
     success: Schema.Struct({
       id: ProjectId,
       archivedSessions: Schema.Array(SessionId),
@@ -70,7 +71,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     }),
     error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
   }).pipe(described("Archive project", ["user", "remote"])),
-  HttpApiEndpoint.get("project.list", "/api/project/list", {
+  HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ all: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page(
       "ProjectPage",
@@ -80,12 +81,12 @@ const endpoints = HttpApiGroup.make("server.project").add(
   })
     .middleware(UserMiddleware)
     .pipe(described("List projects", "user")),
-  HttpApiEndpoint.get("project.info", "/api/project/info", {
+  HttpApiEndpoint.get("project.info", "/api/project/current", {
     headers: ProjectHeaders,
     success: ProjectInfoResult,
     error: [Forbidden, ProjectNotFound],
   }).pipe(described("Project info", "agent", { codemode: "default" })),
-  HttpApiEndpoint.get("project.search", "/api/project/search", {
+  HttpApiEndpoint.get("project.search", "/api/project/current/search", {
     headers: ProjectHeaders,
     query: Schema.Struct({
       query: Schema.String,

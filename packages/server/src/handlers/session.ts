@@ -398,7 +398,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }
         }),
       )
-      .handle("session.get", ({ params: { id } }) =>
+      .handle("session.get", ({ params: { sessionId: id } }) =>
         Effect.gen(function* () {
           const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.get")).scope)
           const row = yield* sessions.get(resolved)
@@ -416,7 +416,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }
         }),
       )
-      .handle("session.read", ({ params: { id }, query: { lines } }) =>
+      .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),
           Effect.map((text) => ({ text })),
@@ -659,7 +659,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ),
           ),
       )
-      .handle("session.send", ({ params: { id }, payload }) => {
+      .handle("session.send", ({ params: { sessionId: id }, payload }) => {
         const p = { ...payload, message: secrets.redact(payload.message) }
 
         const deliver = (input: string, steer: boolean) =>
@@ -719,14 +719,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             })
           : deliver(id, false).pipe(Effect.map((sent) => ({ sessionId: sent.sessionId })))
       })
-      .handle("session.interrupt", ({ params: { id } }) =>
+      .handle("session.interrupt", ({ params: { sessionId: id } }) =>
         managed("session.interrupt", id).pipe(
           Effect.flatMap((resolved) =>
             sessions.interrupt(resolved).pipe(Effect.map((out) => ({ sessionId: resolved, ...out }))),
           ),
         ),
       )
-      .handle("session.stop", ({ params: { id } }) =>
+      .handle("session.stop", ({ params: { sessionId: id } }) =>
         managed("session.stop", id).pipe(
           Effect.flatMap((resolved) =>
             Effect.gen(function* () {
@@ -737,12 +737,12 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.handoff", ({ params: { id }, payload }) =>
+      .handle("session.handoff", ({ params: { sessionId: id }, payload }) =>
         managed("session.handoff", id).pipe(
           Effect.flatMap((resolved) => Effect.flatMap(callerSender, (by) => sessions.handoff(resolved, payload, by))),
         ),
       )
-      .handle("session.archive", ({ params: { id }, payload: { keepWorktree } }) =>
+      .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree } }) =>
         managed("session.archive", id).pipe(
           Effect.flatMap((resolved) =>
             sessions
@@ -768,7 +768,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((projectId) => applyCrossMachineEdges("session.unlink", projectId, spec, "unlink")),
         ),
       )
-      .handle("session.seen", ({ params: { id }, payload: { finished } }) =>
+      .handle("session.seen", ({ params: { sessionId: id }, payload: { finished } }) =>
         UserCaller.use(() => sessions.seen(id, finished)),
       )
   }),

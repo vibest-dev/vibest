@@ -296,7 +296,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             code: `
               const [listed, detail, hits, skills, skillDoc] = await Promise.all([
                 tools.vibest.session_list({}),
-                tools.vibest.session_get({ id: targetId }),
+                tools.vibest.session_get({ sessionId: targetId }),
                 tools.vibest.project_search({ query: "single source of truth" }),
                 tools.vibest.mcp_skills({ server: "docs-mcp" }),
                 tools.vibest.mcp_read({ server: "docs-mcp", uri: "skill://release/SKILL.md" }),

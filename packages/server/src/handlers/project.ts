@@ -83,7 +83,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.archive", ({ payload }) =>
+      .handle("project.archive", ({ params, payload }) =>
         Effect.gen(function* () {
           const caller = yield* Caller
 
@@ -93,7 +93,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
               method: "project.archive",
               message: "project.archive from another machine is the user's own, not a session's",
             })
-          const target = yield* byId(payload.project)
+          const target = yield* byId(params.projectId)
 
           return yield* archives.archive(target.id, { force: payload.force })
         }),

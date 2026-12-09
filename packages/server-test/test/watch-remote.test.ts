@@ -297,7 +297,7 @@ describe("Watch with remote machines", () => {
 
         assert.strictEqual(added.session.projectId, bProject)
 
-        yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { id: bSub }, payload: {} }))
+        yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
 
         const ended = yield* cliWatch.next(
           (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
@@ -306,7 +306,7 @@ describe("Watch with remote machines", () => {
 
         assert.strictEqual(ended.projectId, bProject)
 
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "box2" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
 
         const removed = yield* cliWatch.next(
           (e): e is Extract<WatchEvent, { _tag: "MachineRemoved" }> =>
@@ -583,7 +583,7 @@ describe("Watch with remote machines", () => {
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
         yield* untilVirtual(sessionSeen(s3), (ok) => ok)
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "gone-box" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "gone-box" } }))
         yield* untilVirtual(removals("gone-box"), (r) => r.includes("MachineRemoved"))
         assert.deepStrictEqual(yield* removals("gone-box"), [
           `SessionEnded ${s3}`,
@@ -803,12 +803,16 @@ describe("Watch with remote machines", () => {
           cliHeaders(aProject),
         )
 
-        const gotLocal = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aEntry.sessionId } }))
+        const gotLocal = yield* a.cli(
+          a.raw["server.session"]["session.get"]({ params: { sessionId: aEntry.sessionId } }),
+        )
 
-        const gotSecondary = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aSecondaryId } }))
+        const gotSecondary = yield* a.cli(
+          a.raw["server.session"]["session.get"]({ params: { sessionId: aSecondaryId } }),
+        )
 
         const gotRemote = yield* withHeaders(
-          a.raw["server.session"]["session.get"]({ params: { id: `mac-mini/${bRemoteId}` } }),
+          a.raw["server.session"]["session.get"]({ params: { sessionId: `mac-mini/${bRemoteId}` } }),
           cliHeaders(aProject),
         )
 

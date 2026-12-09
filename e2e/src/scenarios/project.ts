@@ -83,7 +83,7 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.freshServer()
         await w.ok(["project", "add"], { cwd: repo })
-        const info = await w.api<Info>("/api/project/info", repo)
+        const info = await w.api<Info>("/api/project/current", repo)
         await fs.mkdir(info.memory, { recursive: true })
         await fs.writeFile(
           path.join(info.memory, "legacy.md"),
@@ -203,7 +203,7 @@ const checks: ReadonlyArray<Check> = [
       const old = await fs.realpath(before)
       await w.ok(["server", "start"])
       await w.ok(["project", "add"], { cwd: old })
-      const info = await w.api<Info>("/api/project/info", old)
+      const info = await w.api<Info>("/api/project/current", old)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "a.md"), "kept across the move\n")
       const project = row<{ id: string }>(w, "SELECT project_id AS id FROM project_repository WHERE path = ?", old)
@@ -253,7 +253,7 @@ const checks: ReadonlyArray<Check> = [
         row<{ d: string }>(w, "SELECT directory AS d FROM project WHERE id = ?", project!.id)?.d === moved,
         "project.directory is not the new place",
       )
-      const now = await w.api<Info>("/api/project/info", moved)
+      const now = await w.api<Info>("/api/project/current", moved)
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
       const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).data
       expect(
@@ -337,7 +337,12 @@ const checks: ReadonlyArray<Check> = [
         )
       }
 
-      const located = (await vibestd(w, repo, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`)) as {
+      const located = (await vibestd(
+        w,
+        repo,
+        "GET",
+        `/api/project/location?directory=${encodeURIComponent(repo)}`,
+      )) as {
         error?: { _tag?: string }
       }
 
@@ -458,7 +463,7 @@ const checks: ReadonlyArray<Check> = [
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
       await w.ok(["project", "add"], { cwd: repo })
-      const info = await w.api<Info>("/api/project/info", repo)
+      const info = await w.api<Info>("/api/project/current", repo)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "kept.md"), "kept across the archive\n")
       const [project] = (await w.json<{ data: Listed }>(["project", "ls"])).data.filter((p) => p.directory === repo)

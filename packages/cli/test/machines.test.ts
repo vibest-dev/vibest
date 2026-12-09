@@ -411,7 +411,7 @@ describe("machine add, ls and rm", () => {
 
         assert.include(String(failed), "mb needs a login typed by a person; in a terminal: vibest machine login mb")
         net.route("b-host", b.layout.socket)
-        const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { name: "mb" } }))
+        const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { machine: "mb" } }))
         assert.strictEqual(now.state, "connected")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -533,7 +533,7 @@ describe("machine add, ls and rm", () => {
         yield* TestClock.adjust("10 minutes")
         yield* yieldToIo
         assert.isAbove(net.argv.length, dials, "retried")
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
 
         const readded = yield* a.cli(
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
@@ -765,25 +765,29 @@ describe("another machine's vibestd runs agents here", () => {
       })
 
       for (const call of [
-        b.raw["server.session"]["session.get"]({ params: { id: session } }),
-        b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "x" } }),
-        b.raw["server.session"]["session.read"]({ params: { id: session }, query: {} }),
-        b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
-        b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
+        b.raw["server.session"]["session.get"]({ params: { sessionId: session } }),
+        b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { message: "x" } }),
+        b.raw["server.session"]["session.read"]({ params: { sessionId: session }, query: {} }),
+        b.raw["server.session"]["session.interrupt"]({ params: { sessionId: session } }),
+        b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
         assert.strictEqual(failureTag(yield* Effect.exit(a2(call))), "SessionNotFound")
       const sameProjectOtherPeer = yield* b.as(randomId(), "p1")
       assert.strictEqual(
         failureTag(
-          yield* Effect.exit(sameProjectOtherPeer(b.raw["server.session"]["session.get"]({ params: { id: session } }))),
+          yield* Effect.exit(
+            sameProjectOtherPeer(b.raw["server.session"]["session.get"]({ params: { sessionId: session } })),
+          ),
         ),
         "SessionNotFound",
       )
       assert.strictEqual(
-        (yield* a1(b.raw["server.session"]["session.get"]({ params: { id: session.slice(0, 20) } }))).sessionId,
+        (yield* a1(b.raw["server.session"]["session.get"]({ params: { sessionId: session.slice(0, 20) } }))).sessionId,
         session,
       )
-      yield* a1(b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "again" } }))
+      yield* a1(
+        b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { message: "again" } }),
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -793,7 +797,7 @@ describe("another machine's vibestd runs agents here", () => {
       const a = randomId()
       const call = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(call)
-      const get = b.raw["server.session"]["session.get"]({ params: { id: session } })
+      const get = b.raw["server.session"]["session.get"]({ params: { sessionId: session } })
       assert.strictEqual((yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj"))))._tag, "InvalidCaller")
       assert.strictEqual(
         (yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj", "somebody"))))._tag,
@@ -801,7 +805,7 @@ describe("another machine's vibestd runs agents here", () => {
       )
       const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
       assert.strictEqual(
-        (yield* user(b.raw["server.session"]["session.get"]({ params: { id: session } }))).sessionId,
+        (yield* user(b.raw["server.session"]["session.get"]({ params: { sessionId: session } }))).sessionId,
         session,
         "the user may reach it",
       )
@@ -831,23 +835,29 @@ describe("another machine's vibestd runs agents here", () => {
         )
 
         for (const call of [
-          b.raw["server.session"]["session.get"]({ params: { id: session } }),
-          b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "pretending" } }),
-          b.raw["server.session"]["session.read"]({ params: { id: session }, query: {} }),
-          b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
-          b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
+          b.raw["server.session"]["session.get"]({ params: { sessionId: session } }),
+          b.raw["server.session"]["session.send"]({
+            params: { sessionId: session },
+            payload: { message: "pretending" },
+          }),
+          b.raw["server.session"]["session.read"]({ params: { sessionId: session }, query: {} }),
+          b.raw["server.session"]["session.interrupt"]({ params: { sessionId: session } }),
+          b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
           assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "SessionNotFound")
         yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", remoteId: a })
         const from = { session: A_ENTRY, agent: "coordinator", title: "Plan" }
         yield* x(
           b.raw["server.session"]["session.send"]({
-            params: { id: session },
+            params: { sessionId: session },
             payload: { message: "from x", by: from },
           }),
         )
         yield* user(
-          b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "from the user" } }),
+          b.raw["server.session"]["session.send"]({
+            params: { sessionId: session },
+            payload: { message: "from the user" },
+          }),
         )
 
         const sent = yield* b.run(
@@ -887,7 +897,7 @@ describe("another machine's vibestd runs agents here", () => {
           yield* Effect.exit(
             x(
               b.raw["server.session"]["session.send"]({
-                params: { id: grandchild },
+                params: { sessionId: grandchild },
                 payload: { message: "skipping a level" },
               }),
             ),
@@ -896,7 +906,9 @@ describe("another machine's vibestd runs agents here", () => {
         "Forbidden",
       )
       assert.strictEqual(
-        failureTag(yield* Effect.exit(x(b.raw["server.session"]["session.interrupt"]({ params: { id: grandchild } })))),
+        failureTag(
+          yield* Effect.exit(x(b.raw["server.session"]["session.interrupt"]({ params: { sessionId: grandchild } }))),
+        ),
         "Forbidden",
         "its parent is alive and manages it",
       )
@@ -906,7 +918,7 @@ describe("another machine's vibestd runs agents here", () => {
           yield* Effect.exit(
             x(
               b.raw["server.session"]["session.send"]({
-                params: { id: grandchild },
+                params: { sessionId: grandchild },
                 payload: { message: "still not its child" },
               }),
             ),
@@ -915,7 +927,9 @@ describe("another machine's vibestd runs agents here", () => {
         "Forbidden",
       )
       assert.notStrictEqual(
-        failureTag(yield* Effect.exit(x(b.raw["server.session"]["session.interrupt"]({ params: { id: grandchild } })))),
+        failureTag(
+          yield* Effect.exit(x(b.raw["server.session"]["session.interrupt"]({ params: { sessionId: grandchild } }))),
+        ),
         "Forbidden",
         "the nearest living manager is now the forwarded session",
       )

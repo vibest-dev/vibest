@@ -288,7 +288,7 @@ const make = Effect.gen(function* () {
             "session.send",
             (client) =>
               client["server.session"]["session.send"]({
-                params: { id: sender },
+                params: { sessionId: sender },
                 payload: {
                   message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
                   by: { session: item.recipient },

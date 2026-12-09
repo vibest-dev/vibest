@@ -48,7 +48,10 @@ describe("a Send retried with the same request across machines", () => {
         Effect.gen(function* () {
           for (let attempt = 0; attempt < 2; attempt++)
             yield* asB(from)(
-              b.raw["server.session"]["session.send"]({ params: { id: to }, payload: { message: request, request } }),
+              b.raw["server.session"]["session.send"]({
+                params: { sessionId: to },
+                payload: { message: request, request },
+              }),
             )
         })
 

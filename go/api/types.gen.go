@@ -44,16 +44,16 @@ var EndpointAgentRestart = Endpoint{ID: "agent.restart", Method: "POST", Path: "
 var EndpointAttentionList = Endpoint{ID: "attention.list", Method: "GET", Path: "/api/attention", SSE: false}
 var EndpointAttentionOpen = Endpoint{ID: "attention.open", Method: "POST", Path: "/api/attention", SSE: false}
 var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST", Path: "/api/attention/resolve", SSE: false}
-var EndpointAttentionReply = Endpoint{ID: "attention.reply", Method: "POST", Path: "/api/attention/{ref}/reply", SSE: false}
+var EndpointAttentionReply = Endpoint{ID: "attention.reply", Method: "POST", Path: "/api/attention/{attentionId}/reply", SSE: false}
 var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false}
 var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false}
 var EndpointAutomationTick = Endpoint{ID: "automation.tick", Method: "POST", Path: "/api/automation/tick", SSE: false}
-var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{id}", SSE: false}
-var EndpointAutomationUpdate = Endpoint{ID: "automation.update", Method: "PATCH", Path: "/api/automation/{id}", SSE: false}
-var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE", Path: "/api/automation/{id}", SSE: false}
-var EndpointAutomationPause = Endpoint{ID: "automation.pause", Method: "POST", Path: "/api/automation/{id}/pause", SSE: false}
-var EndpointAutomationResume = Endpoint{ID: "automation.resume", Method: "POST", Path: "/api/automation/{id}/resume", SSE: false}
-var EndpointAutomationRunNow = Endpoint{ID: "automation.runNow", Method: "POST", Path: "/api/automation/{id}/run-now", SSE: false}
+var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false}
+var EndpointAutomationUpdate = Endpoint{ID: "automation.update", Method: "PATCH", Path: "/api/automation/{automationId}", SSE: false}
+var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE", Path: "/api/automation/{automationId}", SSE: false}
+var EndpointAutomationPause = Endpoint{ID: "automation.pause", Method: "POST", Path: "/api/automation/{automationId}/pause", SSE: false}
+var EndpointAutomationResume = Endpoint{ID: "automation.resume", Method: "POST", Path: "/api/automation/{automationId}/resume", SSE: false}
+var EndpointAutomationRunNow = Endpoint{ID: "automation.runNow", Method: "POST", Path: "/api/automation/{automationId}/run-now", SSE: false}
 var EndpointCodemodeDeclarations = Endpoint{ID: "codemode.declarations", Method: "GET", Path: "/api/codemode/declarations", SSE: false}
 var EndpointCodemodeExecute = Endpoint{ID: "codemode.execute", Method: "POST", Path: "/api/codemode/execute", SSE: false}
 var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path: "/api/credential", SSE: false}
@@ -65,8 +65,8 @@ var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false}
 var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/setup", SSE: false}
 var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/setup", SSE: false}
-var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harnessID}", SSE: false}
-var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harnessID}/model", SSE: false}
+var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false}
+var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/ready", SSE: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false}
@@ -82,35 +82,35 @@ var EndpointIntegrationOauthCancel = Endpoint{ID: "integration.oauthCancel", Met
 var EndpointIntegrationOauthComplete = Endpoint{ID: "integration.oauthComplete", Method: "POST", Path: "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete", SSE: false}
 var EndpointIssueList = Endpoint{ID: "issue.list", Method: "GET", Path: "/api/issue", SSE: false}
 var EndpointIssueCreate = Endpoint{ID: "issue.create", Method: "POST", Path: "/api/issue", SSE: false}
-var EndpointIssueGet = Endpoint{ID: "issue.get", Method: "GET", Path: "/api/issue/{ref}", SSE: false}
-var EndpointIssueUpdate = Endpoint{ID: "issue.update", Method: "PATCH", Path: "/api/issue/{ref}", SSE: false}
+var EndpointIssueGet = Endpoint{ID: "issue.get", Method: "GET", Path: "/api/issue/{issueId}", SSE: false}
+var EndpointIssueUpdate = Endpoint{ID: "issue.update", Method: "PATCH", Path: "/api/issue/{issueId}", SSE: false}
 var EndpointMachineList = Endpoint{ID: "machine.list", Method: "GET", Path: "/api/machine", SSE: false}
 var EndpointMachineAdd = Endpoint{ID: "machine.add", Method: "POST", Path: "/api/machine", SSE: false}
 var EndpointMachineLoad = Endpoint{ID: "machine.load", Method: "GET", Path: "/api/machine/load", SSE: false}
-var EndpointMachineRemove = Endpoint{ID: "machine.remove", Method: "DELETE", Path: "/api/machine/{name}", SSE: false}
-var EndpointMachineConnect = Endpoint{ID: "machine.connect", Method: "POST", Path: "/api/machine/{name}/connect", SSE: false}
+var EndpointMachineRemove = Endpoint{ID: "machine.remove", Method: "DELETE", Path: "/api/machine/{machine}", SSE: false}
+var EndpointMachineConnect = Endpoint{ID: "machine.connect", Method: "POST", Path: "/api/machine/{machine}/connect", SSE: false}
 var EndpointMcpList = Endpoint{ID: "mcp.list", Method: "GET", Path: "/api/mcp", SSE: false}
-var EndpointMcpSearch = Endpoint{ID: "mcp.search", Method: "GET", Path: "/api/mcp/search", SSE: false}
-var EndpointMcpTools = Endpoint{ID: "mcp.tools", Method: "GET", Path: "/api/mcp/tools", SSE: false}
-var EndpointMcpAdd = Endpoint{ID: "mcp.add", Method: "PUT", Path: "/api/mcp/{server}", SSE: false}
-var EndpointMcpRemove = Endpoint{ID: "mcp.remove", Method: "DELETE", Path: "/api/mcp/{server}", SSE: false}
-var EndpointMcpConnect = Endpoint{ID: "mcp.connect", Method: "POST", Path: "/api/mcp/{server}/connect", SSE: false}
-var EndpointMcpDisconnect = Endpoint{ID: "mcp.disconnect", Method: "POST", Path: "/api/mcp/{server}/disconnect", SSE: false}
-var EndpointMcpEvents = Endpoint{ID: "mcp.events", Method: "GET", Path: "/api/mcp/{server}/events", SSE: false}
-var EndpointMcpRead = Endpoint{ID: "mcp.read", Method: "POST", Path: "/api/mcp/{server}/resources/read", SSE: false}
-var EndpointMcpSkills = Endpoint{ID: "mcp.skills", Method: "GET", Path: "/api/mcp/{server}/skills", SSE: false}
-var EndpointMcpDescribe = Endpoint{ID: "mcp.describe", Method: "GET", Path: "/api/mcp/{server}/tools/{tool}", SSE: false}
-var EndpointMcpCall = Endpoint{ID: "mcp.call", Method: "POST", Path: "/api/mcp/{server}/tools/{tool}/call", SSE: false}
+var EndpointMcpAdd = Endpoint{ID: "mcp.add", Method: "PUT", Path: "/api/mcp/server/{server}", SSE: false}
+var EndpointMcpRemove = Endpoint{ID: "mcp.remove", Method: "DELETE", Path: "/api/mcp/server/{server}", SSE: false}
+var EndpointMcpConnect = Endpoint{ID: "mcp.connect", Method: "POST", Path: "/api/mcp/server/{server}/connect", SSE: false}
+var EndpointMcpDisconnect = Endpoint{ID: "mcp.disconnect", Method: "POST", Path: "/api/mcp/server/{server}/disconnect", SSE: false}
+var EndpointMcpEvents = Endpoint{ID: "mcp.events", Method: "GET", Path: "/api/mcp/server/{server}/event", SSE: false}
+var EndpointMcpRead = Endpoint{ID: "mcp.read", Method: "POST", Path: "/api/mcp/server/{server}/resource/read", SSE: false}
+var EndpointMcpSkills = Endpoint{ID: "mcp.skills", Method: "GET", Path: "/api/mcp/server/{server}/skill", SSE: false}
+var EndpointMcpDescribe = Endpoint{ID: "mcp.describe", Method: "GET", Path: "/api/mcp/server/{server}/tool/{tool}", SSE: false}
+var EndpointMcpCall = Endpoint{ID: "mcp.call", Method: "POST", Path: "/api/mcp/server/{server}/tool/{tool}/call", SSE: false}
+var EndpointMcpTools = Endpoint{ID: "mcp.tools", Method: "GET", Path: "/api/mcp/tool", SSE: false}
+var EndpointMcpSearch = Endpoint{ID: "mcp.search", Method: "GET", Path: "/api/mcp/tool/search", SSE: false}
 var EndpointPluginList = Endpoint{ID: "plugin.list", Method: "GET", Path: "/api/plugin", SSE: false}
-var EndpointProjectArchive = Endpoint{ID: "project.archive", Method: "POST", Path: "/api/project/archive", SSE: false}
+var EndpointProjectList = Endpoint{ID: "project.list", Method: "GET", Path: "/api/project", SSE: false}
+var EndpointProjectCreate = Endpoint{ID: "project.create", Method: "POST", Path: "/api/project", SSE: false}
 var EndpointProjectClone = Endpoint{ID: "project.clone", Method: "POST", Path: "/api/project/clone", SSE: true}
-var EndpointProjectCreate = Endpoint{ID: "project.create", Method: "POST", Path: "/api/project/create", SSE: false}
-var EndpointProjectInfo = Endpoint{ID: "project.info", Method: "GET", Path: "/api/project/info", SSE: false}
-var EndpointProjectList = Endpoint{ID: "project.list", Method: "GET", Path: "/api/project/list", SSE: false}
-var EndpointProjectLocate = Endpoint{ID: "project.locate", Method: "GET", Path: "/api/project/locate", SSE: false}
-var EndpointProjectMove = Endpoint{ID: "project.move", Method: "POST", Path: "/api/project/move", SSE: false}
-var EndpointProjectOpen = Endpoint{ID: "project.open", Method: "POST", Path: "/api/project/open", SSE: false}
-var EndpointProjectSearch = Endpoint{ID: "project.search", Method: "GET", Path: "/api/project/search", SSE: false}
+var EndpointProjectInfo = Endpoint{ID: "project.info", Method: "GET", Path: "/api/project/current", SSE: false}
+var EndpointProjectSearch = Endpoint{ID: "project.search", Method: "GET", Path: "/api/project/current/search", SSE: false}
+var EndpointProjectLocate = Endpoint{ID: "project.locate", Method: "GET", Path: "/api/project/location", SSE: false}
+var EndpointProjectOpen = Endpoint{ID: "project.open", Method: "POST", Path: "/api/project/location", SSE: false}
+var EndpointProjectMove = Endpoint{ID: "project.move", Method: "PATCH", Path: "/api/project/location", SSE: false}
+var EndpointProjectArchive = Endpoint{ID: "project.archive", Method: "POST", Path: "/api/project/{projectId}/archive", SSE: false}
 var EndpointRemoteAck = Endpoint{ID: "remote.ack", Method: "POST", Path: "/api/remote/ack", SSE: false}
 var EndpointRemoteHello = Endpoint{ID: "remote.hello", Method: "POST", Path: "/api/remote/hello", SSE: false}
 var EndpointRemoteLink = Endpoint{ID: "remote.link", Method: "POST", Path: "/api/remote/link", SSE: false}
@@ -121,9 +121,9 @@ var EndpointRuntimeDoctor = Endpoint{ID: "runtime.doctor", Method: "POST", Path:
 var EndpointSecretList = Endpoint{ID: "secret.list", Method: "GET", Path: "/api/secret", SSE: false}
 var EndpointSecretRead = Endpoint{ID: "secret.read", Method: "POST", Path: "/api/secret/read", SSE: false}
 var EndpointSecretWrite = Endpoint{ID: "secret.write", Method: "POST", Path: "/api/secret/write", SSE: false}
-var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{name}", SSE: false}
-var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{name}", SSE: false}
-var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{name}/value", SSE: false}
+var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false}
+var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false}
+var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false}
 var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false}
 var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false}
 var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false}
@@ -135,14 +135,14 @@ var EndpointSessionLaunch = Endpoint{ID: "session.launch", Method: "POST", Path:
 var EndpointSessionLink = Endpoint{ID: "session.link", Method: "POST", Path: "/api/session/link", SSE: false}
 var EndpointSessionRun = Endpoint{ID: "session.run", Method: "POST", Path: "/api/session/run", SSE: false}
 var EndpointSessionUnlink = Endpoint{ID: "session.unlink", Method: "POST", Path: "/api/session/unlink", SSE: false}
-var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/session/{id}", SSE: false}
-var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{id}/archive", SSE: false}
-var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{id}/handoff", SSE: false}
-var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{id}/interrupt", SSE: false}
-var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{id}/read", SSE: false}
-var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{id}/seen", SSE: false}
-var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{id}/send", SSE: false}
-var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{id}/stop", SSE: false}
+var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/session/{sessionId}", SSE: false}
+var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{sessionId}/archive", SSE: false}
+var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{sessionId}/handoff", SSE: false}
+var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{sessionId}/interrupt", SSE: false}
+var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false}
+var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false}
+var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false}
+var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false}
 var EndpointSubscriptionList = Endpoint{ID: "subscription.list", Method: "GET", Path: "/api/subscription", SSE: false}
 var EndpointWatchSubscribe = Endpoint{ID: "watch.subscribe", Method: "GET", Path: "/api/watch", SSE: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false}
@@ -200,8 +200,6 @@ var AllEndpoints = []Endpoint{
 	EndpointMachineRemove,
 	EndpointMachineConnect,
 	EndpointMcpList,
-	EndpointMcpSearch,
-	EndpointMcpTools,
 	EndpointMcpAdd,
 	EndpointMcpRemove,
 	EndpointMcpConnect,
@@ -211,16 +209,18 @@ var AllEndpoints = []Endpoint{
 	EndpointMcpSkills,
 	EndpointMcpDescribe,
 	EndpointMcpCall,
+	EndpointMcpTools,
+	EndpointMcpSearch,
 	EndpointPluginList,
-	EndpointProjectArchive,
-	EndpointProjectClone,
-	EndpointProjectCreate,
-	EndpointProjectInfo,
 	EndpointProjectList,
-	EndpointProjectLocate,
-	EndpointProjectMove,
-	EndpointProjectOpen,
+	EndpointProjectCreate,
+	EndpointProjectClone,
+	EndpointProjectInfo,
 	EndpointProjectSearch,
+	EndpointProjectLocate,
+	EndpointProjectOpen,
+	EndpointProjectMove,
+	EndpointProjectArchive,
 	EndpointRemoteAck,
 	EndpointRemoteHello,
 	EndpointRemoteLink,
@@ -5883,34 +5883,6 @@ func (v *MachineConnectResponse) UnmarshalJSON(data []byte) error {
 
 type McpListResponse = []McpServerInfo
 
-type McpSearchQuery struct {
-	Q string `json:"q"`
-}
-
-func (v McpSearchQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpSearchQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type McpSearchResponse = []McpToolInfo
-
-type McpToolsQuery struct {
-	Server *string `json:"server,omitzero"`
-}
-
-func (v McpToolsQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpToolsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type McpToolsResponse = []McpToolInfo
-
 type McpAddRequest = McpServerConfig
 
 type McpAddResponse = McpServerInfo
@@ -5953,6 +5925,34 @@ func (v *McpCallRequest) UnmarshalJSON(data []byte) error {
 
 type McpCallResponse = McpCallResult
 
+type McpToolsQuery struct {
+	Server *string `json:"server,omitzero"`
+}
+
+func (v McpToolsQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpToolsQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type McpToolsResponse = []McpToolInfo
+
+type McpSearchQuery struct {
+	Q string `json:"q"`
+}
+
+func (v McpSearchQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpSearchQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type McpSearchResponse = []McpToolInfo
+
 type PluginListResponseItemStatus string
 
 const PluginListResponseItemStatusActive PluginListResponseItemStatus = "active"
@@ -5991,31 +5991,75 @@ func (v *PluginListResponseItem) UnmarshalJSON(data []byte) error {
 
 type PluginListResponse = []PluginListResponseItem
 
-type ProjectArchiveRequest struct {
-	Project string `json:"project"`
-	Force   *bool  `json:"force,omitzero"`
+type ProjectListQueryAll string
+
+const ProjectListQueryAllTrue ProjectListQueryAll = "true"
+const ProjectListQueryAllFalse ProjectListQueryAll = "false"
+
+func (v ProjectListQueryAll) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ProjectListQueryAll", variants: []string{"true", "false"}}
 }
 
-func (v ProjectArchiveRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectArchiveRequest) UnmarshalJSON(data []byte) error {
+func (v *ProjectListQueryAll) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectArchiveResponse struct {
-	Id                string   `json:"id"`
-	ArchivedSessions  []string `json:"archivedSessions"`
-	KeptWorktrees     []string `json:"keptWorktrees"`
-	PausedAutomations []string `json:"pausedAutomations"`
+type ProjectListQuery struct {
+	All    *ProjectListQueryAll `json:"all,omitzero"`
+	Limit  *string              `json:"limit,omitzero"`
+	Cursor *string              `json:"cursor,omitzero"`
 }
 
-func (v ProjectArchiveResponse) MarshalJSON() ([]byte, error) {
+func (v ProjectListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectArchiveResponse) UnmarshalJSON(data []byte) error {
+func (v *ProjectListQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectListResponse = ProjectPage
+
+type ProjectCreateRequest struct {
+	Directory string   `json:"directory"`
+	From      []string `json:"from"`
+}
+
+func (v ProjectCreateRequest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectCreateRequest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectCreateResponseFoldersItem struct {
+	Name        string   `json:"name"`
+	Source      string   `json:"source"`
+	Path        string   `json:"path"`
+	Branch      string   `json:"branch"`
+	Origin      *string  `json:"origin,omitzero"`
+	Uncommitted []string `json:"uncommitted"`
+}
+
+func (v ProjectCreateResponseFoldersItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectCreateResponseFoldersItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectCreateResponse struct {
+	Directory string                             `json:"directory"`
+	Folders   []ProjectCreateResponseFoldersItem `json:"folders"`
+}
+
+func (v ProjectCreateResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectCreateResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6080,49 +6124,6 @@ func (v *ProjectCloneEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectCreateRequest struct {
-	Directory string   `json:"directory"`
-	From      []string `json:"from"`
-}
-
-func (v ProjectCreateRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectCreateRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ProjectCreateResponseFoldersItem struct {
-	Name        string   `json:"name"`
-	Source      string   `json:"source"`
-	Path        string   `json:"path"`
-	Branch      string   `json:"branch"`
-	Origin      *string  `json:"origin,omitzero"`
-	Uncommitted []string `json:"uncommitted"`
-}
-
-func (v ProjectCreateResponseFoldersItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectCreateResponseFoldersItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ProjectCreateResponse struct {
-	Directory string                             `json:"directory"`
-	Folders   []ProjectCreateResponseFoldersItem `json:"folders"`
-}
-
-func (v ProjectCreateResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectCreateResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectInfoResponse struct {
 	Directory   string `json:"directory"`
 	Preferences string `json:"preferences"`
@@ -6139,34 +6140,33 @@ func (v *ProjectInfoResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectListQueryAll string
+type ProjectSearchQueryKind string
 
-const ProjectListQueryAllTrue ProjectListQueryAll = "true"
-const ProjectListQueryAllFalse ProjectListQueryAll = "false"
+const ProjectSearchQueryKindMemory ProjectSearchQueryKind = "memory"
+const ProjectSearchQueryKindArtifacts ProjectSearchQueryKind = "artifacts"
 
-func (v ProjectListQueryAll) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectListQueryAll", variants: []string{"true", "false"}}
+func (v ProjectSearchQueryKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ProjectSearchQueryKind", variants: []string{"memory", "artifacts"}}
 }
 
-func (v *ProjectListQueryAll) UnmarshalJSON(data []byte) error {
+func (v *ProjectSearchQueryKind) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectListQuery struct {
-	All    *ProjectListQueryAll `json:"all,omitzero"`
-	Limit  *string              `json:"limit,omitzero"`
-	Cursor *string              `json:"cursor,omitzero"`
+type ProjectSearchQuery struct {
+	Query string                  `json:"query"`
+	Kind  *ProjectSearchQueryKind `json:"kind,omitzero"`
 }
 
-func (v ProjectListQuery) MarshalJSON() ([]byte, error) {
+func (v ProjectSearchQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectListQuery) UnmarshalJSON(data []byte) error {
+func (v *ProjectSearchQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectListResponse = ProjectPage
+type ProjectSearchResponse = []string
 
 type ProjectLocateQuery struct {
 	Directory string `json:"directory"`
@@ -6190,6 +6190,31 @@ func (v ProjectLocateResponse) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ProjectLocateResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectOpenRequest struct {
+	Directory string `json:"directory"`
+}
+
+func (v ProjectOpenRequest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectOpenRequest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectOpenResponse struct {
+	ProjectId string `json:"projectId"`
+	Directory string `json:"directory"`
+}
+
+func (v ProjectOpenResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectOpenResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6222,58 +6247,32 @@ func (v *ProjectMoveResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectOpenRequest struct {
-	Directory string `json:"directory"`
+type ProjectArchiveRequest struct {
+	Force *bool `json:"force,omitzero"`
 }
 
-func (v ProjectOpenRequest) MarshalJSON() ([]byte, error) {
+func (v ProjectArchiveRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectOpenRequest) UnmarshalJSON(data []byte) error {
+func (v *ProjectArchiveRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectOpenResponse struct {
-	ProjectId string `json:"projectId"`
-	Directory string `json:"directory"`
+type ProjectArchiveResponse struct {
+	Id                string   `json:"id"`
+	ArchivedSessions  []string `json:"archivedSessions"`
+	KeptWorktrees     []string `json:"keptWorktrees"`
+	PausedAutomations []string `json:"pausedAutomations"`
 }
 
-func (v ProjectOpenResponse) MarshalJSON() ([]byte, error) {
+func (v ProjectArchiveResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectOpenResponse) UnmarshalJSON(data []byte) error {
+func (v *ProjectArchiveResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
-
-type ProjectSearchQueryKind string
-
-const ProjectSearchQueryKindMemory ProjectSearchQueryKind = "memory"
-const ProjectSearchQueryKindArtifacts ProjectSearchQueryKind = "artifacts"
-
-func (v ProjectSearchQueryKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectSearchQueryKind", variants: []string{"memory", "artifacts"}}
-}
-
-func (v *ProjectSearchQueryKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ProjectSearchQuery struct {
-	Query string                  `json:"query"`
-	Kind  *ProjectSearchQueryKind `json:"kind,omitzero"`
-}
-
-func (v ProjectSearchQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectSearchQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ProjectSearchResponse = []string
 
 type RemoteAckRequest struct {
 	Ids []string `json:"ids"`

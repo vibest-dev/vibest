@@ -10,7 +10,7 @@ import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { SessionInfo } from "../schemas.ts"
 
-const refParam = { ref: Schema.String }
+const refParam = { issueId: Schema.String }
 
 export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(SessionInfo) }).annotate({
   identifier: "IssueDetail",
@@ -48,7 +48,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
       },
     }),
   ),
-  HttpApiEndpoint.patch("issue.update", "/api/issue/:ref", {
+  HttpApiEndpoint.patch("issue.update", "/api/issue/:issueId", {
     params: refParam,
     headers: ProjectHeaders,
     payload: Issue.UpdateInput,
@@ -60,9 +60,9 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         command: "issue update",
         output: "object",
         about: "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
-        args: ["ref"],
+        args: ["issueId"],
         fields: {
-          ref: { ...ISSUE_REF, nonEmpty: false },
+          issueId: { ...ISSUE_REF, nonEmpty: false },
           title: "Its new title",
           status: "Its new status",
           addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
@@ -89,7 +89,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("issue.get", "/api/issue/:ref", {
+  HttpApiEndpoint.get("issue.get", "/api/issue/:issueId", {
     params: refParam,
     headers: ProjectHeaders,
     success: IssueDetail,
@@ -100,8 +100,8 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         command: "issue get",
         output: "sessions",
         about: "One issue, with its sessions listed as vibest ls --issue lists them",
-        args: ["ref"],
-        fields: { ref: { ...ISSUE_REF, nonEmpty: false } },
+        args: ["issueId"],
+        fields: { issueId: { ...ISSUE_REF, nonEmpty: false } },
       },
     }),
   ),

@@ -29,7 +29,7 @@ type route struct {
 
 var parityRoutes = []route{
 	{"GET", "/api/server/ping", `PING`},
-	{"GET", "/api/project/locate", `LOCATE`},
+	{"GET", "/api/project/location", `LOCATE`},
 	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
 	{"GET", "/api/session/ses_pane/read", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
 	{"POST", "/api/session/ses_m/send", `{"sessionId":"ses_1","machine":"mini"}`},
@@ -64,10 +64,10 @@ var parityRoutes = []route{
 	{"GET", "/api/agent", `{"agents":[{"name":"general","description":"d"}]}`},
 	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","state":"connected","id":"m1"}]}`},
 	{"GET", "/api/mcp", `[{"name":"fs","description":null,"status":{"state":"connected","error":null}}]`},
-	{"GET", "/api/mcp/tools", `[{"server":"fs","name":"read","description":"r","inputSchema":null}]`},
-	{"GET", "/api/mcp/fs/skills", `[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}]`},
-	{"GET", "/api/mcp/fs/events", `[{"name":"e","description":null}]`},
-	{"GET", "/api/mcp/fs/tools/read", `{"server":"fs","name":"read","description":null}`},
+	{"GET", "/api/mcp/tool", `[{"server":"fs","name":"read","description":"r","inputSchema":null}]`},
+	{"GET", "/api/mcp/server/fs/skill", `[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}]`},
+	{"GET", "/api/mcp/server/fs/event", `[{"name":"e","description":null}]`},
+	{"GET", "/api/mcp/server/fs/tool/read", `{"server":"fs","name":"read","description":null}`},
 	{"GET", "/api/secret", `{"secrets":[{"name":"TOKEN","description":"d"}]}`},
 	{"GET", "*", `{}`},
 	{"*", "*", `{"ok":true}`},

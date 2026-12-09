@@ -133,7 +133,7 @@ const checks: ReadonlyArray<Check> = [
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
           30_000,
         ).catch(async (e: Error) => fail(`${e.message}: ${file}; screen:\n${await screen(socket, pane)}`))
-        const info = await w.api<{ directory: string }>("/api/project/info")
+        const info = await w.api<{ directory: string }>("/api/project/current")
         expect((await Bun.file(file).text()).includes(info.directory), `${file} does not name ${info.directory}`)
       } finally {
         model.stop()

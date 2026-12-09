@@ -61,7 +61,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.open", c["server.project"]["project.open"]({ payload: { directory: "x" } })],
         ["project.locate", c["server.project"]["project.locate"]({ query: { directory: "x" } })],
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "x", directory: "y" } })],
-        ["project.archive", c["server.project"]["project.archive"]({ payload: { project: "prj_x" } })],
+        ["project.archive", c["server.project"]["project.archive"]({ params: { projectId: "prj_x" }, payload: {} })],
         ["project.list", c["server.project"]["project.list"]({ query: {} })],
         ["session.attach", c["server.session"]["session.attach"]({ headers: {}, payload: { callerEnv: {} } })],
         ["session.list", c["server.session"]["session.list"]({ headers: {}, query: { stopped: true } })],
@@ -79,13 +79,13 @@ describe("vibest.sock access and endpoint coverage", () => {
             payload: { spec: EdgeMutual.make({ sessions: [{ sessionId: id }, { sessionId: id }] }) },
           }),
         ],
-        ["session.get", c["server.session"]["session.get"]({ params: { id } })],
+        ["session.get", c["server.session"]["session.get"]({ params: { sessionId: id } })],
         ["inbox.subscribe", c["server.inbox"]["inbox.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["inbox.take", c["server.inbox"]["inbox.take"]({})],
         ["inbox.wait", c["server.inbox"]["inbox.wait"]({})],
         ["watch.subscribe", c["server.watch"]["watch.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["event.subscribe", c["server.event"]["event.subscribe"]({ query: {} }).pipe(Effect.flatMap(Stream.runDrain))],
-        ["session.seen", c["server.session"]["session.seen"]({ params: { id: "x" }, payload: { finished: 0 } })],
+        ["session.seen", c["server.session"]["session.seen"]({ params: { sessionId: "x" }, payload: { finished: 0 } })],
         [
           "session.claim",
           c["server.session"]["session.claim"]({
@@ -96,12 +96,12 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", from: ["y"] } })],
         ["project.info", c["server.project"]["project.info"]({ headers: {} })],
         ["project.search", c["server.project"]["project.search"]({ headers: {}, query: { query: "x" } })],
-        ["session.send", c["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } })],
-        ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { id } })],
-        ["session.stop", c["server.session"]["session.stop"]({ params: { id } })],
-        ["session.handoff", c["server.session"]["session.handoff"]({ params: { id }, payload: {} })],
-        ["session.read", c["server.session"]["session.read"]({ params: { id }, query: {} })],
-        ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
+        ["session.send", c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { message: "x" } })],
+        ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { sessionId: id } })],
+        ["session.stop", c["server.session"]["session.stop"]({ params: { sessionId: id } })],
+        ["session.handoff", c["server.session"]["session.handoff"]({ params: { sessionId: id }, payload: {} })],
+        ["session.read", c["server.session"]["session.read"]({ params: { sessionId: id }, query: {} })],
+        ["session.archive", c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })],
         ["server.stop", c["server.server"]["server.stop"]({ payload: { instance: "x" } })],
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
@@ -112,8 +112,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["machine.add", c["server.machine"]["machine.add"]({ payload: { name: "m", target: "h" } })],
         ["machine.load", c["server.machine"]["machine.load"]({ query: {} })],
         ["machine.list", c["server.machine"]["machine.list"]({})],
-        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { name: "m" } })],
-        ["machine.remove", c["server.machine"]["machine.remove"]({ params: { name: "m" } })],
+        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { machine: "m" } })],
+        ["machine.remove", c["server.machine"]["machine.remove"]({ params: { machine: "m" } })],
         [
           "remote.run",
           c["server.remote"]["remote.run"]({
@@ -168,26 +168,26 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["automation.list", c["server.automation"]["automation.list"]({ headers: {}, query: {} })],
-        ["automation.get", c["server.automation"]["automation.get"]({ params: { id: "a" } })],
-        ["automation.pause", c["server.automation"]["automation.pause"]({ params: { id: "a" } })],
-        ["automation.resume", c["server.automation"]["automation.resume"]({ params: { id: "a" } })],
+        ["automation.get", c["server.automation"]["automation.get"]({ params: { automationId: "a" } })],
+        ["automation.pause", c["server.automation"]["automation.pause"]({ params: { automationId: "a" } })],
+        ["automation.resume", c["server.automation"]["automation.resume"]({ params: { automationId: "a" } })],
         [
           "automation.update",
-          c["server.automation"]["automation.update"]({ params: { id: "a" }, payload: { code: "return 1" } }),
+          c["server.automation"]["automation.update"]({ params: { automationId: "a" }, payload: { code: "return 1" } }),
         ],
-        ["automation.remove", c["server.automation"]["automation.remove"]({ params: { id: "a" } })],
+        ["automation.remove", c["server.automation"]["automation.remove"]({ params: { automationId: "a" } })],
         ["automation.tick", c["server.automation"]["automation.tick"]({})],
-        ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { id: "a" } })],
+        ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { automationId: "a" } })],
         ["issue.create", c["server.issue"]["issue.create"]({ headers: {}, payload: { title: "t" } })],
-        ["issue.update", c["server.issue"]["issue.update"]({ headers: {}, params: { ref: "1" }, payload: {} })],
+        ["issue.update", c["server.issue"]["issue.update"]({ headers: {}, params: { issueId: "1" }, payload: {} })],
         ["issue.list", c["server.issue"]["issue.list"]({ headers: {}, query: {} })],
-        ["issue.get", c["server.issue"]["issue.get"]({ headers: {}, params: { ref: "1" } })],
+        ["issue.get", c["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "1" } })],
         ["attention.open", c["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "s" } })],
         [
           "attention.reply",
           c["server.attention"]["attention.reply"]({
             headers: {},
-            params: { ref: "att_1" },
+            params: { attentionId: "att_1" },
             payload: { message: "m" },
           }),
         ],
@@ -223,9 +223,9 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
         ],
         ["secret.list", c["server.secret"]["secret.list"]({})],
-        ["secret.set", c["server.secret"]["secret.set"]({ params: { name: "k" }, payload: { value: "v" } })],
-        ["secret.remove", c["server.secret"]["secret.remove"]({ params: { name: "k" } })],
-        ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { name: "k" } })],
+        ["secret.set", c["server.secret"]["secret.set"]({ params: { secret: "k" }, payload: { value: "v" } })],
+        ["secret.remove", c["server.secret"]["secret.remove"]({ params: { secret: "k" } })],
+        ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { secret: "k" } })],
         ["secret.read", c["server.secret"]["secret.read"]({ payload: { path: "/k" } })],
         ["secret.write", c["server.secret"]["secret.write"]({ payload: { path: "/k", content: "" } })],
         [
@@ -242,8 +242,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["server.concurrency", c["server.server"]["server.concurrency"]({})],
         ["server.requests", c["server.server"]["server.requests"]({})],
         ["harness.list", c["server.harness"]["harness.list"]()],
-        ["harness.get", c["server.harness"]["harness.get"]({ params: { harnessID: "pi" } })],
-        ["harness.models", c["server.harness"]["harness.models"]({ params: { harnessID: "pi" }, query: {} })],
+        ["harness.get", c["server.harness"]["harness.get"]({ params: { harness: "pi" } })],
+        ["harness.models", c["server.harness"]["harness.models"]({ params: { harness: "pi" }, query: {} })],
         ["agent.list", c["server.agent"]["agent.list"]()],
         ["worktree.list", c["server.worktree"]["worktree.list"]({ headers: {} })],
         ["runtime.doctor", c["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } })],
@@ -424,7 +424,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         },
       })).sessionId
 
-      yield* session["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "first" } })
+      yield* session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { message: "first" } })
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.message, /first/)
       const listed = (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.include(
@@ -434,11 +434,11 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const [sent, got, stranger] = yield* Effect.all(
         [
-          session["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "second" } }),
-          cli["server.session"]["session.get"]({ params: { id } }),
+          session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { message: "second" } }),
+          cli["server.session"]["session.get"]({ params: { sessionId: id } }),
           Effect.exit(
             Effect.flatMap(asSession(raw, "nope"), (s) =>
-              s["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "x" } }),
+              s["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { message: "x" } }),
             ),
           ),
         ],

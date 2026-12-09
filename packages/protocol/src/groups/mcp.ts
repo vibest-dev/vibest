@@ -13,7 +13,7 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   HttpApiEndpoint.get("mcp.list", "/api/mcp", {
     success: Schema.Array(Mcp.ServerInfo),
   }).pipe(described("List configured MCP servers", "agent", { codemode: "default" })),
-  HttpApiEndpoint.put("mcp.add", "/api/mcp/:server", {
+  HttpApiEndpoint.put("mcp.add", "/api/mcp/server/:server", {
     params: ServerPath,
     payload: Mcp.ServerConfig,
     success: Mcp.ServerInfo,
@@ -21,38 +21,38 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   })
     .middleware(UserMiddleware)
     .pipe(described("Add or update an MCP server", "user")),
-  HttpApiEndpoint.delete("mcp.remove", "/api/mcp/:server", {
+  HttpApiEndpoint.delete("mcp.remove", "/api/mcp/server/:server", {
     params: ServerPath,
     success: Schema.Void,
     error: [Forbidden, Mcp.McpServerNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Remove an MCP server", "user")),
-  HttpApiEndpoint.post("mcp.connect", "/api/mcp/:server/connect", {
+  HttpApiEndpoint.post("mcp.connect", "/api/mcp/server/:server/connect", {
     params: ServerPath,
     success: Mcp.ServerInfo,
     error: [Forbidden, Mcp.McpServerNotFound],
   }).pipe(described("Connect an MCP server", "agent")),
-  HttpApiEndpoint.post("mcp.disconnect", "/api/mcp/:server/disconnect", {
+  HttpApiEndpoint.post("mcp.disconnect", "/api/mcp/server/:server/disconnect", {
     params: ServerPath,
     success: Schema.Void,
     error: [Forbidden, Mcp.McpServerNotFound],
   }).pipe(described("Disconnect an MCP server", "agent")),
-  HttpApiEndpoint.get("mcp.tools", "/api/mcp/tools", {
+  HttpApiEndpoint.get("mcp.tools", "/api/mcp/tool", {
     query: { server: Schema.optional(Schema.String) },
     success: Schema.Array(Mcp.ToolInfo),
     error: [Forbidden, Mcp.McpServerNotFound],
   }).pipe(described("List MCP tools", "agent", { codemode: "offered" })),
-  HttpApiEndpoint.get("mcp.search", "/api/mcp/search", {
+  HttpApiEndpoint.get("mcp.search", "/api/mcp/tool/search", {
     query: { q: Schema.String },
     success: Schema.Array(Mcp.ToolInfo),
   }).pipe(described("Search MCP tools", "agent", { codemode: "offered" })),
-  HttpApiEndpoint.get("mcp.describe", "/api/mcp/:server/tools/:tool", {
+  HttpApiEndpoint.get("mcp.describe", "/api/mcp/server/:server/tool/:tool", {
     params: ServerToolPath,
     success: Mcp.ToolInfo,
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.McpToolNotFound],
   }).pipe(described("Describe an MCP tool", "agent", { codemode: "offered" })),
-  HttpApiEndpoint.post("mcp.call", "/api/mcp/:server/tools/:tool/call", {
+  HttpApiEndpoint.post("mcp.call", "/api/mcp/server/:server/tool/:tool/call", {
     params: ServerToolPath,
     payload: Schema.Struct({
       arguments: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
@@ -61,17 +61,17 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
     success: Mcp.CallResult,
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError, Mcp.AuthError],
   }).pipe(described("Call an MCP tool", "agent")),
-  HttpApiEndpoint.get("mcp.events", "/api/mcp/:server/events", {
+  HttpApiEndpoint.get("mcp.events", "/api/mcp/server/:server/event", {
     params: ServerPath,
     success: Schema.Array(Mcp.EventType),
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError],
   }).pipe(described("List MCP server event types", "agent", { codemode: "offered" })),
-  HttpApiEndpoint.get("mcp.skills", "/api/mcp/:server/skills", {
+  HttpApiEndpoint.get("mcp.skills", "/api/mcp/server/:server/skill", {
     params: ServerPath,
     success: Schema.Array(Mcp.SkillEntry),
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError],
   }).pipe(described("List SEP-2640 skills advertised by an MCP server", "agent", { codemode: "default" })),
-  HttpApiEndpoint.post("mcp.read", "/api/mcp/:server/resources/read", {
+  HttpApiEndpoint.post("mcp.read", "/api/mcp/server/:server/resource/read", {
     params: ServerPath,
     payload: Schema.Struct({
       uri: Schema.String,

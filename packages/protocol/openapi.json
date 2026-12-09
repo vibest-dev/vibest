@@ -766,7 +766,7 @@
           }
         }
       },
-      "/api/project/open": {
+      "/api/project/location": {
         "post": {
           "tags": [
             "project"
@@ -901,9 +901,7 @@
             },
             "required": true
           }
-        }
-      },
-      "/api/project/locate": {
+        },
         "get": {
           "tags": [
             "project"
@@ -1011,9 +1009,145 @@
             }
           },
           "summary": "Find the project of a folder"
+        },
+        "patch": {
+          "tags": [
+            "project"
+          ],
+          "operationId": "project.move",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "pattern": "^prj_"
+                      },
+                      "directory": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "string"
+                      },
+                      "repaired": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "manual": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "directory",
+                      "from",
+                      "repaired",
+                      "manual"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | MoveRefused | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MoveRefusedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "SessionNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "NotInRepository",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Move project",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "directory": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "directory"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
         }
       },
-      "/api/project/create": {
+      "/api/project": {
         "post": {
           "tags": [
             "project"
@@ -1181,80 +1315,79 @@
             },
             "required": true
           }
-        }
-      },
-      "/api/project/move": {
-        "post": {
+        },
+        "get": {
           "tags": [
             "project"
           ],
-          "operationId": "project.move",
-          "parameters": [],
+          "operationId": "project.list",
+          "parameters": [
+            {
+              "name": "all",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "ProjectPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "projectId": {
-                        "type": "string",
-                        "pattern": "^prj_"
-                      },
-                      "directory": {
-                        "type": "string"
-                      },
-                      "from": {
-                        "type": "string"
-                      },
-                      "repaired": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "manual": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "required": [
-                      "projectId",
-                      "directory",
-                      "from",
-                      "repaired",
-                      "manual"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/ProjectPage"
                   }
                 }
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidCursor | InvalidRequestError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/InvalidCursorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
             },
             "403": {
-              "description": "Forbidden | MoveRefused | InvalidCaller",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MoveRefusedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/InvalidCallerEncoded"
@@ -1283,51 +1416,27 @@
                   }
                 }
               }
-            },
-            "422": {
-              "description": "NotInRepository",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NotInRepositoryEncoded"
-                  }
-                }
-              }
             }
           },
-          "summary": "Move project",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "from": {
-                      "type": "string"
-                    },
-                    "directory": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "from",
-                    "directory"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
+          "summary": "List projects"
         }
       },
-      "/api/project/archive": {
+      "/api/project/{projectId}/archive": {
         "post": {
           "tags": [
             "project"
           ],
           "operationId": "project.archive",
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "projectId",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
@@ -1440,9 +1549,6 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "project": {
-                      "type": "string"
-                    },
                     "force": {
                       "anyOf": [
                         {
@@ -1454,9 +1560,6 @@
                       ]
                     }
                   },
-                  "required": [
-                    "project"
-                  ],
                   "additionalProperties": false
                 }
               }
@@ -1465,113 +1568,7 @@
           }
         }
       },
-      "/api/project/list": {
-        "get": {
-          "tags": [
-            "project"
-          ],
-          "operationId": "project.list",
-          "parameters": [
-            {
-              "name": "all",
-              "in": "query",
-              "schema": {
-                "type": "string",
-                "enum": [
-                  "true",
-                  "false"
-                ]
-              },
-              "required": false
-            },
-            {
-              "name": "limit",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
-            {
-              "name": "cursor",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            }
-          ],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "ProjectPage",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProjectPage"
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidCursor | InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/InvalidCursorEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "SessionNotFound",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "List projects"
-        }
-      },
-      "/api/project/info": {
+      "/api/project/current": {
         "get": {
           "tags": [
             "project"
@@ -1682,7 +1679,7 @@
           "summary": "Project info"
         }
       },
-      "/api/project/search": {
+      "/api/project/current/search": {
         "get": {
           "tags": [
             "project"
@@ -2416,7 +2413,7 @@
           }
         }
       },
-      "/api/session/{id}": {
+      "/api/session/{sessionId}": {
         "get": {
           "tags": [
             "session"
@@ -2424,7 +2421,7 @@
           "operationId": "session.get",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -3130,16 +3127,19 @@
             "brief": "A session and its latest reply, as JSON",
             "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
             "args": [
-              "id"
+              "sessionId"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one"
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              }
             },
             "output": "sessions"
           }
         }
       },
-      "/api/session/{id}/read": {
+      "/api/session/{sessionId}/read": {
         "get": {
           "tags": [
             "session"
@@ -3147,7 +3147,7 @@
           "operationId": "session.read",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -3328,10 +3328,13 @@
             "brief": "Print the last lines of a session's terminal",
             "about": "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
             "args": [
-              "id"
+              "sessionId"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one",
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              },
               "lines": {
                 "short": "n",
                 "help": "How many of the last lines to print, at most 500. Default 30",
@@ -5028,7 +5031,7 @@
           }
         }
       },
-      "/api/session/{id}/send": {
+      "/api/session/{sessionId}/send": {
         "post": {
           "tags": [
             "session"
@@ -5036,7 +5039,7 @@
           "operationId": "session.send",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -5285,11 +5288,14 @@
             "brief": "Queue a message for a session",
             "about": "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
             "args": [
-              "id",
+              "sessionId",
               "message"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one",
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              },
               "message": {
                 "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
                 "stdin": true
@@ -5303,7 +5309,7 @@
           }
         }
       },
-      "/api/session/{id}/interrupt": {
+      "/api/session/{sessionId}/interrupt": {
         "post": {
           "tags": [
             "session"
@@ -5311,7 +5317,7 @@
           "operationId": "session.interrupt",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -5453,15 +5459,18 @@
             "brief": "Stop a session's running execution",
             "about": "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
             "args": [
-              "id"
+              "sessionId"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one"
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              }
             }
           }
         }
       },
-      "/api/session/{id}/stop": {
+      "/api/session/{sessionId}/stop": {
         "post": {
           "tags": [
             "session"
@@ -5469,7 +5478,7 @@
           "operationId": "session.stop",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -5611,15 +5620,18 @@
             "brief": "End a session process; the next send resumes it",
             "about": "End the session process and keep the session; the next vibest send resumes it",
             "args": [
-              "id"
+              "sessionId"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one"
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              }
             }
           }
         }
       },
-      "/api/session/{id}/handoff": {
+      "/api/session/{sessionId}/handoff": {
         "post": {
           "tags": [
             "session"
@@ -5627,7 +5639,7 @@
           "operationId": "session.handoff",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -5881,10 +5893,13 @@
             "command": "handoff",
             "about": "hand this session over to another harness, provider or model; the session id and conversation continue",
             "args": [
-              "id"
+              "sessionId"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one",
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              },
               "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
               "provider": "The provider. With --harness, leave it out for that harness's default",
               "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
@@ -5896,7 +5911,7 @@
           }
         }
       },
-      "/api/session/{id}/archive": {
+      "/api/session/{sessionId}/archive": {
         "post": {
           "tags": [
             "session"
@@ -5904,7 +5919,7 @@
           "operationId": "session.archive",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -6140,10 +6155,13 @@
             "brief": "End a session for good and remove its clean worktree",
             "about": "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
             "args": [
-              "id"
+              "sessionId"
             ],
             "fields": {
-              "id": "A session id (ses_…), or a unique prefix of one",
+              "sessionId": {
+                "name": "id",
+                "help": "A session id (ses_…), or a unique prefix of one"
+              },
               "keepWorktree": {
                 "help": "End the session and keep its worktree",
                 "default": false
@@ -6872,7 +6890,7 @@
           }
         }
       },
-      "/api/session/{id}/seen": {
+      "/api/session/{sessionId}/seen": {
         "post": {
           "tags": [
             "session"
@@ -6880,7 +6898,7 @@
           "operationId": "session.seen",
           "parameters": [
             {
-              "name": "id",
+              "name": "sessionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -8667,7 +8685,7 @@
           "summary": "List harnesses: whether each can start and the state of its model list"
         }
       },
-      "/api/harness/{harnessID}": {
+      "/api/harness/{harness}": {
         "get": {
           "tags": [
             "harness"
@@ -8675,7 +8693,7 @@
           "operationId": "harness.get",
           "parameters": [
             {
-              "name": "harnessID",
+              "name": "harness",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -8779,7 +8797,7 @@
           "summary": "Get one harness"
         }
       },
-      "/api/harness/{harnessID}/model": {
+      "/api/harness/{harness}/model": {
         "get": {
           "tags": [
             "harness"
@@ -8787,7 +8805,7 @@
           "operationId": "harness.models",
           "parameters": [
             {
-              "name": "harnessID",
+              "name": "harness",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -9562,7 +9580,7 @@
           "summary": "List configured MCP servers"
         }
       },
-      "/api/mcp/{server}": {
+      "/api/mcp/server/{server}": {
         "put": {
           "tags": [
             "mcp"
@@ -9735,7 +9753,7 @@
           "summary": "Remove an MCP server"
         }
       },
-      "/api/mcp/{server}/connect": {
+      "/api/mcp/server/{server}/connect": {
         "post": {
           "tags": [
             "mcp"
@@ -9821,7 +9839,7 @@
           "summary": "Connect an MCP server"
         }
       },
-      "/api/mcp/{server}/disconnect": {
+      "/api/mcp/server/{server}/disconnect": {
         "post": {
           "tags": [
             "mcp"
@@ -9900,7 +9918,7 @@
           "summary": "Disconnect an MCP server"
         }
       },
-      "/api/mcp/tools": {
+      "/api/mcp/tool": {
         "get": {
           "tags": [
             "mcp"
@@ -9989,7 +10007,7 @@
           "summary": "List MCP tools"
         }
       },
-      "/api/mcp/search": {
+      "/api/mcp/tool/search": {
         "get": {
           "tags": [
             "mcp"
@@ -10071,7 +10089,7 @@
           "summary": "Search MCP tools"
         }
       },
-      "/api/mcp/{server}/tools/{tool}": {
+      "/api/mcp/server/{server}/tool/{tool}": {
         "get": {
           "tags": [
             "mcp"
@@ -10168,7 +10186,7 @@
           "summary": "Describe an MCP tool"
         }
       },
-      "/api/mcp/{server}/tools/{tool}/call": {
+      "/api/mcp/server/{server}/tool/{tool}/call": {
         "post": {
           "tags": [
             "mcp"
@@ -10323,7 +10341,7 @@
           }
         }
       },
-      "/api/mcp/{server}/events": {
+      "/api/mcp/server/{server}/event": {
         "get": {
           "tags": [
             "mcp"
@@ -10422,7 +10440,7 @@
           "summary": "List MCP server event types"
         }
       },
-      "/api/mcp/{server}/skills": {
+      "/api/mcp/server/{server}/skill": {
         "get": {
           "tags": [
             "mcp"
@@ -10521,7 +10539,7 @@
           "summary": "List SEP-2640 skills advertised by an MCP server"
         }
       },
-      "/api/mcp/{server}/resources/read": {
+      "/api/mcp/server/{server}/resource/read": {
         "post": {
           "tags": [
             "mcp"
@@ -11068,7 +11086,7 @@
           }
         }
       },
-      "/api/automation/{id}": {
+      "/api/automation/{automationId}": {
         "get": {
           "tags": [
             "automation"
@@ -11076,7 +11094,7 @@
           "operationId": "automation.get",
           "parameters": [
             {
-              "name": "id",
+              "name": "automationId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -11158,10 +11176,13 @@
             "preflight": true,
             "about": "Show one automation as JSON",
             "args": [
-              "id"
+              "automationId"
             ],
             "fields": {
-              "id": "Automation id (aut_...)"
+              "automationId": {
+                "name": "id",
+                "help": "Automation id (aut_...)"
+              }
             }
           }
         },
@@ -11172,7 +11193,7 @@
           "operationId": "automation.update",
           "parameters": [
             {
-              "name": "id",
+              "name": "automationId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -11273,7 +11294,7 @@
           "operationId": "automation.remove",
           "parameters": [
             {
-              "name": "id",
+              "name": "automationId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -11350,15 +11371,18 @@
             "output": "removed",
             "about": "Delete an automation",
             "args": [
-              "id"
+              "automationId"
             ],
             "fields": {
-              "id": "Automation id (aut_...)"
+              "automationId": {
+                "name": "id",
+                "help": "Automation id (aut_...)"
+              }
             }
           }
         }
       },
-      "/api/automation/{id}/pause": {
+      "/api/automation/{automationId}/pause": {
         "post": {
           "tags": [
             "automation"
@@ -11366,7 +11390,7 @@
           "operationId": "automation.pause",
           "parameters": [
             {
-              "name": "id",
+              "name": "automationId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -11447,15 +11471,18 @@
             "output": "object",
             "about": "Pause an active automation",
             "args": [
-              "id"
+              "automationId"
             ],
             "fields": {
-              "id": "Automation id (aut_...)"
+              "automationId": {
+                "name": "id",
+                "help": "Automation id (aut_...)"
+              }
             }
           }
         }
       },
-      "/api/automation/{id}/resume": {
+      "/api/automation/{automationId}/resume": {
         "post": {
           "tags": [
             "automation"
@@ -11463,7 +11490,7 @@
           "operationId": "automation.resume",
           "parameters": [
             {
-              "name": "id",
+              "name": "automationId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -11551,10 +11578,13 @@
             "output": "object",
             "about": "Resume a paused automation",
             "args": [
-              "id"
+              "automationId"
             ],
             "fields": {
-              "id": "Automation id (aut_...)"
+              "automationId": {
+                "name": "id",
+                "help": "Automation id (aut_...)"
+              }
             }
           }
         }
@@ -11622,7 +11652,7 @@
           "summary": "Trigger all due automations immediately"
         }
       },
-      "/api/automation/{id}/run-now": {
+      "/api/automation/{automationId}/run-now": {
         "post": {
           "tags": [
             "automation"
@@ -11630,7 +11660,7 @@
           "operationId": "automation.runNow",
           "parameters": [
             {
-              "name": "id",
+              "name": "automationId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -11719,10 +11749,13 @@
             "preflight": true,
             "about": "Execute an automation immediately once",
             "args": [
-              "id"
+              "automationId"
             ],
             "fields": {
-              "id": "Automation id (aut_...)"
+              "automationId": {
+                "name": "id",
+                "help": "Automation id (aut_...)"
+              }
             }
           }
         }
@@ -12676,7 +12709,7 @@
           "summary": "List secrets"
         }
       },
-      "/api/secret/{name}": {
+      "/api/secret/{secret}": {
         "put": {
           "tags": [
             "secret"
@@ -12684,7 +12717,7 @@
           "operationId": "secret.set",
           "parameters": [
             {
-              "name": "name",
+              "name": "secret",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/SecretName"
@@ -12794,7 +12827,7 @@
           "operationId": "secret.remove",
           "parameters": [
             {
-              "name": "name",
+              "name": "secret",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -12876,7 +12909,7 @@
           "summary": "Remove secret"
         }
       },
-      "/api/secret/{name}/value": {
+      "/api/secret/{secret}/value": {
         "get": {
           "tags": [
             "secret"
@@ -12884,7 +12917,7 @@
           "operationId": "secret.reveal",
           "parameters": [
             {
-              "name": "name",
+              "name": "secret",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -13591,7 +13624,7 @@
           }
         }
       },
-      "/api/issue/{ref}": {
+      "/api/issue/{issueId}": {
         "patch": {
           "tags": [
             "issue"
@@ -13599,7 +13632,7 @@
           "operationId": "issue.update",
           "parameters": [
             {
-              "name": "ref",
+              "name": "issueId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -13718,10 +13751,10 @@
             "output": "object",
             "about": "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
             "args": [
-              "ref"
+              "issueId"
             ],
             "fields": {
-              "ref": {
+              "issueId": {
                 "name": "issue",
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
                 "nonEmpty": false
@@ -13758,7 +13791,7 @@
           "operationId": "issue.get",
           "parameters": [
             {
-              "name": "ref",
+              "name": "issueId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -13867,10 +13900,10 @@
             "output": "sessions",
             "about": "One issue, with its sessions listed as vibest ls --issue lists them",
             "args": [
-              "ref"
+              "issueId"
             ],
             "fields": {
-              "ref": {
+              "issueId": {
                 "name": "issue",
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
                 "nonEmpty": false
@@ -14134,7 +14167,7 @@
           }
         }
       },
-      "/api/attention/{ref}/reply": {
+      "/api/attention/{attentionId}/reply": {
         "post": {
           "tags": [
             "attention"
@@ -14142,7 +14175,7 @@
           "operationId": "attention.reply",
           "parameters": [
             {
-              "name": "ref",
+              "name": "attentionId",
               "in": "path",
               "schema": {
                 "type": "string"
@@ -14280,11 +14313,11 @@
             "output": "object",
             "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
             "args": [
-              "ref",
+              "attentionId",
               "message"
             ],
             "fields": {
-              "ref": {
+              "attentionId": {
                 "name": "id",
                 "help": "An attention item id (att_…), or a unique prefix of one",
                 "nonEmpty": false
@@ -15396,7 +15429,7 @@
           "summary": "Read machine load"
         }
       },
-      "/api/machine/{name}/connect": {
+      "/api/machine/{machine}/connect": {
         "post": {
           "tags": [
             "machine"
@@ -15404,7 +15437,7 @@
           "operationId": "machine.connect",
           "parameters": [
             {
-              "name": "name",
+              "name": "machine",
               "in": "path",
               "schema": {
                 "type": "string",
@@ -15742,7 +15775,7 @@
           "summary": "Connect to machine now"
         }
       },
-      "/api/machine/{name}": {
+      "/api/machine/{machine}": {
         "delete": {
           "tags": [
             "machine"
@@ -15750,7 +15783,7 @@
           "operationId": "machine.remove",
           "parameters": [
             {
-              "name": "name",
+              "name": "machine",
               "in": "path",
               "schema": {
                 "type": "string",

@@ -35,7 +35,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
         Effect.gen(function* () {
           const project = yield* scope("issue.update")
 
-          return yield* issues.update(project.id, params.ref, payload, yield* actorOf)
+          return yield* issues.update(project.id, params.issueId, payload, yield* actorOf)
         }),
       )
       .handle("issue.list", ({ query }) =>
@@ -53,7 +53,9 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
           const project = yield* readProject("issue.get")
 
           const issue =
-            project === undefined ? yield* issues.anywhere(params.ref) : yield* issues.get(project.id, params.ref)
+            project === undefined
+              ? yield* issues.anywhere(params.issueId)
+              : yield* issues.get(project.id, params.issueId)
 
           const away = yield* remote.list(yield* listScope(undefined), true)
           const named = new Set(issue.sessions)

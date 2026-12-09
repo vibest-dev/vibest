@@ -206,7 +206,7 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(A.connects, 2)
         A.mirror.clear()
 
-        const got = yield* here(a.raw["server.session"]["session.get"]({ params: { id: ran.sessionId } }))
+        const got = yield* here(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
 
         assert.deepStrictEqual(got.terminal, row.terminal)
         assert.lengthOf(A.connects, 3)
@@ -224,14 +224,16 @@ describe("another machine's terminals here", () => {
         })
         assert.include(plain.view ?? "", "cannot be shown here")
 
-        const shown = yield* here(a.raw["server.session"]["session.read"]({ params: { id: ran.sessionId }, query: {} }))
+        const shown = yield* here(
+          a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
+        )
 
         assert.deepStrictEqual(shown.terminal, row.terminal)
         A.refuse = true
         A.mirror.clear()
 
         const unseen = yield* here(
-          a.raw["server.session"]["session.read"]({ params: { id: ran.sessionId }, query: {} }),
+          a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
         )
 
         assert.strictEqual(unseen.view, "cannot add; fix: add by hand")
@@ -342,7 +344,7 @@ describe("another machine's terminals here", () => {
         )
 
         assert.deepStrictEqual(row!.notes, [], "the last connect left no note")
-        const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+        const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
         assert.lengthOf(A.removes, 1)
         assert.deepStrictEqual(A.removes[0]!.runtimes.find((r) => r.kind === "view")?.link, { core: "core-b" })
         assert.strictEqual(A.mirror.size, 0)

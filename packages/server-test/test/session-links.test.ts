@@ -71,25 +71,46 @@ describe("Session graph links RPC", () => {
       const fromC = yield* asSession(base, c.sessionId)
       const fromD = yield* asSession(base, d.sessionId)
 
-      yield* fromA["server.session"]["session.send"]({ params: { id: b.sessionId }, payload: { message: "a-to-b" } })
+      yield* fromA["server.session"]["session.send"]({
+        params: { sessionId: b.sessionId },
+        payload: { message: "a-to-b" },
+      })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromB["server.session"]["session.send"]({ params: { id: a.sessionId }, payload: { message: "b-to-a" } }),
+          fromB["server.session"]["session.send"]({
+            params: { sessionId: a.sessionId },
+            payload: { message: "b-to-a" },
+          }),
         ))._tag,
         "Forbidden",
       )
-      yield* fromC["server.session"]["session.send"]({ params: { id: a.sessionId }, payload: { message: "c-to-a" } })
+      yield* fromC["server.session"]["session.send"]({
+        params: { sessionId: a.sessionId },
+        payload: { message: "c-to-a" },
+      })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromA["server.session"]["session.send"]({ params: { id: c.sessionId }, payload: { message: "a-to-c" } }),
+          fromA["server.session"]["session.send"]({
+            params: { sessionId: c.sessionId },
+            payload: { message: "a-to-c" },
+          }),
         ))._tag,
         "Forbidden",
       )
-      yield* fromC["server.session"]["session.send"]({ params: { id: b.sessionId }, payload: { message: "c-to-b" } })
-      yield* fromB["server.session"]["session.send"]({ params: { id: c.sessionId }, payload: { message: "b-to-c" } })
+      yield* fromC["server.session"]["session.send"]({
+        params: { sessionId: b.sessionId },
+        payload: { message: "c-to-b" },
+      })
+      yield* fromB["server.session"]["session.send"]({
+        params: { sessionId: c.sessionId },
+        payload: { message: "b-to-c" },
+      })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromD["server.session"]["session.send"]({ params: { id: a.sessionId }, payload: { message: "d-to-a" } }),
+          fromD["server.session"]["session.send"]({
+            params: { sessionId: a.sessionId },
+            payload: { message: "d-to-a" },
+          }),
         ))._tag,
         "Forbidden",
       )
@@ -104,11 +125,11 @@ describe("Session graph links RPC", () => {
         { from: refD, to: refA },
       ])
       yield* fromD["server.session"]["session.send"]({
-        params: { id: a.sessionId },
+        params: { sessionId: a.sessionId },
         payload: { message: "d-to-a-now" },
       })
       yield* fromA["server.session"]["session.send"]({
-        params: { id: d.sessionId },
+        params: { sessionId: d.sessionId },
         payload: { message: "a-to-d-now" },
       })
 
@@ -132,7 +153,7 @@ describe("Session graph links RPC", () => {
         { from: refB, to: refA },
       ])
       yield* fromB["server.session"]["session.send"]({
-        params: { id: a.sessionId },
+        params: { sessionId: a.sessionId },
         payload: { message: "b-to-a-chained" },
       })
 
@@ -143,14 +164,14 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(
         (yield* Effect.flip(
           fromD["server.session"]["session.send"]({
-            params: { id: a.sessionId },
+            params: { sessionId: a.sessionId },
             payload: { message: "d-to-a-unlinked" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromA["server.session"]["session.send"]({
-        params: { id: d.sessionId },
+        params: { sessionId: d.sessionId },
         payload: { message: "a-to-d-still-linked" },
       })
 
@@ -235,7 +256,7 @@ describe("Session graph links RPC", () => {
 
       const refusedParent = yield* Effect.flip(
         fromA["server.session"]["session.send"]({
-          params: { id: entryId },
+          params: { sessionId: entryId },
           payload: { message: "to-unlinked-parent" },
         }),
       )

@@ -12,7 +12,7 @@ import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
-const refParam = { ref: Schema.String }
+const refParam = { attentionId: Schema.String }
 
 const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
@@ -39,7 +39,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
       },
     }),
   ),
-  HttpApiEndpoint.post("attention.reply", "/api/attention/:ref/reply", {
+  HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
     payload: Schema.Struct({ message: Schema.String }),
@@ -55,8 +55,8 @@ const endpoints = HttpApiGroup.make("server.attention").add(
           output: "object",
           about:
             "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-          args: ["ref", "message"],
-          fields: { ref: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
+          args: ["attentionId", "message"],
+          fields: { attentionId: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
         },
       }),
     ),
