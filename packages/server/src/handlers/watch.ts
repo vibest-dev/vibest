@@ -1,6 +1,7 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { Caller } from "@vibest/protocol/middleware"
 import type { WatchEvent, WatchSession } from "@vibest/protocol/schemas"
+import { address } from "@vibest/schema/id"
 import { Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -10,6 +11,11 @@ import { RemoteWatch } from "../machine/remote-watch.ts"
 import { ListScope } from "../machine/remote.ts"
 import { WatchFeed } from "../watch-feed.ts"
 import * as CallerChecks from "./caller.ts"
+
+const addressed = (session: WatchSession): WatchSession => ({
+  ...session,
+  to: session.to.map((ref) => (ref.machine === undefined ? ref : { ...ref, id: address(ref.machine, ref.id) })),
+})
 
 export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (handlers) =>
   Effect.gen(function* () {
@@ -45,18 +51,19 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
             const remoteChanges = yield* remoteWatch.subscribe
             const remote = yield* remoteWatch.snapshot
 
-            const mirrored = (session: WatchSession) =>
-              session.machine !== undefined && remoteWatch.shows(session.machine, session.id)
-
             const snapshot: WatchEvent = Listing.WatchEvents.Snapshot({
               projects: [...localProjects, ...remote.projects],
-              sessions: [...sessionRows.filter((session) => !mirrored(session)), ...remote.sessions],
+              sessions: [...sessionRows.map(addressed), ...remote.sessions],
               machines: remote.machines,
               machineKind,
             })
 
             const ownChanges = localChanges.pipe(
-              Stream.filter((event) => !(Predicate.isTagged(event, "Session") && mirrored(event.session))),
+              Stream.map((event) =>
+                Predicate.isTagged(event, "Session")
+                  ? Listing.WatchEvents.Session({ session: addressed(event.session) })
+                  : event,
+              ),
             )
 
             return Stream.concat(Stream.make(snapshot), Stream.merge(ownChanges, remoteChanges))

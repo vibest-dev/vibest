@@ -1,14 +1,17 @@
 import { withHeaders } from "@vibest/client/client"
 import { Identity } from "@vibest/core/identity"
+import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import { type ProjectRow, type WatchEvent, type WatchSession } from "@vibest/protocol/schemas"
+import { address } from "@vibest/schema/id"
 import type { ListedMachine } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Stream } from "effect"
 
 import * as Listing from "../listing.ts"
 import { watchFanout } from "../watch-feed.ts"
+import { Address } from "./address.ts"
 import { Line } from "./line.ts"
 import { Machines } from "./machines.ts"
 
@@ -35,6 +38,7 @@ const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedM
 const make = Effect.gen(function* () {
   const machines = yield* Machines.Service
   const self = yield* Identity.Service
+  const sessionStore = yield* SessionStore.Service
   const scope = yield* Effect.scope
   const fanout = watchFanout()
   const fibers = yield* FiberMap.make<string>()
@@ -57,6 +61,16 @@ const make = Effect.gen(function* () {
       }),
     )
 
+  const here = (session: WatchSession): WatchSession => ({
+    ...session,
+    to: session.to.map((ref) => (ref.machine === self.id ? { id: ref.id } : ref)),
+  })
+
+  const shown = (name: string, sessions: ReadonlyArray<WatchSession>) =>
+    Effect.flatMap(machines.viewSessions(name, sessions), (rows) =>
+      Address.localized(sessionStore, name, rows.map(here)),
+    )
+
   const relayHarnesses = (name: string) =>
     machines
       .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]())
@@ -74,7 +88,7 @@ const make = Effect.gen(function* () {
       Match.tagsExhaustive({
         Snapshot: ({ projects, sessions }) =>
           Effect.gen(function* () {
-            const mappedSessions = yield* machines.viewSessions(name, sessions)
+            const mappedSessions = yield* shown(name, sessions)
 
             yield* Effect.uninterruptible(
               Effect.gen(function* () {
@@ -122,16 +136,16 @@ const make = Effect.gen(function* () {
         },
         Session: ({ session }) =>
           Effect.gen(function* () {
-            const [mapped] = yield* machines.viewSessions(name, [session])
+            const [mapped] = yield* shown(name, [session])
             const tagged: WatchSession = mapped!
             mirror.sessions.set(tagged.id, tagged)
 
             return yield* fanout.publish(Listing.WatchEvents.Session({ session: tagged }))
           }),
         SessionEnded: ({ id, projectId }) => {
-          mirror.sessions.delete(id)
+          mirror.sessions.delete(address(name, id))
 
-          return fanout.publish(Listing.WatchEvents.SessionEnded({ id, projectId, machine: name }))
+          return fanout.publish(Listing.WatchEvents.SessionEnded({ id: address(name, id), projectId, machine: name }))
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,
@@ -237,7 +251,6 @@ const make = Effect.gen(function* () {
       return { projects, sessions, machines: listedMachines }
     }),
     subscribe: fanout.subscribe,
-    shows: (machine: string, id: string) => mirrors.get(machine)?.sessions.has(id) === true,
   }
 })
 
@@ -250,5 +263,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Machines.node, Identity.node],
+  deps: [Machines.node, Identity.node, SessionStore.node],
 })

@@ -154,13 +154,13 @@ describe("cross-machine directed session graph", () => {
 
           if (first === undefined || !Predicate.isTagged(first, "Snapshot")) return false
           const localRow = first.sessions.find((s) => s.id === local.id && s.machine === undefined)
-          const remoteRow = first.sessions.find((s) => s.id === remoteId && s.machine === "mb")
+          const remoteRow = first.sessions.find((s) => s.id === `mb/${remoteId}` && s.machine === "mb")
 
           return (
             localRow !== undefined &&
             remoteRow !== undefined &&
-            localRow.to.some((t) => t.id === remoteId && t.machine === "mb") &&
-            remoteRow.to.some((t) => t.id === local.id) &&
+            localRow.to.some((t) => t.id === `mb/${remoteId}` && t.machine === "mb") &&
+            remoteRow.to.some((t) => t.id === local.id && t.machine === undefined) &&
             remoteRow.to.some((t) => t.id === entryId)
           )
         },

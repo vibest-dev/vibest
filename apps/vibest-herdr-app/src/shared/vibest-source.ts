@@ -8,7 +8,7 @@ import type { ProjectInfoResult } from "@vibest/schema/project"
 import type { HarnessInfo } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { AsyncContext } from "gpui-kit"
-import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
+import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
 import {
   HARNESS_RETRY_MS,
@@ -18,7 +18,6 @@ import {
   listingHarnesses,
   unlistedMachines,
 } from "./harness-list.ts"
-import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
 import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
 import {
@@ -128,30 +127,6 @@ export class VibestdError extends Error {
   }
 }
 
-const REMOTE_MS = 60_000
-
-interface RemoteReply<T> {
-  readonly status: number
-  readonly body: (T & { _tag?: string; message?: string }) | null
-}
-
-const there = async <T>(machine: string, method: string, path: string, body: string): Promise<T | null> => {
-  const ran = await exec("python3", ["-c", REMOTE_READER, method, path, body], { on: machine, timeout: REMOTE_MS })
-
-  if (ran.code !== 0) throw new Error(ran.stderr.trim().split("\n").at(-1) || `cannot reach vibest on ${machine}`)
-
-  const reply: RemoteReply<T> = JSON.parse(ran.stdout)
-
-  if (reply.status < 200 || reply.status >= 300) {
-    throw new VibestdError(
-      reply.body?._tag ?? "",
-      reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`,
-    )
-  }
-
-  return reply.body
-}
-
 interface Page<T> {
   readonly data: readonly T[]
   readonly cursor: { readonly next?: string }
@@ -164,13 +139,15 @@ const call = async <T>(
   machine = LOCAL,
   project?: string,
 ): Promise<T | null> => {
-  if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "")
-
   const d = await server()
 
   if (!d) throw new Error("vibestd is not running")
 
-  const headers = { ...auth(d), ...(project !== undefined && { "vibest-project-id": project }) }
+  const headers = {
+    ...auth(d),
+    ...(project !== undefined && { "vibest-project-id": project }),
+    ...(machine !== LOCAL && { "vibest-machine": machine }),
+  }
 
   const init: ShellFetchOptions = body
     ? { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) }
@@ -187,16 +164,11 @@ const call = async <T>(
   return reply
 }
 
-export const launch = async (projectId: string, params: LaunchPayload, machine: string): Promise<string | null> => {
-  const payload: LaunchPayload = machine === LOCAL ? params : { ...params, machine }
+export const launch = async (projectId: string, params: LaunchPayload, machine: string): Promise<string | null> =>
+  (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine, projectId))?.sessionId ?? null
 
-  return (
-    (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", payload, LOCAL, projectId))?.sessionId ?? null
-  )
-}
-
-export const sendMessage = async (id: string, message: string, machine: string): Promise<void> => {
-  await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, { message }, machine)
+export const sendMessage = async (id: string, message: string): Promise<void> => {
+  await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, { message })
 }
 
 export const markSeen = async (id: string, finished: number): Promise<void> => {
@@ -204,9 +176,7 @@ export const markSeen = async (id: string, finished: number): Promise<void> => {
 }
 
 const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> => {
-  const path = machine === LOCAL ? "/api/harness" : `/api/harness?machine=${encodeURIComponent(machine)}`
-
-  return (await call<{ readonly data: readonly HarnessInfo[] }>("GET", path))?.data ?? []
+  return (await call<{ readonly data: readonly HarnessInfo[] }>("GET", "/api/harness", undefined, machine))?.data ?? []
 }
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
