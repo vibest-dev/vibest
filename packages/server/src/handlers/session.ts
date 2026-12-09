@@ -412,9 +412,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }
         }),
       )
-      .handle("session.peek", ({ params: { id }, query: { lines } }) =>
-        managed("session.peek", id).pipe(
-          Effect.flatMap((resolved) => sessions.peek(resolved, lines ?? 30)),
+      .handle("session.read", ({ params: { id }, query: { lines } }) =>
+        managed("session.read", id).pipe(
+          Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),
           Effect.map((text) => ({ text })),
         ),
       )

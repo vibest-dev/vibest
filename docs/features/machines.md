@@ -8,7 +8,7 @@ One machine's vibestd (A) can run agents on another machine (B) over ssh. Design
 `vibest machine add` records B, B records A as a remote, and a second name for the same B is refused. `vibest run
 --machine <B>`, run by A's session, starts the session on B, which answers with its own id; the run prints the session's
 address `<B>/<id>`. A's session gets one message (`<session-id>` and `<machine>` tag) with what the session sent, and
-nothing stays waiting on B. `send`, `result`, `peek`, `interrupt`, `stop` and `archive` take the address and reach
+nothing stays waiting on B. `send`, `result`, `read`, `interrupt`, `stop` and `archive` take the address and reach
 the session on B; `ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
 both machines (the GitHub CLI default, then `upstream`, then `origin`, then the others by name; network URLs only),
 and the same repository matches across URL forms and ssh aliases for any host; a checkout with no such remote is refused
@@ -133,7 +133,7 @@ Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `deskto
 ## M16. A session lives on the machine that runs it
 
 A session on B belongs wholly to B: A keeps no row of it. A names it by its address `<B>/<id>`, B's own id behind B's
-name, and every call naming that address (`send`, `send --steer`, `result`, `peek`, `interrupt`, `stop`, `archive`,
+name, and every call naming that address (`send`, `send --steer`, `result`, `read`, `interrupt`, `stop`, `archive`,
 reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
 the session on B and, with `run --issue`, the address on A's issue, so A's `vibest issue get` and `vibest ls --issue`
 list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the

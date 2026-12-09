@@ -118,7 +118,7 @@ export const layer = HttpRouter.middleware(
     const viewed = (name: string, row: SessionInfo) =>
       Effect.map(machines.viewSessions(name, [row]), (rows) => rows[0]!)
 
-    const peeked = (name: string, text: string, row: SessionInfo | undefined) =>
+    const withTerminal = (name: string, text: string, row: SessionInfo | undefined) =>
       Effect.gen(function* () {
         const shown = row === undefined ? undefined : yield* viewed(name, row)
 
@@ -159,8 +159,8 @@ export const layer = HttpRouter.middleware(
             ? text
             : method === "session.get"
               ? yield* got(name, text)
-              : method === "session.peek"
-                ? yield* peeked(name, text, yield* get)
+              : method === "session.read"
+                ? yield* withTerminal(name, text, yield* get)
                 : text
 
         return HttpServerResponse.text(yield* localize(shown), {

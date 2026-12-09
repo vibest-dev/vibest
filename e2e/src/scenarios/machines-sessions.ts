@@ -66,7 +66,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-away",
     title:
-      "while mb is away: run --machine fails at once naming mb and nothing is written on A or B; send, peek, interrupt, stop and archive of a session on mb fail naming mb; once mb is back a send arrives once",
+      "while mb is away: run --machine fails at once naming mb and nothing is written on A or B; send, read, interrupt, stop and archive of a session on mb fail naming mb; once mb is back a send arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -87,7 +87,7 @@ const checks: ReadonlyArray<Check> = [
 
         for (const args of [
           ["send", id, "--", ask("awaysend")],
-          ["peek", id],
+          ["read", id],
           ["interrupt", id],
           ["stop", id],
           ["archive", id],

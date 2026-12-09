@@ -59,8 +59,8 @@ func TestUsageErrorsRenderNativelyWithExit2WithoutExecingCLI(t *testing.T) {
 		{[]string{"skill", "list"}, "unknown command \"list\"", ""},
 		{[]string{"ls", "--al"}, "unknown flag: --al", ""},
 		{[]string{"ls", "--x\x1b[31m"}, "unknown flag: --x", ""},
-		{[]string{"peek", "ses_1", "-n", "abc"}, "invalid value \"abc\"", ""},
-		{[]string{"peek", "-n", "5"}, "missing <id>", ""},
+		{[]string{"read", "ses_1", "-n", "abc"}, "invalid value \"abc\"", ""},
+		{[]string{"read", "-n", "5"}, "missing <id>", ""},
 	}
 	for _, c := range cases {
 		got := invocation{bin: vibestBin, args: c.argv, env: env}.run(t)

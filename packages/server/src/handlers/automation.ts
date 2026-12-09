@@ -47,7 +47,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
           const project = yield* checks.project("automation.create")
 
           if (!Predicate.isTagged(caller, "Session"))
-            return yield* automation.create({ ...payload, projectId: project.id, directory: project.directory })
+            return yield* automation.create({ ...payload, projectId: project.id })
 
           if (payload.trigger.type === "event") {
             yield* checks.requireMcpServer("automation.create", payload.trigger.server)
@@ -64,7 +64,6 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
             ...payload,
             sessionId: caller.sessionId,
             projectId: project.id,
-            directory: worktree,
           })
         }),
       )

@@ -117,9 +117,9 @@ func TestSessionListingsShowTheSessionNameAsTitle(t *testing.T) {
 	}
 }
 
-func TestPeekPrintsTheTerminalTextAndNotesWhereItIs(t *testing.T) {
-	called := callEndpoint(t, []string{"peek", "ses_9", "-n", "40"}, nil, ok200(`{"text":"line one","terminal":{"target":{"pane":"p1"}},"view":"hidden"}`))
-	if called.requests[0].Route != "/api/session/ses_9/peek?lines=40" || called.out.Stdout != "line one\n" || called.out.Stderr != "terminal here: p1\nnot shown here: hidden\n" {
+func TestReadPrintsTheTerminalTextAndNotesWhereItIs(t *testing.T) {
+	called := callEndpoint(t, []string{"read", "ses_9", "-n", "40"}, nil, ok200(`{"text":"line one","terminal":{"target":{"pane":"p1"}},"view":"hidden"}`))
+	if called.requests[0].Route != "/api/session/ses_9/read?lines=40" || called.out.Stdout != "line one\n" || called.out.Stderr != "terminal here: p1\nnot shown here: hidden\n" {
 		t.Errorf("%+v %s", called.out, called.requests[0].Route)
 	}
 }
@@ -217,14 +217,14 @@ func TestResultFormatsTitledAndErrors(t *testing.T) {
 	}
 }
 
-func TestPeekHandlesQueryParamsAndStderrTerminalAndViewNotices(t *testing.T) {
+func TestReadHandlesQueryParamsAndStderrTerminalAndViewNotices(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.mockOne(t, []string{"peek", "ses_9", "-n", "40"}, "200 OK", `{"text":"line 1\nline 2","terminal":{"runtime":"herdr","target":{"workspace":"ws1","pane":"%9"}},"view":"open herdr"}`)
-	if out.Code != 0 || req.Route != "/api/session/ses_9/peek?lines=40" || out.Stdout != "line 1\nline 2\n" || out.Stderr != "terminal here: pane=%9 workspace=ws1\nnot shown here: open herdr\n" {
+	out, req := h.mockOne(t, []string{"read", "ses_9", "-n", "40"}, "200 OK", `{"text":"line 1\nline 2","terminal":{"runtime":"herdr","target":{"workspace":"ws1","pane":"%9"}},"view":"open herdr"}`)
+	if out.Code != 0 || req.Route != "/api/session/ses_9/read?lines=40" || out.Stdout != "line 1\nline 2\n" || out.Stderr != "terminal here: pane=%9 workspace=ws1\nnot shown here: open herdr\n" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
-	out, req = h.mockOne(t, []string{"peek", "ses_9"}, "200 OK", `{"text":"remote ok","terminal":{"runtime":"hc","machine":"box","target":{"pane":"p1"}}}`)
-	if out.Code != 0 || h.sentinelRan() || req.Route != "/api/session/ses_9/peek" || out.Stdout != "remote ok\n" || out.Stderr != "" {
+	out, req = h.mockOne(t, []string{"read", "ses_9"}, "200 OK", `{"text":"remote ok","terminal":{"runtime":"hc","machine":"box","target":{"pane":"p1"}}}`)
+	if out.Code != 0 || h.sentinelRan() || req.Route != "/api/session/ses_9/read" || out.Stdout != "remote ok\n" || out.Stderr != "" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
 }
@@ -258,13 +258,13 @@ func TestProtocolMismatch426And409ReportIncompatibleServerNatively(t *testing.T)
 
 func TestReadHelpAndUsageErrorsRenderNativelyWithoutTouchingSocket(t *testing.T) {
 	h := newHarness(t, true)
-	for _, args := range [][]string{{"ls", "--help"}, {"ls", "-h"}, {"result", "--help"}, {"peek", "--help"}, {"project", "ls", "-h"}} {
+	for _, args := range [][]string{{"ls", "--help"}, {"ls", "-h"}, {"result", "--help"}, {"read", "--help"}, {"project", "ls", "-h"}} {
 		out := h.run(t, args)
 		if out.Code != 0 || !strings.Contains(out.Stdout, "Usage:\n  vibest") || out.Stderr != "" {
 			t.Errorf("%q: %+v", args, out)
 		}
 	}
-	for _, args := range [][]string{{"ls", "--bogus"}, {"result", "-m", "mini", "ses_1"}, {"result"}, {"peek", "ses_1", "-n", "notanint"}, {"peek", "ses_1", "-n", "9007199254740992"}, {"project", "ls", "-a"}} {
+	for _, args := range [][]string{{"ls", "--bogus"}, {"result", "-m", "mini", "ses_1"}, {"result"}, {"read", "ses_1", "-n", "notanint"}, {"read", "ses_1", "-n", "9007199254740992"}, {"project", "ls", "-a"}} {
 		expectUsageError(t, h.run(t, args), args)
 	}
 }

@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
+import type { NoSuchProject } from "@vibest/schema/project"
 import { Clock, Effect, Option, Result } from "effect"
 
 import type { AgentMcpScope } from "../agent/mcp-scope.ts"
@@ -28,6 +29,7 @@ export interface ExecuteDeps {
   readonly codemode: CodeMode.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
+  readonly folderOf: (info: Automation.Info) => Effect.Effect<string, NoSuchProject>
 }
 
 export interface ExecuteOptions {
@@ -40,7 +42,7 @@ interface DeliveryOutcome {
   readonly messageId: string
 }
 
-export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolveMcpScope }: ExecuteDeps) => {
+export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolveMcpScope, folderOf }: ExecuteDeps) => {
   const pauseWith = Effect.fn("Automation.pauseWith")(function* (
     row: AutomationRow,
     now: number,
@@ -99,10 +101,14 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
       return { summary: deliverySummary(resolved.sessionId, false), messageId }
     }
 
+    const root = yield* folderOf(info).pipe(
+      Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })),
+    )
+
     const ran = yield* sessions
       .run({
         machine: { id: "local" },
-        root: info.directory,
+        root,
         projectId: info.projectId,
         name: info.name,
         prompt: promptText,

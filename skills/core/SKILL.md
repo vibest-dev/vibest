@@ -24,7 +24,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 | Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--all` for archived too)  |
 | Message a session        | `vibest send <id> -- '<text>'`                                       |
 | A session's latest reply | `vibest result <id>`                                                 |
-| A session's terminal now | `vibest peek <id>`                                                   |
+| A session's terminal now | `vibest read <id>`                                                   |
 | Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`   |
 | Move to another harness  | `vibest handoff <id> --harness <harness>`                            |
 | Issues                   | `vibest issue create`, `update`, `ls`, `get`                         |

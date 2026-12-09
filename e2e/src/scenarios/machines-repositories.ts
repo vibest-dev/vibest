@@ -7,7 +7,7 @@ import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
-import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
+import { fakeSsh, sh } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 import { packThis, releaseRoutes, serve, sha256, workDir } from "./update.ts"
 
@@ -139,28 +139,23 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const [newerBin, olderBin] = await Promise.all([otherRelease(w, NEWER), otherRelease(w, OLDER)])
-        s = await setup(w)
+        const installed = path.join(w.root, "b-bin", "vibest")
+
+        const install = async (bin: string) => {
+          await fs.writeFile(`${installed}.next`, `#!/bin/sh\nexec ${sh(bin)} "$@"\n`, { mode: 0o755 })
+          await fs.rename(`${installed}.next`, installed)
+        }
+
+        await fs.mkdir(path.dirname(installed), { recursive: true })
+        await install(binary)
+        s = await setup(w, { bBinary: installed })
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
           (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; why?: string }>)[0]
 
-        const bRuns = async (bin: string | undefined) => {
-          const env = bin === undefined ? s!.bEnv : { ...s!.bEnv, PATH: `${path.dirname(bin)}:${s!.bEnv.PATH}` }
-
-          const exports = Object.entries(env)
-            .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
-            .join(" ")
-
-          await fs.writeFile(
-            path.join(w.root, "bin", "ssh"),
-            fakeSsh(w.root, exports, path.join(w.root, "empty-zdotdir")),
-            {
-              mode: 0o755,
-            },
-          )
-
-          for (const pid of await sshChildren(w.root)) process.kill(pid, "SIGKILL")
+        const bRuns = async (bin: string) => {
+          await install(bin)
           await stopVibestd(s!.bEnv.VIBEST_HOME)
         }
 
@@ -189,7 +184,7 @@ const checks: ReadonlyArray<Check> = [
         const none = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(none === 0, `B has ${none} sessions`)
 
-        await bRuns(undefined)
+        await bRuns(binary)
         await until("mb connected again", async () => (await mb())?.state === "connected", 150_000)
         const after = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(after === 0, `B started ${after} sessions for the refused run`)

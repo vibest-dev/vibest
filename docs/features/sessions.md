@@ -70,10 +70,10 @@ would have to wait (S1). A running session takes messages as usual whatever the 
 `harness` or `agent` is reported as not supported yet and is not applied, and a rule with an unknown field or a
 `max` that is not a positive integer is reported as a problem and is not applied.
 
-## S20. Ids and peek
+## S20. Ids and read
 
 `vibest run` answers the session that ran it a session id (`ses_` and 26 characters, newest first when sorted); herdr names the agent `s-` and
-that id; `vibest result` takes the full id and `vibest peek` a unique prefix of it; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
+that id; `vibest result` takes the full id and `vibest read` a unique prefix of it; the session's system prompt is a file of its own. `vibest read` prints the terminal, at
 most N lines with `--lines N`, and refuses an id it does not know.
 
 ## S27. Archiving with a process in the worktree
@@ -103,7 +103,7 @@ machine that starts it: bare `vibest` opens the entry session as `coordinator` a
 `vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
+interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
 
 ## S60. Agents from files
 

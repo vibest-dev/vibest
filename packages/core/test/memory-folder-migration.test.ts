@@ -1,8 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Database } from "@vibest/core/database/database"
 import { migrateProjectMemory } from "@vibest/core/project/memory-folder"
-import { services } from "@vibest/testkit/bun"
+import { Projectors } from "@vibest/core/reactor"
+import { Layout } from "@vibest/schema/layout"
+import { memorySqlite, services } from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, FileSystem, Path, PlatformError } from "effect"
+import { Effect, FileSystem, Layer, Path, PlatformError } from "effect"
 
 const write = (root: string, rel: string, content: string) =>
   Effect.gen(function* () {
@@ -52,6 +55,20 @@ const denied = (method: string) => {
 }
 
 describe("memory folder", () => {
+  it.effect("opening the database moves each project's memories/ into memory/", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const layout = yield* Layout.make(yield* tempDirectory("vibest-memory-open-"))
+      yield* write(layout.project("prj_a"), "memories/a.md", "kept\n")
+
+      yield* Effect.scoped(Layer.build(Database.layer)).pipe(Effect.provideService(Layout, layout))
+
+      assert.strictEqual(yield* fs.readFileString(path.join(layout.project("prj_a"), "memory/a.md")), "kept\n")
+      yield* gone(path.join(layout.project("prj_a"), "memories"))
+    }).pipe(Effect.provide(Layer.merge(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)), services))),
+  )
+
   it.effect("renames memories/ when memory/ is absent, including a nested file", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

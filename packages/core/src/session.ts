@@ -155,7 +155,7 @@ export interface Interface {
     NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable
   >
   readonly get: (id: string) => Effect.Effect<SessionView, NoSuchSession>
-  readonly peek: (id: string, lines: number) => Effect.Effect<string, NoSuchSession | NoRuntime | RuntimeUnreachable>
+  readonly read: (id: string, lines: number) => Effect.Effect<string, NoSuchSession | NoRuntime | RuntimeUnreachable>
   readonly seen: (id: string, finished: number) => Effect.Effect<void, NoSuchSession | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionView>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
@@ -214,14 +214,14 @@ export const make = Effect.gen(function* () {
     }).pipe(seenLocked.withLock(`${terminal.runtime}\n${canonicalTarget(terminal.target)}`))
   })
 
-  const peek = Effect.fn("Session.peek")(function* (id: string, lines: number) {
+  const read = Effect.fn("Session.read")(function* (id: string, lines: number) {
     const session = yield* requireSession(sessionStore, id)
     const terminal = terminalOf(session)
 
     if (exitedAt(session) !== null || terminal === null)
       return yield* new NoSuchSession({
         id,
-        message: `${id} has no terminal to peek at (it exited or never started)`,
+        message: `${id} has no terminal to read (it exited or never started)`,
       })
     const h = yield* runtimes.route(terminal.runtime)
 
@@ -335,7 +335,7 @@ export const make = Effect.gen(function* () {
     send,
     admit,
     interrupt,
-    peek,
+    read,
     seen,
     archive,
     stop,

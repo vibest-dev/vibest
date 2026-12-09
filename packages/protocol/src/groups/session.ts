@@ -122,7 +122,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("session.peek", "/api/session/:id/peek", {
+  HttpApiEndpoint.get("session.read", "/api/session/:id/read", {
     params: Schema.Struct({ id: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
     success: Schema.Struct({
@@ -132,10 +132,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
     error: [Forbidden, NoSuchSession, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
   }).pipe(
-    described("Peek session terminal", ["owner", "remote"], {
+    described("Read session terminal", ["owner", "remote"], {
       codemode: "default",
       cli: {
-        command: "peek",
+        command: "read",
         brief: "Print the last lines of a session's terminal",
         about:
           "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",

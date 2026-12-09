@@ -110,8 +110,8 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`DROP TRIGGER event_no_update`
   yield* sql`UPDATE event SET id = 'evt_' || printf('%012x', created) || '0123456789ab' || printf('%04x', position)`
   yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-  yield* sql`INSERT INTO automation (id, project_id, session_id, directory, name, trigger, tz, action, time_created, time_updated)
-    VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, '/p', 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
+  yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
+    VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
 })
 

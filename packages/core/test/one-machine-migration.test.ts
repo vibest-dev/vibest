@@ -103,7 +103,7 @@ const seedBeforeOneMachine = Effect.gen(function* () {
   yield* sql.unsafe(APPEND_ONLY_TRIGGER)
 })
 
-describe("20261209000000_one_machine", () => {
+describe("20261209000001_one_machine", () => {
   it.effect(
     "drops the copies of sessions another machine runs and the sends held for it; links, issues and acks keep the machine's address; the read model equals a replay",
     () =>

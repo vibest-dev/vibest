@@ -33,7 +33,7 @@ request started or succeeded.
 ## What never goes in
 
 The log never holds message text, prompt text, terminal content, model output, tokens or secret values. A line that
-needs to point at content carries ids and sizes; `vibest peek <id>` reads a terminal and `vibest result <id>` a
+needs to point at content carries ids and sizes; `vibest read <id>` reads a terminal and `vibest result <id>` a
 reply. Request payloads and schema decoding reasons are not logged (the caller receives the reason), and the stderr
 of an MCP server is kept in memory for its connection error only. The existing redaction of secrets in harness and
 MCP output stays.
