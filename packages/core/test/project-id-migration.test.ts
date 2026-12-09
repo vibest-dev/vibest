@@ -56,7 +56,6 @@ const seedOldLog = Effect.gen(function* () {
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
         },
         { at: 2100 },
       )
@@ -70,7 +69,6 @@ const seedOldLog = Effect.gen(function* () {
           directory: "/q",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
           parent: LEAD,
         },
         { at: 2200 },

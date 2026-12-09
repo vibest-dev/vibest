@@ -11,6 +11,7 @@ import { issueMigration } from "./migration/20261203000000-issue.ts"
 import { inboxSteerMigration } from "./migration/20261204000000-inbox-steer.ts"
 import { sessionChoiceMigration } from "./migration/20261204000000-session-choice.ts"
 import { eventLogMigration } from "./migration/20261208000000-event-log.ts"
+import { oneMachineMigration } from "./migration/20261209000000-one-machine.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -36,6 +37,7 @@ export const migrations: ReadonlyArray<Migration> = [
   inboxSteerMigration,
   sessionChoiceMigration,
   eventLogMigration,
+  oneMachineMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>

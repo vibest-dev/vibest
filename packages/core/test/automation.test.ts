@@ -23,6 +23,7 @@ import {
   INBOX_STEER_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
   EVENT_LOG_MIGRATION_ID,
+  ONE_MACHINE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -659,8 +660,9 @@ describe("Automation core", () => {
 
           yield* sql`DROP INDEX session_waiting`
 
-          for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
+          for (const column of ["harness", "provider", "model", "runtime"])
             yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+          yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
           yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
 
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
@@ -685,6 +687,7 @@ describe("Automation core", () => {
               INBOX_STEER_MIGRATION_ID,
               SESSION_CHOICE_MIGRATION_ID,
               EVENT_LOG_MIGRATION_ID,
+              ONE_MACHINE_MIGRATION_ID,
             ],
           )
           assert.deepStrictEqual(
