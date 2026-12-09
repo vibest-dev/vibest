@@ -4,7 +4,10 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { Schema } from "effect"
+
 import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
+import { teamSources } from "./team.ts"
 import type { CheckResult, CommandResult, StorySpec } from "./types.ts"
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
@@ -33,27 +36,45 @@ const clip = (text: string): string => {
 export const projectRemovedMissing = (text: string): boolean =>
   /AssertionError/.test(text) && /(?:^|\n)[^\n]*-\s+"ProjectRemoved /.test(text)
 
-const testsPassed = (text: string): boolean => {
-  const passed = text.match(/Tests\s+(\d+) passed/)
+const isReport = Schema.is(
+  Schema.Struct({
+    testResults: Schema.Array(
+      Schema.Struct({
+        assertionResults: Schema.Array(
+          Schema.Struct({ status: Schema.String, failureMessages: Schema.Array(Schema.String) }),
+        ),
+      }),
+    ),
+  }),
+)
 
-  return passed !== null && Number(passed[1]) > 0 && !/skipped/.test(text) && !/\bfailed\b/.test(text)
+const testsOf = (report: string) => {
+  try {
+    const parsed: Schema.Json = JSON.parse(report)
+
+    return isReport(parsed) ? parsed.testResults.flatMap((suite) => suite.assertionResults) : []
+  } catch {
+    return []
+  }
 }
 
-export const classifyGraderOutput = (code: number, stdout: string, stderr: string): GradeOutcome => {
-  const text = `${stdout}\n${stderr}`
-  const setupFailed = /Failed to load url|Transform failed|Cannot find module|SyntaxError|vitest\.config/.test(text)
-  const timedOut = /Test timed out|hook timed out/i.test(text)
-  const failed = /AssertionError/.test(text) || /Tests\s+\d+ failed/.test(text) || /Test Files\s+\d+ failed/.test(text)
+const TIMED_OUT = 124
 
-  if (code === 0 && !setupFailed && testsPassed(text)) return { kind: "pass", evidence: "grader passed" }
+export const classifyGraderOutput = (code: number, report: string, output: string): GradeOutcome => {
+  const tests = testsOf(report)
+  const failures = tests.flatMap((test) => test.failureMessages)
 
-  if (timedOut && !failed) return { kind: "timeout", evidence: clip(text) }
-
-  if (failed && !setupFailed) {
-    return { kind: "wrong", evidence: clip(text), ...(projectRemovedMissing(text) && { intended: true }) }
+  if (code === 0 && tests.length > 0 && tests.every((test) => test.status === "passed")) {
+    return { kind: "pass", evidence: "grader passed" }
   }
 
-  return { kind: "setup", evidence: clip(text) }
+  if (failures.some((message) => message.startsWith("AssertionError"))) {
+    return { kind: "wrong", evidence: clip(output), ...(projectRemovedMissing(output) && { intended: true }) }
+  }
+
+  const timedOut = code === TIMED_OUT || failures.some((message) => /(?:Test|Hook) timed out/i.test(message))
+
+  return { kind: timedOut ? "timeout" : "setup", evidence: clip(output) }
 }
 
 const spawn = (
@@ -75,7 +96,10 @@ const spawn = (
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk))
     child.stderr.on("data", (chunk: Buffer) => err.push(chunk))
 
+    let killed = false
+
     const timer = setTimeout(() => {
+      killed = true
       child.kill("SIGKILL")
     }, timeoutMs)
 
@@ -85,7 +109,7 @@ const spawn = (
     }
 
     child.on("error", (error) => finish(1, error.message))
-    child.on("close", (code) => finish(code ?? 1, Buffer.concat(err).toString("utf8")))
+    child.on("close", (code) => finish(killed ? TIMED_OUT : (code ?? 1), Buffer.concat(err).toString("utf8")))
   })
 
 const git = async (cwd: string, args: ReadonlyArray<string>): Promise<string> => {
@@ -136,7 +160,11 @@ const copyTree = async (repoDir: string, dest: string): Promise<void> => {
   if (copied.code !== 0) throw new Error(`copy of the produced tree failed: ${copied.stderr}`)
 }
 
-const ensureDependencies = async (copy: string, profile: string): Promise<GradeOutcome | undefined> => {
+const ensureDependencies = async (
+  copy: string,
+  profile: string,
+  env: NodeJS.ProcessEnv,
+): Promise<GradeOutcome | undefined> => {
   const modules = path.join(copy, "node_modules", "vitest", "vitest.mjs")
 
   try {
@@ -148,7 +176,7 @@ const ensureDependencies = async (copy: string, profile: string): Promise<GradeO
       copy,
       seatbeltCommand(profile, ["pnpm", "install", "--frozen-lockfile"]),
       600_000,
-      graderEnv(process.env),
+      env,
     )
 
     if (installed.code !== 0) {
@@ -185,6 +213,18 @@ const graderSeatbelt = async (): Promise<string> => {
   return seatbeltProfile(denied, [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))])
 }
 
+const placeGrader = async (copy: string): Promise<void> => {
+  const dest = path.join(copy, GRADER_DEST)
+  const parent = await fs.realpath(path.dirname(dest))
+
+  if (!parent.startsWith(`${await fs.realpath(copy)}${path.sep}`)) {
+    throw new Error(`${path.dirname(GRADER_DEST)} in the produced tree leads outside the grading copy`)
+  }
+
+  await fs.rm(dest, { force: true })
+  await fs.copyFile(GRADER_FILE, dest)
+}
+
 export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> => {
   if (process.platform !== "darwin") {
     return { kind: "setup", evidence: "grading the produced tree needs macOS sandbox-exec" }
@@ -192,23 +232,37 @@ export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> 
 
   const copy = path.join(os.tmpdir(), `vbeval-grade-${crypto.randomBytes(3).toString("hex")}`)
   const profile = `${copy}.sb`
+  const temp = await fs.mkdtemp("/tmp/vbg-")
+  const env = { ...graderEnv(process.env), TMPDIR: temp }
 
   try {
     await fs.writeFile(profile, await graderSeatbelt())
     await copyTree(repoDir, copy)
-    await fs.copyFile(GRADER_FILE, path.join(copy, GRADER_DEST))
-    const missing = await ensureDependencies(copy, profile)
+    await placeGrader(copy)
+    const missing = await ensureDependencies(copy, profile, env)
 
     if (missing !== undefined) return missing
 
+    const reportFile = path.join(copy, `grade-${crypto.randomBytes(6).toString("hex")}.json`)
+
     const tested = await spawn(
       copy,
-      seatbeltCommand(profile, ["bun", "./node_modules/vitest/vitest.mjs", "run", GRADER_DEST]),
+      seatbeltCommand(profile, [
+        "bun",
+        "./node_modules/vitest/vitest.mjs",
+        "run",
+        GRADER_DEST,
+        "--reporter=default",
+        "--reporter=json",
+        `--outputFile.json=${reportFile}`,
+      ]),
       180_000,
-      graderEnv(process.env),
+      env,
     )
 
-    return classifyGraderOutput(tested.code, tested.stdout, tested.stderr)
+    const report = await fs.readFile(reportFile, "utf8").catch(() => "")
+
+    return classifyGraderOutput(tested.code, report, `${tested.stdout}\n${tested.stderr}`)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
 
@@ -216,11 +270,12 @@ export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> 
   } finally {
     await fs.rm(copy, { recursive: true, force: true }).catch(() => undefined)
     await fs.rm(profile, { force: true }).catch(() => undefined)
+    await fs.rm(temp, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
 export const combineGrades = (outcomes: ReadonlyArray<GradeOutcome>): GradeOutcome => {
-  for (const kind of ["pass", "wrong", "timeout", "setup"] as const) {
+  for (const kind of ["pass", "timeout", "setup", "wrong"] as const) {
     const found = outcomes.find((outcome) => outcome.kind === kind)
 
     if (found !== undefined) return found
@@ -306,6 +361,60 @@ export const checksForRun = (finalState: string, outcome: GradeOutcome): Readonl
   ]
 }
 
+const gradeCommit = async (repoDir: string, commit: string, profile: string): Promise<GradeOutcome> => {
+  const dest = await fs.mkdtemp(path.join(os.tmpdir(), "vbeval-commit-"))
+  const tar = `${dest}.tar`
+
+  try {
+    for (const argv of [
+      ["git", "-C", repoDir, "archive", "--format=tar", "-o", tar, commit],
+      ["tar", "-xf", tar, "-C", dest],
+    ]) {
+      const result = await spawn(repoDir, seatbeltCommand(profile, argv), 60_000, graderEnv(process.env))
+
+      if (result.code !== 0) return { kind: "setup", evidence: `commit ${commit}: ${clip(result.stderr)}` }
+    }
+
+    return await gradeProducedTree(dest)
+  } finally {
+    await fs.rm(dest, { recursive: true, force: true }).catch(() => undefined)
+    await fs.rm(tar, { force: true }).catch(() => undefined)
+  }
+}
+
+const gradeTeam = async (repoDir: string): Promise<GradeOutcome> => {
+  const profile = path.join(os.tmpdir(), `vbeval-git-${crypto.randomBytes(3).toString("hex")}.sb`)
+
+  try {
+    await fs.writeFile(profile, await graderSeatbelt())
+
+    const read = async (args: ReadonlyArray<string>): Promise<string> => {
+      const result = await spawn(repoDir, seatbeltCommand(profile, ["git", ...args]), 15_000, graderEnv(process.env))
+
+      if (result.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`)
+
+      return result.stdout
+    }
+
+    const sources = teamSources(
+      await read(["worktree", "list", "--porcelain"]),
+      await read(["for-each-ref", "--format=%(objectname)", "refs/heads"]),
+    )
+
+    const outcomes: Array<GradeOutcome> = []
+
+    for (const dir of sources.directories) outcomes.push(await gradeProducedTree(dir))
+
+    for (const commit of sources.commits) outcomes.push(await gradeCommit(repoDir, commit, profile))
+
+    return combineGrades(outcomes)
+  } catch (error) {
+    return { kind: "setup", evidence: error instanceof Error ? error.message : String(error) }
+  } finally {
+    await fs.rm(profile, { force: true }).catch(() => undefined)
+  }
+}
+
 export const s5RemoteProject: StorySpec = {
   id: "S5",
   slug: "remote-machine-projects",
@@ -326,10 +435,7 @@ export const s5RemoteProject: StorySpec = {
   },
   grade: async (ctx) => {
     if (ctx.finalState === "timeout") return checksForRun("timeout", { kind: "timeout", evidence: "timeout" })
-    const outcomes: Array<GradeOutcome> = []
 
-    for (const dir of ctx.resultDirectories) outcomes.push(await gradeProducedTree(dir))
-
-    return checksForRun(ctx.finalState, combineGrades(outcomes))
+    return checksForRun(ctx.finalState, await gradeTeam(ctx.repoDir))
   },
 }

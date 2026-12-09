@@ -6,21 +6,13 @@ import {
   checksForRun,
   classifyGraderOutput,
   combineGrades,
-  projectRemovedMissing,
   REMOTE_PROJECT_MERGE,
   REMOTE_PROJECT_PROMPT,
   REMOTE_PROJECT_SEED,
 } from "../src/remote-project.ts"
 import { renderHtmlReport, renderMarkdownReport } from "../src/report.ts"
 import { ALL_STORIES, computeExpectedReconciliation, FORBIDDEN_HINT_PATTERNS } from "../src/stories.ts"
-import {
-  membersFrom,
-  parseSessionRows,
-  resultDirectories,
-  reReviewAttempts,
-  storyPassed,
-  worldSettled,
-} from "../src/team.ts"
+import { membersFrom, parseSessionRows, reReviewAttempts, storyPassed, teamSources, worldSettled } from "../src/team.ts"
 import type { SuiteReport } from "../src/types.ts"
 
 describe("@vibest/eval zero-hint real user stories", () => {
@@ -171,7 +163,6 @@ describe("@vibest/eval zero-hint real user stories", () => {
       executionState: "none",
       parentId: null,
       agent: "general",
-      worktree: "/tmp/repo",
     }
 
     assert.strictEqual(worldSettled([entry], "entry"), false)
@@ -192,36 +183,26 @@ describe("@vibest/eval zero-hint real user stories", () => {
       executionState: "not_started",
       parentId: "entry",
       agent: "general",
-      worktree: "/tmp/child",
     }
 
     assert.strictEqual(worldSettled([{ ...entry, executionState: "completed" }, refused], "entry"), true)
   })
 
   it("tells a missing ProjectRemoved from a grader that did not run", () => {
-    const wrong = classifyGraderOutput(
-      1,
-      'AssertionError: expected [ Array(1) ] to deeply equal\n-   "ProjectRemoved prj_000000000011RemoteProject1"',
-      "",
-    )
+    const report = (status: string, ...failureMessages: ReadonlyArray<string>) =>
+      JSON.stringify({ testResults: [{ assertionResults: [{ status, failureMessages }] }] })
 
+    const failed = report("failed", "AssertionError: expected [ Array(1) ] to deeply equal")
+    const wrong = classifyGraderOutput(1, failed, 'AssertionError\n-   "ProjectRemoved prj_000000000011RemoteProject1"')
     assert.strictEqual(wrong.kind, "wrong")
     assert.strictEqual(wrong.intended, true)
-
-    assert.strictEqual(classifyGraderOutput(0, "Test Files  1 passed (1)\nTests  1 passed (1)", "").kind, "pass")
-    assert.strictEqual(classifyGraderOutput(0, "Tests  1 skipped (1)", "").kind, "setup")
-
-    const titled = classifyGraderOutput(
-      1,
-      "FAIL ProjectRemoved follows SessionEnded\nAssertionError: expected 1 to equal 2\n",
-      "",
-    )
-
-    assert.strictEqual(titled.kind, "wrong")
-    assert.strictEqual(titled.intended, undefined)
-    assert.strictEqual(projectRemovedMissing(titled.evidence) || titled.intended === true, false)
-    assert.strictEqual(classifyGraderOutput(1, "Failed to load url ./missing", "").kind, "setup")
-    assert.strictEqual(classifyGraderOutput(1, "Error: Test timed out in 30000ms", "").kind, "timeout")
+    assert.strictEqual(classifyGraderOutput(1, failed, "FAIL ProjectRemoved follows SessionEnded").intended, undefined)
+    assert.strictEqual(classifyGraderOutput(0, report("passed"), "").kind, "pass")
+    assert.strictEqual(classifyGraderOutput(0, report("skipped"), "").kind, "setup")
+    assert.strictEqual(classifyGraderOutput(1, JSON.stringify({ testResults: [] }), "Tests 1 failed").kind, "setup")
+    const slow = report("failed", "Error: Test timed out in 30000ms.")
+    assert.strictEqual(classifyGraderOutput(1, slow, "Tests  1 failed (1)").kind, "timeout")
+    assert.strictEqual(classifyGraderOutput(124, "", "").kind, "timeout")
   })
 
   it("hides the checkout and then allows the built CLI", () => {
@@ -271,21 +252,14 @@ describe("@vibest/eval zero-hint real user stories", () => {
     assert.strictEqual("VIBEST_HOME" in graderEnv({ PATH: "/bin", VIBEST_HOME: "/x" }), false)
   })
 
-  it("grades a child worktree instead of the entry checkout, and a timeout is not a pass", () => {
-    const entryRepo = "/tmp/vbeval/repo"
-    const child = "/tmp/vbeval/vh/worktrees/repo/ab12"
-    assert.deepStrictEqual(
-      resultDirectories(
-        [
-          { id: "entry", worktree: entryRepo },
-          { id: "child", worktree: child },
-        ],
-        "entry",
-        entryRepo,
-      ),
-      [child],
-    )
-    assert.deepStrictEqual(resultDirectories([{ id: "entry", worktree: entryRepo }], "entry", entryRepo), [entryRepo])
+  it("grades branch heads that survive archive, and a timeout is not a pass", () => {
+    const porcelain =
+      "worktree /tmp/repo\nHEAD abc\nbranch refs/heads/main\n\nworktree /tmp/child\nHEAD def\ndetached\n"
+
+    assert.deepStrictEqual(teamSources(porcelain, "abc\nfed\n"), {
+      directories: ["/tmp/repo", "/tmp/child"],
+      commits: ["fed"],
+    })
     assert.strictEqual(storyPassed("timeout", 2, 2), false)
     assert.strictEqual(storyPassed("completed", 2, 2), true)
     const timedOut = checksForRun("timeout", { kind: "pass", evidence: "grader passed" })
@@ -299,6 +273,13 @@ describe("@vibest/eval zero-hint real user stories", () => {
         { kind: "pass", evidence: "ok" },
       ]).kind,
       "pass",
+    )
+    assert.strictEqual(
+      combineGrades([
+        { kind: "wrong", evidence: "untouched seed" },
+        { kind: "timeout", evidence: "slow" },
+      ]).kind,
+      "timeout",
     )
   })
 })

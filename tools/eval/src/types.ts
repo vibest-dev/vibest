@@ -96,7 +96,6 @@ export interface StoryEvalContext {
   readonly httpRequests: ReadonlyArray<HttpRequestCount>
   readonly runVibest: (args: ReadonlyArray<string>) => Promise<CommandResult>
   readonly runShell: (cwd: string, argv: ReadonlyArray<string>, timeoutMs?: number) => Promise<CommandResult>
-  readonly resultDirectories: ReadonlyArray<string>
 }
 
 export interface StorySpec {

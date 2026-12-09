@@ -14,7 +14,6 @@ import {
   membersFrom,
   parseReviewCounts,
   parseSessionRows,
-  resultDirectories,
   reReviewAttempts,
   storyPassed,
   worldSettled,
@@ -33,7 +32,7 @@ const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 const SESSION_SQL =
-  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END || '|' || directory FROM session"
+  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END FROM session"
 
 const REVIEW_SQL =
   "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
@@ -54,12 +53,7 @@ const listedFrom = (parsed: Schema.Json): ReadonlyArray<ListedLive> | undefined 
       continue
     }
 
-    listed.push({
-      id: item.id,
-      status: item.status,
-      executionState: item.executionState,
-      ...(Predicate.isString(item.worktree) && { worktree: item.worktree }),
-    })
+    listed.push({ id: item.id, status: item.status, executionState: item.executionState })
   }
 
   return listed
@@ -552,7 +546,6 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       httpRequests,
       runVibest,
       runShell,
-      resultDirectories: resultDirectories(team, sessionId, repoDir),
     })
 
     const durationMs = Date.now() - startedAtMs
