@@ -61,7 +61,7 @@ const session = (s: WatchSession): VibestSession => ({
   to: (s.to ?? []).map((ref) => ref.id),
 })
 
-const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.state, reason: m.reason ?? "" })
+const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.state, reason: m.why ?? "" })
 
 const same =
   (id: string, where: string) =>
@@ -100,6 +100,7 @@ const apply: Handlers = {
     machines: [...state.machines.filter((m) => m.name !== event.machine.name), machine(event.machine)],
   }),
   MachineRemoved: (state, event) => ({ ...state, machines: state.machines.filter((m) => m.name !== event.name) }),
+  Harness: (state) => state,
 }
 
 const dispatch = <T extends Tag>(state: VibestState, tag: T, event: EventOf[T], now: number): VibestState =>

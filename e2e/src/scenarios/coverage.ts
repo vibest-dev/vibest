@@ -7,6 +7,7 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
+import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { alive, buildVersion, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
@@ -70,7 +71,7 @@ const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/e
 const base = {
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKeys: ["ctrl-c"],
+  interrupt: { keys: ["ctrl-c"] },
   delivery: "typed",
   ready: "runtime",
   promptArgs: ["--"],
@@ -123,11 +124,12 @@ const automation: ReadonlyArray<Check> = [
     id: "AUTO1",
     covers: ["AUTO4", "AUTO7"],
     title:
-      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event ledger, and the CLI pauses, resumes, updates and removes it",
+      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event log, and the CLI pauses, resumes, updates and removes it",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/daemon/ping")
-      expect(ping.capabilities?.automation === true, `daemon ping capabilities: ${JSON.stringify(ping.capabilities)}`)
+      await w.ok(["project", "add"])
+      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
+      expect(ping.capabilities?.automation === true, `server.ping capabilities: ${JSON.stringify(ping.capabilities)}`)
 
       const at = await created(w, ["later", "--at", "in 2 hours", "--code", "return null"])
       const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--tz", "UTC", "--code", "return null"])
@@ -146,8 +148,8 @@ const automation: ReadonlyArray<Check> = [
         `updated code: ${JSON.stringify(await auto(w, at.id))}`,
       )
 
-      const ledger = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
-      expect(ledger === 0, `automation rows in the event ledger: ${ledger}`)
+      const logged = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
+      expect(logged === 0, `automation rows in the event log: ${logged}`)
       expect(runCount(w, cron.id) === 0, "cron row missing before restart")
 
       await w.stopServer()
@@ -179,6 +181,7 @@ const automation: ReadonlyArray<Check> = [
       "a code automation that returns nothing spends no session; a bad return pauses at once; a thrown error pauses after three runs",
     run: async (w) => {
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       const quiet = await created(w, ["quiet", "--every", "1 hour", "--code", "return null"])
       await w.ok(["automation", "run-now", quiet.id])
       const after = await auto(w, quiet.id)
@@ -264,7 +267,15 @@ const automation: ReadonlyArray<Check> = [
         const entryId = (await w.entryOf(m.repo))!
         await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo })
         await until("the entry session is busy", () => held, 60_000)
-        const prompt = await created(w, ["ping", "--every", "1 second", "--prompt", "auto-three", "--session", entryId])
+
+        const prompt = JSON.parse(
+          await w.ok(
+            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--session", entryId],
+            {
+              cwd: m.repo,
+            },
+          ),
+        ) as Auto
 
         const pendingRow = () =>
           row<{ request: string | null }>(
@@ -307,6 +318,7 @@ const automation: ReadonlyArray<Check> = [
       const truncated = path.join(w.root, "event-trunc.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       await w.ok(["mcp", "add", "events", "--", process.execPath, script, pidfile])
       await w.ok(["mcp", "add", "gap", "--", process.execPath, script, truncated, "truncate"])
       const listed = await w.ok(["mcp", "ls", "events", "--events"])
@@ -370,7 +382,7 @@ const codemode: ReadonlyArray<Check> = [
       "mcp exec from the binary confines the script, calls a tool only when the script does, rolls back store on failure, and leaves no wasm asset",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/daemon/ping")
+      const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.codemode === true, `codemode capability: ${JSON.stringify(ping.capabilities)}`)
       const declarations = JSON.stringify(await w.api("/api/codemode/declarations"))
       expect(declarations.includes("function"), `declarations: ${declarations.slice(0, 300)}`)
@@ -426,7 +438,7 @@ const codemode: ReadonlyArray<Check> = [
       expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
       const listedTypes = await w.ok(["mcp", "ls", "--types"])
       expect(listedTypes.includes("harness_list"), `mcp ls --types: ${listedTypes.slice(0, 300)}`)
-      const own = await executed(w, "return (await tools.vibest.harness_list()).length")
+      const own = await executed(w, "return (await tools.vibest.harness_list()).data.length")
       expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
       const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
       expect(
@@ -492,27 +504,22 @@ const harness: ReadonlyArray<Check> = [
       const pathEnv = `${bin}:${w.env().PATH}`
       await w.ok(["server", "start"], { env: { PATH: pathEnv } })
 
-      const listed = await w.json<
-        Array<{ harness: string; available: boolean; error: string | null; version?: string; minVersion?: string }>
-      >(["harness", "ls"], { timeoutMs: 60_000 })
+      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })
 
-      const oldie = listed.find((h) => h.harness === "oldie")
-      const unread = listed.find((h) => h.harness === "unread")
+      const oldie = listed.find((h) => h.id === "oldie")
+      const unread = listed.find((h) => h.id === "unread")
+      const tooOld = whyNot(oldie)
       expect(
-        oldie?.available === false &&
-          oldie.error?.includes("too old") === true &&
-          oldie.error.includes("9.0.0") &&
-          oldie.error.includes("old-harness update") &&
+        oldie?.status.type === "outdated" &&
+          tooOld?.includes("too old") === true &&
+          tooOld.includes("9.0.0") &&
+          tooOld.includes("old-harness update") &&
           oldie.version === "0.1.0" &&
           oldie.minVersion === "9.0.0",
         `oldie: ${JSON.stringify(oldie)}`,
       )
       expect(
-        unread !== undefined &&
-          unread.available === true &&
-          unread.error === null &&
-          unread.version === null &&
-          unread.minVersion === "1.0.0",
+        unread !== undefined && usable(unread) && unread.version === undefined && unread.minVersion === "1.0.0",
         `unread: ${JSON.stringify(unread)}`,
       )
       const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
@@ -541,21 +548,15 @@ const harness: ReadonlyArray<Check> = [
       if (!Bun.which("grok", { PATH: w.env().PATH ?? "" })) throw new Skip("grok is not on PATH")
       await w.ok(["server", "start"])
 
-      const listed = await w.json<Array<{ harness: string; binary: string; available: boolean; error: string | null }>>(
-        ["harness", "ls"],
-        { timeoutMs: 120_000 },
-      )
+      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
-      const grok = listed.find((h) => h.harness === "grok")
-      expect(grok?.binary === "grok" && grok.available === true, `harness ls: ${JSON.stringify(grok)}`)
+      const grok = listed.find((h) => h.id === "grok")
+      expect(grok?.binary === "grok" && usable(grok), `harness ls: ${JSON.stringify(grok)}`)
 
-      const models = await w.json<{ models: Array<{ harness: string; model: string }> }>(
-        ["harness", "models", "grok"],
-        { timeoutMs: 120_000 },
-      )
+      const models = await w.json<Array<HarnessModel>>(["harness", "models", "grok"], { timeoutMs: 120_000 })
 
       expect(
-        models.models.some((m) => m.harness === "grok" && m.model !== ""),
+        models.some((m) => m.id !== ""),
         `grok models: ${JSON.stringify(models).slice(0, 400)}`,
       )
       const rows = await w.api<Array<{ harness?: string }>>("/api/subscription")
@@ -602,11 +603,11 @@ const harness: ReadonlyArray<Check> = [
 const machines: ReadonlyArray<Check> = [
   {
     id: "M15",
-    title: "vibest status and daemon ping report the machine kind from the environment, and it is not stored",
+    title: "vibest status and server.ping report the machine kind from the environment, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
         const status = await w.json<{ server: { machineKind?: string } }>(["status"])
-        const ping = await w.api<{ machineKind?: string }>("/api/daemon/ping")
+        const ping = await w.api<{ machineKind?: string }>("/api/server/ping")
 
         return { status: status.server.machineKind, ping: ping.machineKind }
       }
@@ -670,7 +671,7 @@ export default Plugin.define({
         integration: ${JSON.stringify(bin)},
         ownSessionId: false,
         systemPromptInPrompt: false,
-        interruptKeys: ["ctrl-c"],
+        interrupt: { keys: ["ctrl-c"] },
         delivery: "typed",
         ready: "runtime",
         promptArgs: ["--"],
@@ -820,7 +821,7 @@ const exits: ReadonlyArray<Check> = [
         await until("the subagent is held", () => p.model.held() > 0, 60_000)
 
         const statusOf = async () =>
-          (await w.json<{ sessions: Array<{ id: string; status: string }> }>(["ls"], { cwd: p.repo })).sessions.find(
+          (await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
             (s) => s.id === sub,
           )?.status
 

@@ -38,11 +38,15 @@ const callsFor = (kind: Access): ReadonlyArray<string> =>
 
 export const REMOTE_CALLS: ReadonlySet<string> = new Set(callsFor("remote"))
 
+export const STABLE_CALLS: ReadonlySet<string> = new Set(["server.ping", "server.stop"])
+
 export const FORWARDED_CALLS: ReadonlySet<string> = new Set(
   [...REMOTE_CALLS].filter(
     (method) =>
-      method !== "daemon.ping" &&
+      method !== "server.ping" &&
       method !== "harness.list" &&
+      method !== "harness.get" &&
+      method !== "harness.models" &&
       method !== "agent.list" &&
       method !== "machine.load" &&
       method !== "worktree.list" &&

@@ -22,9 +22,10 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(
       MachineEvent.RemoteSeen,
       (event) =>
-        sql`INSERT INTO remote (id, name, connected_at)
-          VALUES (${event.data.remoteId}, ${event.data.name}, ${event.created})
-          ON CONFLICT (id) DO UPDATE SET name = excluded.name, connected_at = excluded.connected_at`,
+        sql`INSERT INTO remote (id, name, connected_at, calls_me)
+          VALUES (${event.data.remoteId}, ${event.data.name}, ${event.created}, ${event.data.callsMe ?? ""})
+          ON CONFLICT (id) DO UPDATE SET name = excluded.name, connected_at = excluded.connected_at,
+            calls_me = excluded.calls_me`,
     )
     yield* bus.project(
       MachineEvent.OutboxQueued,

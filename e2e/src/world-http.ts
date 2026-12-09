@@ -83,10 +83,20 @@ const firstSseEvent = (socketPath: string, urlPath: string, headers: Readonly<Re
   })
 
 const vibestdProtocol = async (socketPath: string) => {
-  const ping = await unixHttp(socketPath, "GET", "/api/daemon/ping", {})
+  const ping = await unixHttp(socketPath, "GET", "/api/server/ping", {})
   const parsed = JSON.parse(ping.body) as { protocol?: number }
 
   return String(parsed.protocol)
+}
+
+const cliHeadersAt = async (socketPath: string, repo: string) => {
+  const protocol = await vibestdProtocol(socketPath)
+  const base = { "vibest-protocol": protocol, "vibest-caller": "cli" }
+  const located = await unixHttp(socketPath, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`, base)
+
+  const parsed = JSON.parse(located.body) as { projectId: string }
+
+  return located.status === 200 ? { ...base, "vibest-project-id": parsed.projectId } : base
 }
 
 export const vibestd = async (
@@ -97,19 +107,12 @@ export const vibestd = async (
   body?: Schema.Json,
 ) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
-
-  const headers = {
-    "vibest-protocol": protocol,
-    "vibest-caller": "cli",
-    "vibest-repository": repo,
-  }
 
   const reply = await unixHttp(
     socketPath,
     method,
     urlPath,
-    headers,
+    await cliHeadersAt(socketPath, repo),
     body === undefined ? undefined : JSON.stringify(body),
   )
 
@@ -120,13 +123,44 @@ export const vibestd = async (
 
 export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
-
-  const reply = await firstSseEvent(socketPath, "/api/watch", {
-    "vibest-protocol": protocol,
-    "vibest-caller": "cli",
-    "vibest-repository": repo,
-  })
+  const reply = await firstSseEvent(socketPath, "/api/watch", await cliHeadersAt(socketPath, repo))
 
   return reply.data
+}
+
+export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, repo: string) => {
+  const socketPath = path.join(w.vibestHome, "vibest.sock")
+  const headers = await cliHeadersAt(socketPath, repo)
+
+  const events: Array<{
+    readonly _tag: string
+    readonly machine?: string
+    readonly harness?: { readonly id: string }
+  }> = []
+
+  const req = http.request(
+    {
+      socketPath,
+      method: "GET",
+      path: "/api/watch",
+      headers,
+    },
+    (res) => {
+      let buf = ""
+      res.on("data", (chunk: Buffer) => {
+        buf += chunk.toString("utf8")
+        const lines = buf.split("\n")
+        buf = lines.pop() ?? ""
+
+        for (const line of lines)
+          if (line.startsWith("data:") && line.slice(5).trim() !== "")
+            events.push(JSON.parse(line.slice(5)) as (typeof events)[number])
+      })
+    },
+  )
+
+  req.on("error", () => undefined)
+  req.end()
+
+  return { events, close: () => req.destroy() }
 }

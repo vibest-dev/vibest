@@ -93,18 +93,24 @@ export const claudeEntry = async (
   const session = `${w.herdrSession}-${name}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
   const repo = await project(w, name)
-  const env = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
+  const realRepo = await fs.realpath(repo)
+  const piAgentDir = await piDir(w, `pi-${name}`, model.url)
+  const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
   await w.stopServer()
   const vibestd = await w.run(repo, [install?.wrapper ?? binary, "server", "start"], { env: install?.env ?? {} })
   expect(vibestd.code === 0, `vibest server start exited ${vibestd.code}: ${vibestd.stderr}${vibestd.stdout}`)
-  await w.startEntry({
+
+  const entryInput = {
     harness: "claude",
     session,
     cwd: repo,
     env: flags,
+    processEnv: { ...install?.env, ...flags, PI_CODING_AGENT_DIR: piAgentDir },
     timeoutMs: 120_000,
-    ...(install !== undefined && { bin: install.wrapper, processEnv: install.env }),
-  })
+    ...(install !== undefined && { bin: install.wrapper }),
+  }
+
+  await w.startEntry(entryInput)
   const entryId = await entryIdInLs(w, repo, 60_000)
   const projectId = row<{ p: number }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entryId)!.p
 
@@ -125,9 +131,9 @@ export const claudeEntry = async (
 
   await answerFolderTrust(screen, (key) => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: [key] }))
   await until("the entry session's first poll", () => conversation() !== null, 120_000).catch(async (e: Error) => {
-    const peek = await w.vibest(["peek", entryId, "--lines", "40"], { cwd: repo })
+    const read = await w.vibest(["read", entryId, "--lines", "40"], { cwd: repo })
     const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
-    throw new Error(`${e.message}; its screen:\n${peek.stdout}${peek.stderr}\nvibestd.log:\n${log.slice(-3000)}`)
+    throw new Error(`${e.message}; its screen:\n${read.stdout}${read.stderr}\nvibestd.log:\n${log.slice(-3000)}`)
   })
 
   const delivered = (from: string) =>
@@ -143,7 +149,10 @@ export const claudeEntry = async (
     await until(
       `the ${marker} line and its context in the entry session's conversation`,
       async () => {
-        entries = await transcript(w, repo, config)
+        entries = [
+          ...(await transcript(w, repo, config)),
+          ...(realRepo === repo ? [] : await transcript(w, realRepo, config)),
+        ]
         const lineShown = entries.some((e) => e.type === "user" && e.text.includes(line))
 
         const fullTextAttachedByPromptSubmitHook = entries.some(
@@ -179,13 +188,8 @@ export const claudeEntry = async (
   const typeText = (text: string) => herdr(socket, "pane.send_text", { pane_id: pane(), text })
   const typeIn = (text: string) => typeAndEnter(screen, { text: typeText, enter }, text)
 
-  const typeInShell = async (text: string) => {
-    await typeText(text)
-    await enter()
-  }
-
   const processInfo = async () => {
-    const r = await herdr(socket, "pane.process_info", { pane_id: pane() })
+    const r = await herdr(socket, "pane.process_info", { pane_id: pane() }).catch((): Schema.JsonObject => ({}))
 
     return (r.process_info ?? {}) as {
       shell_pid?: number
@@ -214,7 +218,7 @@ export const claudeEntry = async (
     start,
     result,
     typeIn,
-    typeInShell,
+    reopen: () => w.startEntry(entryInput),
     enter,
     claudePid,
     shellPid,
@@ -300,8 +304,8 @@ const heldSubagent = async (w: World) => {
       expect(exited() === null, `the subagent was recorded as exited at ${exited()}; vibestd.log:\n${await log()}`)
     }
 
-    const peek = await w.vibest(["peek", sub], { cwd: repo })
-    expect(peek.code === 0, `vibest peek ${sub} exited ${peek.code}: ${peek.stderr}${peek.stdout}`)
+    const read = await w.vibest(["read", sub], { cwd: repo })
+    expect(read.code === 0, `vibest read ${sub} exited ${read.code}: ${read.stderr}${read.stdout}`)
     model.release()
     await until("the held execution's reply", async () => (await replyOf(w, sub, repo)).includes("done-held"), 60_000)
   } finally {
@@ -315,7 +319,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S15",
     covers: ["S11", "D7"],
     title:
-      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM) and `vibest` resumes it in the same pane",
+      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM), its pane closes and `vibest` in a new terminal resumes it",
     run: async (w) => {
       needs("pi", "herdr", "claude", "curl")
       const model = delegatingModel("pi")
@@ -370,18 +374,15 @@ const checks: ReadonlyArray<Check> = [
         const pid = await c.claudePid()
         expect(pid !== undefined, "no claude process in the entry session's pane")
         process.kill(pid!, "SIGTERM")
+        await until("the entry session's Claude exited", () => !alive(pid!), 30_000)
         await until(
-          "the entry session's Claude exited",
-          async () => (await c!.claudePid()) === undefined,
+          "the entry session's pane closed with its harness",
+          async () => (await c!.shellPid()) === undefined,
           30_000,
-        ).catch(async (e: Error) => {
-          throw new Error(
-            `${e.message}; pid ${pid} alive ${alive(pid!)}, now ${await c!.claudePid()}; its screen:\n${await c!.screen()}`,
-          )
-        })
-        await c.typeInShell([binary, "--harness", "claude"].join(" "))
+        )
+        await c.reopen()
         await until(
-          "Claude again in the entry session's pane",
+          "Claude again in the entry session's new pane",
           async () => (await c!.claudePid()) !== undefined,
           60_000,
         )
@@ -526,7 +527,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const entryRows = async () =>
-          (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).filter(
+          (await w.json<{ data: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.data)).filter(
             (e) => e.agent === "coordinator",
           )
 
@@ -661,13 +662,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S18",
     title:
-      "a Pi subagent whose first execution is still held already has its terminal: vibest peek reads it, no exit is recorded, and its result arrives",
+      "a Pi subagent whose first execution is still held already has its terminal: vibest read shows it, no exit is recorded, and its result arrives",
     run: (w) => heldSubagent(w),
   },
   {
     id: "S20",
     title:
-      "ids: vibest run answers a session id, result takes it and peek a unique prefix (peek prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
+      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -693,14 +694,14 @@ const checks: ReadonlyArray<Check> = [
 
         expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(sub), `run answered ${sub}`)
         await until("the answer by its id", async () => (await replyOf(w, sub, repo)).includes("done-ids"), 60_000)
-        const peek = await w.vibest(["peek", sub.slice(0, 20)], { cwd: repo })
+        const read = await w.vibest(["read", sub.slice(0, 20)], { cwd: repo })
         expect(
-          peek.code === 0 && peek.stdout.includes("done-ids"),
-          `vibest peek ${sub.slice(0, 20)} exited ${peek.code}: ${peek.stderr}${peek.stdout}`,
+          read.code === 0 && read.stdout.includes("done-ids"),
+          `vibest read ${sub.slice(0, 20)} exited ${read.code}: ${read.stderr}${read.stdout}`,
         )
-        const few = await w.ok(["peek", sub, "--lines", "3"], { cwd: repo })
+        const few = await w.ok(["read", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
-        const unknown = await w.vibest(["peek", "nope0000"], { cwd: repo })
+        const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
         expect(unknown.code !== 0 && /NoSuchSession/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
         const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)

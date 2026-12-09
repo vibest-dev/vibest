@@ -183,8 +183,8 @@ describe.concurrent("vibest archive: process proof", () => {
       yield* settled
       assert.deepInclude(
         yield* a.sessions.archive(a.id),
-        { processes: "exited", pane: "closed", worktree: "gone" },
-        "closed by hand: the pane is already gone, so archive finds it closed",
+        { processes: "exited", pane: "none", worktree: "gone" },
+        "closed by hand: its harness exited with it, so archive has no terminal left to close",
       )
       assert.strictEqual(yield* reportedExecutionEndEvent(a.id), `result of ${a.id}`)
       assert.isFalse(yield* fs.exists(a.rules))
@@ -350,10 +350,7 @@ describe.concurrent("vibest archive: process proof", () => {
       const { id, pane, sessions, sessionStore, herdr } = yield* workingSession
       const out = (yield* removeAdvancingClock(sessions, id))!
       assert.deepInclude(out, { processes: "exited", pane: "closed" })
-      assert.include(
-        out.reasons.join("\n"),
-        "it did not stop within 10s of the interrupt keys; its terminal closed anyway",
-      )
+      assert.include(out.reasons.join("\n"), "it did not stop within 10s of the interrupt; its terminal closed anyway")
       assert.isFalse(HashMap.has(yield* herdr.panes, pane))
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(id))!))
     }),

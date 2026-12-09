@@ -4,9 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
+# The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
+# Agent-tier checks (a real model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
+
+# The e2e jobs build and check this commit under a release-shaped version (the development version with -dev made
+# -beta.999, newer than any published beta of that line), set as release.yml sets the release version, so what differs
+# between a development and a release build fails here and not first in a release.
+env:
+  VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,7 +29,7 @@ jobs:
     # suite. The host binary is an ELF.
     # This job does not execute the macOS binary or an installed linux package.
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -27,26 +38,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.13.0
           cache: pnpm
-      # Turborepo's local cache, carried between runs (a run saves under its commit, restores the newest earlier one).
-      - uses: actions/cache@v6
+      # Turborepo's local cache, carried between runs (a run saves under its commit, restores the newest earlier one). Each job
+      # has its own key prefix: a key is saved once, so a job sharing check's key and ending first would keep check's
+      # typecheck and test results out of it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
-      - uses: oven-sh/setup-bun@v2
+          key: turbo-check-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-check-${{ runner.os }}-
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: go/go.sum
 
       - name: Confirm Linux x86_64
         run: |
@@ -59,25 +74,221 @@ jobs:
       - run: bun packages/protocol/script/compat.ts
       - run: pnpm run format:check
       - run: pnpm run test
-      # pnpm e2e needs a local herdr and the real CLIs, so it runs locally (pnpm e2e, pnpm verify), not here.
+      - run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
 
-  rust:
+  e2e-build:
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup
+      - name: A release-shaped version
+        id: version
+        run: echo "version=$(node -p "require('./packages/cli/package.json').version.replace(/-dev$/, '-beta.999')")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/set-version
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --workspace
+          version: ${{ steps.version.outputs.version }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo/cache
+          key: turbo-e2e-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-build-${{ runner.os }}-
+      - run: pnpm run build
+      - name: The gate checks the Linux e2e jobs leave out
+        run: |
+          {
+            echo "### Gate checks the Linux e2e jobs leave out (.github/e2e-elsewhere)"
+            awk '!/^#/ && NF { id = $1; kind = $3; $1 = $2 = $3 = ""; sub(/^ +/, "")
+              print "- " id ": " (kind == "rex" ? "run by e2e · rex in this run" : kind == "deferred" ? "NOT RUN by a gate; e2e · deferred runs it without gating where the runner can" : "NOT RUN in this run") ". " $0 }' .github/e2e-elsewhere
+          } >> "$GITHUB_STEP_SUMMARY"
+      - run: pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --archives dist/github
+      - run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          mv packages/cli/dist/npm "$RUNNER_TEMP/release/npm"
+          mv packages/cli/dist/github "$RUNNER_TEMP/release/github"
+      - run: tar -cf cli-build.tar packages/cli/dist -C "$RUNNER_TEMP" release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cli-build
+          path: cli-build.tar
+          retention-days: 1
+
+  # pnpm verify's curl leg, as release.yml's: the curl install of e2e-build's archive, with real herdr, herdr-core and
+  # harnesses and only the model faked, one job per suite of areas (the suites of release.yml, e2e/test/suites.test.ts),
+  # one check at a time as there. --strict fails a skip: every gate check runs, except those .github/e2e-elsewhere names.
+  e2e:
+    name: e2e · ${{ matrix.suite.name }}
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - { name: sessions, areas: start entry sessions }
+          - { name: delivery-inbox, areas: delivery inbox }
+          - { name: exits-hc, areas: exits hc rex terminal-status }
+          - { name: machines, areas: machines }
+          - { name: agents-plugins, areas: agents plugins }
+          - { name: providers, areas: providers codemode automation }
+          - { name: secrets, areas: auth secrets }
+          - { name: harnesses, areas: harness integration routing agy opencode }
+          - { name: update-restart, areas: update restart }
+          - { name: server-project, areas: server project }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
+      - uses: ./.github/actions/e2e-tools
+      - run: >-
+          pnpm run verify --stage e2e
+          --elsewhere "$(awk '!/^#/ && $2 == "all" { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
+          --leg curl --jobs 1
+          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
+          ${{ matrix.suite.areas }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-${{ matrix.suite.name }}
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+            /tmp/vbe-*/b/home/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # pnpm verify's npm leg, as release.yml's: the install and launch checks (NPM_CHECKS in tools/verify/src/verify.ts) on
+  # the npm install of e2e-build's tarballs.
+  e2e-npm:
+    name: e2e · npm
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
+      - uses: ./.github/actions/e2e-tools
+      - run: >-
+          pnpm run verify --stage e2e --leg npm --jobs 1
+          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-npm
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The deferred checks of .github/e2e-elsewhere (known defects no gate runs), run without gating, so that one that passes
+  # again is seen: the job summary says pass or fail for each, and a pass is a warning that its line may be stale.
+  e2e-deferred:
+    name: e2e · deferred (not gating)
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
+      - uses: ./.github/actions/e2e-tools
+      - run: |
+          ids=$(awk '!/^#/ && $3 == "deferred" { print $1 }' .github/e2e-elsewhere)
+          echo "### Deferred checks, run without gating" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$ids" ]; then echo "- none" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          pnpm e2e --jobs 1 $ids > "$RUNNER_TEMP/deferred.log" 2>&1 || true
+          cat "$RUNNER_TEMP/deferred.log"
+          for id in $ids; do
+            if grep -q "^PASS [a-z-]*: $id " "$RUNNER_TEMP/deferred.log"; then
+              echo "::warning::$id passes: its line in .github/e2e-elsewhere may be stale"
+              echo "- $id passes: its line in .github/e2e-elsewhere may be stale" >> "$GITHUB_STEP_SUMMARY"
+            elif grep -q "^SKIP [a-z-]*: $id " "$RUNNER_TEMP/deferred.log"; then
+              echo "- $id not run here (skipped on this runner)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- $id still fails" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-deferred
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The checks that need Rex, a macOS app.
+  e2e-macos:
+    name: e2e · rex
+    if: >-
+      github.event_name != 'pull_request' ||
+      (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
+      )
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: A release-shaped version
+        id: version
+        run: echo "version=$(node -p "require('./packages/cli/package.json').version.replace(/-dev$/, '-beta.999')")" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ steps.version.outputs.version }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .turbo/cache
+          key: turbo-e2e-macos-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-macos-${{ runner.os }}-
+      - uses: ./.github/actions/e2e-tools
+      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-rex
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7

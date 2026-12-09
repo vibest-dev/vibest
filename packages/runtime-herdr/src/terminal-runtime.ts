@@ -474,7 +474,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         : Effect.fail(
             new RuntimeApi.RuntimeError({
               code: "not_found",
-              message: `terminal ${formatHerdrTerminal(terminal)} (${method}) is a pane on ${terminal.machine}; vibest peek and send reach it through vibest`,
+              message: `terminal ${formatHerdrTerminal(terminal)} (${method}) is a pane on ${terminal.machine}; vibest read and send reach it through vibest`,
             }),
           )
 

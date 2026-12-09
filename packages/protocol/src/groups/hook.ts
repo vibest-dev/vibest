@@ -17,6 +17,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
   })
     .middleware(AgentMiddleware)
     .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
     .pipe(described("Report harness session ready", "session")),
   HttpApiEndpoint.post("hook.prompt", "/api/hook/:harness/prompt", {
     params: Schema.Struct({ harness: Schema.String }),
@@ -25,6 +26,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     error: [Forbidden, HarnessUnavailable],
   })
     .middleware(AdmissionMiddleware)
+    .middleware(ProtocolMiddleware)
     .pipe(described("Report harness prompt hook", "session")),
   HttpApiEndpoint.post("hook.executionEnd", "/api/hook/:harness/execution-end", {
     params: Schema.Struct({ harness: Schema.String }),
@@ -42,9 +44,10 @@ const endpoints = HttpApiGroup.make("server.hook").add(
   })
     .middleware(AgentMiddleware)
     .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
     .pipe(described("Check harness tool call guard", "session")),
 )
 
 export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const HookGroup = endpoints.middleware(ProtocolMiddleware).annotateMerge(OpenApi.annotations({ title: "hook" }))
+export const HookGroup = endpoints.annotateMerge(OpenApi.annotations({ title: "hook" }))

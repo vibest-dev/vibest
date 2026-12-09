@@ -1,7 +1,3 @@
-import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
 import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -13,12 +9,13 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
-import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { MACHINE_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
-import { REMOTE_LINE, RETRY_FIRST, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/machines"
-import { newSessionId, runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import { RETRY_FIRST } from "@vibest/server/machine/machines"
+import { controlPath, nameProblem, REMOTE_LINE, sshArgv, targetProblem, wantsLogin } from "@vibest/server/machine/ssh"
+import { runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
   COMMIT,
@@ -46,9 +43,12 @@ const stack = (net: Net) =>
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
-    return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
+    const on = <A, E>(machine: string, effect: Effect.Effect<A, E>) =>
+      withHeaders(effect, { ...cliHeaders(), [MACHINE_HEADER]: machine })
+
+    return { context, run, layout, raw, cli, on, id: (yield* run(Identity.Service)).id }
   })
 
 const pipeToSocket = (path: string) =>
@@ -74,7 +74,7 @@ describe("the remote caller", () => {
       const remote = randomId()
       const as = <A, E, R>(effect: Effect.Effect<A, E, R>) => withHeaders(effect, remoteHeaders(remote))
       assert.strictEqual(
-        failureTag(yield* Effect.exit(as(client["server.session"]["session.list"]({ query: {} })))),
+        failureTag(yield* Effect.exit(as(client["server.session"]["session.list"]({ headers: {}, query: {} })))),
         "InvalidCaller",
         "no Hello yet",
       )
@@ -91,12 +91,17 @@ describe("the remote caller", () => {
       const refused: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
         client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
+          headers: {},
           payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
         }),
-        client["server.server"]["daemon.stop"]({ payload: { instance: "x" } }),
       ]
 
       for (const call of refused) assert.strictEqual(failureTag(yield* Effect.exit(as(call))), "InvalidCaller")
+      assert.strictEqual(
+        failureTag(yield* Effect.exit(as(client["server.server"]["server.stop"]({ payload: { instance: "x" } })))),
+        "Forbidden",
+        "server.stop is stable and refuses every caller but the user's CLI itself",
+      )
 
       const other = yield* Effect.exit(
         withHeaders(
@@ -136,55 +141,22 @@ describe("the remote caller", () => {
 })
 
 describe("machine add, ls and rm", () => {
-  it("ssh argv: options, the port as -p, the line last; bad names and targets are refused", () => {
-    const options = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
-    assert.deepStrictEqual(sshArgv("root@h"), [...options, "root@h", REMOTE_LINE])
-    assert.deepStrictEqual(sshArgv("root@h:2222"), [...options, "-p", "2222", "root@h", REMOTE_LINE])
-    assert.deepStrictEqual(sshArgv("racknerd"), [...options, "racknerd", REMOTE_LINE])
+  it("ssh argv: the shared login, options, the port as -p, the line last; bad names and targets are refused", () => {
+    const options = ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
+    const shared = ["ssh", "-S", "/c", "-o", "ControlMaster=no", ...options]
+    assert.deepStrictEqual(sshArgv("root@h", "/c"), [...shared, "root@h", REMOTE_LINE])
+    assert.deepStrictEqual(sshArgv("root@h:2222", "/c"), [...shared, "-p", "2222", "root@h", REMOTE_LINE])
+    assert.deepStrictEqual(sshArgv("racknerd", "/c"), [...shared, "racknerd", REMOTE_LINE])
+    assert.strictEqual(controlPath("/home/.vibest", "root@h:2222"), "/home/.vibest/ssh-635ef4b2315d")
+    assert.isTrue(wantsLogin("root@h: Permission denied (publickey,password)."))
+    assert.isTrue(wantsLogin("Received disconnect from h: Too many authentication failures"))
+    assert.isFalse(wantsLogin("ssh: connect to host h port 22: Connection refused"))
 
     for (const target of ["root:secret@h", "root@h x", "-oProxyCommand=x", "a\nb", ""])
       assert.isString(targetProblem(target), target)
     assert.isUndefined(targetProblem("root@100.88.65.47"))
     assert.isString(nameProblem("a/b"))
     assert.isUndefined(nameProblem("rack-nerd_1.b"))
-  })
-
-  it("remote line: runs vibest from ~/.local/bin with the login shell PATH, and keeps the login banner off stdout", () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-remote-line-"))
-
-    const write = (file: string, text: string) => {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, text, { mode: 0o755 })
-    }
-
-    write(path.join(home, ".local", "bin", "vibest"), '#!/bin/sh\nprintf "%s|%s" "$1" "$PATH"\n')
-    const loginShell = path.join(home, "login-shell")
-
-    write(loginShell, '#!/bin/sh\necho "welcome banner"\necho "banner on stderr" >&2\nPATH=/login/bin:$PATH exec env\n')
-
-    const line = (shell: string) =>
-      childProcess.spawnSync("sh", ["-c", REMOTE_LINE], {
-        env: { HOME: home, SHELL: shell, PATH: "/usr/bin:/bin" },
-        encoding: "utf8",
-      })
-
-    try {
-      const login = line(loginShell)
-      assert.strictEqual(login.status, 0, login.stderr)
-      assert.strictEqual(login.stdout, `connect|${home}/.local/bin:/login/bin:/usr/bin:/bin:/usr/bin:/bin`)
-
-      const noLogin = line(path.join(home, "missing-shell"))
-      assert.strictEqual(noLogin.status, 0, noLogin.stderr)
-      assert.strictEqual(noLogin.stdout, `connect|${home}/.local/bin:/usr/bin:/bin`)
-
-      fs.rmSync(path.join(home, ".local"), { recursive: true })
-      const missing = line(loginShell)
-      assert.strictEqual(missing.status, 127)
-      assert.strictEqual(missing.stdout, "")
-      assert.include(missing.stderr, "vibest is not installed here")
-    } finally {
-      fs.rmSync(home, { recursive: true, force: true })
-    }
   })
 
   it.effect(
@@ -231,18 +203,16 @@ describe("machine add, ls and rm", () => {
       const b = yield* stack(net)
       net.route("b-host", b.layout.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      const there = yield* b.cli(b.raw["server.harness"]["harness.list"]({ query: {} }))
-      assert.deepStrictEqual(yield* a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } })), there)
+      const there = yield* b.cli(b.raw["server.harness"]["harness.list"]())
+      assert.deepStrictEqual(yield* a.on("mb", a.raw["server.harness"]["harness.list"]()), there)
 
       const second = yield* Effect.flip(
-        withHeaders(b.raw["server.harness"]["harness.list"]({ query: { machine: "mc" } }), remoteHeaders(a.id)),
+        withHeaders(b.raw["server.harness"]["harness.list"](), { ...remoteHeaders(a.id), [MACHINE_HEADER]: "mc" }),
       )
 
       assert.strictEqual(second._tag, "Forbidden")
 
-      const unknown = yield* Effect.flip(
-        a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "nosuch" } })),
-      )
+      const unknown = yield* Effect.flip(a.on("nosuch", a.raw["server.harness"]["harness.list"]()))
 
       assert.strictEqual(unknown._tag, "UnknownMachine")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -326,7 +296,7 @@ describe("machine add, ls and rm", () => {
         (r) => r[0]?.state === "unreachable",
       ))[0]!
 
-      assert.match(down.reason ?? "", /closed|refused/)
+      assert.match(down.why ?? "", /closed|refused/)
       net.route("b-host", b.layout.socket)
 
       const back = (yield* untilVirtual(
@@ -339,72 +309,242 @@ describe("machine add, ls and rm", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a cut connection is retried on the ladder: 0.5 s, then twice as long each time", () =>
+  it.effect("output printed before the handshake is named, leaves the machine unreachable, and is retried", () =>
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* stack(net)
       const b = yield* stack(net)
       net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
-      net.fail("b-host", 255, refused(0))
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "unreachable")
-      let wait = Duration.toMillis(RETRY_FIRST)
+      net.banner("b-host", "nvm: node 22 is now in use\n")
 
-      for (let attempt = 1; attempt <= 5; attempt++) {
-        const dials = net.argv.length
-        net.fail("b-host", 255, refused(attempt))
-        yield* TestClock.adjust(wait - 1)
-        yield* yieldToIo
-        assert.strictEqual(net.argv.length, dials, `no dial before ${wait} ms`)
-        yield* TestClock.adjust(1)
-        yield* until(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
-          (r) => r[0]?.reason?.includes(refused(attempt)) === true,
-        )
-        assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
-        wait *= 2
-      }
+      const refused = yield* Effect.flip(
+        a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } })),
+      )
+
+      assert.include(refused.message, 'printed "nvm: node 22 is now in use\\n" before the vibest handshake')
+      assert.include(refused.message, "shell startup files")
+      assert.notInclude(refused.message, "older vibest")
+
+      net.banner("b-host", undefined)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+      net.banner("b-host", "Welcome\n")
+      yield* net.cutAll("b-host")
+
+      const down = (yield* untilVirtual(
+        a.cli(a.raw["server.machine"]["machine.list"]({})),
+        (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("Welcome"),
+      ))[0]!
+
+      assert.include(down.why ?? "", "shell startup files")
+      net.banner("b-host", undefined)
+
+      yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("another vibestd behind the target is different: no retry until removed and added again", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      const c = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      net.route("b-host", c.layout.socket)
-      yield* net.cutAll("b-host")
+  it.effect(
+    "a cut connection is dialed again at once, then retried on herdr-core's ladder: 250 ms doubling to 30 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
+        net.fail("b-host", 255, refused(0))
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "unreachable")
+        let wait = Duration.toMillis(RETRY_FIRST)
 
-      const different = (yield* untilVirtual(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "different",
-      ))[0]!
+        for (let attempt = 1; attempt <= 9; attempt++) {
+          const dials = net.argv.length
+          net.fail("b-host", 255, refused(attempt))
+          yield* TestClock.adjust(wait - 1)
+          yield* yieldToIo
+          assert.strictEqual(net.argv.length, dials, `no dial before ${wait} ms`)
+          yield* TestClock.adjust(1)
+          yield* until(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (r) => r[0]?.why?.includes(refused(attempt)) === true,
+          )
+          assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
+          wait = Math.min(wait * 2, 30_000)
+        }
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
 
-      assert.include(different.reason ?? "", `mb now answers as a different vibestd (${c.id.slice(0, 8)})`)
-      assert.strictEqual(different.id, b.id)
-      const dials = net.argv.length
-      yield* TestClock.adjust("10 minutes")
-      yield* yieldToIo
-      assert.strictEqual(net.argv.length, dials, "no retry")
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+  it.effect(
+    "ssh refusing the key is needs_login, retried after 2, 5 and then every 10 minutes; machine.connect dials at once",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        net.fail("b-host", 255, "user@b-host: Permission denied (publickey,password).")
+        yield* net.cutAll("b-host")
 
-      const readded = yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
-      )
+        const [login] = yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "needs_login",
+        )
 
-      assert.strictEqual(readded.id, c.id)
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "connected" && r[0].id === c.id,
-      )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(login!.why, "b-host wants a login typed by a person (a password or a code)")
+
+        for (const minutes of [2, 5, 10, 10]) {
+          const dials = net.argv.length
+          yield* TestClock.adjust(`${minutes * 60 - 1} seconds`)
+          yield* yieldToIo
+          assert.strictEqual(net.argv.length, dials, `no dial before ${minutes} minutes`)
+          yield* TestClock.adjust("1 second")
+          yield* until(
+            Effect.sync(() => net.argv.length),
+            (n) => n === dials + 1,
+          )
+        }
+
+        const failed = yield* Effect.flip(a.on("mb", a.raw["server.harness"]["harness.list"]()))
+
+        assert.include(String(failed), "mb needs a login typed by a person; in a terminal: vibest machine login mb")
+        net.route("b-host", b.layout.socket)
+        const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { name: "mb" } }))
+        assert.strictEqual(now.state, "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "add answers its failure typed by the state the machine would have: needs_login, needs_update (vibest missing), unreachable; a saved machine whose vibest is gone needs an update",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+
+        const add = (target: string) =>
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target } })))
+
+        net.fail("login-host", 255, "u@login-host: Permission denied (publickey).")
+        net.fail("bare-host", 127, "vibest is not installed here")
+        net.fail("down-host", 255, "ssh: connect to host down-host port 22: Connection refused")
+        const login = yield* add("login-host")
+        const missing = yield* add("bare-host")
+        const down = yield* add("down-host")
+        assert.deepStrictEqual(
+          [login, missing, down].map((e) => [e._tag, "state" in e ? e.state : undefined]),
+          [
+            ["MachineUnavailable", "needs_login"],
+            ["MachineIncompatible", undefined],
+            ["MachineUnavailable", "unreachable"],
+          ],
+        )
+        assert.include(
+          missing.message,
+          "vibest is not installed on mb; vibest machine add --install installs this version there",
+        )
+
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        net.fail("b-host", 127, "vibest is not installed here")
+        yield* net.cutAll("b-host")
+
+        const [gone] = yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "needs_update",
+        )
+
+        assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest machine update mb")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "a call while the line is being dialed waits for it up to 30 s, then fails as still connecting; a load reading only 3 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const harnesses = a.on("mb", a.raw["server.harness"]["harness.list"]())
+
+        let release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const waiting = yield* Effect.forkChild(harnesses)
+        yield* TestClock.adjust("10 seconds")
+        yield* yieldToIo
+        assert.isUndefined(waiting.pollUnsafe(), "the call waits while mb is dialed")
+        yield* release
+        assert.isArray((yield* Fiber.join(waiting)).data, "the call goes through once mb connected")
+
+        release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const late = yield* Effect.forkChild(Effect.flip(harnesses))
+
+        const load = yield* Effect.forkChild(
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.load"]({ query: { machine: "mb" } }))),
+        )
+
+        yield* yieldToIo
+        yield* TestClock.adjust("3 seconds")
+        assert.include(
+          String(yield* Fiber.join(load)),
+          "mb did not answer in 3 s",
+          "machine ls waits 3 s, not the dial",
+        )
+        yield* TestClock.adjust("26 seconds")
+        yield* yieldToIo
+        assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
+        yield* TestClock.adjust("1 second")
+        assert.include(String(yield* Fiber.join(late)), "still connecting to mb; try again in a moment")
+        yield* release
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "another vibestd behind the target is unreachable saying so, and A keeps retrying until removed and added again",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        const c = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        net.route("b-host", c.layout.socket)
+        yield* net.cutAll("b-host")
+
+        const different = (yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("a different vibestd"),
+        ))[0]!
+
+        assert.strictEqual(different.why, `a different vibestd answers there (${c.id.slice(0, 8)})`)
+        assert.strictEqual(different.id, b.id)
+        const dials = net.argv.length
+        yield* TestClock.adjust("10 minutes")
+        yield* yieldToIo
+        assert.isAbove(net.argv.length, dials, "retried")
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+
+        const readded = yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
+        )
+
+        assert.strictEqual(readded.id, c.id)
+        yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "connected" && r[0].id === c.id,
+        )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
 
@@ -421,47 +561,52 @@ const finish = (
 ) => db.inbox.insertInbox({ sessionId: session, message })
 
 describe("another machine's vibestd runs agents here", () => {
-  it.effect("remote.sessionSync for an agent id machine B does not know is refused before any session is made", () =>
+  it.effect("remote.run for an agent id machine B does not know is refused before any session is made", () =>
     Effect.gen(function* () {
       const b = yield* repoStack(undefined, { sessions: (sessions) => sessions })
       const call = yield* b.as(randomId(), "aproj")
 
-      const refused = yield* call(
-        b.raw["server.remote"]["remote.sessionSync"]({
-          payload: {
-            session: newSessionId(),
-            agent: "reviewer",
-            name: "x",
-            start: { repository: REMOTE, commit: COMMIT },
-            prompt: "x",
-          },
-        }),
+      const refused = yield* Effect.flip(
+        call(
+          b.raw["server.remote"]["remote.run"]({
+            payload: {
+              agent: "reviewer",
+              name: "x",
+              start: { repository: REMOTE, commit: COMMIT },
+              prompt: "x",
+              request: randomId(),
+            },
+          }),
+        ),
       )
 
-      assert.include(refused.refused, "reviewer")
-      assert.deepStrictEqual((yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions, [])
+      assert.include(refused.message, "reviewer")
+      assert.deepStrictEqual(
+        (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data,
+        [],
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "remote.sessionSync makes a replica under A's id with no parent; the same id again finds it; no project or commit is refused clearly",
+    "remote.run makes a session under B's id with no parent; the same request again finds it; no project or commit is refused clearly",
     () =>
       Effect.gen(function* () {
         const b = yield* peerB
         const a = randomId()
         const call = yield* b.as(a, "aproj")
-        const ran = yield* b.sync(call)
-        assert.isUndefined(ran.refused)
+        const request = randomId()
+        const ran = yield* b.start(call, request)
         assert.strictEqual(b.runs[0]!.root, b.directory)
         assert.strictEqual(b.runs[0]!.commit, COMMIT)
         assert.strictEqual(b.runs[0]!.projectId, b.project)
         assert.deepStrictEqual(
-          (yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
-          [ran.session],
+          (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
+          [ran.id],
         )
         assert.deepStrictEqual(
-          yield* (yield* b.as(a, "other"))(b.raw["server.session"]["session.list"]({ query: {} })),
-          { sessions: [], machines: [] },
+          yield* (yield* b.as(a, "other"))(b.raw["server.session"]["session.list"]({ headers: {}, query: {} })),
+          { data: [], cursor: {}, machines: [] },
           "another project of A sees none",
         )
 
@@ -472,61 +617,71 @@ describe("another machine's vibestd runs agents here", () => {
               sql<{
                 parent: string | null
                 origin: string | null
-              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${ran.session}`,
+              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${ran.id}`,
           ),
         )
 
         assert.deepStrictEqual(row, [{ parent: null, origin: A_ENTRY }])
 
-        const [task] = yield* b.run(sendersTo(ran.session, "task"))
+        const [task] = yield* b.run(sendersTo(ran.id, "task"))
 
         assert.include(task, { type: "agent", session: A_ENTRY }, "the task is from A's entry session")
         assert.property(task, "machine")
-        assert.isUndefined((yield* b.sync(call, ran.session)).refused, "the same session")
-        assert.lengthOf(b.runs, 1, "the same session is not started twice")
-
-        const noCommit = yield* call(
-          b.raw["server.remote"]["remote.sessionSync"]({
-            payload: {
-              session: newSessionId(),
-              agent: "general",
-              name: "x",
-              start: { repository: REMOTE, commit: "fedcba9" },
-              prompt: "x",
-            },
-          }),
+        assert.strictEqual((yield* b.start(call, request)).id, ran.id, "the same session")
+        assert.lengthOf(
+          (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data,
+          1,
+          "the same request makes no second session",
         )
 
-        assert.include(noCommit.refused, `does not have fedcba9: push it and fetch it there`)
-
-        const noProject = yield* call(
-          b.raw["server.remote"]["remote.sessionSync"]({
-            payload: {
-              session: newSessionId(),
-              agent: "general",
-              name: "x",
-              start: { repository: "other", commit: COMMIT },
-              prompt: "x",
-            },
-          }),
+        const noCommit = yield* Effect.flip(
+          call(
+            b.raw["server.remote"]["remote.run"]({
+              payload: {
+                agent: "general",
+                name: "x",
+                start: { repository: REMOTE, commit: "fedcba9" },
+                prompt: "x",
+                request: randomId(),
+              },
+            }),
+          ),
         )
 
-        assert.include(noProject.refused, "vibest project add")
+        assert.include(noCommit.message, `does not have fedcba9: push it and fetch it there`)
+
+        const noProject = yield* Effect.flip(
+          call(
+            b.raw["server.remote"]["remote.run"]({
+              payload: {
+                agent: "general",
+                name: "x",
+                start: { repository: "other", commit: COMMIT },
+                prompt: "x",
+                request: randomId(),
+              },
+            }),
+          ),
+        )
+
+        assert.include(noProject.message, "vibest project add")
         const runsBefore = b.runs.length
 
-        const big = yield* call(
-          b.raw["server.remote"]["remote.sessionSync"]({
-            payload: {
-              session: newSessionId(),
-              agent: "general",
-              name: "x",
-              start: { repository: REMOTE, commit: COMMIT },
-              prompt: "é".repeat(PROMPT_MAX / 2 + 1),
-            },
-          }),
+        const big = yield* Effect.flip(
+          call(
+            b.raw["server.remote"]["remote.run"]({
+              payload: {
+                agent: "general",
+                name: "x",
+                start: { repository: REMOTE, commit: COMMIT },
+                prompt: "é".repeat(PROMPT_MAX / 2 + 1),
+                request: randomId(),
+              },
+            }),
+          ),
         )
 
-        assert.include(big.refused, "at most 1048576 bytes (1 MiB)")
+        assert.include(big.message, "at most 1048576 bytes (1 MiB)")
         assert.lengthOf(b.runs, runsBefore, "nothing was started for it")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -536,7 +691,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
-      const { session } = yield* b.sync(call)
+      const { id: session } = yield* b.start(call)
       const items = yield* Queue.unbounded<OutboxItem>()
       yield* call.outbox.pipe(
         Stream.runForEach((item) => Queue.offer(items, item)),
@@ -564,7 +719,7 @@ describe("another machine's vibestd runs agents here", () => {
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
-      const { session } = yield* b.sync(call)
+      const { id: session } = yield* b.start(call)
       yield* finish(b.db, session, "one")
       yield* b.db.inbox.insertInbox({ sessionId: session, message: "two" })
       const first = yield* call.outbox.pipe(Stream.take(2), Stream.runCollect)
@@ -589,27 +744,28 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a1 = yield* b.as(randomId(), "p1")
       const a2 = yield* b.as(randomId(), "p2")
-      const { session } = yield* b.sync(a1)
+      const { id: session } = yield* b.start(a1)
       yield* finish(b.db, session, "for a1")
       assert.lengthOf(yield* a1.outbox.pipe(Stream.take(1), Stream.runCollect), 1)
       const waiting = yield* a2.outbox.pipe(Stream.runCollect, Effect.timeoutOption("300 millis"), Effect.forkScoped)
-      yield* a2(b.raw["server.session"]["session.list"]({ query: {} }))
+      yield* a2(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       yield* yieldToIo
       yield* TestClock.adjust("300 millis")
       assert.isTrue(Option.isNone(yield* Fiber.join(waiting)), "a2's stream stays empty")
       assert.deepStrictEqual(
-        (yield* a1(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+        (yield* a1(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
         [session],
       )
-      assert.deepStrictEqual(yield* a2(b.raw["server.session"]["session.list"]({ query: {} })), {
-        sessions: [],
+      assert.deepStrictEqual(yield* a2(b.raw["server.session"]["session.list"]({ headers: {}, query: {} })), {
+        data: [],
+        cursor: {},
         machines: [],
       })
 
       for (const call of [
         b.raw["server.session"]["session.get"]({ params: { id: session } }),
         b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "x" } }),
-        b.raw["server.session"]["session.peek"]({ params: { id: session }, query: {} }),
+        b.raw["server.session"]["session.read"]({ params: { id: session }, query: {} }),
         b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
         b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
@@ -634,7 +790,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
-      const { session } = yield* b.sync(call)
+      const { id: session } = yield* b.start(call)
       const get = b.raw["server.session"]["session.get"]({ params: { id: session } })
       assert.strictEqual((yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj"))))._tag, "InvalidCaller")
       assert.strictEqual(
@@ -660,20 +816,20 @@ describe("another machine's vibestd runs agents here", () => {
         const x = yield* b.as(a, "aproj")
         const z = yield* b.as(a, "aproj", other)
         const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
-        const { session } = yield* b.sync(x)
+        const { id: session } = yield* b.start(x)
         assert.deepStrictEqual(
-          (yield* z(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+          (yield* z(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
           [],
         )
         assert.deepStrictEqual(
-          (yield* user(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+          (yield* user(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
           [session],
         )
 
         for (const call of [
           b.raw["server.session"]["session.get"]({ params: { id: session } }),
           b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "pretending" } }),
-          b.raw["server.session"]["session.peek"]({ params: { id: session }, query: {} }),
+          b.raw["server.session"]["session.read"]({ params: { id: session }, query: {} }),
           b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
           b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
@@ -712,7 +868,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const x = yield* b.as(a, "aproj")
-      const { session } = yield* b.sync(x)
+      const { id: session } = yield* b.start(x)
       const grandchild = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(
         { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActive: 1 },
@@ -763,14 +919,14 @@ describe("another machine's vibestd runs agents here", () => {
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
-      const kept = yield* b.sync(call)
-      const archived = yield* b.sync(call)
-      yield* finish(b.db, kept.session, "waiting")
-      yield* finish(b.db, archived.session, "archived")
-      yield* b.db.session.archive(archived.session)
+      const kept = yield* b.start(call)
+      const archived = yield* b.start(call)
+      yield* finish(b.db, kept.id, "waiting")
+      yield* finish(b.db, archived.id, "archived")
+      yield* b.db.session.archive(archived.id)
       assert.deepStrictEqual(
         (yield* b.run(outboxRows)).map((r) => r.sessionId),
-        [kept.session],
+        [kept.id],
       )
       assert.strictEqual(
         failureTag(yield* Effect.exit(call(b.raw["server.machine"]["machine.list"]({})))),

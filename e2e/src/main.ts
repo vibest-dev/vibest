@@ -26,6 +26,7 @@ import links from "./scenarios/links.ts"
 import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
 import machinesSessions from "./scenarios/machines-sessions.ts"
+import machinesStates from "./scenarios/machines-states.ts"
 import machines from "./scenarios/machines.ts"
 import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
@@ -48,7 +49,7 @@ import {
   compiled,
   compiledCli,
   harnesses,
-  ledgerSnapshot,
+  eventSnapshot,
   method,
   removeExpiredWorlds,
   removeWorldDir,
@@ -78,7 +79,14 @@ const areas = {
   delivery: [...delivery, ...links, ...gaps.delivery],
   routing,
   entry: entrySession,
-  machines: [...machines, ...machinesSessions, ...machinesRepositories, ...machinesHerdr, ...gaps.machines],
+  machines: [
+    ...machines,
+    ...machinesSessions,
+    ...machinesRepositories,
+    ...machinesStates,
+    ...machinesHerdr,
+    ...gaps.machines,
+  ],
   "terminal-status": terminalStatus,
   providers,
   auth,
@@ -155,7 +163,7 @@ const selected = checks.filter(
       : inTier(c)),
 )
 
-for (const id of elsewhere) console.log(`ELSEWHERE ${id}: not run here; another machine's run proves it`)
+for (const id of elsewhere) console.log(`NOT RUN ${id}: left out with --elsewhere`)
 
 if (!(await Bun.file(binary).exists())) {
   console.error(`no ${binary}; run pnpm run build first`)
@@ -278,10 +286,10 @@ const once = async ({ area, check }: (typeof checks)[number], evidenceName: stri
   if (foreign.length > 0) problem(`terminals outside this check's herdr sessions: ${foreign.join(", ")}`)
   await world.close().catch((cause: unknown) => problem(`closing the world: ${String(cause)}`))
 
-  const snapshot = ledgerSnapshot(world.vibestHome)
+  const snapshot = eventSnapshot(world.vibestHome)
 
   if (snapshot !== undefined)
-    await fs.writeFile(path.join(evidence, `${evidenceName}.ledger.json`), redact(JSON.stringify(snapshot, null, 2)))
+    await fs.writeFile(path.join(evidence, `${evidenceName}.events.json`), redact(JSON.stringify(snapshot, null, 2)))
   const left = await herdrSessionsLeft(world.herdrSession)
 
   if (left.length > 0) problem(`herdr sessions left after the check: ${left.join(", ")}`)

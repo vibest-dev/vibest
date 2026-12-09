@@ -4,10 +4,10 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect, HttpConnector } from "@vibest/client/client"
+import { connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { makeRepository } from "@vibest/testkit/fakes"
+import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
 import { HttpClient } from "effect/http"
@@ -59,9 +59,9 @@ describe("vibestd /api/codemode endpoints", () => {
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
-          const ping = yield* rawClient["server.server"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.codemode, true)
 
           yield* client["server.mcp"]["mcp.add"]({
@@ -95,9 +95,7 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          const decls = yield* client["server.codemode"]["codemode.declarations"]({
-            query: { directory: workDir },
-          })
+          const decls = yield* client["server.codemode"]["codemode.declarations"]({ query: {} })
 
           assert.sameMembers([...decls.servers], ["vibest", "issues", "notify"])
           assert.isAtLeast(decls.toolCount, 12)
@@ -112,7 +110,6 @@ describe("vibestd /api/codemode endpoints", () => {
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               code: `
                 const open = await tools.issues.list_issues({ state: "open" });
                 const high = open.filter((item) => item.priority === "high");
@@ -133,7 +130,6 @@ describe("vibestd /api/codemode endpoints", () => {
 
           const hiddenResult = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               code: 'return await tools.hidden.summarize({ title: "secret" });',
             },
           })
@@ -168,7 +164,7 @@ describe("vibestd /api/codemode endpoints", () => {
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           yield* client["server.mcp"]["mcp.add"]({
             params: { server: "issues" },
@@ -192,7 +188,6 @@ describe("vibestd /api/codemode endpoints", () => {
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               code: 'const open = await tools.issues.list_issues({ state: "open" }); return open.length;',
             },
           })
@@ -259,9 +254,10 @@ const digest = ${JSON.stringify(skillDigest)}`,
         )
 
         const rawClient = yield* connect(layout.socket)
-        const cli = authed(rawClient, cliHeaders(repo))
+        const cli = yield* asCli(rawClient, repo)
 
         const claimed = yield* cli["server.session"]["session.claim"]({
+          headers: {},
           payload: {
             agent: "coordinator",
             harness: "pi",
@@ -270,9 +266,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
           },
         })
 
-        const memoriesDir = path.join(layout.project(claimed.projectId), "memories")
-        fs.mkdirSync(memoriesDir, { recursive: true })
-        fs.writeFileSync(path.join(memoriesDir, "note.md"), "Remember: single source of truth via VibestApi\n", "utf8")
+        const memoryDir = path.join(layout.project(claimed.projectId), "memory")
+        fs.mkdirSync(memoryDir, { recursive: true })
+        fs.writeFileSync(path.join(memoryDir, "note.md"), "Remember: single source of truth via VibestApi\n", "utf8")
 
         yield* cli["server.mcp"]["mcp.add"]({
           params: { server: "docs-mcp" },
@@ -285,7 +281,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
         })
 
         const vibestDecls = yield* cli["server.codemode"]["codemode.declarations"]({
-          query: { directory: repo, server: "vibest" },
+          query: { server: "vibest" },
         })
 
         assert.deepStrictEqual([...vibestDecls.servers], ["vibest"])
@@ -296,18 +292,17 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
         const execResult = yield* cli["server.codemode"]["codemode.execute"]({
           payload: {
-            directory: repo,
             bindings: { targetId: claimed.sessionId, repoDir: repo },
             code: `
               const [listed, detail, hits, skills, skillDoc] = await Promise.all([
                 tools.vibest.session_list({}),
                 tools.vibest.session_get({ id: targetId }),
                 tools.vibest.project_search({ query: "single source of truth" }),
-                tools.vibest.mcp_skills({ server: "docs-mcp", directory: repoDir }),
-                tools.vibest.mcp_read({ server: "docs-mcp", uri: "skill://release/SKILL.md", directory: repoDir }),
+                tools.vibest.mcp_skills({ server: "docs-mcp" }),
+                tools.vibest.mcp_read({ server: "docs-mcp", uri: "skill://release/SKILL.md" }),
               ]);
               return {
-                sessionCount: listed.sessions.length,
+                sessionCount: listed.data.length,
                 gotId: detail.id,
                 hit: hits[0] ?? null,
                 skillName: skills[0]?.frontmatter?.name ?? null,
@@ -323,7 +318,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           assert.deepStrictEqual(execResult.value, {
             sessionCount: 1,
             gotId: claimed.sessionId,
-            hit: "memories/note.md:1: Remember: single source of truth via VibestApi",
+            hit: "memory/note.md:1: Remember: single source of truth via VibestApi",
             skillName: "release",
             skillText: skillBody,
           })
@@ -364,7 +359,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           yield* client["server.mcp"]["mcp.add"]({
             params: { server: "big" },
@@ -378,7 +373,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const cmRes = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               code: `
                 const all = await tools.big.dump_items({});
                 const critical = all.filter((item) => item.tag === "critical").map((item) => item.id);
@@ -395,7 +389,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const httpRes = yield* client["server.mcp"]["mcp.call"]({
             params: { server: "big", tool: "dump_items" },
-            payload: { directory: workDir, arguments: {} },
+            payload: { arguments: {} },
           })
 
           assert.strictEqual(httpRes.truncated, true)
@@ -406,7 +400,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const unfilteredCm = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               code: "return await tools.big.dump_items({});",
             },
           })
@@ -441,7 +434,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             path.join(layout.home, "vibest.json"),
             JSON.stringify({
               codemode: {
-                vibest: ["session.list", "session.run", "session.send", "daemon.stop", "automation.remove"],
+                vibest: ["session.list", "session.run", "session.send", "server.stop", "automation.remove"],
               },
             }),
             "utf8",
@@ -457,7 +450,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           )
 
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           yield* client["server.mcp"]["mcp.add"]({
             params: { server: "docs-mcp" },
@@ -471,7 +464,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const hyphenRes = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               servers: ["docs-mcp"],
               code: 'const open = await tools.docs_mcp.list_issues({ state: "open" }); return open.length;',
             },
@@ -485,7 +477,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const deniedExternal = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               servers: ["vibest"],
               code: 'return await tools.docs_mcp.list_issues({ state: "open" });',
             },
@@ -499,7 +490,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
           const allowedBuiltin = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: workDir,
               servers: ["vibest"],
               code: "const servers = await tools.vibest.mcp_list({}); return servers.map((s) => s.name);",
             },

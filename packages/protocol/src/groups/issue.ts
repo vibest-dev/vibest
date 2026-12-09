@@ -1,11 +1,13 @@
 import { Issue } from "@vibest/schema/issue"
-import { NotInRepository } from "@vibest/schema/session"
+import { NoSuchProject } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { ProjectHeaders } from "../protocol.ts"
 import { SessionInfo } from "../schemas.ts"
 
 const refParam = { ref: Schema.String }
@@ -16,16 +18,17 @@ export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schem
 
 const ISSUE_REF = {
   name: "issue",
-  help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
+  help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
 }
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
 
 const endpoints = HttpApiGroup.make("server.issue").add(
   HttpApiEndpoint.post("issue.create", "/api/issue", {
+    headers: ProjectHeaders,
     payload: Issue.CreateInput,
     success: Issue.Info,
-    error: [Forbidden, NotInRepository, Issue.InvalidIssue],
+    error: [Forbidden, NoSuchProject, Issue.InvalidIssue],
   }).pipe(
     described("Create an issue in the project", "agent", {
       cli: {
@@ -47,9 +50,10 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   ),
   HttpApiEndpoint.patch("issue.update", "/api/issue/:ref", {
     params: refParam,
+    headers: ProjectHeaders,
     payload: Issue.UpdateInput,
     success: Issue.Info,
-    error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Update an issue", "agent", {
       cli: {
@@ -70,25 +74,26 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     }),
   ),
   HttpApiEndpoint.get("issue.list", "/api/issue", {
-    query: { status: Schema.optional(Issue.Status), directory: Schema.optional(Schema.String) },
-    success: Schema.Array(Issue.Info),
-    error: [Forbidden, NotInRepository],
+    headers: ProjectHeaders,
+    query: { status: Schema.optional(Issue.Status), ...PageQuery },
+    success: Page("IssuePage", Issue.Info),
+    error: [Forbidden, NoSuchProject, InvalidCursor],
   }).pipe(
-    described("List the project's issues", "agent", {
+    described("List issues", "agent", {
       cli: {
         command: "issue ls",
-        output: "array",
-        about: "This project's issues, by number",
-        fields: { status: "Only issues with this status" },
-        hide: ["directory"],
+        output: "page",
+        about:
+          "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+        fields: { status: "Only issues with this status", ...PAGE_FIELDS },
       },
     }),
   ),
   HttpApiEndpoint.get("issue.get", "/api/issue/:ref", {
     params: refParam,
-    query: { directory: Schema.optional(Schema.String) },
+    headers: ProjectHeaders,
     success: IssueDetail,
-    error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
       cli: {
@@ -97,7 +102,6 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         about: "One issue, with its sessions listed as vibest ls --issue lists them",
         args: ["ref"],
         fields: { ref: { ...ISSUE_REF, nonEmpty: false } },
-        hide: ["directory"],
       },
     }),
   ),

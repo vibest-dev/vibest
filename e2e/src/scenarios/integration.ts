@@ -39,10 +39,10 @@ import { dropHerdrSession } from "./inbox.ts"
 export const listed = async (w: World, id: string, cwd = w.repository) =>
   (
     await w
-      .json<{ sessions: Array<{ id: string; status: string; executionState: string; worktree: string }> }>(["ls"], {
+      .json<{ data: Array<{ id: string; status: string; executionState: string; worktree: string }> }>(["ls"], {
         cwd,
       })
-      .then((l) => l.sessions)
+      .then((l) => l.data)
   ).find((e) => e.id === id)
 
 export const executionState = async (w: World, id: string, cwd = w.repository) =>
@@ -208,9 +208,9 @@ const checks: ReadonlyArray<Check> = [
           )
         }
 
-        const entry = (
-          await w.json<{ sessions: Array<{ id: string; agent: string }> }>(["ls"]).then((l) => l.sessions)
-        ).find((e) => e.agent === "coordinator")
+        const entry = (await w.json<{ data: Array<{ id: string; agent: string }> }>(["ls"]).then((l) => l.data)).find(
+          (e) => e.agent === "coordinator",
+        )
 
         expect(entry !== undefined, "no entry session")
         await until(
@@ -406,7 +406,7 @@ const checks: ReadonlyArray<Check> = [
     id: "I7",
     covers: ["I4", "R7", "S4"],
     title:
-      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working; I4: vibest's plugin loads beside a plugin the user installed",
+      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working, and a send right after `vibest interrupt` is exactly one turn; I4: vibest's plugin loads beside a plugin the user installed",
     run: async (w) => {
       needs("herdr", "claude")
       const HOLD = "Keep working on this until you are stopped."
@@ -494,6 +494,15 @@ const checks: ReadonlyArray<Check> = [
             `the answer after vibest interrupt with background work: ${JSON.stringify(fourth)}`,
           )
           expect(notices() === 0, `${notices()} notices after the Esc and two vibest interrupts, not none`)
+
+          const carries = (r: (typeof model.requests)[number]) =>
+            r.messages.filter((m) => m.role === "user" && text(m).includes(BACKGROUND)).length
+
+          const background = model.requests.filter((r) => carries(r) > 0)
+          expect(
+            held === 3 && background.length > 0 && background.every((r) => carries(r) === 1),
+            `the send right after vibest interrupt is not one turn: ${held} held, ${JSON.stringify(background.map(carries))}`,
+          )
         })
       } finally {
         model.stop()
@@ -722,9 +731,10 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       needs("herdr", "claude")
 
-      type Info = { directory: string; preferences: string; memories: string; artifacts: string }
+      type Info = { directory: string; preferences: string; memory: string; artifacts: string }
 
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       const own = await w.api<Info>("/api/project/info")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
@@ -797,8 +807,8 @@ const checks: ReadonlyArray<Check> = [
 
             const pane = (
               await w
-                .json<{ sessions: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
-                .then((l) => l.sessions)
+                .json<{ data: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+                .then((l) => l.data)
             ).find((e) => e.id === id)?.terminal?.target.pane
 
             const info = (await herdr(socket, "pane.process_info", { pane_id: pane ?? "" })).process_info as {

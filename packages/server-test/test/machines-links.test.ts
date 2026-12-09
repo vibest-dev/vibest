@@ -1,49 +1,58 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Identity } from "@vibest/core/identity"
+import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { FakeRuntime, until } from "@vibest/testkit/fakes"
-import { inboxOf, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
+import { inboxOf, onB, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Effect, Predicate, Stream } from "effect"
+import type { TestOptions } from "@vibest/testkit/session"
+import { Cause, Effect, Exit, Predicate, Stream } from "effect"
 
 const asSession =
-  (sessionId: string, projectId: string, repositoryRoot: string) =>
+  (sessionId: string, projectId: string) =>
   <A, E>(effect: Effect.Effect<A, E>) =>
-    withHeaders(effect, sessionHeaders({ sessionId, projectId, repositoryRoot }))
+    withHeaders(effect, sessionHeaders({ sessionId, projectId }))
 
-const threeMachinesLinked = Effect.gen(function* () {
-  const { net, a, b, asEntry } = yield* twoMachines()
-  const c = yield* repoStack(net)
-  net.route("c-host", c.layout.socket)
-  yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
-  yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows.every((r) => r.state === "connected"))
+const threeMachinesLinked = (
+  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly c?: TestOptions } = {},
+) =>
+  Effect.gen(function* () {
+    const { net, a, b, asEntry } = yield* twoMachines(options)
+    const c = yield* repoStack(net, options.c)
+    net.route("c-host", c.layout.socket)
+    yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
+    yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
+      rows.every((r) => r.state === "connected"),
+    )
 
-  const onMb = yield* asEntry(
-    a.raw["server.session"]["session.run"]({
-      payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
-    }),
-  )
+    const onMb = yield* asEntry(
+      a.raw["server.session"]["session.run"]({
+        payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
+      }),
+    )
 
-  const onMc = yield* asEntry(
-    a.raw["server.session"]["session.run"]({
-      payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
-    }),
-  )
+    const onMc = yield* asEntry(
+      a.raw["server.session"]["session.run"]({
+        payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
+      }),
+    )
 
-  const rbId = onMb.id
-  const rcId = onMc.id
+    const rbId = onB(onMb.id)
+    const rcId = onB(onMc.id)
 
-  yield* asEntry(
-    a.raw["server.session"]["session.link"]({
-      payload: {
-        spec: EdgeDirected.make({ from: [{ id: rbId, machine: "mb" }], to: [{ id: rcId, machine: "mc" }] }),
-      },
-    }),
-  )
+    yield* asEntry(
+      a.raw["server.session"]["session.link"]({
+        headers: {},
+        payload: {
+          spec: EdgeDirected.make({ from: [{ id: rbId, machine: "mb" }], to: [{ id: rcId, machine: "mc" }] }),
+        },
+      }),
+    )
 
-  return { net, a, b, c, rbId, rcId }
-})
+    return { net, a, b, c, rbId, rcId, asEntry }
+  })
 
 describe("cross-machine directed session graph", () => {
   it.effect("Session.Link/Unlink across local<->remote enforces directed sends and updates WatchSession.to", () =>
@@ -62,11 +71,11 @@ describe("cross-machine directed session graph", () => {
         }),
       )
 
-      const remoteId = remote.id
+      const remoteId = onB(remote.id)
       const remoteRef = { id: remote.id, machine: "mb" }
       const localRef = { id: local.id }
-      const asLocal = asSession(local.id, a.project, a.directory)
-      const asRemote = asSession(remoteId, b.project, b.directory)
+      const asLocal = asSession(local.id, a.project)
+      const asRemote = asSession(remoteId, b.project)
 
       const blockedForward = yield* Effect.flip(
         asLocal(
@@ -77,7 +86,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(blockedForward._tag, "Forbidden")
+      assert.strictEqual(blockedForward._tag, "NoSuchSession", "B has no link from it, so B does not show it")
 
       const blockedBack = yield* Effect.flip(
         asRemote(
@@ -89,6 +98,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asEntry(
         a.raw["server.session"]["session.link"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [localRef], to: [remoteRef] }) },
         }),
       )
@@ -116,6 +126,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asEntry(
         a.raw["server.session"]["session.link"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [remoteRef], to: [localRef] }) },
         }),
       )
@@ -159,6 +170,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asEntry(
         a.raw["server.session"]["session.unlink"]({
+          headers: {},
           payload: { spec: EdgeMutual.make({ ids: [localRef, remoteRef] }) },
         }),
       )
@@ -172,7 +184,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(afterUnlink._tag, "Forbidden")
+      assert.strictEqual(afterUnlink._tag, "NoSuchSession")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -198,13 +210,13 @@ describe("cross-machine directed session graph", () => {
         }),
       )
 
-      const remoteId = remote.id
-      const asLocal = asSession(local.id, a.project, a.directory)
-      const asRemote = asSession(remoteId, b.project, b.directory)
+      const remoteId = onB(remote.id)
+      const asLocal = asSession(local.id, a.project)
+      const asRemote = asSession(remoteId, b.project)
 
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
-          params: { id: remoteId },
+          params: { id: remote.id },
           payload: { message: "ping via --with" },
         }),
       )
@@ -217,25 +229,8 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("remote A -> remote B linked send relays through the initiator machine", () =>
-    Effect.gen(function* () {
-      const { b, c, rbId, rcId } = yield* threeMachinesLinked
-
-      const asRb = asSession(rbId, b.project, b.directory)
-      yield* asRb(
-        b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "relay from mb to mc" } }),
-      )
-
-      const cInbox = yield* until(c.run(inboxOf(rcId)), (rows) =>
-        rows.some((r) => r.content.includes("relay from mb to mc")),
-      )
-
-      assert.isTrue(cInbox.some((r) => r.content.includes("relay from mb to mc")))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
   it.effect(
-    "edge expansion preserves deduplicated Mutual and non-self Directed pairs; invalid run --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
+    "invalid run --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
@@ -244,39 +239,7 @@ describe("cross-machine directed session graph", () => {
           a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "s1", callerEnv: {} } }),
         )
 
-        const s2 = yield* asEntry(
-          a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "s2", callerEnv: {} } }),
-        )
-
         const r1 = { id: s1.id }
-        const r2 = { id: s2.id }
-
-        const mutualDup = yield* asEntry(
-          a.raw["server.session"]["session.link"]({ payload: { spec: EdgeMutual.make({ ids: [r1, r2, r1] }) } }),
-        )
-
-        assert.deepStrictEqual(mutualDup.edges, [
-          { from: r1, to: r2 },
-          { from: r2, to: r1 },
-        ])
-
-        const mutualSelf = yield* Effect.flip(
-          asEntry(a.raw["server.session"]["session.link"]({ payload: { spec: EdgeMutual.make({ ids: [r1, r1] }) } })),
-        )
-
-        assert.strictEqual(mutualSelf._tag, "Forbidden")
-        assert.include(mutualSelf.message, "at least two distinct sessions")
-
-        const directedOverlap = yield* asEntry(
-          a.raw["server.session"]["session.link"]({
-            payload: { spec: EdgeDirected.make({ from: [r1, r2], to: [r1, r2] }) },
-          }),
-        )
-
-        assert.deepStrictEqual(directedOverlap.edges, [
-          { from: r1, to: r2 },
-          { from: r2, to: r1 },
-        ])
 
         const invalidRun = yield* Effect.flip(
           asEntry(
@@ -301,15 +264,16 @@ describe("cross-machine directed session graph", () => {
           }),
         )
 
-        const remoteId = remote.id
+        const remoteId = onB(remote.id)
         const remoteRef = { id: remoteId, machine: "mb" }
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: { spec: EdgeDirected.make({ from: [r1], to: [remoteRef] }) },
           }),
         )
 
-        const asS1 = asSession(s1.id, a.project, a.directory)
+        const asS1 = asSession(s1.id, a.project)
 
         const shortSend = yield* Effect.flip(
           asS1(
@@ -325,6 +289,7 @@ describe("cross-machine directed session graph", () => {
         const shortLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [r1], to: [{ id: remoteId.slice(0, 4), machine: "mb" }] }) },
             }),
           ),
@@ -338,6 +303,7 @@ describe("cross-machine directed session graph", () => {
         const archivedLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [r1], to: [remoteRef] }) },
             }),
           ),
@@ -347,24 +313,34 @@ describe("cross-machine directed session graph", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("initiator relay leaves outbox item unacked when target machine is unreachable", () =>
+  it.effect("a B-local child cannot relay through the initiator: nothing is queued for it on B", () =>
     Effect.gen(function* () {
-      const { net, a, b, rbId, rcId } = yield* threeMachinesLinked
+      const { b, c, rbId, rcId } = yield* threeMachinesLinked()
+      const child = newSessionId()
+      const at = Date.now()
+      const cId = (yield* c.run(Identity.Service)).id
 
-      net.fail("c-host", 255, "connection refused")
-      yield* net.cutAll("c-host")
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
+      yield* b.db.session.insertSession(
+        { ...peerSession, id: child, name: "local child", createdAt: at, lastActive: at },
+        b.project,
+        { parentSessionId: rbId },
+      )
+      yield* b.db.session.linkSessions([{ from: child, to: rcId, remote: cId }])
+
+      const sent = yield* Effect.exit(
+        asSession(
+          child,
+          b.project,
+        )(
+          b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "from a local child" } }),
+        ),
       )
 
-      const asRb = asSession(rbId, b.project, b.directory)
-      yield* asRb(
-        b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "queued while mc down" } }),
+      assert.isTrue(Exit.isFailure(sent) && String(Cause.squash(sent.cause)).includes("nothing was sent"))
+      assert.lengthOf(
+        (yield* b.run(outboxRows)).filter((row) => row.sessionId === child),
+        0,
       )
-
-      const pending = yield* until(b.run(outboxRows), (rows) => rows.length === 1)
-      assert.lengthOf(pending, 1)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -403,11 +379,12 @@ describe("cross-machine directed session graph", () => {
           a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "local", callerEnv: {} } }),
         )
 
-        const asLocal = asSession(local.id, a.project, a.directory)
+        const asLocal = asSession(local.id, a.project)
 
         const ambigLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
@@ -422,6 +399,7 @@ describe("cross-machine directed session graph", () => {
 
         const linked1 = yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: {
               spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6101c" }] }),
             },
@@ -435,6 +413,7 @@ describe("cross-machine directed session graph", () => {
 
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: {
               spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6202d" }] }),
             },
@@ -443,24 +422,27 @@ describe("cross-machine directed session graph", () => {
 
         const ambigSend = yield* Effect.flip(
           asLocal(
-            a.raw["server.session"]["session.send"]({ params: { id: "ses_756c38b6" }, payload: { message: "ambig" } }),
+            a.raw["server.session"]["session.send"]({
+              params: { id: "mb/ses_756c38b6" },
+              payload: { message: "ambig" },
+            }),
           ),
         )
 
         assert.strictEqual(ambigSend._tag, "AmbiguousSession")
 
         if (Predicate.isTagged(ambigSend, "AmbiguousSession")) {
-          assert.deepStrictEqual([...ambigSend.matches].sort(), [r1Id, r2Id].sort())
+          assert.deepStrictEqual([...ambigSend.matches].sort(), [`mb/${r1Id}`, `mb/${r2Id}`].sort())
         }
 
         const sent = yield* asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { id: "ses_756c38b6101c" },
+            params: { id: "mb/ses_756c38b6101c" },
             payload: { message: "resolved-13-chars" },
           }),
         )
 
-        assert.strictEqual(sent.id, r1Id)
+        assert.strictEqual(sent.id, `mb/${r1Id}`)
         yield* until(b.run(inboxOf(r1Id)), (rows) => rows.some((r) => r.content.includes("resolved-13-chars")))
 
         const localWithRemote = yield* asEntry(
@@ -474,10 +456,10 @@ describe("cross-machine directed session graph", () => {
           }),
         )
 
-        const asRun = asSession(localWithRemote.id, a.project, a.directory)
+        const asRun = asSession(localWithRemote.id, a.project)
         yield* asRun(
           a.raw["server.session"]["session.send"]({
-            params: { id: "ses_756c38b6202d" },
+            params: { id: "mb/ses_756c38b6202d" },
             payload: { message: "from ran --with" },
           }),
         )
@@ -527,6 +509,7 @@ describe("cross-machine directed session graph", () => {
         const ambigLiveLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
@@ -563,6 +546,7 @@ describe("cross-machine directed session graph", () => {
         const ambigArchivedLocalLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
+              headers: {},
               payload: { spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
@@ -579,6 +563,7 @@ describe("cross-machine directed session graph", () => {
 
         const completedRemote = yield* asEntry(
           a.raw["server.session"]["session.link"]({
+            headers: {},
             payload: {
               spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6202d" }] }),
             },
@@ -588,6 +573,91 @@ describe("cross-machine directed session graph", () => {
         assert.deepStrictEqual(completedRemote.edges, [
           { from: { id: peer.id }, to: { id: remoteCollidingId, machine: "mb" } },
         ])
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a session on mb sending to a session on mc is refused on mb: nothing goes through A to mc", () =>
+    Effect.gen(function* () {
+      const { a, b, c, rbId, rcId } = yield* threeMachinesLinked()
+
+      const sent = yield* Effect.flip(
+        asSession(
+          rbId,
+          b.project,
+        )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "through A" } })),
+      )
+
+      assert.strictEqual(sent._tag, "NoSuchSession")
+      assert.lengthOf(yield* b.run(outboxRows), 0)
+      assert.isFalse((yield* a.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
+      assert.isFalse((yield* c.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a link drawn on A from a session on mb to a session on A lets that session send; it arrives on A", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* twoMachines()
+
+      const local = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", prompt: "local worker", callerEnv: {} },
+        }),
+      )
+
+      const remote = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+        }),
+      )
+
+      yield* asEntry(
+        a.raw["server.session"]["session.link"]({
+          headers: {},
+          payload: { spec: EdgeDirected.make({ from: [{ id: remote.id, machine: "mb" }], to: [{ id: local.id }] }) },
+        }),
+      )
+
+      yield* asSession(
+        onB(remote.id),
+        b.project,
+      )(b.raw["server.session"]["session.send"]({ params: { id: local.id }, payload: { message: "linked on A" } }))
+
+      yield* until(a.run(inboxOf(local.id)), (rows) => rows.some((r) => r.content.includes("linked on A")))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "an item from mb for an A session with no link to mb is refused back to its sender; a linked one arrives",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId, asEntry } = yield* twoMachines()
+        const aId = (yield* a.run(Identity.Service)).id
+
+        const local = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", prompt: "local worker", callerEnv: {} },
+          }),
+        )
+
+        const remote = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+          }),
+        )
+
+        const queue = (recipient: string, message: string) =>
+          b.run(
+            Effect.flatMap(RemoteStore.Service, (store) => store.sendToRemote(onB(remote.id), aId, recipient, message)),
+          )
+
+        assert.isTrue(yield* queue(local.id, "not linked"))
+        assert.isTrue(yield* queue(entryId, "to my creator"))
+        yield* until(b.run(outboxRows), (rows) => rows.length === 0)
+        yield* until(a.run(inboxOf(entryId)), (rows) => rows.some((r) => r.content.includes("to my creator")))
+        assert.isFalse((yield* a.run(inboxOf(local.id))).some((r) => r.content.includes("not linked")))
+        yield* until(b.run(inboxOf(onB(remote.id))), (rows) =>
+          rows.some((r) => r.content.includes(local.id) && r.content.includes("was not delivered")),
+        )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

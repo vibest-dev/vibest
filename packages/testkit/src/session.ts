@@ -7,7 +7,6 @@ import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { services as platformServices } from "@vibest/core/fakes/bun"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -34,6 +33,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
 import { SessionLive } from "@vibest/core/session/live"
+import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
@@ -51,9 +51,10 @@ import { Layout } from "@vibest/schema/layout"
 import type { MachineKind } from "@vibest/schema/machine"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { ServerHandlers } from "@vibest/server/handlers/server"
+import { HeapDump } from "@vibest/server/heap-dump"
 import { Kind } from "@vibest/server/machine/kind"
+import { Line } from "@vibest/server/machine/line"
 import { Load } from "@vibest/server/machine/load"
-import { Machines } from "@vibest/server/machine/machines"
 import { services } from "@vibest/server/services"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -74,6 +75,7 @@ import {
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
+import { services as platformServices } from "./bun.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
 
 export const runtimeNode = fakeRuntime()
@@ -241,12 +243,11 @@ const startupReconciled = LayerNode.make({
   deps: [Reconcile.node],
 })
 
-const noTransport: Machines.MachineTransport["Service"] = () =>
-  Effect.fail(new Error("no machine transport in this test"))
+const noTransport: Line.MachineTransport["Service"] = () => Effect.fail(new Error("no machine transport in this test"))
 
 const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) })
 
-const defaultTransport = Layer.succeed(Machines.MachineTransport, noTransport)
+const defaultTransport = Layer.succeed(Line.MachineTransport, noTransport)
 
 const sessionsDecorated = (
   decorate: (
@@ -272,6 +273,13 @@ export const sessionStoreReplacement = (decorate: (store: SessionStore.Interface
   SessionStore.node.replace(
     SessionStore.node.mapLayer((layer) =>
       Layer.effect(SessionStore.Service, Effect.map(SessionStore.Service, decorate)).pipe(Layer.provide(layer)),
+    ),
+  )
+
+export const sessionLocksReplacement = (decorate: (locks: SessionLocks.Interface) => SessionLocks.Interface) =>
+  SessionLocks.node.replace(
+    SessionLocks.node.mapLayer((layer) =>
+      Layer.effect(SessionLocks.Service, Effect.map(SessionLocks.Service, decorate)).pipe(Layer.provide(layer)),
     ),
   )
 
@@ -355,6 +363,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       services,
       App.node,
       UpdateCheck.node,
+      HeapDump.node,
       plugins,
       Agents.node,
       readyOnStart,
@@ -364,6 +373,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       PlatformNode.layout.replace(home),
       App.node.replace(Layer.succeed(App.Service, { version: "test" })),
       UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(NOT_CHECKED))),
+      HeapDump.snapshotNode.replace(Layer.succeed(HeapDump.Snapshot, () => new Uint8Array())),
       Runtimes.node.replace(runtimes),
       Harness.node.replace(harnessLayer()),
       Harnesses.node.replace(harnessesLayer()),
@@ -374,7 +384,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       CodeMode.builtinToolsNode.replace(VibestApiTools.node),
       Plugins.node.replace(plugins),
       RepositoryUrl.node.replace(defaultSsh),
-      Machines.machineTransportNode.replace(defaultTransport),
+      Line.machineTransportNode.replace(defaultTransport),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
@@ -395,8 +405,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
 export const sshHosts = (hosts: Readonly<Record<string, string>> | undefined) =>
   Layer.succeed(RepositoryUrl.Service, { hostName: (alias: string) => Effect.succeed(hosts?.[alias] ?? alias) })
 
-export const transportLayer = (transport: Machines.MachineTransport["Service"] | undefined) =>
-  Layer.succeed(Machines.MachineTransport, transport ?? noTransport)
+export const transportLayer = (transport: Line.MachineTransport["Service"] | undefined) =>
+  Layer.succeed(Line.MachineTransport, transport ?? noTransport)
 
 export interface TestOptions extends FakeRuntimeOptions {
   readonly hooked?: ReadonlyArray<string>
@@ -409,13 +419,14 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly activateLate?: boolean
   readonly sessionStore?: (store: SessionStore.Interface) => SessionStore.Interface
   readonly inboxStore?: (store: InboxStore.Interface) => InboxStore.Interface
+  readonly sessionLocks?: (locks: SessionLocks.Interface) => SessionLocks.Interface
   readonly remoteStore?: (store: RemoteStore.Interface) => RemoteStore.Interface
   readonly projectStore?: (store: ProjectStore.Interface) => ProjectStore.Interface
   readonly crypto?: (crypto: SecureRandomService) => SecureRandomService
   readonly missingBinary?: ReadonlyArray<string>
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
-  readonly transport?: Machines.MachineTransport["Service"]
+  readonly transport?: Line.MachineTransport["Service"]
   readonly sessions?: (
     sessions: Session.Interface,
     sessionStore: SessionStore.Interface,
@@ -474,11 +485,12 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.sessions === undefined ? [] : [sessionsDecorated(options.sessions)]),
       ...(options.sessionStore === undefined ? [] : [sessionStoreReplacement(options.sessionStore)]),
       ...(options.inboxStore === undefined ? [] : [inboxStoreReplacement(options.inboxStore)]),
+      ...(options.sessionLocks === undefined ? [] : [sessionLocksReplacement(options.sessionLocks)]),
       ...(options.remoteStore === undefined ? [] : [remoteStoreReplacement(options.remoteStore)]),
       ...(options.projectStore === undefined ? [] : [projectStoreReplacement(options.projectStore)]),
       ...(options.crypto === undefined ? [] : [cryptoReplacement(options.crypto)]),
       RepositoryUrl.node.replace(sshHosts(options.sshHosts)),
-      Machines.machineTransportNode.replace(transportLayer(options.transport)),
+      Line.machineTransportNode.replace(transportLayer(options.transport)),
       ...(options.identity === undefined
         ? []
         : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),

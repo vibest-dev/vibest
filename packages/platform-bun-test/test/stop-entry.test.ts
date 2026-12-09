@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders } from "@vibest/client/client"
 import { Bus, TerminalExited } from "@vibest/core/bus"
 import { harnessIdOf, placedTerminal, runtimeOf, terminalOf } from "@vibest/core/database/rows"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -9,7 +8,6 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import {
-  authed,
   entryPending,
   FakeProcesses,
   FakeRuntime,
@@ -20,8 +18,8 @@ import {
   until,
   untilVirtual,
 } from "@vibest/testkit/fakes"
-import { client, test } from "@vibest/testkit/rpc-helpers"
-import { Cause, Effect, Exit, Fiber, HashMap } from "effect"
+import { asCli, client, test } from "@vibest/testkit/rpc-helpers"
+import { Cause, Effect, Exit, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
 const refuseRealKills = Effect.gen(function* () {
@@ -48,13 +46,14 @@ const workingPiRoot = Effect.gen(function* () {
   const herdr = yield* FakeRuntime
   const processes = yield* FakeProcesses
   const repo = yield* makeRepository
-  const c = authed(yield* client, cliHeaders(repo))
+  const c = yield* asCli(yield* client, repo)
   const paneId = "test/p1"
   yield* herdr.seedAgent(paneId)
   yield* herdr.updateAgent(paneId, (a) => ({ ...a, status: "working" }))
   yield* processes.set(HARNESS, "alive")
 
   const started = yield* c["server.session"]["session.claim"]({
+    headers: {},
     payload: {
       agent: "coordinator",
       harness: "pi",
@@ -98,6 +97,7 @@ const workingPiRoot = Effect.gen(function* () {
 
   const moveTo = (terminal: string, harness: "pi" | "claude" = "pi") =>
     c["server.session"]["session.claim"]({
+      headers: {},
       payload: {
         sessionId: started.sessionId,
         agent: "coordinator",
@@ -112,6 +112,7 @@ const workingPiRoot = Effect.gen(function* () {
 
   const startAt = (terminal: string, harness: "pi" | "claude" = "pi") =>
     c["server.session"]["session.claim"]({
+      headers: {},
       payload: {
         agent: "coordinator",
         harness,
@@ -169,16 +170,15 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
   )
 
   test(
-    "move: SIGTERM to the harness PID only, its terminal kept, resumes the same conversation and keeps pending messages",
+    "move: SIGTERM to the harness PID only, its old terminal closed, resumes the same conversation and keeps pending messages",
     Effect.gen(function* () {
       const s = yield* workingPiRoot
       yield* s.processes.set(7777, "alive")
       yield* s.sessionStore.patchLive(s.started.sessionId, { pid: 7777 })
       const moved = yield* s.moveTo("test/p2")
       assert.deepStrictEqual(yield* s.processes.signaled, [7777])
-      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [])
+      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [{ terminal: s.paneId }])
       assert.deepStrictEqual(yield* s.herdr.callsTo("send"), [])
-      assert.isTrue(HashMap.has(yield* s.herdr.panes, s.paneId))
       assert.deepInclude(moved, { sessionId: s.started.sessionId, harnessSessionId: "conversation-1" })
       const row = (yield* s.sessionStore.latestRoot(s.projectId))!
       assert.strictEqual(terminalOf(row)?.target["id"], "test/p2")
@@ -281,7 +281,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const c = authed(yield* client, cliHeaders(repo))
+      const c = yield* asCli(yield* client, repo)
 
       for (const pane of ["test/p1", "test/p2"]) yield* herdr.seedAgent(pane)
 
@@ -289,6 +289,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
         ["test/p1", "test/p2"].map((terminal) =>
           Effect.exit(
             c["server.session"]["session.claim"]({
+              headers: {},
               payload: {
                 agent: "coordinator",
                 harness: "pi",

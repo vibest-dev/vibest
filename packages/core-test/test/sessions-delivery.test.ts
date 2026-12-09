@@ -3,6 +3,7 @@ import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/ro
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
+import { shownTail } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -31,6 +32,8 @@ const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   id: "trust-dialog",
   startup: Effect.succeed((pane) => pane.sendKeys(["enter"])),
 }
+
+const longScreen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
 
 describe.concurrent("Session", () => {
   test(
@@ -256,11 +259,11 @@ describe.concurrent("Session", () => {
       const reply = (yield* sessionStore.latestReply(id))!
       assert.strictEqual(reply.status, "not_started")
       assert.include(reply.failure, "did not start working on its first message")
-      assert.include(reply.failure, "Its terminal shows:\n\npane tail")
+      assert.include(reply.failure, `Its terminal shows:\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
-      assert.include(notice, "Its terminal shows:\n\npane tail")
+      assert.include(notice, `Its terminal shows:\n\n${shownTail(longScreen)}`)
     }),
-    { promptsIgnored: true, hooked: ["pi"] },
+    { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )
 
   test(
@@ -489,9 +492,9 @@ describe.concurrent("Session", () => {
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
-      const starts = (yield* herdr.callsTo("run")).length
+      const starts = (yield* herdr.callsTo("open")).length
       yield* sessions.send(id, "next")
-      const calls = yield* until(herdr.callsTo("run"), (c) => c.length > starts)
+      const calls = yield* until(herdr.callsTo("open"), (c) => c.length > starts)
       assert.deepStrictEqual(harnessArgv(calls.at(-1)!.argv).slice(0, 3), ["agy", "--conversation", "c-123"])
       yield* writeEnd(id, "agy", { conversationId: "c-other", text: "status: completed" }, 5000)
       yield* herdr.endExecution(id)
@@ -638,7 +641,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a resume of a harness that takes its first message in its launch argv whose start in its old terminal fails closes the execution it opened, so the next send resumes again",
+    "a resume of a harness that takes its first message in its launch argv whose start fails closes the execution it opened, so the next send resumes again",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -658,15 +661,14 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
       const placed = (yield* herdr.callsTo("open")).length
-      const held = yield* herdr.hold("run", id)
+      const held = yield* herdr.hold("open", id)
       yield* sessions.send(id, "again")
       yield* held.reached
       yield* held.release("failed")
       yield* until(sessionStore.openExecution(id), (open) => open === undefined)
       yield* sessions.send(id, "once more")
-      const runs = yield* until(herdr.callsTo("run"), (calls) => calls.length === 2)
-      assert.include(runs.at(-1)!.argv.at(-1)!, "once more")
-      assert.lengthOf(yield* herdr.callsTo("open"), placed)
+      const opens = yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 2)
+      assert.include(opens.at(-1)!.argv.at(-1)!, "once more")
     }),
     { harnesses: [PI, FIRST_IN_ARGV] },
   )

@@ -37,20 +37,12 @@ export type OutboxRow = {
 export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, scope: RemoteScope) =>
   scope.session === undefined
     ? sql`EXISTS (SELECT 1 FROM session o WHERE o.id = ${session} AND o.origin_remote = ${scope.remote}
-        AND o.origin_project = ${scope.project})`
+        AND (${scope.project} = '' OR o.origin_project = ${scope.project}))`
     : sql`EXISTS (WITH RECURSIVE line(id) AS (
         SELECT ${session} UNION SELECT a.parent_session_id FROM session a JOIN line ON a.id = line.id
           WHERE a.parent_session_id IS NOT NULL)
       SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_remote = ${scope.remote}
         AND o.origin_project = ${scope.project} AND o.origin_session = ${scope.session})`
-
-export const origins = (sql: SqlClient.SqlClient, sessionId: string) =>
-  sql<{
-    remote: string | null
-    project: string | null
-    session: string | null
-  }>`SELECT origin_remote AS remote, origin_project AS project, origin_session AS session
-    FROM session WHERE id = ${sessionId}`.pipe(Effect.map((rows) => rows[0]))
 
 export const queueForRemote = (
   sql: SqlClient.SqlClient,
@@ -70,16 +62,7 @@ export const queueForRemote = (
   Effect.gen(function* () {
     if (recipientSession === null) return false
 
-    let viaRemote = remote
-    let recipient = recipientSession
-
-    if ((yield* sql`SELECT 1 FROM remote WHERE id = ${remote}`).length === 0) {
-      const origin = yield* origins(sql, row.sessionId)
-
-      if (!origin?.remote || (yield* sql`SELECT 1 FROM remote WHERE id = ${origin.remote}`).length === 0) return false
-      viaRemote = origin.remote
-      recipient = `${remote}:${recipientSession}`
-    }
+    if ((yield* sql`SELECT 1 FROM remote WHERE id = ${remote}`).length === 0) return false
 
     const id = row.id ?? row.request ?? randomId()
 
@@ -94,9 +77,9 @@ export const queueForRemote = (
       MachineEvent.OutboxQueued,
       {
         id,
-        remoteId: viaRemote,
+        remoteId: remote,
         session: row.sessionId,
-        recipient,
+        recipient: recipientSession,
         kind: row.kind,
         content: row.content,
         ...(row.from !== undefined && { from: row.from }),
@@ -116,18 +99,6 @@ export const senderOf = (sql: SqlClient.SqlClient, sessionId: string) =>
 export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ name: string }>`SELECT name FROM machine WHERE remote_id = ${id}
     UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
-
-export const heldFor = (sql: SqlClient.SqlClient, remote: string) =>
-  sql<{ id: string; recipient: string; content: string } & FromSql>`SELECT id, recipient, content,
-      from_session, from_agent, from_title, from_machine
-    FROM outbox WHERE remote_id = ${remote} AND acked_at IS NULL AND session_id = recipient ORDER BY seq`.pipe(
-    Effect.map((rows) =>
-      rows.map(({ fromSession, fromAgent, fromTitle, fromMachine, ...row }) => ({
-        ...row,
-        from: fromOf({ fromSession, fromAgent, fromTitle, fromMachine }),
-      })),
-    ),
-  )
 
 export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number, limit: number) =>
   sql<Omit<OutboxRow, "from"> & FromSql>`SELECT o.id, o.seq, o.session_id, o.kind, o.content,

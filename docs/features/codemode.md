@@ -41,15 +41,16 @@ thrown error, timeout, policy violation, or cancellation rolls back without emit
 
 Enabled MCP servers (`codemode !== false`, not disabled) are exposed lazily as `tools.<server>.<tool>(args)`. Built-in
 read-only `vibest` queries are derived directly from `OpenApi.fromApi(VibestApi)` under `tools.vibest.<operation>`
-(default allowlist: `project.info`, `project.search`, `session.list`, `session.get`, `session.peek`, `agent.list`,
-`harness.list`, `automation.list`, `automation.get`, `mcp.list`, `mcp.skills`, `mcp.read`; configurable via
+(default allowlist: `project.info`, `project.search`, `session.list`, `session.get`, `session.read`, `agent.list`,
+`harness.list`, `harness.get`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `mcp.skills`, `mcp.read`; configurable via
 `codemode.vibest` in `~/.vibest/vibest.json`) and dispatched through the unified `VibestApi` HTTP pipeline with the
 caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP.
 
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
-chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `daemon.ping`,
+chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
 serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
-`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`.
+`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`. A script's MCP servers are those of
+`~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots
 

@@ -3,6 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, claudeEnv, fakeAnthropic, fakePi } from "../fake-model.ts"
+import { type HarnessInfo, usable } from "../harness-info.ts"
 import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
@@ -14,11 +15,10 @@ type Entry = {
   provider: string | null
   model: string | null
   projectId: string
+  createdAt: number
   terminal: { runtime: string; target: { pane?: string } } | null
   routing?: { decidedBy: Record<string, string> }
 }
-
-type Listed = { harness: string; binary: string; available: boolean }
 
 const writePlugin = async (w: World, id: string, effect: string) => {
   const file = path.join(w.vibestHome, "plugins", `${id}.ts`)
@@ -55,7 +55,7 @@ const withDefaultHarness = async (w: World) => {
 }
 
 const sessions = (w: World, cwd = w.repository) =>
-  w.json<{ sessions: Array<Entry> }>(["ls", "--all"], { cwd }).then((l) => l.sessions)
+  w.json<{ data: Array<Entry> }>(["ls", "--all"], { cwd }).then((l) => l.data)
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.id === id)
 
@@ -170,7 +170,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
+          (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.id === "pi")
 
         const file = await writePlugin(
           w,
@@ -179,7 +179,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await until("harness ls shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
-        expect((await piBinary())?.available === true, `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
+        expect(usable(await piBinary()), `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
         const id = await runId(w, ["pi", "--", ask("wrapped")])
         await resultOf(w, id, "wrapped")
         expect(await Bun.file(marker).exists(), "the run did not start pi-wrapped")
@@ -315,8 +315,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
-              (h) => h.harness === "claude" && !h.available,
+            (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
+              (h) => h.id === "claude" && !usable(h),
             ),
           30_000,
         )
@@ -381,7 +381,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
     id: "G12",
     covers: ["G2"],
     title:
-      "a plugin's ctx.event.subscribe sees the public ledger facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
+      "a plugin's ctx.event.subscribe sees the public facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "observe")
@@ -493,6 +493,58 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await fs.rm(file)
         await until("the plugin unloaded", async () => !(await w.activePlugins()).includes("promised"))
         await until("its cleanup ran", async () => (await factLines(cleanup)).join() === "cleanup", 30_000)
+      } finally {
+        model.stop()
+      }
+    },
+  },
+  {
+    id: "H23",
+    title:
+      "a harness whose model listing hangs holds up nothing else: right after vibestd starts `vibest harness ls` answers while grok's listing is pending, `vibest run pi` is admitted before that listing ends, and `vibest harness models grok` then names the failure",
+    run: async (w) => {
+      needs("pi", "herdr")
+      const { model, dir } = await fakePi(w, "hang")
+      const bin = path.join(w.root, "hanging-bin")
+
+      try {
+        await fs.mkdir(bin)
+        await fs.writeFile(
+          path.join(bin, "grok"),
+          '#!/bin/sh\n[ "$1" = models ] && exec sleep 600\necho grok 1.0.0\n',
+          {
+            mode: 0o755,
+          },
+        )
+        const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
+        await w.freshServer({ env: serverEnv })
+        const listing = async () => (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
+        const grok = await listing()
+        expect(usable(grok) && grok?.listing.type === "pending", `harness ls: ${JSON.stringify(grok)}`)
+
+        await w.entry({ processEnv: serverEnv })
+        const id = await runId(w, ["pi", "--", ask("unheld")])
+        await resultOf(w, id, "unheld")
+
+        const refused = await w.vibest(["harness", "models", "grok"], { timeoutMs: 60_000 })
+        expect(
+          refused.code !== 0 &&
+            refused.stdout.trim() === "" &&
+            refused.stderr.includes("HarnessListingFailed: ") &&
+            refused.stderr.includes("did not list its models within 15 seconds"),
+          `harness models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
+        )
+        const failed = await listing()
+        const admitted = (await sessions(w)).find((s) => s.id === id)?.createdAt
+        expect(
+          failed?.listing.type === "failed" &&
+            failed.listing.reason === "timeout" &&
+            admitted !== undefined &&
+            admitted < failed.listing.listedAt &&
+            failed.listing.retryAt > failed.listing.listedAt &&
+            failed.listing.message.includes("did not list its models"),
+          `pi admitted at ${admitted}, grok's listing after the failure: ${JSON.stringify(failed)}`,
+        )
       } finally {
         model.stop()
       }

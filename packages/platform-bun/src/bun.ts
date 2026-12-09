@@ -32,9 +32,10 @@ import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { HeapDump } from "@vibest/server/heap-dump"
 import { Kind } from "@vibest/server/machine/kind"
+import { Line } from "@vibest/server/machine/line"
 import { Load } from "@vibest/server/machine/load"
-import { Machines } from "@vibest/server/machine/machines"
 import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as Ui from "@vibest/server/ui"
@@ -45,7 +46,7 @@ import {
   Cause,
   Duration,
   Effect,
-  type FileSystem,
+  FileSystem,
   Layer,
   Predicate,
   Schedule,
@@ -60,6 +61,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { SqlError } from "effect/sql"
 
+import { removeEmptyDirectory } from "./empty-directory.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
 import { graph, pluginLoads, packageName, watch } from "./plugin-source.ts"
@@ -109,8 +111,13 @@ const user = Layer.succeed(UserPlatform, {
   },
 })
 
+const filesystem = Layer.effect(FileSystem.FileSystem, Effect.map(FileSystem.FileSystem, removeEmptyDirectory)).pipe(
+  Layer.provide(BunServices.layer),
+)
+
 const platform = Layer.mergeAll(
   BunServices.layer,
+  filesystem,
   Digest.layerWebCrypto,
   SecureRandom.layerWebCrypto,
   FetchHttpClient.layer,
@@ -310,12 +317,6 @@ const openLibc = () => {
 
 const LOCK_EX_NB = 2 | 4
 
-export const restoreNormalJitPolicy = Effect.sync(() => {
-  const unsafe = Bun.unsafe
-
-  if (Predicate.hasProperty(unsafe, "setJITPolicy") && Predicate.isFunction(unsafe.setJITPolicy)) unsafe.setJITPolicy(1)
-})
-
 const lockFailed = (file: string) => (cause: unknown) => new LockFailed({ file, message: messageOf(cause) })
 
 export const lock: Host["lock"] = (file) =>
@@ -385,7 +386,7 @@ const hostId = readHostId(
 
 const theExitSaysWhyTheLineEnded = () => undefined
 
-const transport: Machines.MachineTransport["Service"] = (argv) =>
+const transport: Line.MachineTransport["Service"] = (argv) =>
   Effect.acquireRelease(
     Effect.try({
       try: () => Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env } }),
@@ -441,7 +442,7 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Machines.machineTransportNode.replace(Layer.succeed(Machines.MachineTransport, transport)),
+  Line.machineTransportNode.replace(Layer.succeed(Line.MachineTransport, transport)),
   pluginLoaderNode.replace(Layer.sync(PluginLoader, makePluginLoader)),
   builtinsNode.replace(
     LayerNode.make({
@@ -502,6 +503,9 @@ export const replacements: LayerNode.Replacements = [
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),
+  HeapDump.snapshotNode.replace(
+    Layer.succeed(HeapDump.Snapshot, () => new Uint8Array(Bun.generateHeapSnapshot("v8", "arraybuffer"))),
+  ),
 ]
 
 export const app = (info: App.Interface) => App.node.replace(Layer.succeed(App.Service, info))

@@ -1,27 +1,26 @@
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
-import { moveProjectHere, resolveProject } from "@vibest/core/project/identity"
+import { moveProjectHere } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller, UserCaller } from "@vibest/protocol/middleware"
+import { Caller } from "@vibest/protocol/middleware"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import { pageReply, pageRequest } from "@vibest/schema/page"
 import { NoSuchProject } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Machines } from "../machine/machines.ts"
 import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { scope, userOnly, userDirectory, atProject, findAt } = yield* CallerChecks.Service
+    const { project: scope, userOnly, atProject, openAt, knownAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
-    const machines = yield* Machines.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
     const fs = yield* FileSystem.FileSystem
@@ -49,17 +48,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         return found[0]!
       })
 
-    const byDirectory = (directory: string) =>
-      Effect.gen(function* () {
-        const recorded =
-          (yield* projectStore.projectAt(path.resolve(directory))) ??
-          (yield* findAt(directory).pipe(Effect.catchTag("NotInRepository", () => Effect.succeed(undefined))))
-
-        if (recorded === undefined) return yield* new NoSuchProject({ project: directory })
-
-        return recorded
-      })
-
     const withProjectPlatform = <A, E>(
       effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | Layout>,
     ) =>
@@ -71,32 +59,12 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
 
     return handlers
-      .handle("project.open", ({ payload: { directory, machine } }) =>
+      .handle("project.open", ({ payload: { directory } }) =>
         Effect.gen(function* () {
           const caller = yield* Caller
-          const away = machine !== undefined
-
-          if (away) {
-            if (Predicate.isTagged(caller, "Remote"))
-              return yield* new Forbidden({
-                method: "project.open",
-                message: "a remote opens projects only on this machine",
-              })
-
-            return yield* machines
-              .ask(machine!, (client) =>
-                client["server.project"]["project.open"]({ payload: directory === undefined ? {} : { directory } }),
-              )
-              .pipe(Effect.catchTag("NoSuchSession", (e) => Effect.die(e)))
-          }
 
           if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("project.open")
-          const target = directory ?? (Predicate.isTagged(caller, "Cli") ? caller.repositoryRoot : undefined)
-
-          if (target === undefined)
-            return yield* new Forbidden({ method: "project.open", message: "project.open needs directory" })
-
-          const opened = yield* resolveProject(projectStore, yield* atProject(target))
+          const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
           return { projectId: opened.id, directory: opened.directory }
@@ -104,9 +72,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.move", ({ payload: { from, directory } }) =>
         Effect.gen(function* () {
-          const target = yield* userDirectory("project.move", directory)
-
-          const moved = yield* withProjectPlatform(moveProjectHere(projectStore, yield* atProject(target), from))
+          const moved = yield* withProjectPlatform(moveProjectHere(projectStore, yield* atProject(directory), from))
 
           return {
             projectId: moved.id,
@@ -119,21 +85,32 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ payload }) =>
         Effect.gen(function* () {
-          const target = ProjectPrefix.test(payload.project)
-            ? yield* byId(payload.project)
-            : yield* byDirectory(payload.project)
+          const caller = yield* Caller
+
+          if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("project.archive")
+          else if (caller.session !== undefined)
+            return yield* new Forbidden({
+              method: "project.archive",
+              message: "project.archive from another machine is the user's own, not a session's",
+            })
+          const target = yield* byId(payload.project)
 
           return yield* archives.archive(target.id, { force: payload.force })
         }),
       )
-      .handle("project.list", ({ query }) => projectStore.listProjects({ includeArchived: query.all === true }))
+      .handle("project.locate", ({ query: { directory } }) =>
+        Effect.map(knownAt(directory), (found) => ({ projectId: found.id, directory: found.directory })),
+      )
+      .handle("project.list", ({ query }) =>
+        Effect.gen(function* () {
+          const page = yield* pageRequest(query)
+
+          return pageReply(yield* projectStore.pageProjects(query.all === true, page))
+        }),
+      )
       .handle("project.create", ({ payload: { directory, from } }) =>
         Effect.gen(function* () {
-          const c = yield* UserCaller
-
-          const created = yield* withProjectPlatform(
-            createProject(directory, from, Predicate.isTagged(c, "Cli") ? c.repositoryRoot : directory),
-          )
+          const created = yield* withProjectPlatform(createProject(directory, from))
 
           return {
             directory: created.directory,
@@ -148,19 +125,10 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.info", ({ query }) => scope("project.info", query.directory).pipe(Effect.flatMap(project.info)))
+      .handle("project.info", () => scope("project.info").pipe(Effect.flatMap(project.info)))
       .handle("project.search", ({ query }) =>
         scope("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
       )
-      .handle("project.clone", ({ payload: { url, directory, machine } }) =>
-        Effect.gen(function* () {
-          const away = machine !== undefined
-
-          if (away && Predicate.isTagged(yield* Caller, "Remote"))
-            return yield* new Forbidden({ method: "project.clone", message: "a remote clones only on this machine" })
-
-          return remote.clone(away ? machine : undefined, { url, directory })
-        }),
-      )
+      .handle("project.clone", ({ payload: { url, directory } }) => Effect.succeed(remote.clone({ url, directory })))
   }),
 )

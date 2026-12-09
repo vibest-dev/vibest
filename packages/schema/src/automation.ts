@@ -177,7 +177,6 @@ export const Info = Schema.Struct({
   name: Schema.NonEmptyString,
   projectId: Schema.String,
   sessionId: optional(SessionId),
-  directory: Schema.String,
   trigger: Trigger,
   tz: Schema.String,
   action: Action,
@@ -202,8 +201,6 @@ export const CreateInput = Schema.Struct({
   name: Schema.NonEmptyString,
   trigger: Trigger,
   action: Action,
-  directory: optional(Schema.String),
-  projectId: optional(Schema.String),
   sessionId: optional(SessionId),
   expires: optional(Schema.String),
 }).annotate({ identifier: "AutomationCreateInput" })

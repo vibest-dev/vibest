@@ -20,7 +20,7 @@ appending facts.
   `session.inbox.*`), a `project` (`projectId`: `project.*`), a `machine` (`name`: `machine.*`), and a `remote`
   (`remoteId`: `remote.*`, including `remote.outbox.*`). Which aggregate field a type uses is defined by
   `durable: { aggregate: "<field>", version: 1 }` on `Event.durable`.
-- `kv`: key-value metadata table (holds `ledger`, a UUID created when the file is initialized).
+- `kv`: key-value metadata table (holds `event_log`, a UUID created when the file is initialized).
 - `migration`: the ids of the incremental schema migrations applied to this file.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
@@ -30,7 +30,7 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by a ledger migration at open,
+- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by an event migration at open,
   in the transaction that also rebuilds the read model. Only the projectors and the import
   write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
@@ -67,7 +67,8 @@ with no project is a new project, always. A checkout that moved is moved only by
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
-folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memories/, artifacts/). `vibest ls` and the other
+folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). On start, and again
+when a session starts, vibestd folds a leftover `memories/` into `memory/` and removes it: a rename when `memory/` is absent, otherwise each file moves to the same path, an identical file is dropped, and a differing file is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`. `vibest ls` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
@@ -84,11 +85,11 @@ and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`),
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
-files. The system prompt loads the curated index `memories/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
+files. The system prompt loads the curated index `memory/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
 on a line boundary, with an explicit warning when truncated to compact under 70 lines) rather than enumerating
-`memories/*.md`; topic files in `memories/` are read and searched on demand with file tools, and saving or updating a memory maintains both `memories/<name>.md`
-and its one-line entry in `memories/MEMORY.md` (updating or removing stale entries instead of only appending). When
-`memories/MEMORY.md` does not exist yet and `.md` files exist in `memories/`, vibest bootstraps `memories/MEMORY.md`
+`memory/*.md`; topic files in `memory/` are read and searched on demand with file tools, and saving or updating a memory maintains both `memory/<name>.md`
+and its one-line entry in `memory/MEMORY.md` (updating or removing stale entries instead of only appending). When
+`memory/MEMORY.md` does not exist yet and `.md` files exist in `memory/`, vibest bootstraps `memory/MEMORY.md`
 once, sorted by `mtime` descending (deterministic tie-breaker by path), stopping at 70 lines and 5,600 bytes with each
 line built from the file's frontmatter `description` (one `description:` line, not a folded YAML block) or first
 non-empty line and clipped to 150 characters.
@@ -243,7 +244,7 @@ manifest round-trips.
 
 ## Database engine and domain stores
 
-- `packages/core/src/database/` holds the pure domain-agnostic SQLite/ledger engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `ledger.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
+- `packages/core/src/database/` holds the pure domain-agnostic SQLite and event log engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `event-log.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
   callers read (`SessionRow`) is built from the read model plus live in-memory state (`SessionLive`). It carries `endedAt`, `parentId`, the current `process`, the `openExecution` (outcome null) and the `lastExecution` (the most recently ended one); a
   session with neither never ran an execution.
 - Writes go through intent methods, one per fact: `startProcess` opens a process, except that it reuses a live process
@@ -278,7 +279,7 @@ manifest round-trips.
    to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest update".
 2. An empty file gets the current schema in one write transaction that checks again under the write lock (so of two
    empty opens at once one installs and the other sees it), with every built-in migration marked applied and a fresh
-   `kv.ledger` UUID.
+   `kv.event_log` UUID.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
    `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it

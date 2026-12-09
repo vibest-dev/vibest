@@ -7,7 +7,11 @@ import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import {
   CWD_HEADER,
+  HARNESS_HEADER,
+  HARNESS_SESSION_HEADER,
+  MACHINE_HEADER,
   PLUGIN_VERSION_HEADER,
+  PROJECT_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
   TOKEN_HEADER,
@@ -197,6 +201,43 @@ describe("local UI HTTP+SSE server", () => {
     }).pipe(Effect.provide(servedWithUi())),
   )
 
+  it.live(
+    "forwards a call that names a machine by vibest-machine, after the token check, as the unix socket does",
+    () =>
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
+
+        const unsigned = yield* httpReq(info.port, "GET", "/api/harness", {
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+          [MACHINE_HEADER]: "nowhere",
+        })
+
+        assert.strictEqual(unsigned.status, 401)
+
+        const named = yield* httpReq(info.port, "GET", "/api/harness", {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+          [MACHINE_HEADER]: "nowhere",
+        })
+
+        assert.strictEqual(named.status, 404)
+        assert.strictEqual(JSON.parse(named.body)._tag, "UnknownMachine")
+
+        const addressed = yield* httpReq(
+          info.port,
+          "POST",
+          `/api/session/${encodeURIComponent("nowhere/ses_x")}/send`,
+          {
+            [TOKEN_HEADER]: info.token,
+            [PROTOCOL_HEADER]: String(PROTOCOL),
+          },
+          { message: "hi" },
+        )
+
+        assert.strictEqual(JSON.parse(addressed.body)._tag, "UnknownMachine")
+      }).pipe(Effect.provide(servedWithUi())),
+  )
+
   it.live("streams Watch Snapshot and live deltas over SSE", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -253,9 +294,11 @@ describe("local UI HTTP+SSE server", () => {
         assert.strictEqual((yield* ask("GET", "/api/session")).status, 200)
         assert.strictEqual((yield* ask("GET", "/api/automation")).status, 200)
 
-        const issues = yield* ask("GET", "/api/issue")
-        assert.strictEqual(issues.status, 403)
-        assert.match(issues.body, /issue\.list needs a project/)
+        assert.strictEqual((yield* ask("GET", "/api/issue")).status, 200)
+
+        const created = yield* ask("POST", "/api/issue", { title: "nowhere" })
+        assert.strictEqual(created.status, 403)
+        assert.match(created.body, /issue\.create acts on a project/)
 
         const outbox = yield* ask("GET", "/api/remote/outbox")
         assert.strictEqual(outbox.status, 403)
@@ -265,56 +308,64 @@ describe("local UI HTTP+SSE server", () => {
         assert.strictEqual(ready.status, 403)
         assert.match(ready.body, /hook\.ready is an agent's own/)
 
-        const stop = yield* ask("POST", "/api/daemon/stop", { instance: "x" })
+        const stop = yield* ask("POST", "/api/server/stop", { instance: "x" })
         assert.strictEqual(stop.status, 403)
         assert.match(stop.body, /only the user stops vibestd/)
       }).pipe(Effect.provide(servedWithUi())),
   )
 
-  it.live("a user caller names the project by its directory for issues, attention and project info", () =>
+  it.live("a user caller names the project by its id for issues, attention and project info", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const info = Option.getOrThrow(yield* Ui.Service)
         const repo = yield* makeRepository
         const entry = yield* asEntry(yield* client, repo)
-        const issue = yield* entry["server.issue"]["issue.create"]({ payload: { title: "seen by the interface" } })
-        yield* entry["server.attention"]["attention.open"]({ payload: { summary: "pick one" } })
+
+        const issue = yield* entry["server.issue"]["issue.create"]({
+          headers: {},
+          payload: { title: "seen by the interface" },
+        })
+
+        yield* entry["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick one" } })
 
         const headers = {
           [TOKEN_HEADER]: info.token,
           [PROTOCOL_HEADER]: String(PROTOCOL),
+          [PROJECT_HEADER]: issue.projectId,
         }
 
         const ask = (method: string, path: string, body?: RequestBody) =>
           httpReq(info.port, method, path, headers, body)
 
-        const at = `directory=${encodeURIComponent(repo)}`
+        const ids = (body: string) =>
+          (JSON.parse(body) as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id)
 
-        const listed = yield* ask("GET", `/api/issue?${at}`)
+        const listed = yield* ask("GET", "/api/issue")
         assert.strictEqual(listed.status, 200, listed.body)
-        assert.deepStrictEqual(
-          (JSON.parse(listed.body) as ReadonlyArray<{ readonly id: string }>).map((row) => row.id),
-          [issue.id],
-        )
+        assert.deepStrictEqual(ids(listed.body), [issue.id])
 
-        const got = yield* ask("GET", `/api/issue/${issue.number}?${at}`)
+        const got = yield* ask("GET", `/api/issue/${issue.number}`)
         assert.strictEqual(got.status, 200, got.body)
         assert.strictEqual((JSON.parse(got.body) as { readonly id: string }).id, issue.id)
 
-        const items = yield* ask("GET", `/api/attention?${at}`)
+        const items = yield* ask("GET", "/api/attention")
         assert.strictEqual(items.status, 200, items.body)
-        assert.lengthOf(JSON.parse(items.body) as ReadonlyArray<unknown>, 1)
+        assert.lengthOf(ids(items.body), 1)
 
-        const resolved = yield* ask("POST", "/api/attention/resolve", { all: true, directory: repo })
+        const resolved = yield* ask("POST", "/api/attention/resolve", { all: true })
         assert.strictEqual(resolved.status, 200, resolved.body)
         assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
 
-        const project = yield* ask("GET", `/api/project/info?${at}`)
+        const project = yield* ask("GET", "/api/project/info")
         assert.strictEqual(project.status, 200, project.body)
 
-        const nowhere = yield* ask("GET", "/api/issue")
-        assert.strictEqual(nowhere.status, 403)
-        assert.match(nowhere.body, /issue\.list needs a project/)
+        const global = { [TOKEN_HEADER]: info.token, [PROTOCOL_HEADER]: String(PROTOCOL) }
+        const everywhere = yield* httpReq(info.port, "GET", `/api/issue/${issue.id}`, global)
+        assert.strictEqual(everywhere.status, 200, everywhere.body)
+
+        const byNumber = yield* httpReq(info.port, "GET", `/api/issue/${issue.number}`, global)
+        assert.strictEqual(byNumber.status, 422, byNumber.body)
+        assert.match(byNumber.body, /outside a project name the issue by its id/)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )
@@ -352,6 +403,27 @@ describe("local UI HTTP+SSE server", () => {
 
         const afterIntegration = (yield* sessionStore.getSession(id))?.process?.integration
         assert.deepStrictEqual(afterIntegration, beforeIntegration)
+
+        const before = (yield* sessionStore.getSession(id))!
+
+        const spoofedEnd = yield* httpReq(
+          info.port,
+          "POST",
+          "/api/hook/pi/execution-end",
+          {
+            [TOKEN_HEADER]: info.token,
+            [PROTOCOL_HEADER]: String(PROTOCOL),
+            [SESSION_HEADER]: id,
+            [PROJECT_HEADER]: String(before.projectId),
+            [HARNESS_HEADER]: "pi",
+            [HARNESS_SESSION_HEADER]: "spoofed-conversation",
+          },
+          {},
+        )
+
+        assert.strictEqual(spoofedEnd.status, 204, spoofedEnd.body)
+        const after = (yield* sessionStore.getSession(id))!
+        assert.strictEqual(after.process?.harnessSessionId, before.process?.harnessSessionId)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )
@@ -367,8 +439,14 @@ describe("local UI HTTP+SSE server", () => {
           [PROTOCOL_HEADER]: String(PROTOCOL),
         }
 
-        const call = (method: string, path: string, body?: RequestBody) =>
-          httpReq(info.port, method, path, headers, body).pipe(
+        const call = (method: string, path: string, body?: RequestBody, project?: string) =>
+          httpReq(
+            info.port,
+            method,
+            path,
+            project === undefined ? headers : { ...headers, [PROJECT_HEADER]: project },
+            body,
+          ).pipe(
             Effect.map((r) => {
               assert.isTrue(r.status >= 200 && r.status < 300, `${method} ${path} failed (${r.status}): ${r.body}`)
 
@@ -377,7 +455,18 @@ describe("local UI HTTP+SSE server", () => {
           )
 
         assert.isArray(yield* call("GET", "/api/machine"))
-        assert.isArray(yield* call("GET", "/api/harness"))
+
+        const harnesses = (yield* call("GET", "/api/harness")) as {
+          readonly data: ReadonlyArray<{ readonly id: string }>
+        }
+
+        const first = harnesses.data[0]!.id
+
+        assert.strictEqual(
+          ((yield* call("GET", `/api/harness/${first}`)) as { readonly data: { readonly id: string } }).data.id,
+          first,
+        )
+        assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 
         const opened = (yield* call("POST", "/api/project/open", { directory: repo })) as {
@@ -387,11 +476,12 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.strictEqual(opened.directory, repo)
 
-        const launched = (yield* call("POST", "/api/session/launch", {
-          projectId: opened.projectId,
-          harness: "pi",
-          runtime: "herdr",
-        })) as { readonly sessionId: string; readonly projectId: string }
+        const launched = (yield* call(
+          "POST",
+          "/api/session/launch",
+          { harness: "pi", runtime: "herdr" },
+          opened.projectId,
+        )) as { readonly sessionId: string; readonly projectId: string }
 
         assert.strictEqual(launched.projectId, opened.projectId)
 
@@ -404,12 +494,12 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.strictEqual(sent.id, launched.sessionId)
 
-        const second = (yield* call("POST", "/api/session/launch", {
-          projectId: opened.projectId,
-          harness: "pi",
-          runtime: "herdr",
-          fresh: true,
-        })) as { readonly sessionId: string }
+        const second = (yield* call(
+          "POST",
+          "/api/session/launch",
+          { harness: "pi", runtime: "herdr", fresh: true },
+          opened.projectId,
+        )) as { readonly sessionId: string }
 
         assert.notStrictEqual(second.sessionId, launched.sessionId)
 
@@ -445,7 +535,9 @@ describe("local UI HTTP+SSE server", () => {
 
         const listed = (query: string) =>
           call("GET", `/api/project/list${query}`).pipe(
-            Effect.map((rows) => (rows as ReadonlyArray<{ readonly id: string }>).map((row) => row.id)),
+            Effect.map((rows) =>
+              (rows as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id),
+            ),
           )
 
         assert.notInclude(yield* listed(""), other.projectId)
@@ -460,7 +552,11 @@ describe("local UI HTTP+SSE server", () => {
         const info = Option.getOrThrow(yield* Ui.Service)
         const repo = yield* makeRepository
         const entry = yield* asEntry(yield* client, repo)
-        const asked = yield* entry["server.attention"]["attention.open"]({ payload: { summary: "pick one" } })
+
+        const asked = yield* entry["server.attention"]["attention.open"]({
+          headers: {},
+          payload: { summary: "pick one" },
+        })
 
         const headers = {
           [TOKEN_HEADER]: info.token,
@@ -471,7 +567,7 @@ describe("local UI HTTP+SSE server", () => {
           httpReq(info.port, method, path, headers, body)
 
         const ok = (method: string, path: string, body?: RequestBody) =>
-          call(method, path, body).pipe(
+          httpReq(info.port, method, path, { ...headers, [PROJECT_HEADER]: asked.projectId }, body).pipe(
             Effect.map((r) => {
               assert.isTrue(r.status >= 200 && r.status < 300, `${method} ${path} failed (${r.status}): ${r.body}`)
 
@@ -481,7 +577,6 @@ describe("local UI HTTP+SSE server", () => {
 
         const replied = (yield* ok("POST", `/api/attention/${asked.id}/reply`, {
           message: "the first",
-          directory: repo,
         })) as { readonly id: string }
 
         assert.strictEqual(replied.id, asked.id)
@@ -489,9 +584,9 @@ describe("local UI HTTP+SSE server", () => {
         yield* ok("PUT", "/api/mcp/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/demo")
 
-        const noDirectory = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
-        assert.strictEqual(noDirectory.status, 403)
-        assert.match(noDirectory.body, /needs directory/)
+        const noProject = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
+        assert.strictEqual(noProject.status, 403)
+        assert.match(noProject.body, /attention\.reply acts on a project/)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

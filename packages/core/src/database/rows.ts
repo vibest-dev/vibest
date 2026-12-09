@@ -71,7 +71,6 @@ export const SessionChoice = Schema.Struct({
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   runtime: Schema.String,
-  machine: Schema.String,
 })
 
 export const SessionRow = Schema.Struct({
@@ -104,7 +103,7 @@ export const sessionEnded = (row: SessionRow | undefined) =>
 export const terminalOf = (row: Pick<SessionRow, "process">): Terminal | null => {
   const process = row.process
 
-  return process === null || process.terminal === null || process.runtime === ""
+  return process === null || process.endedAt !== null || process.terminal === null || process.runtime === ""
     ? null
     : { runtime: process.runtime, target: process.terminal }
 }

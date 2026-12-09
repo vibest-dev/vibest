@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { calibrateRemoteProject } from "./remote-project.ts"
 import { renderHtmlReport, renderMarkdownReport } from "./report.ts"
 import { runStoryEval } from "./sandbox.ts"
 import { ALL_STORIES } from "./stories.ts"
@@ -69,7 +70,26 @@ const runPool = async (
   })
 }
 
+const printCalibration = async (): Promise<void> => {
+  const { seed, merge } = await calibrateRemoteProject()
+
+  for (const run of [seed, merge]) {
+    console.log(`${run.commit} tree ${run.tree} ${run.outcome.kind}`)
+    console.log(run.outcome.evidence)
+  }
+
+  if (seed.outcome.kind !== "wrong" || seed.outcome.intended !== true || merge.outcome.kind !== "pass") {
+    process.exitCode = 1
+  }
+}
+
 const main = async (): Promise<void> => {
+  if (process.argv.includes("--calibrate")) {
+    await printCalibration()
+
+    return
+  }
+
   const opts = parseCliOptions(process.argv.slice(2))
   const selected = ALL_STORIES.filter((s) => opts.stories.includes(s.id.toUpperCase()))
 

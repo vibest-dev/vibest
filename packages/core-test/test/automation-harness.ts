@@ -12,11 +12,11 @@ import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { NoSuchSession } from "@vibest/schema/session"
+import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
 import { inertSecret, tempDirectory } from "@vibest/testkit/fakes"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Queue, Result, Stream } from "effect"
 
-import { memorySqlite, services as bunServices } from "../../core/fakes/bun.ts"
 import { FakeGit } from "../../core/fakes/fake-git.ts"
 
 export const SESSION_ID = "11111111-1111-4111-8111-111111111111"
@@ -30,6 +30,7 @@ interface FakeSentMessage {
 
 interface FakeRunCall {
   readonly agent: string | undefined
+  readonly root: string
   readonly prompt: string
   readonly request?: string | undefined
 }
@@ -100,7 +101,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
   const fakeSession: Session.Interface = {
     run: (input) =>
       Effect.sync(() => {
-        ran.push({ agent: input.agent, prompt: input.prompt, request: input.request })
+        ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
         return {
           id: `child-${ran.length}`,
@@ -130,11 +131,11 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     handoff: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    peek: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
+    read: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     list: () => Effect.succeed([]),
     check: () => Effect.void,
-    userPrompt: () => Effect.void,
+    userPrompt: () => Effect.succeed(undefined),
     typeTaken: () => Effect.void,
     inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
     outdated: Effect.succeed([]),

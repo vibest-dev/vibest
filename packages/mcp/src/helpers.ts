@@ -32,21 +32,6 @@ export const writeGlobalConfig = (
     Effect.mapError((error) => new McpSchema.ConfigError({ message: error.message })),
   )
 
-export const loadConfiguredServers = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  configPath: string,
-  directory?: string,
-): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
-  Effect.gen(function* () {
-    const globalServers = yield* readConfigFile(fs, configPath)
-
-    if (!directory) return globalServers
-    const projectServers = yield* readConfigFile(fs, path.join(directory, ".mcp.json"))
-
-    return { ...globalServers, ...projectServers }
-  })
-
 export const parseServerName = (raw: string): Effect.Effect<McpSchema.ServerName, McpSchema.ConfigError> => {
   const decoded = decodeServerName(raw)
 

@@ -4,6 +4,8 @@ import path from "node:path"
 
 import { Effect, Option, Predicate } from "effect"
 
+import { STABLE_CALLS } from "../src/access.ts"
+
 export interface Schema {
   readonly type?: string
   readonly enum?: ReadonlyArray<string | number | boolean | null>
@@ -60,6 +62,7 @@ export interface Operation {
 
 export interface Contract {
   readonly protocol: number
+  readonly generation?: number
   readonly capabilities?: Readonly<Record<string, boolean>>
   readonly access?: Readonly<Record<string, string | ReadonlyArray<string>>>
   readonly openapi: {
@@ -87,9 +90,9 @@ interface Walk {
   readonly seen: Set<string>
 }
 
-export const BOOTSTRAP: ReadonlySet<string> = new Set(["daemon.ping", "daemon.stop"])
-
 const REFUSED = "a caller that sends it is refused"
+const REMOVED = "endpoint removed or renamed"
+const ADDED = "new endpoint"
 const MISSING = "a reader that expects it fails"
 
 const note = (walk: Walk, where: string, change: string, why = "", newOptionalField = false): void => {
@@ -455,9 +458,10 @@ const flags = (operation: Operation, doc: Contract) => {
   const cli = operation["x-cli"]
   const body = members(bodies(operation.requestBody).get("application/json") ?? {}, doc)[0]?.properties ?? {}
 
-  const fields = [...(operation.parameters ?? []).map(({ name }) => name), ...Object.keys(body)].filter(
-    (field) => field !== "request" && !(cli?.hide ?? []).includes(field) && !(cli?.args ?? []).includes(field),
-  )
+  const fields = [
+    ...(operation.parameters ?? []).filter((parameter) => parameter.in !== "header").map(({ name }) => name),
+    ...Object.keys(body),
+  ].filter((field) => field !== "request" && !(cli?.hide ?? []).includes(field) && !(cli?.args ?? []).includes(field))
 
   return fields.flatMap((field) => {
     const entry = cli?.fields?.[field]
@@ -520,7 +524,7 @@ export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> =
     const now = after.get(endpoint)
 
     if (now === undefined) {
-      note(walk, route, "endpoint removed or renamed", "a caller of it is refused")
+      note(walk, route, REMOVED, "a caller of it is refused")
       continue
     }
 
@@ -536,7 +540,7 @@ export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> =
   }
 
   for (const [endpoint, { route }] of after)
-    if (!before.has(endpoint)) note({ endpoint, old, next, found, seen: new Set() }, route, "new endpoint")
+    if (!before.has(endpoint)) note({ endpoint, old, next, found, seen: new Set() }, route, ADDED)
 
   return found
 }
@@ -546,25 +550,37 @@ export interface Verdict {
   readonly fails: boolean
 }
 
-const forbidden = (finding: Finding) => BOOTSTRAP.has(finding.endpoint) && !finding.newOptionalField
+const forbidden = (finding: Finding) =>
+  STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField
+
+const remote = (contract: Contract, endpoint: string) => kinds(contract.access?.[endpoint]).includes("remote")
+
+const betweenMachines = (old: Contract, next: Contract) => (finding: Finding) =>
+  finding.breaking &&
+  finding.change !== REMOVED &&
+  !STABLE_CALLS.has(finding.endpoint) &&
+  (remote(old, finding.endpoint) || remote(next, finding.endpoint))
+
+const raised = (old: Contract, next: Contract) => (next.generation ?? 0) > (old.generation ?? 0)
 
 export const check = (old: Contract, next: Contract): Verdict => {
   const findings = compare(old, next)
 
   return {
     findings,
-    fails: findings.some(forbidden) || (findings.some((finding) => finding.breaking) && next.protocol <= old.protocol),
+    fails:
+      findings.some(forbidden) ||
+      (findings.some((finding) => finding.breaking) && next.protocol <= old.protocol) ||
+      (findings.some(betweenMachines(old, next)) && !raised(old, next)),
   }
 }
-
-const remote = (contract: Contract, endpoint: string) => kinds(contract.access?.[endpoint]).includes("remote")
 
 export const report = (old: Contract, next: Contract, { findings, fails }: Verdict) => {
   const bumped = next.protocol > old.protocol
   const breaking = findings.filter((finding) => finding.breaking)
 
   const marker = (endpoint: string) =>
-    BOOTSTRAP.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
+    STABLE_CALLS.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
 
   const lines = findings
     .toSorted((a, b) => Number(b.breaking) - Number(a.breaking))
@@ -574,17 +590,19 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
     )
 
   const verdict = findings.some(forbidden)
-    ? "FAIL: daemon.ping and daemon.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
-    : fails
+    ? "FAIL: server.ping and server.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
+    : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
-      : bumped && breaking.length === 0
-        ? "PASS. PROTOCOL was bumped with no breaking difference in openapi.json: the pull request must name the change of meaning that needs the bump."
-        : bumped
-          ? "PASS. PROTOCOL was bumped: list the breaking differences above in the pull request."
-          : "PASS."
+      : fails
+        ? "FAIL: a breaking difference on a remote-callable endpoint that both releases offer, without a GENERATION raise. Make it additive, rename the endpoint (another machine sees it absent), or raise GENERATION in packages/protocol/src/protocol.ts: machines on the two releases then refuse to connect."
+        : bumped && breaking.length === 0
+          ? "PASS. PROTOCOL was bumped with no breaking difference in openapi.json: the pull request must name the change of meaning that needs the bump."
+          : bumped
+            ? "PASS. PROTOCOL was bumped: list the breaking differences above in the pull request."
+            : "PASS."
 
   return [
-    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}); ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: daemon.ping or daemon.stop; [remote]: remote-callable.`,
+    `Protocol ${old.protocol} -> ${next.protocol} (${bumped ? "bumped" : "not bumped"}), generation ${old.generation ?? "none"} -> ${next.generation ?? "none"}; ${breaking.length} breaking (${breaking.filter((finding) => marker(finding.endpoint) === " [remote]").length} on remote-callable endpoints) and ${findings.length - breaking.length} additive differences. [stable]: server.ping or server.stop; [remote]: remote-callable.`,
     ...lines,
     "",
     verdict,

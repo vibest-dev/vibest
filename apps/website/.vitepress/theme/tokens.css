@@ -1,0 +1,42 @@
+:root {
+  --studio: #f2f4f7;
+  --glass: #ffffff;
+  --edge: #d5dbe4;
+  --text: #121720;
+  --mute: #566173;
+  --thread: #d2601a;
+  --thread-soft: rgba(210, 96, 26, 0.12);
+  --sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+}
+
+.dark {
+  --studio: #0e1218;
+  --glass: #161c26;
+  --edge: #273142;
+  --text: #e7eaf0;
+  --mute: #8b95a7;
+  --thread: #ff8a3d;
+  --thread-soft: rgba(255, 138, 61, 0.16);
+}
+
+:root,
+.dark {
+  --vp-font-family-base: var(--sans);
+  --vp-font-family-mono: var(--mono);
+  --vp-c-bg: var(--studio);
+  --vp-c-bg-alt: var(--studio);
+  --vp-c-bg-elv: var(--glass);
+  --vp-c-bg-soft: var(--glass);
+  --vp-c-divider: var(--edge);
+  --vp-c-border: var(--edge);
+  --vp-c-gutter: var(--edge);
+  --vp-c-text-1: var(--text);
+  --vp-c-text-2: var(--mute);
+  --vp-c-brand-1: var(--thread);
+  --vp-c-brand-2: var(--thread);
+  --vp-c-brand-3: var(--thread);
+  --vp-c-brand-soft: var(--thread-soft);
+  --vp-code-block-bg: var(--glass);
+  --vp-home-hero-name-color: var(--text);
+}

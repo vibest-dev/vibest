@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { type HarnessInfo, type HarnessModels, usable, whyNot } from "../harness-info.ts"
 import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { useAgyBinary } from "../world/plugins.ts"
 import { isolatedCore } from "./hc.ts"
@@ -30,8 +31,8 @@ const serverLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log
 type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
-  const listed = await w.json<Array<{ harness: string; error: string | null }>>(["harness", "ls"], { cwd })
-  const problem = listed.find((h) => h.harness === "agy")?.error
+  const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { cwd })
+  const problem = whyNot(listed.find((h) => h.id === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
     throw new Skip(`agy is not set up for this run's VIBEST_HOME, and E2E does not change ~/.gemini: ${problem}`)
@@ -67,8 +68,8 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 
   const listed = async (id: string) =>
     (
-      await w.json<{ sessions: Array<{ id: string; status: string; executionState: string }> }>(["ls"], { cwd: repo })
-    ).sessions.find((e) => e.id === id)
+      await w.json<{ data: Array<{ id: string; status: string; executionState: string }> }>(["ls"], { cwd: repo })
+    ).data.find((e) => e.id === id)
 
   const entryIdle = async () => {
     const id = (await w.entryOf(repo))!
@@ -116,7 +117,7 @@ const untilShown = async (
   try {
     await until(what, ok, 300_000)
   } catch (error) {
-    const screen = await w.run(w.repository, [compiled, "peek", id])
+    const screen = await w.run(w.repository, [compiled, "read", id])
     const listing = await w.run(w.repository, [compiled, "ls"])
     await w.writeEvidence(path.join(evidence, "agy-screen.txt"), `${what}\n${listing.stdout}\n${screen.stdout}`)
     throw error
@@ -138,19 +139,19 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       await w.ok(["server", "start"])
 
-      const list = await w.json<Array<{ harness: string; binary: string; available: boolean }>>(["harness", "ls"], {
+      const list = await w.json<Array<HarnessInfo>>(["harness", "ls"], {
         timeoutMs: 120_000,
       })
 
-      const found = list.find((h) => h.harness === "agy")
-      expect(found?.available === true && found.binary === binary, `harness ls: ${JSON.stringify(list)}`)
+      const found = list.find((h) => h.id === "agy")
+      expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
-      const models = await w.json<{ models: Array<{ harness: string; model: string }> }>(["harness", "models"], {
+      const models = await w.json<HarnessModels>(["harness", "models"], {
         timeoutMs: 120_000,
       })
 
       expect(
-        models.models.some((m) => m.harness === "agy" && m.model !== ""),
+        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.id !== "") === true),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
@@ -191,16 +192,16 @@ const checks: ReadonlyArray<Check> = [
               "") !== "",
           30_000,
         )
-        const screen = await w.ok(["peek", id])
+        const screen = await w.ok(["read", id])
         expect(screen.includes("PONG-AGY-1"), `agy's screen after the first task: ${screen.slice(-800)}`)
 
         await w.ok(["send", id, PONG(2)])
         await untilShown(w, id, evidence, "the second execution completed", () => completed(w, id) === 2)
-        expect((await w.ok(["peek", id])).includes("PONG-AGY-2"), "agy's screen after the send")
+        expect((await w.ok(["read", id])).includes("PONG-AGY-2"), "agy's screen after the send")
 
         const pane = (
-          await w.json<{ sessions: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
-        ).sessions.find((s) => s.id === id)?.terminal?.target.pane
+          await w.json<{ data: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+        ).data.find((s) => s.id === id)?.terminal?.target.pane
 
         await herdr(socket, "pane.close", { pane_id: pane ?? "" })
         await until(
@@ -218,7 +219,7 @@ const checks: ReadonlyArray<Check> = [
         await untilShown(w, id, evidence, "the resumed execution completed", () => completed(w, id) === 3)
         const after = row<{ c: string }>(w, `SELECT harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, id)!.c
         expect(after === before, `the conversation changed: ${before} -> ${after}`)
-        const resumed = await w.ok(["peek", id])
+        const resumed = await w.ok(["read", id])
         expect(resumed.includes("WORD-COBALT-PINE"), `the resumed agy lost the word: ${resumed.slice(-800)}`)
       })
     },

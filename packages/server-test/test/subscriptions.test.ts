@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { memoryPluginHost } from "@vibest/core/fakes/bun"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
@@ -7,6 +6,7 @@ import { makePlugins } from "@vibest/core/plugin"
 import { claude, claudePlugin, pi, piPlugin } from "@vibest/plugin-harnesses"
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
 import { HarnessUnavailable } from "@vibest/schema/session"
+import { memoryPluginHost } from "@vibest/testkit/bun"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
@@ -38,6 +38,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     available: (id) => Effect.succeed(installed.includes(id)),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
+    listing: () => Effect.die("unused"),
     setup: () => Effect.die("unused"),
     install: () => Effect.die("unused"),
     version: () => Effect.succeed(undefined),

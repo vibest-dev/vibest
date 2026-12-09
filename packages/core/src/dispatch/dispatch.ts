@@ -1,5 +1,6 @@
 import { messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
+import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   AllocationFailed,
@@ -12,14 +13,14 @@ import {
   HarnessUnavailable,
   type HarnessId,
 } from "@vibest/schema/session"
-import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { harnessCatalog, harnessOptions, Harness, preflight } from "../harness.ts"
+import { harnessList, Harness, preflight, startableOptions } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
@@ -27,6 +28,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
+import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
@@ -46,7 +48,6 @@ import { Git } from "../worktree/git.ts"
 import { Admission } from "./admission.ts"
 import { HandoffPort } from "./handoff-port.ts"
 import * as HandoffFlow from "./handoff.ts"
-import { RemotePort } from "./remote-port.ts"
 import * as Start from "./start.ts"
 import type { Attachment } from "./start.ts"
 
@@ -97,28 +98,6 @@ export interface RunInput {
   readonly id?: string | undefined
 }
 
-export interface AwayInput {
-  readonly machine: string
-  readonly remote: string
-  readonly start: SessionStart
-  readonly projectId: string
-  readonly root: string
-  readonly name: string
-  readonly prompt: string
-  readonly agent?: string | undefined
-  readonly harness?: string | undefined
-  readonly provider?: string | undefined
-  readonly model?: string | undefined
-  readonly runtime: string
-  readonly parentSessionId: string
-  readonly request?: string | undefined
-  readonly files?: ReadonlyArray<Attachment> | undefined
-  readonly from?: ReadonlyArray<string> | undefined
-  readonly to?: ReadonlyArray<string> | undefined
-  readonly with?: ReadonlyArray<string> | undefined
-  readonly issue?: string | undefined
-}
-
 export interface Accepted extends Routing {
   readonly id: string
   readonly harness: HarnessId
@@ -137,6 +116,7 @@ export const make = Effect.gen(function* () {
   const plugins = yield* Plugins.Service
   const drain = yield* Drain.Service
   const fs = yield* FileSystem.FileSystem
+  const layout = yield* Layout
   const scope = yield* Effect.scope
   const locks = yield* SessionLocks.Service
   const launcher = yield* Launcher.Service
@@ -290,6 +270,7 @@ export const make = Effect.gen(function* () {
 
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
+      yield* migrateProjectMemory(fs, layout.project(input.projectId))
       const senderId = input.parentSessionId ?? input.origin?.reportTo
 
       if (senderId === undefined) return yield* new NoCallingSession()
@@ -347,7 +328,7 @@ export const make = Effect.gen(function* () {
           harness: input.harness,
           provider: input.provider,
           model: input.model,
-          harnesses: yield* harnessOptions.pipe(
+          harnesses: yield* startableOptions.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
@@ -361,10 +342,10 @@ export const make = Effect.gen(function* () {
 
       const { provider, model } = decision
 
-      const runnableHere = harnessCatalog.pipe(
+      const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((choices) => choices.filter((choice) => choice.problem === null).map((choice) => choice.harness)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
       )
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
@@ -548,88 +529,6 @@ export const make = Effect.gen(function* () {
     provided,
   )
 
-  const runAway = Effect.fn("Dispatch.runAway")(
-    function* (input: AwayInput) {
-      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
-      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
-      const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
-      const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
-      const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
-
-      const retried =
-        input.request === undefined ? undefined : yield* sessionStore.runByRequest(input.projectId, input.request)
-
-      if (retried !== undefined) return retried.id
-
-      const id = yield* sessionStore.newSessionId
-      const { files, owned } = yield* attach(input.projectId, id, input.files ?? [])
-
-      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
-      const prompt = secrets.redact(input.prompt)
-      const { root, parentSessionId } = input
-
-      const agent = input.agent ?? (yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues }))
-
-      const now = yield* Clock.currentTimeMillis
-
-      const draft: Omit<NewSession, "projectId"> = {
-        id,
-        agent,
-        name: input.name,
-        harnessId: input.harness ?? "",
-        provider: input.provider ?? null,
-        model: input.model ?? null,
-        harnessSessionId: null,
-        runtime: input.runtime,
-        terminal: null,
-        status: "unknown",
-        startedAt: null,
-        exitedAt: null,
-        executionState: "none",
-        executionPromptedAt: 0,
-        createdAt: now,
-        lastActive: now,
-      }
-
-      const inserted = yield* transaction(
-        Effect.gen(function* () {
-          const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
-            task: input.prompt,
-            parentSessionId: input.parentSessionId,
-            request: input.request,
-            links: { from: fromLinks, to: toLinks, with: withLinks },
-            away: { machine: input.machine, remote: input.remote, start: input.start },
-          })
-
-          if (inserted === true && boundIssue !== undefined)
-            yield* issueStore
-              .update(
-                input.projectId,
-                boundIssue.id,
-                { addSessions: [id] },
-                { type: "agent", session: input.parentSessionId },
-              )
-              .pipe(Effect.orDie)
-
-          return inserted
-        }),
-      ).pipe(Effect.catchTag("SqlError", Effect.die))
-
-      if (inserted === "parent-ended")
-        return yield* new NoSuchSession({
-          id: input.parentSessionId,
-          message: `${input.parentSessionId} has ended and can no longer start sessions`,
-        })
-
-      if (inserted !== true) return inserted.id
-      yield* Ref.set(owned, true)
-
-      return id
-    },
-    Effect.scoped,
-    provided,
-  )
-
   const handoff = yield* HandoffFlow.make(start)
 
   yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
@@ -641,7 +540,7 @@ export const make = Effect.gen(function* () {
 
   yield* handoffPort.bind(handoff)
 
-  return { run, runAway, handoff }
+  return { run, handoff }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -663,7 +562,6 @@ export const node = LayerNode.make({
     Delivery.node,
     Executions.node,
     HandoffPort.node,
-    RemotePort.node,
     ProjectStore.node,
     Identity.node,
     Drain.node,

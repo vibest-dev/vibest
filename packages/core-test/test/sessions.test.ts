@@ -1,11 +1,9 @@
 import { assert, describe } from "@effect/vitest"
-import { Bus, TerminalExited } from "@vibest/core/bus"
 import { executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
-import { SessionLocks, terminalLock } from "@vibest/core/session/locks"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
@@ -19,10 +17,9 @@ import {
   test,
   sqlNotices,
 } from "@vibest/testkit/sessions-helpers"
-import { Effect, Fiber, Ref } from "effect"
+import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
-import { projectOf } from "../../core/fakes/directory.ts"
 import { FakeGit } from "../../core/fakes/fake-git.ts"
 import {
   atMostEntryTracked,
@@ -34,38 +31,6 @@ import {
   writeEnd,
 } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
-
-const entriesAtOneTerminal = Effect.gen(function* () {
-  const herdr = yield* FakeRuntime
-  const sessions = yield* Session.Service
-  const sessionStore = yield* SessionStore.Service
-  const repo = yield* makeRepository
-  const project = yield* projectOf(repo)
-  const location = { runtime: RUNTIME, target: { id: "test/coord" } }
-
-  const endEntry = (id: string) =>
-    Effect.gen(function* () {
-      yield* herdr.updateAgent("test/coord", (agent) => ({ ...agent, alive: false }))
-      yield* sessions.check(id)
-      yield* until(sessionStore.getSession(id), (now) => (now?.process?.endedAt ?? null) !== null)
-    })
-
-  const exitedEntry = (fresh: boolean) =>
-    Effect.gen(function* () {
-      const { sessionId } = yield* sessionStore.startRoot(project, "pi", fresh, location, {
-        agent: "coordinator",
-        projectDirectory: repo,
-      })
-
-      yield* herdr.seedAgent("test/coord")
-      yield* endEntry(sessionId)
-      yield* herdr.seedAgent("test/coord")
-
-      return sessionId
-    })
-
-  return { exitedEntry, endEntry }
-})
 
 describe.concurrent("Session", () => {
   test(
@@ -84,7 +49,7 @@ describe.concurrent("Session", () => {
       assert.strictEqual((yield* (yield* SessionLive.Service).size).statuses, entryStatuses)
       yield* until(sessions.inMemory, atMostEntryTracked)
       yield* sessions.send(id, "next")
-      yield* until(herdr.callsTo("run"), (calls) => calls.some((c) => c.argv.at(-1)?.includes("next") === true))
+      yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.argv.at(-1)?.includes("next") === true))
       yield* sessions.check(id)
       const open = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(open), "open")
@@ -141,7 +106,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "an entry session whose harness the runtime no longer shows is ended by its check, which drops the messages waiting on it; while it moves, a check leaves it",
+    "an entry session whose harness the runtime no longer shows is ended by its check, which keeps the messages waiting on it pending; while it moves, a check leaves it",
     Effect.gen(function* () {
       const sessions = yield* Session.Service
       const sessionStore = yield* SessionStore.Service
@@ -165,29 +130,6 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a terminal exit bound to an entry session's new process after an in-place restart leaves it running while the runtime shows its harness",
-    Effect.gen(function* () {
-      const bus = yield* Bus.Service
-      const sessionStore = yield* SessionStore.Service
-      const inboxStore = yield* InboxStore.Service
-      const entryId = yield* entryOfProject(yield* makeRepository)
-      yield* (yield* FakeRuntime).seedAgent("test/coord")
-      const address = { id: "test/coord" }
-      const next = yield* nextProcess(entryId)
-      const processes = yield* sessionStore.processesAt(RUNTIME, address)
-      assert.deepStrictEqual(processes, [{ sessionId: entryId, process: next! }])
-      yield* bus.publish(TerminalExited, { runtime: RUNTIME, terminal: address, processes })
-      yield* settled
-
-      for (let i = 0; i < 30; i++) yield* Effect.yieldNow
-      const row = (yield* sessionStore.getSession(entryId))!
-      assert.strictEqual(row.process!.id, next)
-      assert.isNull(row.process!.endedAt)
-      assert.isDefined(yield* inboxStore.insertSend(entryId, "after the exit"))
-    }),
-  )
-
-  test(
     "a restarted session whose terminal reports no state shows idle once its harness reports ready; a state the runtime already reported stays",
     Effect.gen(function* () {
       const { id, sessionStore } = yield* idleSession(yield* makeRepository)
@@ -201,45 +143,6 @@ describe.concurrent("Session", () => {
       yield* sessionStore.setStatus(id, "blocked")
       yield* integration.ready(id, 4344)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "blocked")
-    }),
-  )
-
-  test(
-    "archiving an entry session that exited leaves alone the terminal it recorded once a newer entry session used it, even after that one exited too",
-    Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
-      const sessions = yield* Session.Service
-      const { exitedEntry, endEntry } = yield* entriesAtOneTerminal
-      const old = yield* exitedEntry(false)
-      yield* endEntry(yield* exitedEntry(true))
-      assert.include(yield* sessions.archive(old, { keepWorktree: true }), { pane: "none" })
-      assert.notDeepInclude(yield* herdr.callsTo("close"), { terminal: "test/coord" })
-    }),
-  )
-
-  test(
-    "a newer entry session cannot take the terminal while an archive of its last session decides to close it",
-    Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
-      const sessions = yield* Session.Service
-      const locks = yield* SessionLocks.Service
-      const { exitedEntry } = yield* entriesAtOneTerminal
-      const old = yield* exitedEntry(false)
-      const looking = yield* herdr.hold("state", "test/coord")
-      const archiving = yield* Effect.forkChild(sessions.archive(old, { keepWorktree: true }))
-      yield* looking.reached
-      const taken = yield* Ref.make(false)
-
-      const claiming = yield* Effect.forkChild(
-        locks.withLock(terminalLock(RUNTIME, { id: "test/coord" }))(Ref.set(taken, true)),
-      )
-
-      yield* TestClock.withLive(Effect.sleep("100 millis"))
-      assert.isFalse(yield* Ref.get(taken))
-      yield* looking.release()
-      assert.include(yield* Fiber.join(archiving), { pane: "closed" })
-      yield* Fiber.join(claiming)
-      assert.isTrue(yield* Ref.get(taken))
     }),
   )
 
@@ -346,6 +249,19 @@ describe.concurrent("Session", () => {
       assert.include(error.message, `(inherited from ${parent})`)
       assert.match(error.message, /this machine can run: .*claude/)
       assert.notMatch(error.message, /can run: .*\bpi\b/)
+    }),
+    { missingBinary: ["pi"] },
+  )
+
+  test(
+    "a harness whose model listing failed is refused before launch with the reason",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+
+      const error = yield* Effect.flip((yield* Session.Service).run({ ...(yield* runInput(repo)), harness: "pi" }))
+
+      assert.strictEqual(error._tag, "HarnessUnavailable")
+      assert.include(error.message, "pi model discovery failed: Not logged in")
     }),
     { unusable: ["pi"] },
   )

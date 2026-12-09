@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { Identifier } from "@vibest/schema/identifier"
+import { NoSuchProject } from "@vibest/schema/project"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -11,10 +12,8 @@ import {
   Effect,
   FiberMap,
   FiberSet,
-  FileSystem,
   Layer,
   Option,
-  Path,
   Ref,
   Result,
   Semaphore,
@@ -24,15 +23,13 @@ import { sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
 import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
-import { PlatformNode } from "../effect/platform.ts"
+import { archived } from "../database/rows.ts"
 import { Mcp } from "../mcp.ts"
-import { locateProject, resolveProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
-import { Git } from "../worktree/git.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
@@ -56,13 +53,15 @@ export * as AutomationService from "./service.ts"
 
 export { followingSlot, nextCron, parseTime }
 
+export type CreateRequest = Automation.CreateInput & { readonly projectId: string }
+
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
 export interface Interface {
-  readonly create: (input: Automation.CreateInput) => Effect.Effect<Automation.Info, Automation.InvalidError>
+  readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | NoSuchProject>
   readonly list: (filter?: ListFilter) => Effect.Effect<ReadonlyArray<Automation.Info>>
   readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
@@ -89,9 +88,6 @@ export const make = Effect.gen(function* () {
   const agents = yield* Agents.Service
   const projectStore = yield* ProjectStore.Service
   const ids = Identifier.make()
-  const path = yield* Path.Path
-  const fs = yield* FileSystem.FileSystem
-  const git = yield* Git.Service
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
   const armLock = yield* Semaphore.make(1)
@@ -117,7 +113,23 @@ export const make = Effect.gen(function* () {
     entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
   })
 
-  const { pauseWith, executeRow } = createExecutor({ store, notifyPaused, codemode, sessions, resolveMcpScope })
+  const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
+    const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
+
+    const worktree =
+      creator === undefined || archived(creator) ? undefined : yield* sessionStore.sessionDirectory(creator.id)
+
+    return worktree || (yield* projectOfAutomation(info)).directory
+  })
+
+  const { pauseWith, executeRow } = createExecutor({
+    store,
+    notifyPaused,
+    codemode,
+    sessions,
+    resolveMcpScope,
+    folderOf,
+  })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
     store,
@@ -130,27 +142,13 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
-  const projectOfDirectory = (directory: string): Effect.Effect<AutomationNotice.Project> =>
-    locateProject(directory).pipe(
-      Effect.flatMap((located) => resolveProject(projectStore, located)),
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.provideService(Git.Service, git),
-      Effect.orElseSucceed(() => ({ id: directory, directory })),
-    )
-
-  const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string> =>
-    explicitProjectId !== undefined
-      ? Effect.succeed(explicitProjectId)
-      : projectOfDirectory(directory).pipe(Effect.map((project) => project.id))
-
-  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project> =>
+  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project, NoSuchProject> =>
     projectStore
       .projectDirectory(info.projectId)
       .pipe(
         Effect.flatMap((directory) =>
           directory === undefined
-            ? projectOfDirectory(info.directory)
+            ? Effect.fail(new NoSuchProject({ project: info.projectId }))
             : Effect.succeed({ id: info.projectId, directory }),
         ),
       )
@@ -256,8 +254,8 @@ export const make = Effect.gen(function* () {
   yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
 
   const create = Effect.fn("Automation.create")(function* (
-    input: Automation.CreateInput,
-  ): Effect.fn.Return<Automation.Info, Automation.InvalidError> {
+    input: CreateRequest,
+  ): Effect.fn.Return<Automation.Info, Automation.InvalidError | NoSuchProject> {
     const now = yield* Clock.currentTimeMillis
     const tzInput = "tz" in input.trigger ? input.trigger.tz : undefined
     const zone = yield* resolveZone(tzInput)
@@ -293,10 +291,10 @@ export const make = Effect.gen(function* () {
       })
     }
 
-    const directory = input.directory ?? path.resolve(".")
+    const { projectId } = input
 
     if (input.trigger.type === "event") {
-      yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger, directory).pipe(
+      yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
         Effect.mapError((error) => new Automation.InvalidError({ message: error.message })),
       )
     }
@@ -308,14 +306,12 @@ export const make = Effect.gen(function* () {
     }
 
     const normalizedTrigger = freezeAtTrigger(input.trigger, nextDueAt)
-    const projectId = yield* resolveProjectId(directory, input.projectId)
     const automationId = Automation.ID.make(`aut_${ids.ascending(now)}`)
 
     const created = yield* store.create({
       id: automationId,
       projectId,
       sessionId: input.sessionId ?? null,
-      directory,
       name: input.name,
       trigger: normalizedTrigger,
       tz,
@@ -542,8 +538,5 @@ export const node = LayerNode.make({
     SessionStore.node,
     Agents.node,
     ProjectStore.node,
-    Git.node,
-    PlatformNode.fileSystem,
-    PlatformNode.path,
   ],
 })

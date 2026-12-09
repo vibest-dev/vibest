@@ -43,6 +43,20 @@ describe.concurrent("Session", () => {
   )
 
   test(
+    "a terminal that fails to open after the first execution opened closes that execution as not started, not failed",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessionStore = yield* SessionStore.Service
+      const opening = yield* herdr.hold("open")
+      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
+      yield* opening.reached
+      yield* opening.release("failed")
+      const row = yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
+      assert.strictEqual(executionStateOf(row!), "not_started")
+    }),
+  )
+
+  test(
     "a usage limit at execution end fails the execution with its reset time, tells the creator once and leaves the agent running",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
@@ -89,7 +103,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "abort and model_not_found stay failures and a missing hook stays lost while the subscription is limited",
+    "abort and model_not_found stay failures, also when the text after the code names a usage limit, and a missing hook stays lost while the subscription is limited",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
@@ -104,10 +118,9 @@ describe.concurrent("Session", () => {
         sessionStore: typeof aborted.sessionStore,
         inboxStore: typeof aborted.inboxStore,
         error: string,
-        details?: string,
       ) =>
         Effect.gen(function* () {
-          yield* writeEnd(id, "pi", details === undefined ? { error } : { error, error_details: details })
+          yield* writeEnd(id, "pi", { error })
           yield* herdr.endExecution(id)
           yield* sessions.check(id)
           const row = (yield* sessionStore.getSession(id))!
@@ -124,8 +137,7 @@ describe.concurrent("Session", () => {
         missing.sessions,
         missing.sessionStore,
         missing.inboxStore,
-        "model_not_found",
-        "usage limit",
+        "model_not_found: no model on a plan without usage limits",
       )
       yield* herdr.endExecution(lost.id)
       yield* lost.sessions.check(lost.id)

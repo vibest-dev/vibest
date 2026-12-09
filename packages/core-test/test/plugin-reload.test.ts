@@ -14,11 +14,11 @@ import {
 import { Hooks } from "@vibest/core/plugin/hooks"
 import { Plugin } from "@vibest/plugin/effect"
 import { agentsLayer } from "@vibest/testkit/agents"
+import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
 import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Path, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
-import { memoryPluginHost } from "../../core/fakes/bun.ts"
 import { runtimesLayer, harnessesLayer } from "../../core/fakes/harnesses.ts"
 import { candidate, event, host, supervise as supervisePlugins } from "./plugin-host.ts"
 

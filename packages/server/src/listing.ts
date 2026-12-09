@@ -1,5 +1,7 @@
 import { type BusEvent } from "@vibest/core/bus"
 import { archived, executionStateOf, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
+import { Harness, harnessGet } from "@vibest/core/harness"
+import { Harnesses } from "@vibest/core/harness/registry"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Project } from "@vibest/core/project"
 import { projectActivity, unseenDone } from "@vibest/core/project/activity"
@@ -17,6 +19,7 @@ import {
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
+import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Effect, Layer, Predicate } from "effect"
@@ -27,7 +30,7 @@ export const WatchEvents = Data.taggedEnum<WatchEvent>()
 
 const LS_TASK = 500
 
-const taskForLs = (task: string | null) =>
+export const taskForLs = (task: string | null) =>
   task !== null && task.length > LS_TASK ? `${task.slice(0, LS_TASK - 1)}…` : task
 
 const stateOf = (session: SessionView, waiting: boolean): SessionState => {
@@ -37,8 +40,6 @@ const stateOf = (session: SessionView, waiting: boolean): SessionState => {
 
   if (session.process !== null && session.process.endedAt === null)
     return session.openExecution === null ? "idle" : "running"
-
-  if (session.lastExecution?.outcome === "not_started") return "refused"
 
   return session.process?.endReason === "stopped" ? "stopped" : "idle"
 }
@@ -63,7 +64,7 @@ export const toInfo = (
   executionState: executionStateOf(session),
   projectId: session.projectId,
   runtime: session.choice.runtime,
-  terminal: exitedAt(session) !== null ? null : terminalOf(session),
+  terminal: terminalOf(session),
   worktree: session.worktree,
   repositoryRoot: session.repositoryRoot ?? null,
   git: session.git ?? null,
@@ -72,29 +73,27 @@ export const toInfo = (
   lastActive: session.lastActive,
   task: brief?.task ?? null,
   latest: brief?.latest ?? null,
-  ...(session.choice.machine !== "" && { machine: session.choice.machine }),
 })
 
-export const shownBy = (sessions: ReadonlyArray<SessionInfo>) =>
-  new Map(sessions.map((session) => [session.id, session]))
+type Created = { readonly createdAt: number; readonly id: string }
 
-export const awayInfo = (owner: SessionInfo, mirror: SessionInfo | undefined, refused: boolean): SessionInfo =>
-  mirror === undefined || mirror.machine !== owner.machine
-    ? { ...owner, state: refused ? "refused" : "waiting for machine" }
-    : {
-        ...owner,
-        state: mirror.state,
-        status: mirror.status,
-        executionState: mirror.executionState,
-        startedAt: mirror.startedAt,
-        exitedAt: mirror.exitedAt,
-        terminal: mirror.terminal,
-        worktree: mirror.worktree,
-        repositoryRoot: mirror.repositoryRoot,
-        git: mirror.git,
-        ...(mirror.routing !== undefined && { routing: mirror.routing }),
-        ...(mirror.view !== undefined && { view: mirror.view }),
-      }
+const byCreation = (a: Created, b: Created) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+export const mergedPage = <A extends Created>(
+  rows: ReadonlyArray<A>,
+  ends: ReadonlyArray<Created>,
+  limit: number,
+): Paged<A> => {
+  const sorted = [...rows].sort(byCreation)
+  const bound = [...ends].sort(byCreation)[0]
+  const kept = bound === undefined ? sorted : sorted.filter((row) => byCreation(row, bound) <= 0)
+  const page = pageOf(kept, limit, (row) => [row.createdAt, row.id])
+  const last = page.data.at(-1)
+
+  return page.next !== undefined || bound === undefined || last === undefined
+    ? page
+    : { data: page.data, next: [last.createdAt, last.id] }
+}
 
 interface CachedRepositories {
   readonly directory: string | null
@@ -109,8 +108,10 @@ export const sessionListing = (deps: {
   readonly projects: Project.Interface
   readonly sessions: Session.Interface
   readonly runtimes: Runtimes.Interface
+  readonly harness: Harness.Interface
+  readonly harnesses: Harnesses.Interface
 }) => {
-  const { projectStore, sessionStore, issueStore, remoteStore, projects, sessions, runtimes } = deps
+  const { projectStore, sessionStore, issueStore, remoteStore, projects, sessions, runtimes, harness, harnesses } = deps
   const repositoryCache = new Map<string, CachedRepositories>()
 
   const resolveRepositories = (id: string, directory: string | null, refresh: boolean) =>
@@ -126,48 +127,46 @@ export const sessionListing = (deps: {
       return repositories
     })
 
-  const listedRows = (rows: ReadonlyArray<SessionView>, shown: ReadonlyMap<string, SessionInfo>) =>
+  const listedRows = (rows: ReadonlyArray<SessionView>) =>
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
       const waiting = new Set(yield* sessionStore.waitQueue())
       const issues = yield* issueStore.refsOf(ids)
 
-      return yield* Effect.forEach(rows, (row) =>
-        Effect.gen(function* () {
-          const brief = briefs.get(row.id)
+      return rows.map((row) => {
+        const brief = briefs.get(row.id)
 
-          const info = {
-            ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
-            task: taskForLs(brief?.task ?? null),
-          }
-
-          if (info.machine === undefined || info.state === "archived") return info
-
-          const away = yield* sessionStore.away(row.id)
-          const held = yield* remoteStore.heldTo(row.id)
-
-          return { ...awayInfo(info, shown.get(row.id), away?.refused === true), ...(held > 0 && { held }) }
-        }),
-      )
+        return {
+          ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
+          task: taskForLs(brief?.task ?? null),
+        }
+      })
     })
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>, shown: ReadonlyMap<string, SessionInfo>) =>
-    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), (rows) => listedRows(rows, shown))
+  const onIssue = (projectId: string, ids: ReadonlyArray<string>, page?: PageRequest) =>
+    Effect.flatMap(sessions.list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) }), (rows) =>
+      listedRows(rows),
+    )
 
-  const listed = (scope: ListScope, stopped: boolean, shown: ReadonlyMap<string, SessionInfo>, unarchived = false) =>
+  const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
     Effect.gen(function* () {
-      if (Predicate.isTagged(scope, "Nothing")) return []
-
       const waiting = yield* sessionStore.waitQueue()
 
       if (Predicate.isTagged(scope, "Remote"))
-        return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }), shown)
+        return yield* listedRows(
+          yield* sessions.list({ remote: scope, stopped, unarchived, waiting, ...(page !== undefined && { page }) }),
+        )
       const projectId = Predicate.isTagged(scope, "Project") ? scope.id : undefined
 
       return yield* listedRows(
-        yield* sessions.list({ ...(projectId !== undefined && { projectId }), stopped, unarchived, waiting }),
-        shown,
+        yield* sessions.list({
+          ...(projectId !== undefined && { projectId }),
+          stopped,
+          unarchived,
+          waiting,
+          ...(page !== undefined && { page }),
+        }),
       )
     })
 
@@ -243,7 +242,7 @@ export const sessionListing = (deps: {
           ),
         )
 
-      const info = (yield* listedRows([view], new Map()))[0]
+      const info = (yield* listedRows([view]))[0]
 
       if (info === undefined) return [ended]
       const [session] = yield* watched([info])
@@ -261,6 +260,14 @@ export const sessionListing = (deps: {
 
       return [WatchEvents.Project({ project: { ...row, activity, repositories } })]
     })
+
+  const watchHarness = (id: string) =>
+    harnessGet(id).pipe(
+      Effect.provideService(Harness.Service, harness),
+      Effect.provideService(Harnesses.Service, harnesses),
+      Effect.map((info) => [WatchEvents.Harness({ harness: info })]),
+      Effect.catchTag("HarnessNotFound", () => Effect.succeed([])),
+    )
 
   const sessionsAt = (runtime: string, target: TerminalTarget) =>
     Effect.gen(function* () {
@@ -280,9 +287,11 @@ export const sessionListing = (deps: {
     Effect.gen(function* () {
       const projectIds = new Set<string>()
       const sessionIds = new Set<string>()
+      const harnessIds = new Set<string>()
 
       for (const event of events) {
         if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
+        else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") {
           repositoryCache.delete(event.data.projectId)
           projectIds.add(event.data.projectId)
@@ -293,7 +302,7 @@ export const sessionListing = (deps: {
         )
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "runtime.reset")
-          for (const info of yield* listed(ListScope.All(), false, new Map()))
+          for (const info of yield* listed(ListScope.All(), false))
             if (info.runtime === event.data.runtime) sessionIds.add(info.id)
       }
 
@@ -306,6 +315,7 @@ export const sessionListing = (deps: {
       return [
         ...(yield* Effect.forEach(sessionIds, watchSession)).flat(),
         ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
+        ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
       ]
     })
 
@@ -327,6 +337,8 @@ export const layer = Layer.effect(
       projects: yield* Project.Service,
       sessions: yield* Session.Service,
       runtimes: yield* Runtimes.Service,
+      harness: yield* Harness.Service,
+      harnesses: yield* Harnesses.Service,
     })
   }),
 )
@@ -342,5 +354,7 @@ export const node = LayerNode.make({
     Project.node,
     Session.node,
     Runtimes.node,
+    Harness.node,
+    Harnesses.node,
   ],
 })

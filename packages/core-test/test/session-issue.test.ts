@@ -75,9 +75,9 @@ const exitAfterReply = (id: string) =>
 const resumeWith = (id: string, text: string) =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
-    const starts = (yield* herdr.callsTo("run")).length
+    const starts = (yield* herdr.callsTo("open")).length
     yield* (yield* Session.Service).send(id, text)
-    yield* until(herdr.callsTo("run"), (calls) => calls.length > starts)
+    yield* until(herdr.callsTo("open"), (calls) => calls.length > starts)
   })
 
 const revisionFileOf = (id: string) =>
@@ -113,9 +113,9 @@ describe.concurrent("a resumed session whose system prompt changed", () => {
       const revisionFile = path.join(path.dirname(promptFile), "system-prompt.revision")
       const current = yield* fs.readFileString(revisionFile)
       yield* fs.writeFileString(revisionFile, "before the update")
-      const starts = (yield* herdr.callsTo("run")).length
+      const starts = (yield* herdr.callsTo("open")).length
       yield* sessions.send(id, "next")
-      yield* until(herdr.callsTo("run"), (calls) => calls.length > starts)
+      yield* until(herdr.callsTo("open"), (calls) => calls.length > starts)
 
       const notices = (yield* noticesTo(id)).filter((text) => text.includes("Your system prompt changed"))
       assert.strictEqual(notices.length, 1)

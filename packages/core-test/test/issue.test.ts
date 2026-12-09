@@ -6,11 +6,11 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
+import { memorySqlite } from "@vibest/testkit/bun"
 import { session } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { memorySqlite } from "../../core/fakes/bun.ts"
 import { projectOf } from "../../core/fakes/directory.ts"
 
 const WORKER = "ses_ffffffffffff0aaaaaaaaaaaaa"

@@ -93,7 +93,11 @@ describe("vibest mcp add positional command arguments", () => {
           const home = yield* tempDirectory("vibest-automation-cli-")
 
           yield* fakeVibestd(home, { automation: true }, (req, res, url) => {
-            if (req.method === "GET" && url.pathname === "/api/automation") return replyJson(res, [])
+            if (req.method === "GET" && url.pathname === "/api/project/locate")
+              return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
+
+            if (req.method === "GET" && url.pathname === "/api/automation")
+              return replyJson(res, { data: [], cursor: {} })
 
             return replyJson(res, { error: "NotFound" }, 404)
           })
@@ -101,7 +105,7 @@ describe("vibest mcp add positional command arguments", () => {
           const env = { HOME: home, VIBEST_HOME: home }
           const listed = yield* vibest(home, env, ["automation", "ls"])
           assert.strictEqual(listed.code, 0, listed.stderr)
-          assert.strictEqual(listed.stdout.trim(), "[]")
+          assert.strictEqual(listed.stdout.trim(), '{"data":[],"cursor":{}}')
 
           const oldAuto = yield* vibest(home, env, ["auto", "ls"])
           assert.notStrictEqual(oldAuto.code, 0)

@@ -1,6 +1,6 @@
 # Packaging, AoT, and Platforms
 
-1. **[Bun AoT, PGO, and Untrusted-CWD Safety](../../docs/design/distribution.md)**
+1. **[Bun AoT, Reproducible Builds, and Untrusted-CWD Safety](../../docs/design/distribution.md)**
 2. **Zero-`postinstall` POSIX npm Wrapper and 6-Target Unix Matrix**:
    - The Unix targets are `PLATFORM_TARGETS` (`packages/cli/src/platform-target.ts`), packed by `packages/cli/script/pack.ts` with `libc` on Linux packages; `tools/verify/src/release-artifacts.ts` checks that they go 1:1 into `@vibest/cli`'s `optionalDependencies`.
 3. **Published Package Boundary**:

@@ -1,6 +1,8 @@
 import { type Sender } from "@vibest/schema/event"
+import { parseAddress } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Issue } from "@vibest/schema/issue"
+import type { PageRequest } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -45,6 +47,11 @@ export const make = Effect.gen(function* () {
 
   const sessionOf = (projectId: string, ref: string) =>
     Effect.gen(function* () {
+      if (parseAddress(ref).machine !== undefined)
+        return /^[^/\s]+\/ses_[0-9A-Za-z]{26}$/.test(ref)
+          ? ref
+          : yield* invalid(`${ref}: a session on another machine is named by its whole address, <machine>/<full id>`)
+
       const id = yield* sessionStore.resolveSession(ref).pipe(
         Effect.catchTags({
           NoSuchSession: (e) => Effect.fail(invalid(e.message)),
@@ -135,6 +142,14 @@ export const make = Effect.gen(function* () {
     create,
     update,
     get: Effect.fn("IssueStore.get")((projectId: string, ref: string) => issues.resolve(projectId, ref)),
+    anywhere: Effect.fn("IssueStore.anywhere")(function* (ref: string) {
+      if (Issue.isNumberRef(ref))
+        return yield* new Issue.InvalidIssue({
+          message: `${ref} is a number in a project; outside a project name the issue by its id (iss_…)`,
+        })
+
+      return yield* issues.resolve(undefined, ref)
+    }),
     refsOf: Effect.fn("IssueStore.refsOf")((sessionIds: ReadonlyArray<string>) =>
       Effect.map(issues.numbersOf(sessionIds), (rows) => {
         const refs = new Map<string, Array<string>>()
@@ -144,7 +159,9 @@ export const make = Effect.gen(function* () {
         return refs
       }),
     ),
-    list: Effect.fn("IssueStore.list")((projectId: string, status?: Issue.Status) => issues.list(projectId, status)),
+    list: Effect.fn("IssueStore.list")((projectId: string | undefined, status?: Issue.Status, page?: PageRequest) =>
+      issues.list(projectId, status, page),
+    ),
   }
 })
 

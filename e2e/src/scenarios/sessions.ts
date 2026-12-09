@@ -54,7 +54,7 @@ type Removed = {
 type Project = Awaited<ReturnType<typeof piProject>>
 
 const ls = async (w: World, p: Project, all = false) =>
-  (await w.json<{ sessions: Array<Listed> }>(all ? ["ls", "--all"] : ["ls"], { cwd: p.repo, env: p.env })).sessions
+  (await w.json<{ data: Array<Listed> }>(all ? ["ls", "--all"] : ["ls"], { cwd: p.repo, env: p.env })).data
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{
@@ -474,6 +474,96 @@ const checks: ReadonlyArray<Check> = [
         expect((await rowOf(two!))?.state === "running", "the second subagent is not listed as running")
         p.model.release()
         await answered(w, p, two!, "two")
+      } finally {
+        await p.close()
+      }
+    },
+  },
+  {
+    id: "S9-archived",
+    title:
+      "a subagent waiting for a slot under concurrency [{ max: 2 }] and archived before it ever started: its task ends dropped, its sender gets one notice that holds the task, and it never launches, not when the slot frees and not after vibestd restarts",
+    run: async (w) => {
+      const p = await piProject(w, "s9a")
+
+      try {
+        await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 2 }] }))
+        await until(
+          "vibest doctor to report the limit",
+          async () =>
+            (await w.vibest(["doctor"], { cwd: p.repo, env: p.env })).stdout.includes(
+              "at most 2 live harness processes on this machine",
+            ),
+          30_000,
+        )
+
+        const sub = (task: string) =>
+          runId(w, ["pi", "--session", `${w.herdrSession}-s9a`, "--", ask(task)], {
+            cwd: p.repo,
+            env: p.env,
+            timeoutMs: 90_000,
+          })
+
+        const one = await sub("one")
+        await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
+        const two = await sub("two")
+        await until(
+          "the second subagent to wait to start",
+          async () =>
+            ((await ls(w, p)) as Array<Listed & { state: string }>).find((r) => r.id === two)?.state ===
+            "waiting for a slot",
+          30_000,
+        )
+        await w.ok(["archive", two], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+
+        const task = () =>
+          row<{ status: string; sender: string | null }>(
+            w,
+            "SELECT i.status, i.sender_session_id AS sender FROM inbox i JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ?",
+            two,
+          )
+
+        const notices = (sender: string) =>
+          row<{ n: number }>(
+            w,
+            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(content, ?) > 0 AND instr(content, 'was not delivered') > 0 AND instr(content, ?) > 0",
+            sender,
+            two,
+            ask("two"),
+          )?.n ?? 0
+
+        const launches = () =>
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM process WHERE session_id = ?", two)?.n ?? 0
+
+        const sender = task()?.sender ?? ""
+        expect(sender !== "", `the task of ${two} has no sending session: ${JSON.stringify(task())}`)
+        await until("the task to end dropped", () => task()?.status === "dropped", 30_000)
+        await until("one notice to the sender", () => notices(sender) > 0, 30_000)
+
+        const settled = (when: string) => {
+          expect(task()?.status === "dropped", `${when}: the task is ${JSON.stringify(task())}`)
+          expect(notices(sender) === 1, `${when}: ${notices(sender)} notices to the sender`)
+          expect(launches() === 0, `${when}: ${two} has ${launches()} processes`)
+          expect(p.model.asked("two") === 0, `${when}: the archived task reached the model`)
+        }
+
+        settled("after the archive")
+        p.model.release()
+        await answered(w, p, one, "one")
+        await w.ok(["archive", one], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        await Bun.sleep(3_000)
+        settled("after the slot freed")
+
+        const from = (await p.log()).length
+        await w.stopServer()
+        await p.startServer()
+        await until(
+          "the reconcile after the restart",
+          async () => /reconcile all: \d+ live sessions/.test((await p.log()).slice(from)),
+          30_000,
+        )
+        await Bun.sleep(3_000)
+        settled("after vibestd restarted")
       } finally {
         await p.close()
       }

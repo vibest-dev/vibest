@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Logging } from "@vibest/client/logging"
 import * as Platform from "@vibest/platform-bun/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
-import { Cause, ConfigProvider, Effect, FileSystem, Layer } from "effect"
+import { Cause, ConfigProvider, Deferred, Effect, FileSystem, Layer, Schedule } from "effect"
 import { TestConsole } from "effect/testing"
 
 interface Cyclic {
@@ -94,6 +94,62 @@ describe.concurrent("Logging.layer", () => {
 })
 
 describe.concurrent("Logging.trim", () => {
+  it.live("lines logged while vibestd trims its log are all kept, each whole, after the trim", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const file = yield* fileIn
+      const filler = `${"x".repeat(99)}\n`
+      yield* fs.writeFileString(file, filler.repeat(Math.ceil((Logging.LOG_MAX_BYTES + 1) / filler.length)))
+      const truncating = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+
+      const gated = Layer.succeed(FileSystem.FileSystem, {
+        ...fs,
+        open: (target, options) =>
+          fs.open(target, options).pipe(
+            Effect.map((handle) =>
+              options?.flag !== "r+"
+                ? handle
+                : Object.assign(Object.create(handle) as FileSystem.File, {
+                    truncate: (length?: Parameters<FileSystem.File["truncate"]>[0]) =>
+                      Deferred.succeed(truncating, undefined).pipe(
+                        Effect.andThen(Deferred.await(release)),
+                        Effect.andThen(handle.truncate(length)),
+                      ),
+                  }),
+            ),
+          ),
+      })
+
+      const written = fs.readFileString(file).pipe(
+        Effect.map((text) => text.includes("during 19")),
+        Effect.repeat({ until: (done) => done, schedule: Schedule.spaced("20 millis") }),
+        Effect.timeout("1 second"),
+        Effect.ignore,
+      )
+
+      yield* Effect.gen(function* () {
+        yield* Effect.logInfo("first")
+        yield* Deferred.await(truncating)
+
+        for (let i = 0; i < 20; i++) yield* Effect.logInfo(`during ${i}`)
+        yield* written
+        yield* Deferred.succeed(release, undefined)
+      }).pipe(Effect.provide(Logging.layer(file).pipe(Layer.provide(gated))), Effect.scoped)
+
+      const lines = (yield* fs.readFileString(file)).split("\n").filter((line) => line !== "")
+
+      for (let i = 0; i < 20; i++)
+        assert.lengthOf(
+          lines.filter((line) => line.includes(`message="during ${i}"`)),
+          1,
+          `during ${i}`,
+        )
+      assert.isTrue(lines.every((line) => line === filler.trim() || line.startsWith("timestamp=")))
+      assert.isAtMost(lines.length, Logging.LOG_KEEP_BYTES / filler.length + 21)
+    }).pipe(Effect.provide(Platform.services)),
+  )
+
   it.live("leaves a short file unchanged and keeps the tail of a long one from the next line", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

@@ -10,6 +10,9 @@ import { projectArchiveMigration } from "./migration/20261130000001-project-arch
 import { issueMigration } from "./migration/20261203000000-issue.ts"
 import { inboxSteerMigration } from "./migration/20261204000000-inbox-steer.ts"
 import { sessionChoiceMigration } from "./migration/20261204000000-session-choice.ts"
+import { eventLogMigration } from "./migration/20261208000000-event-log.ts"
+import { automationFolderMigration } from "./migration/20261209000000-automation-folder.ts"
+import { oneMachineMigration } from "./migration/20261209000001-one-machine.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -34,6 +37,9 @@ export const migrations: ReadonlyArray<Migration> = [
   issueMigration,
   inboxSteerMigration,
   sessionChoiceMigration,
+  eventLogMigration,
+  automationFolderMigration,
+  oneMachineMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>
@@ -48,7 +54,7 @@ export const installBaseline = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
   for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
-  yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
+  yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', ${randomId()})`
 })
 
 const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>

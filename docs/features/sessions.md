@@ -8,7 +8,9 @@ counts as working.
 `vibest run`, run by an agent in a session (the entry session or another one), starts a session in a new worktree: a linked worktree of the
 repository, detached, at its HEAD. Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
-for a later start`), and `--session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
+for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
+restart after `vibest update`) starts with what vibest resolves itself (the provider and model the session records,
+keys from the vault by reference) plus the runtime's own environment, and `--session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
 it as its creator. `vibest run` in a terminal that is not a session is refused and says to open a session with bare
 `vibest`: no worktree or pane is made. The worktree is made when the run is accepted, before its harness starts, so a
 session that waits for a slot already has it; a launch that fails keeps the worktree, and the session's next input
@@ -36,7 +38,7 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists the entry session and each session with its latest reply, its agent,
-the issues it is on and its state: `waiting for a slot`, `waiting for machine` (on another machine, until that machine confirms it), `running` (an execution is open), `idle`, `stopped` (by
+the issues it is on and its state: `waiting for a slot`, `running` (an execution is open), `idle`, `stopped` (by
 `vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
 the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
 and the other rows keep their git state. After
@@ -60,17 +62,18 @@ applies without a restart. When the limit is reached, `vibest run` still records
 at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
 `waiting for a slot`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
-and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once; `vibest
+and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
+after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
 stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
 would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit; a rule with
 `harness` or `agent` is reported as not supported yet and is not applied, and a rule with an unknown field or a
 `max` that is not a positive integer is reported as a problem and is not applied.
 
-## S20. Ids and peek
+## S20. Ids and read
 
 `vibest run` answers the session that ran it a session id (`ses_` and 26 characters, newest first when sorted); herdr names the agent `s-` and
-that id; `vibest result` takes the full id and `vibest peek` a unique prefix of it; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
+that id; `vibest result` takes the full id and `vibest read` a unique prefix of it; the session's system prompt is a file of its own. `vibest read` prints the terminal, at
 most N lines with `--lines N`, and refuses an id it does not know.
 
 ## S27. Archiving with a process in the worktree
@@ -100,7 +103,7 @@ machine that starts it: bare `vibest` opens the entry session as `coordinator` a
 `vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
+interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
 
 ## S60. Agents from files
 
@@ -191,6 +194,7 @@ project and print JSON `{edges}`:
 - `vibest session unlink` takes the same forms to remove edges.
 
 Linking and unlinking are idempotent. Self-loops, archived sessions, and sessions from another project are refused.
+From a git repository that is no Project, `vibest session link` and `unlink` answer `NoSuchProject` and record nothing (P14).
 A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
 directly with `vibest send`.
 
@@ -202,7 +206,7 @@ worktree and branch, and its messages stay: `vibest ls --all` lists it as exited
 resumes the same conversation in a new terminal, where the message is answered; a message that arrived before the stop does not wake it. A session with no live process is refused: one that
 still waits to start with `<id> is not running; archive it to cancel the queued start`, one whose harness exited with
 `<id> is not running; a message resumes it`. If its terminal does not close, the stop fails and the session keeps running with its
-execution as it was. The ledger records the process's end as `stopped` and who stopped it. The entry session
+execution as it was. The event log records the process's end as `stopped` and who stopped it. The entry session
 and an archived session are refused. A session on another machine is stopped the same way, by its id alone; the stop fails while that
 machine is not connected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
@@ -225,7 +229,7 @@ model; the session id, worktree, issues, links and inbox stay. vibest checks the
 preflight: an unknown harness or a model the harness does not list is refused at once with a non-zero exit, and nothing
 changes). For a running session it then starts the new harness beside the old one, in the session's own admission slot,
 and waits for it to be ready. If it does not start (it exits, or never becomes ready) the command exits non-zero with
-the reason, the ledger ends the new process as `launch_failed` with that reason, and the old harness keeps running its
+the reason, the event log ends the new process as `launch_failed` with that reason, and the old harness keeps running its
 execution untouched. Once the new harness is ready, one switch records `session.handoff` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the

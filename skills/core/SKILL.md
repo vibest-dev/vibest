@@ -14,7 +14,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 - **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, the entry session or a subagent; the new session's creator is its parent, and what it sends with `vibest send` and its notices go to that creator. It has its own worktree (detached, on no branch) and cannot see its creator's conversation: the task must be self-contained.
 - **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`.
 - **Issues and attention**: your session facts list your own issue (`Issue: I-<n>`, also `$VIBEST_ISSUE_ID` when you were started with `vibest run --issue`), the project's active issues and how many attention items wait on the user, as of when your process started; `vibest issue ls` and `vibest attention ls` are current.
-- **Project folder** (`$VIBEST_PROJECT_DIR`, shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memories/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in `$VIBEST_SCRATCHPAD_DIR`.
+- **Project folder** (`$VIBEST_PROJECT_DIR`, shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memory/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in `$VIBEST_SCRATCHPAD_DIR`.
 
 ## Commands
 
@@ -24,7 +24,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 | Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--all` for archived too)  |
 | Message a session        | `vibest send <id> -- '<text>'`                                       |
 | A session's latest reply | `vibest result <id>`                                                 |
-| A session's terminal now | `vibest peek <id>`                                                   |
+| A session's terminal now | `vibest read <id>`                                                   |
 | Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`   |
 | Move to another harness  | `vibest handoff <id> --harness <harness>`                            |
 | Issues                   | `vibest issue create`, `update`, `ls`, `get`                         |

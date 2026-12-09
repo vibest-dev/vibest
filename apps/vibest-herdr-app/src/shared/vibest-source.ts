@@ -1,5 +1,6 @@
 import net from "net"
 
+import type { WatchEvent } from "@vibest/protocol/schemas"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
@@ -10,7 +11,7 @@ import { applyFrame, emptyState } from "./watch-state.ts"
 
 const RETRY_MS = 3000
 
-interface Daemon {
+interface Server {
   readonly url: string
   readonly port: number
   readonly token: string
@@ -28,13 +29,13 @@ const vibestHome = async (): Promise<string> => {
   return config.home ?? `${home()}/.vibest`
 }
 
-const daemon = async (): Promise<Daemon | null> => {
+const server = async (): Promise<Server | null> => {
   const text = await readTextFile(`${await vibestHome()}/vibestd.pid`)
 
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }
 
-const auth = (d: Daemon) => ({
+const auth = (d: Server) => ({
   "vibest-token": d.token,
   "vibest-protocol": String(d.protocol),
 })
@@ -144,7 +145,7 @@ const call = async <T>(
 ): Promise<T | null> => {
   if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "", repository)
 
-  const d = await daemon()
+  const d = await server()
 
   if (!d) throw new Error("vibestd is not running")
 
@@ -172,13 +173,17 @@ export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
 }
 
+type HarnessInfo = Extract<WatchEvent, { readonly _tag: "Harness" }>["harness"]
+
 export interface HarnessChoice {
   readonly harness: string
   readonly problem: string | null
 }
 
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
-  (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
+  ((await call<{ readonly data: readonly HarnessInfo[] }>("GET", "/api/harness", undefined, machine))?.data ?? []).map(
+    (info) => ({ harness: info.id, problem: info.status.type === "available" ? null : info.status.message }),
+  )
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
   const body: ArchiveProjectParams = force ? { project: projectId, force: true } : { project: projectId }
@@ -274,7 +279,7 @@ export class VibestFeed {
   }
 
   async watch(cx: AsyncContext): Promise<void> {
-    const d = await daemon()
+    const d = await server()
 
     if (!d) return this.set(cx, { ...this.state, note: "vibestd is not running" })
 

@@ -1,9 +1,10 @@
 import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
-import { entryLabel, SessionPrefix } from "@vibest/schema/id"
+import { entryLabel } from "@vibest/schema/id"
+import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { AmbiguousSession, type ExecutionState, NoSuchSession, type HarnessId } from "@vibest/schema/session"
-import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
+import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
@@ -11,6 +12,7 @@ import { Clock, Context, Effect, Layer, Predicate } from "effect"
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { pageAfter } from "../database/page.ts"
 import {
   failureOf,
   limitFailure,
@@ -70,6 +72,7 @@ export type SessionFilter = {
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
+  readonly page?: PageRequest
 }
 
 export const make = Effect.gen(function* () {
@@ -122,7 +125,7 @@ export const make = Effect.gen(function* () {
       }
     })
 
-  const startable = sql`s.machine = '' AND s.ended_at IS NULL
+  const startable = sql`s.ended_at IS NULL
     AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL
       OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
@@ -151,7 +154,6 @@ export const make = Effect.gen(function* () {
           request,
           origin,
           links,
-          away,
         }: {
           readonly cwd?: string
           readonly task?: string
@@ -159,9 +161,6 @@ export const make = Effect.gen(function* () {
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: RunLinks | undefined
-          readonly away?:
-            | { readonly machine: string; readonly remote: string; readonly start: SessionStart }
-            | undefined
         } = {},
       ): Effect.Effect<true | RunBefore | "parent-ended"> =>
         tx(
@@ -223,9 +222,7 @@ export const make = Effect.gen(function* () {
                 ...(row.provider && { provider: row.provider }),
                 ...(row.model && { model: row.model }),
                 runtime: row.runtime,
-                machine: away?.machine ?? "",
                 ...(row.routing !== undefined && { routing: row.routing }),
-                ...(away !== undefined && { start: away.start }),
               },
               { at: row.createdAt },
             )
@@ -247,18 +244,18 @@ export const make = Effect.gen(function* () {
             }
 
             if (parentSessionId !== undefined) {
-              yield* link(parentSessionId, row.id, away?.remote)
+              yield* link(parentSessionId, row.id)
               yield* link(row.id, parentSessionId)
             }
 
             if (origin?.reportTo !== undefined) yield* link(row.id, origin.reportTo, origin.remote)
 
-            for (const fromId of links?.from ?? []) yield* link(fromId, row.id, away?.remote)
+            for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
 
             for (const toId of links?.to ?? []) yield* link(row.id, toId)
 
             for (const targetId of links?.with ?? []) {
-              yield* link(targetId, row.id, away?.remote)
+              yield* link(targetId, row.id)
               yield* link(row.id, targetId)
             }
 
@@ -301,32 +298,6 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
-      Effect.gen(function* () {
-        if (!SessionPrefix.test(input))
-          return yield* new NoSuchSession({
-            id: input,
-            message:
-              input === "ses" || input === "ses_"
-                ? `${input}: a session id (ses_…) or a unique prefix of one`
-                : `no session ${input}`,
-          })
-
-        const rows = yield* sql<{
-          id: string
-        }>`SELECT s.id FROM session s WHERE s.id >= ${input} AND s.id < ${`${input}~`}
-          ${scope === undefined ? sql`` : sql`AND ${ofRemote(sql, sql`s.id`, scope)}`} ORDER BY s.id LIMIT 11`.pipe(
-          Effect.orDie,
-        )
-
-        if (rows.length === 0) return yield* new NoSuchSession({ id: input, message: `no session ${input}` })
-
-        if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
-
-        return rows[0]!.id
-      }),
-    ),
-
     newSessionId: unusedId.pipe(Effect.orDie),
 
     getSession: Effect.fn("SessionStore.getSession")(findSession, Effect.orDie),
@@ -338,12 +309,15 @@ export const make = Effect.gen(function* () {
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
+          ...pageAfter(sql, filter.page, "s.created_at", "s.id"),
         ],
         filter.stopped || filter.unarchived
           ? undefined
           : sql`((${running} AND (p_id IS NOT NULL OR ended_at IS NULL)) OR ${
               (filter.waiting ?? []).length === 0 ? sql`0` : sql.in("id", filter.waiting!)
             })`,
+        undefined,
+        filter.page,
       ).pipe(Effect.orDie),
     ),
 
@@ -425,7 +399,6 @@ export const make = Effect.gen(function* () {
                     ...(start.provider && { provider: start.provider }),
                     ...(start.model && { model: start.model }),
                     runtime: location.runtime,
-                    machine: "",
                     ...(start.routing && { routing: start.routing }),
                   },
                   { at },
@@ -653,11 +626,9 @@ export const make = Effect.gen(function* () {
       }),
     ),
 
-    lastSessionAt: Effect.fn("SessionStore.lastSessionAt")(session.lastSessionAt, Effect.orDie),
-
-    lastTerminal: Effect.fn("SessionStore.lastTerminal")(session.lastTerminal, Effect.orDie),
-
     lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")(session.lastProjectTerminal, Effect.orDie),
+
+    leftTerminal: Effect.fn("SessionStore.leftTerminal")(session.leftTerminal, Effect.orDie),
 
     processesAt: Effect.fn("SessionStore.processesAt")(session.processesAt, Effect.orDie),
 
@@ -871,12 +842,12 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) {
-              yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
-              yield* allocateExecution(sql, publish, id, at, typed)
-            } else yield* noteInput(id, open, typed)
+            if (open !== undefined) yield* noteInput(id, open, typed)
+            else yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
 
-            yield* setStatus(id, "working")
+            const execution = open ?? (yield* allocateExecution(sql, publish, id, at, typed))
+
+            return yield* Effect.as(setStatus(id, "working"), execution)
           }),
         ).pipe(Effect.orDie),
     ),

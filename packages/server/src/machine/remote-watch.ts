@@ -9,6 +9,7 @@ import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Stream } from
 
 import * as Listing from "../listing.ts"
 import { watchFanout } from "../watch-feed.ts"
+import { Line } from "./line.ts"
 import { Machines } from "./machines.ts"
 
 export * as RemoteWatch from "./remote-watch.ts"
@@ -17,17 +18,17 @@ const WATCH_RETRY = Host.reconnectSchedule({ first: Machines.RETRY_FIRST, max: D
 
 interface Mirror {
   machine: ListedMachine
-  link: Machines.Link | undefined
+  link: Line.Link | undefined
   projects: Map<string, ProjectRow>
   sessions: Map<string, WatchSession>
 }
 
-const listedFor = (machine: ListedMachine, link: Machines.Link | undefined): ListedMachine =>
-  machine.state === "connected" && link !== undefined && link.capabilities.remoteWatch !== true
+const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
+  machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
-        state: "incompatible",
-        reason: `${machine.name} runs an older vibest that does not stream Watch; run vibest update on ${machine.name}`,
+        state: "needs_update",
+        why: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
 
@@ -55,6 +56,18 @@ const make = Effect.gen(function* () {
         for (const id of removed) yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
       }),
     )
+
+  const relayHarnesses = (name: string) =>
+    machines
+      .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]())
+      .pipe(
+        Effect.flatMap(({ data }) =>
+          Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {
+            discard: true,
+          }),
+        ),
+        Effect.catch((cause) => Effect.logWarning("remote harness rows not read", { machine: name, cause })),
+      )
 
   const applyRemoteEvent = (name: string, mirror: Mirror, event: WatchEvent) =>
     Match.value(event).pipe(
@@ -94,6 +107,7 @@ const make = Effect.gen(function* () {
                   yield* fanout.publish(Listing.WatchEvents.Session({ session }))
               }),
             )
+            yield* relayHarnesses(name)
           }),
         Project: ({ project }) => {
           const tagged: ProjectRow = { ...project, machine: name }
@@ -121,10 +135,11 @@ const make = Effect.gen(function* () {
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,
+        Harness: ({ harness }) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })),
       }),
     )
 
-  const watchRemote = (name: string, mirror: Mirror, link: Machines.Link) =>
+  const watchRemote = (name: string, mirror: Mirror, link: Line.Link) =>
     link
       .stream(Stream.unwrap(withHeaders(link.client["server.watch"]["watch.subscribe"](), remoteHeaders(self.id))))
       .pipe(
@@ -139,7 +154,7 @@ const make = Effect.gen(function* () {
         Effect.asVoid,
       )
 
-  const syncMachine = (rawMachine: ListedMachine, link: Machines.Link | undefined) =>
+  const syncMachine = (rawMachine: ListedMachine, link: Line.Link | undefined) =>
     Effect.gen(function* () {
       const shown = listedFor(rawMachine, link)
       const existing = mirrors.get(shown.name)
@@ -176,8 +191,6 @@ const make = Effect.gen(function* () {
       mirror.link = undefined
       yield* FiberMap.remove(fibers, shown.name)
       yield* fanout.publish(Listing.WatchEvents.Machine({ machine: shown }))
-
-      if (shown.state !== "connecting") yield* clearCached(shown.name, mirror)
     })
 
   const removeMachine = (name: string) =>

@@ -2,7 +2,7 @@ import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
 
 import { Harness } from "../src/harness.ts"
-import { normalizeModels } from "../src/harness/models.ts"
+import { ListingFailed, normalizeModels } from "../src/harness/models.ts"
 import { Harnesses } from "../src/harness/registry.ts"
 import { Subscriptions } from "../src/harness/subscriptions.ts"
 import type { HarnessDefinition, HarnessesDomain } from "../src/plugin/domains.ts"
@@ -19,7 +19,7 @@ export const PI: HarnessDefinition = {
   binary: "pi",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   ready: "integration",
   promptArgs: ["--"],
   launchArgs: (i) => [
@@ -66,7 +66,7 @@ export const CLAUDE: HarnessDefinition = {
   binary: "claude",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   ready: "integration",
   promptArgs: ["--"],
   checkProvider: noProvider("claude"),
@@ -112,7 +112,7 @@ export const AGY: HarnessDefinition = {
   binary: "agy",
   ownSessionId: false,
   systemPromptInPrompt: true,
-  interruptKeys: ["esc"],
+  interrupt: { keys: ["esc"] },
   ready: "runtime",
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", "ctrl+u"],
@@ -142,7 +142,7 @@ export const GROK: HarnessDefinition = {
   binary: "grok",
   ownSessionId: true,
   systemPromptInPrompt: true,
-  interruptKeys: ["ctrl+c"],
+  interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   ready: "runtime",
   promptArgs: ["--"],
@@ -228,14 +228,24 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     install: () => Effect.void,
     version: () => Effect.succeed(undefined),
     models: (id, provider) =>
-      options.unusable?.includes(id)
-        ? Effect.fail(new HarnessUnavailable({ harness: id, message: "Not logged in" }))
-        : Effect.succeed(
-            normalizeModels(id, provider, [
-              { model: "fake-model", default: true },
-              ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
-            ]),
-          ),
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { models: [], failure: new ListingFailed({ reason: "no-list", message: "Not logged in" }), listedAt: 0 }
+          : {
+              models: normalizeModels(id, provider, [
+                { model: "fake-model", default: true },
+                ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
+              ]),
+              failure: null,
+              listedAt: 0,
+            },
+      ),
+    listing: (id) =>
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { type: "failed", reason: "no-list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
+          : { type: "listed", listedAt: 0 },
+      ),
   })
 
 export const subscriptionsLayer = Subscriptions.testLayer.pipe(Layer.provide(harnessLayer()))

@@ -3,6 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -223,7 +224,7 @@ const shown = (o: Awaited<ReturnType<typeof openCodeWorld>>, id: string) =>
 
 const fullIntegration = (runtime: Runtime): Check => ({
   id: `H19-${runtime}`,
-  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted; a provider error fails the execution naming it, and the next send completes`,
+  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted through the plugin, and a send right after it is one turn with the interrupted message still in the history; a provider error fails the execution naming it, and the next send completes`,
   run: async (w) => {
     const o = await openCodeWorld(w, runtime, `oc${runtime}`)
     const ids: Array<string> = []
@@ -282,13 +283,21 @@ const fullIntegration = (runtime: Runtime): Check => ({
       await o.send(id, "oc-hold")
       await until("the held request", () => o.model.requests.some((m) => text(m.at(-1)).includes("oc-hold")), 60_000)
       await w.ok(["interrupt", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
-      await wait("the interrupted execution", 4, 60_000)
-      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
 
       await o.send(id, "oc-fail")
       await wait("the failed execution", 5, 180_000)
+      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
       const failed = o.executions(id)[4]!
       expect(failed.outcome === "failed" && (failed.failure ?? "") !== "", `failure: ${shown(o, id)}`)
+
+      const failedRequest =
+        o.model.requests.findLast((m) => text(m[0]).includes("OpenCode") && lastUser(m).includes("oc-fail")) ?? []
+
+      expect(
+        failedRequest.some((m) => m.role === "user" && text(m).includes("oc-hold")) &&
+          failedRequest.filter((m) => m.role === "user" && text(m).includes("oc-fail")).length === 1,
+        `the interrupted message left OpenCode's history, or the send after it is not one turn: ${JSON.stringify(failedRequest.map(text))}`,
+      )
 
       await o.send(id, "oc-after")
       await wait("the execution after the failure", 6)
@@ -306,20 +315,15 @@ const listed: Check = {
     if (!Bun.which("opencode", { PATH: w.env().PATH ?? "" })) throw new Skip("opencode is not on PATH")
     await w.ok(["server", "start"])
 
-    const entries = await w.json<
-      Array<{ harness: string; binary: string; available: boolean; version: string | null }>
-    >(["harness", "ls"], { timeoutMs: 120_000 })
+    const entries = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
-    const entry = entries.find((h) => h.harness === "opencode")
-    expect(entry?.binary === "opencode" && entry.available && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
+    const entry = entries.find((h) => h.id === "opencode")
+    expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
 
-    const models = await w.json<{ models: Array<{ harness: string; provider?: string; model: string }> }>(
-      ["harness", "models", "opencode"],
-      { timeoutMs: 120_000 },
-    )
+    const models = await w.json<Array<HarnessModel>>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
 
     expect(
-      models.models.some((m) => m.harness === "opencode" && !!m.provider && m.model !== ""),
+      models.some((m) => !!m.provider && m.id !== ""),
       `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
     )
   },
