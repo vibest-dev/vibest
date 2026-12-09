@@ -45,8 +45,8 @@ runs it, the paths and the agent section last).
 `vibest api <operationId>` calls any vibestd operation the CLI or an agent may call and prints its answer unchanged,
 as JSON (a stream as one JSON line per event). It is generated from `packages/protocol/openapi.json` into `Groups` and
 `Operations` in `go/cli/endpoints.gen.go`: path and scalar fields are flags in kebab case, an array is a repeated flag,
-nested values go in `--data '<json object>'`, which the flags override; a string flag or `--data` takes `@path` or
-`-`. A path field (`format: local-path`) is resolved from the caller's directory, except with `--machine`, which
+nested values go in `--data '<json object>'`, which the flags override; flags take their value literally, and only `--data` takes `@path` (a file) or
+`-` (stdin). A path field (`format: local-path`) is resolved from the caller's directory, except with `--machine`, which
 forwards the call to another machine where the operation can be forwarded and has no `machine` field of its own. The
 call carries the same caller headers as every vibest command. Discovery has four levels, all from the contract:
 `vibest api` lists the groups with their operation count and description, `vibest api <group>` lists its operations

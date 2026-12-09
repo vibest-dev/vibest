@@ -56,14 +56,26 @@ func TestApiPutsQueryFieldsInTheQuery(t *testing.T) {
 	}
 }
 
-func TestApiReadsAStringFlagFromAFile(t *testing.T) {
-	file := filepath.Join(testkit.TempDir(t), "summary.txt")
-	if err := os.WriteFile(file, []byte("from a file"), 0o600); err != nil {
+func TestApiTakesFlagsLiterallyAndReadsAFileOrStdinOnlyForData(t *testing.T) {
+	file := filepath.Join(testkit.TempDir(t), "data.json")
+	if err := os.WriteFile(file, []byte(`{"message":"from a file"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := apiCase(t, "api", "attention.open", "--summary", "@"+file)
-	if request := lastRequest(t, got); request[2] != `{"summary":"from a file"}` {
-		t.Fatalf("request %v (stderr %q)", request, got.stderr)
+	for _, c := range []struct {
+		argv  []string
+		stdin []byte
+		want  string
+	}{
+		{[]string{"--message", "@reviewer look"}, nil, `{"message":"@reviewer look"}`},
+		{[]string{"--message", "-"}, []byte("unread"), `{"message":"-"}`},
+		{[]string{"--data", "@" + file}, nil, `{"message":"from a file"}`},
+		{[]string{"--data", "-"}, []byte(`{"message":"from stdin"}`), `{"message":"from stdin"}`},
+	} {
+		sent := callEndpoint(t, append([]string{"api", "session.send", "--session-id", "ses_1"}, c.argv...), c.stdin, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
+		last := sent.requests[len(sent.requests)-1]
+		if sent.out.Code != 0 || last.Body != c.want {
+			t.Errorf("%q: %s %+v", c.argv, last.Body, sent.out)
+		}
 	}
 }
 
