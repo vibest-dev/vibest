@@ -126,7 +126,7 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const next = await projectSnapshot(member.project.directory).then(
+      const next = await projectSnapshot(member.project.id).then(
         (snap) => loadedBundle(existing, snap, Date.now()),
         () => failedBundle(existing, "load"),
       )
@@ -157,7 +157,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await replyAttention(member.project.directory, id, message).then(
+      await replyAttention(member.project.id, id, message).then(
         () => {
           this.replyingId = null
           this.replyInput.set_value("")
@@ -179,7 +179,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await resolveAttention(member.project.directory, id).then(
+      await resolveAttention(member.project.id, id).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null

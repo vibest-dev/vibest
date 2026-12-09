@@ -3,7 +3,7 @@ import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { VibestApi } from "@vibest/protocol/api"
 import { ProtocolRejected, UnauthorizedError } from "@vibest/protocol/errors"
 import { Caller, CallerMiddleware, type CallerIdentity, ProtocolMiddleware } from "@vibest/protocol/middleware"
-import { PROTOCOL_HEADER, protocolMismatch, TOKEN_HEADER } from "@vibest/protocol/protocol"
+import { PROJECT_HEADER, PROTOCOL_HEADER, protocolMismatch, TOKEN_HEADER } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -14,7 +14,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
-import { AdmissionLive, CallerGuardsLive } from "./gates.ts"
+import { AdmissionLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
 import * as Listing from "./listing.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
@@ -122,7 +122,11 @@ export const UiProtocolMiddlewareLive = Layer.effect(
 
 export const UiCallerMiddlewareLive = Layer.succeed(
   CallerMiddleware,
-  CallerMiddleware.of((effect) => Effect.provideService(effect, Caller, Callers.Ui())),
+  CallerMiddleware.of((effect) =>
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+      Effect.provideService(effect, Caller, Callers.Ui(userProject(reader(request.headers)))),
+    ),
+  ),
 )
 
 export class UiServerLayer extends Context.Service<UiServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
@@ -161,7 +165,7 @@ const uiLayer = Layer.unwrap(
 
           const kept: Array<readonly [string, string]> = []
 
-          for (const name of [PROTOCOL_HEADER, "content-type", "accept"]) {
+          for (const name of [PROTOCOL_HEADER, PROJECT_HEADER, "content-type", "accept"]) {
             const val = Option.getOrUndefined(Headers.get(request.headers, name))
 
             if (val !== undefined) kept.push([name, val])
@@ -183,6 +187,7 @@ const uiLayer = Layer.unwrap(
       Layer.provide(UiCallerMiddlewareLive),
       Layer.provide(UiProtocolMiddlewareLive),
       Layer.provide(AdmissionLive),
+      Layer.provide(RemoteCallsLive),
       Layer.provide(schemaErrorLayer),
       Layer.merge(uiAuthLayer),
       Layer.merge(defectResponseLayer),

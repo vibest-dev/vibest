@@ -15,7 +15,7 @@ export interface Cli {
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
   readonly hide?: ReadonlyArray<string>
-  readonly output?: "titled" | "sessions" | "terminal" | "queued" | "removed" | "array" | "object"
+  readonly output?: "titled" | "sessions" | "terminal" | "queued" | "removed" | "array" | "object" | "page"
   readonly aliases?: ReadonlyArray<string>
   readonly preflight?: boolean
 }

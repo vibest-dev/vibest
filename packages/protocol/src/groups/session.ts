@@ -37,6 +37,7 @@ import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { InvalidCursor, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
 import {
   AttachPayload,
   AttachSuccess,
@@ -50,6 +51,7 @@ import {
   RunPayload,
   RunSuccess,
 } from "../payloads.ts"
+import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
 const LINE_ERRORS = [UnknownMachine, MachineUnavailable, MachineIncompatible] as const
@@ -66,13 +68,19 @@ const PROCESS_ERRORS = [
 
 const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.list", "/api/session", {
+    headers: ProjectHeaders,
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
       all: Schema.optional(BooleanFromQuery),
       issue: Schema.optional(Schema.String),
+      ...PageQuery,
     }),
-    success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
-    error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
+    success: Schema.Struct({
+      data: Schema.Array(SessionInfo),
+      cursor: PageCursor,
+      machines: Schema.Array(ListedMachine),
+    }).annotate({ identifier: "SessionPage" }),
+    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", ["agent", "remote"], {
       codemode: "default",
@@ -89,6 +97,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
             default: false,
           },
           issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+          ...PAGE_FIELDS,
         },
         hide: ["all"],
         output: "sessions",
@@ -155,6 +164,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       AllocationFailed,
       HarnessUnavailable,
       NotInRepository,
+      NoSuchProject,
       NoCallingSession,
       NoHarnessChosen,
       NoRuntime,
@@ -172,12 +182,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Run session", "agent")),
   HttpApiEndpoint.post("session.launch", "/api/session/launch", {
+    headers: ProjectHeaders,
     payload: LaunchPayload,
     success: LaunchSuccess,
     error: [
       InvalidCaller,
       Forbidden,
-      NotInRepository,
       NoSuchProject,
       NoSuchSession,
       LaunchFailed,
@@ -191,12 +201,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Launch entry session", ["user", "remote"])),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
+    headers: ProjectHeaders,
     payload: AttachPayload,
     success: AttachSuccess,
     error: [
       InvalidCaller,
       Forbidden,
-      NotInRepository,
+      NoSuchProject,
       NoSuchSession,
       LaunchFailed,
       UnknownAgent,
@@ -207,12 +218,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(UserMiddleware)
     .pipe(described("Attach to entry session", "cli")),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
+    headers: ProjectHeaders,
     payload: ClaimPayload,
     success: ClaimSuccess,
     error: [
       InvalidCaller,
       Forbidden,
-      NotInRepository,
+      NoSuchProject,
       NoSuchSession,
       NoHarnessChosen,
       SessionRefused,
@@ -349,16 +361,18 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.link", "/api/session/link", {
+    headers: ProjectHeaders,
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Link sessions", "agent")),
   HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
+    headers: ProjectHeaders,
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink sessions", "agent")),

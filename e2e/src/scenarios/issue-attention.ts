@@ -75,6 +75,7 @@ const checks: ReadonlyArray<Check> = [
         const cwd = { cwd: repo }
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-issues", model.url)}`
         await w.freshServer()
+        await w.ok(["project", "add"], cwd)
 
         const t1 = await w.json<Issue>(["issue", "create", "Ship login"], cwd)
         const t2 = await w.json<Issue>(["issue", "create", "Write docs", "--status", "backlog"], cwd)
@@ -102,7 +103,7 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
-        const [listedIssue] = await w.json<Array<Issue>>(["issue", "ls"], cwd)
+        const [listedIssue] = (await w.json<{ data: Array<Issue> }>(["issue", "ls"], cwd)).data
         expect(
           listedIssue?.sessions.join() === worker,
           `I-1 after vibest run --issue 1: ${JSON.stringify(listedIssue)}`,
@@ -111,10 +112,10 @@ const checks: ReadonlyArray<Check> = [
         const linked = await w.json<Issue>(["issue", "update", "1", "--add-session", entry], cwd)
         expect(linked.sessions.join() === [worker, entry].join(), `I-1 sessions: ${linked.sessions}`)
 
-        const open = () => w.json<Array<Item>>(["attention", "ls"], cwd)
+        const open = () => w.json<{ data: Array<Item> }>(["attention", "ls"], cwd).then((l) => l.data)
         const issue = (n: string) => w.json<IssueDetail>(["issue", "get", n], cwd)
         const onIssue = (await issue("1")).sessions
-        const lsIssue = (await w.json<{ sessions: Array<Listed> }>(["ls", "--issue", "I-1"], cwd)).sessions
+        const lsIssue = (await w.json<{ data: Array<Listed> }>(["ls", "--issue", "I-1"], cwd)).data
 
         expect(
           onIssue
@@ -150,7 +151,7 @@ const checks: ReadonlyArray<Check> = [
         expect(replied.resolvedAt !== null, `reply: ${JSON.stringify(replied)}`)
         const afterReply = await open()
         expect(!afterReply.some((i) => i.id === asked!.id), `open after the reply: ${JSON.stringify(afterReply)}`)
-        const all = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
+        const all = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
         expect(
           all.some((i) => i.id === asked!.id && i.resolvedAt !== null),
           `--all: ${JSON.stringify(all)}`,
@@ -169,7 +170,7 @@ const checks: ReadonlyArray<Check> = [
 
         const docs = await w.json<Item>(["attention", "open", "review the docs", "--issue", "2"], cwd)
         await w.ok(["issue", "update", "2", "--status", "canceled"], cwd)
-        const items = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
+        const items = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
         const closed = items.find((item) => item.id === docs.id)
         expect(
           closed !== undefined && closed.resolvedAt !== null,

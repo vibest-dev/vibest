@@ -2,12 +2,12 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
-import { DaemonBusy, DaemonStopping, Forbidden, WrongInstance } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { ServerBusy, ServerStopping, Forbidden, WrongInstance } from "../errors.ts"
+import { CallerMiddleware, ProtocolMiddleware, RemoteCallsMiddleware } from "../middleware.ts"
 import { PingResult } from "../schemas.ts"
 
 const endpoints = HttpApiGroup.make("server.server").add(
-  HttpApiEndpoint.get("daemon.ping", "/api/daemon/ping", {
+  HttpApiEndpoint.get("server.ping", "/api/server/ping", {
     success: PingResult,
   }).pipe(described("Ping server", ["open", "remote"], { codemode: "offered" })),
   HttpApiEndpoint.get("server.concurrency", "/api/server/concurrency", {
@@ -18,6 +18,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
     }),
   })
     .middleware(ProtocolMiddleware)
+    .middleware(RemoteCallsMiddleware)
     .pipe(described("Concurrency rules", "open", { codemode: "offered" })),
   HttpApiEndpoint.get("server.requests", "/api/server/requests", {
     success: Schema.Array(
@@ -25,11 +26,12 @@ const endpoints = HttpApiGroup.make("server.server").add(
     ),
   })
     .middleware(ProtocolMiddleware)
+    .middleware(RemoteCallsMiddleware)
     .pipe(described("Requests answered since vibestd started", "open")),
-  HttpApiEndpoint.post("daemon.stop", "/api/daemon/stop", {
+  HttpApiEndpoint.post("server.stop", "/api/server/stop", {
     payload: Schema.Struct({ instance: Schema.String }),
     success: Schema.Struct({ instance: Schema.String }),
-    error: [Forbidden, WrongInstance, DaemonBusy, DaemonStopping],
+    error: [Forbidden, WrongInstance, ServerBusy, ServerStopping],
   })
     .middleware(CallerMiddleware)
     .pipe(described("Stop server", "cli")),

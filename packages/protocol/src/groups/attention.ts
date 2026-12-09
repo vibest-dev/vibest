@@ -1,6 +1,6 @@
 import { Attention } from "@vibest/schema/attention"
 import { NoSuchProject } from "@vibest/schema/project"
-import { NoSuchSession, NotInRepository } from "@vibest/schema/session"
+import { NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -8,25 +8,22 @@ import { TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
 const refParam = { ref: Schema.String }
 
 const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
-const LOOKUP_ERRORS = [
-  Forbidden,
-  NotInRepository,
-  NoSuchProject,
-  Attention.NoSuchAttention,
-  Attention.AmbiguousAttention,
-] as const
+const LOOKUP_ERRORS = [Forbidden, NoSuchProject, Attention.NoSuchAttention, Attention.AmbiguousAttention] as const
 
 const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.open", "/api/attention", {
+    headers: ProjectHeaders,
     payload: Attention.OpenInput,
     success: Attention.Info,
-    error: [Forbidden, NotInRepository, Attention.InvalidAttention],
+    error: [Forbidden, NoSuchProject, Attention.InvalidAttention],
   }).pipe(
     described("Ask the user for a decision, review or unblock", "agent", {
       cli: {
@@ -44,7 +41,8 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   ),
   HttpApiEndpoint.post("attention.reply", "/api/attention/:ref/reply", {
     params: refParam,
-    payload: Schema.Struct({ message: Schema.String, directory: Schema.optional(Schema.String) }),
+    headers: ProjectHeaders,
+    payload: Schema.Struct({ message: Schema.String }),
     success: Attention.Info,
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention, NoSuchSession],
   })
@@ -59,12 +57,12 @@ const endpoints = HttpApiGroup.make("server.attention").add(
             "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
           args: ["ref", "message"],
           fields: { ref: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
-          hide: ["directory"],
         },
       }),
     ),
   HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
-    payload: Schema.Struct({ ...Attention.ResolveInput.fields, directory: Schema.optional(Schema.String) }),
+    headers: ProjectHeaders,
+    payload: Attention.ResolveInput,
     success: Schema.Array(Attention.Info),
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
   }).pipe(
@@ -76,22 +74,22 @@ const endpoints = HttpApiGroup.make("server.attention").add(
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
         args: ["id"],
         fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
-        hide: ["directory"],
       },
     }),
   ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
-    query: { all: Schema.optional(BooleanFromQuery), directory: Schema.optional(Schema.String) },
-    success: Schema.Array(Attention.Info),
-    error: [Forbidden, NotInRepository, NoSuchProject],
+    headers: ProjectHeaders,
+    query: { all: Schema.optional(BooleanFromQuery), ...PageQuery },
+    success: Page("AttentionPage", Attention.Info),
+    error: [Forbidden, NoSuchProject, InvalidCursor],
   }).pipe(
     described("List attention items", "agent", {
       cli: {
         command: "attention ls",
-        output: "array",
-        about: "This project's open items, the most recently changed first",
-        fields: { all: { help: "Resolved items too", default: false } },
-        hide: ["directory"],
+        output: "page",
+        about:
+          "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+        fields: { all: { help: "Resolved items too", default: false }, ...PAGE_FIELDS },
       },
     }),
   ),

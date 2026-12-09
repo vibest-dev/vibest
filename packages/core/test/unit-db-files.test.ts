@@ -143,7 +143,7 @@ describe("Db", () => {
   const runner = (file: string, steps: ReadonlyArray<Migration> = []) =>
     Projectors.replay.pipe(Layer.provideMerge(Platform.sqlite(file, knownOf(steps))))
 
-  const ledgerOf = (file: string, steps: ReadonlyArray<Migration> = []) =>
+  const snapshotOf = (file: string, steps: ReadonlyArray<Migration> = []) =>
     Effect.flatMap(SqlClient.SqlClient, (sql) =>
       Effect.all([
         sql`SELECT * FROM event ORDER BY position`,
@@ -185,11 +185,11 @@ describe("Db", () => {
       yield* open(steps).pipe(Effect.provide(runner(file, steps)))
       yield* open(steps).pipe(Effect.provide(runner(file, steps)))
       assert.deepStrictEqual(ran, ["20270101000000_a", "20270102000000_b"])
-      const before = yield* ledgerOf(file, steps)
+      const before = yield* snapshotOf(file, steps)
       const failingSteps = [...steps, marking("20270103000000_c", "later_c", true)]
       const failing = open(failingSteps)
       assert.isTrue(Exit.isFailure(yield* Effect.exit(failing.pipe(Effect.provide(runner(file, failingSteps))))))
-      assert.deepStrictEqual(yield* ledgerOf(file, steps), before, "the failed open rolled everything back")
+      assert.deepStrictEqual(yield* snapshotOf(file, steps), before, "the failed open rolled everything back")
       assert.deepStrictEqual(yield* state.pipe(Effect.provide(Platform.sqlite(file, knownOf(steps)))), {
         ids: [...builtIn, "20270101000000_a", "20270102000000_b"],
         marks: ["later_a", "later_b"],

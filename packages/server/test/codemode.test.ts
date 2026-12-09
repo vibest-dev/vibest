@@ -4,10 +4,10 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect, HttpConnector } from "@vibest/client/client"
+import { connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { makeRepository } from "@vibest/testkit/fakes"
+import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
 import { HttpClient } from "effect/http"
@@ -59,9 +59,9 @@ describe("vibestd /api/codemode endpoints", () => {
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
-          const ping = yield* rawClient["server.server"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.codemode, true)
 
           yield* client["server.mcp"]["mcp.add"]({
@@ -168,7 +168,7 @@ describe("vibestd /api/codemode endpoints", () => {
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           yield* client["server.mcp"]["mcp.add"]({
             params: { server: "issues" },
@@ -259,9 +259,10 @@ const digest = ${JSON.stringify(skillDigest)}`,
         )
 
         const rawClient = yield* connect(layout.socket)
-        const cli = authed(rawClient, cliHeaders(repo))
+        const cli = yield* asCli(rawClient, repo)
 
         const claimed = yield* cli["server.session"]["session.claim"]({
+          headers: {},
           payload: {
             agent: "coordinator",
             harness: "pi",
@@ -307,7 +308,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
                 tools.vibest.mcp_read({ server: "docs-mcp", uri: "skill://release/SKILL.md", directory: repoDir }),
               ]);
               return {
-                sessionCount: listed.sessions.length,
+                sessionCount: listed.data.length,
                 gotId: detail.id,
                 hit: hits[0] ?? null,
                 skillName: skills[0]?.frontmatter?.name ?? null,
@@ -364,7 +365,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           yield* client["server.mcp"]["mcp.add"]({
             params: { server: "big" },
@@ -441,7 +442,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             path.join(layout.home, "vibest.json"),
             JSON.stringify({
               codemode: {
-                vibest: ["session.list", "session.run", "session.send", "daemon.stop", "automation.remove"],
+                vibest: ["session.list", "session.run", "session.send", "server.stop", "automation.remove"],
               },
             }),
             "utf8",
@@ -457,7 +458,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           )
 
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           yield* client["server.mcp"]["mcp.add"]({
             params: { server: "docs-mcp" },

@@ -139,12 +139,7 @@ const makeRouting = Effect.gen(function* () {
 
       if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
 
-      if (Predicate.isTagged(c, "Ui") || all === true) return ListScope.All()
-
-      return yield* deps.findAt(c.repositoryRoot).pipe(
-        Effect.map((row): ListScope => (row === undefined ? ListScope.Nothing() : ListScope.Project({ id: row.id }))),
-        Effect.catchTag("NotInRepository", () => Effect.succeed(ListScope.All())),
-      )
+      return all === true || c.projectId === undefined ? ListScope.All() : ListScope.Project({ id: c.projectId })
     })
 
   return {
@@ -198,11 +193,15 @@ const makeRouting = Effect.gen(function* () {
         }),
       interrupt: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.interrupt", id, local, (at, project, by) =>
-          remote.forward(at, project, by, (c, { id }) => c["server.session"]["session.interrupt"]({ params: { id } })),
+          remote.forward(at, project, by, "session.interrupt", (c, { id }) =>
+            c["server.session"]["session.interrupt"]({ params: { id } }),
+          ),
         ),
       stop: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.stop", id, local, (at, project, by) =>
-          remote.forward(at, project, by, (c, { id }) => c["server.session"]["session.stop"]({ params: { id } })),
+          remote.forward(at, project, by, "session.stop", (c, { id }) =>
+            c["server.session"]["session.stop"]({ params: { id } }),
+          ),
         ),
       get: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.get", id, local, (at, project, by) => remote.get(at, project, by)),

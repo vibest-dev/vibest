@@ -26,7 +26,7 @@ import {
   writeEnd,
   projectOf,
 } from "@vibest/testkit/fakes"
-import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -359,11 +359,12 @@ describe("multi-repository isolated workspace", () => {
       const parent = yield* scopedRealPathTempDirectory("vibest-multi-")
       const root = path.join(parent, "combo")
       yield* fs.makeDirectory(root)
-      const app = yield* repositoryWithOneCommitOnMain(root, "app")
+      yield* repositoryWithOneCommitOnMain(root, "app")
       yield* repositoryWithOneCommitOnMain(root, "sdk")
       const raw = yield* connect(layout.socket)
 
-      const { sessionId, projectId } = yield* authed(raw, cliHeaders(root))["server.session"]["session.claim"]({
+      const { sessionId, projectId } = yield* (yield* asCli(raw, root))["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -372,10 +373,9 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { id } = yield* authed(
-        raw,
-        sessionHeaders({ sessionId, repositoryRoot: app, projectId: String(projectId) }),
-      )["server.session"]["session.run"]({
+      const { id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
+        "session.run"
+      ]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -392,7 +392,7 @@ describe("multi-repository isolated workspace", () => {
   )
 
   sessionTest(
-    "resume after the entry session pane is gone uses the project path, and session.list from a worktree lists that project",
+    "resume after the harness exited uses the project path, and session.list from a worktree lists that project",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -408,9 +408,10 @@ describe("multi-repository isolated workspace", () => {
       const workspace = path.join(parent, "ws")
       yield* createIsolatedWorktrees((yield* listProjectRepositories(root))!, workspace)
       const raw = yield* connect((yield* Layout).socket)
-      const cli = authed(raw, cliHeaders(root))
+      const cli = yield* asCli(raw, root)
 
       const { sessionId, projectId } = yield* cli["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -419,10 +420,9 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { id } = yield* authed(
-        raw,
-        sessionHeaders({ sessionId, repositoryRoot: workspace, projectId: String(projectId) }),
-      )["server.session"]["session.run"]({
+      const { id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
+        "session.run"
+      ]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -431,12 +431,22 @@ describe("multi-repository isolated workspace", () => {
       assert.isUndefined(yield* projectStore.projectAt(workspace))
       assert.strictEqual((yield* herdr.callsTo("open"))[0]!.project, root)
 
-      const listed = (yield* authed(raw, cliHeaders(workspace))["server.session"]["session.list"]({ query: {} }))
-        .sessions
+      const located = yield* authed(raw, cliHeaders())["server.project"]["project.locate"]({
+        query: { directory: workspace },
+      })
+
+      assert.strictEqual(located.projectId, projectId)
+
+      const listed = (yield* authed(raw, cliHeaders(located.projectId))["server.session"]["session.list"]({
+        headers: {},
+        query: {},
+      })).data
 
       assert.deepStrictEqual(listed.map((session) => session.agent).sort(), ["coordinator", "general"])
       assert.deepStrictEqual(
-        (yield* cli["server.session"]["session.list"]({ query: {} })).sessions.map((session) => session.id).sort(),
+        (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
+          .map((session) => session.id)
+          .sort(),
         listed.map((session) => session.id).sort(),
       )
 
@@ -447,10 +457,7 @@ describe("multi-repository isolated workspace", () => {
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       const before = (yield* herdr.callsTo("open")).length
-      const gone = yield* herdr.hold("run", id)
       yield* sessions.send(id, "again")
-      yield* gone.reached
-      yield* gone.release("not_found")
       const places = yield* until(herdr.callsTo("open"), (calls) => calls.length > before)
       assert.strictEqual(places.at(-1)!.project, root)
       assert.strictEqual((yield* herdr.callsTo("present")).at(-1)!.info.project, "combo")

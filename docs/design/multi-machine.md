@@ -61,7 +61,7 @@ guard refuses them in an agent's shell.
 
 ## Machine kind
 
-Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event ledger.
+Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event log.
 
 Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
 
@@ -72,13 +72,15 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `daemon.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
+- **Local machine**: `server.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
 - **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a `different` vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
 
 ## Machines: A dials B
 
-`vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the protocol must be
-this one, else `MachineIncompatible` "<name> runs vibest <v> (protocol <n>); run vibest update on <name>"), then
+`vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
+this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
+naming the older side: `run vibest machine update <name>`, `update this machine`, or `install one release on both
+machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
 own id ("<name> is this vibestd") or an id another row already has (`AlreadyAdded`: "this is the vibestd already
@@ -96,16 +98,38 @@ that vibestd's harnesses and runtimes find what a login terminal finds. It then 
 "vibest is not installed on <name>". A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
 
-`Machines` keeps one connection per row, started when vibestd starts and when a machine is added; the child is spawned
-by the platform layer (`MachineTransport`). Each connect runs `Ping`, then `Remote.Hello`, whose id must equal the row's
-`remote_id`, then writes `connected_at`. A drop is retried on herdr's ladder, 0.5 s doubling to 120 s, reset after
-60 s connected. A protocol mismatch or a different vibestd stops the retries until vibestd restarts or the machine is
-added again: "<name> now answers as a different vibestd (<id8>): its database was replaced or the target points
-elsewhere; remove the machine and add it again". `remote_id` is never updated in place. Connection state
-(`connecting | connected | unreachable | different`, since, reason) is memory only, one entry per row.
+### Updating B from A
 
-Known limits: `vibest machine rename` and a "connect now" command are not built; a machine that stays unreachable
-notifies nobody.
+`vibest machine update <name>` (user only) follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
+156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
+vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
+does not answer, and B needs only ssh, sh, tar and curl, not a working vibest nor a network. In order:
+
+1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl and `vibest --version`; `update.ResolvePlatformTarget`
+   turns the first four into B's release target. A B on a newer vibest is refused here, and so is one whose version
+   cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
+   failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
+2. A downloads this version's release archive for B's target with `update.DownloadAndVerify` (checked against the
+   release's `SHA256SUMS`, as `vibest update` does) and the release's `install.sh`. vibest is a version folder
+   (`bin/vibest`, `libexec/vibestd`, harness plugins), so what travels is that archive, never A's own files, even when
+   B's platform is A's: the archive is what the published SHA-256 vouches for. A version with no published release (a
+   development build; A reads `<release>/version` first) is refused before anything is sent: no published SHA-256
+   vouches for it, and a checksum A computed itself would only say the bytes arrived as A sent them.
+3. A second ssh call carries a tar of `install.sh`, `SHA256SUMS` and the archive on its stdin to a short sh script that
+   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with
+   `VIBEST_DOWNLOAD_URL=file://<dir>`. install.sh checks the archive's SHA-256 on B before unpacking (a missing line
+   fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
+   link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
+   installs exactly the published bytes even if A's copy or the transfer were damaged.
+4. A third ssh call runs the new vibest's `vibest update` with `VIBEST_UPDATE_INSTALLED=<version>`, the variable a
+   package-manager handover already sets: it skips looking for a release and replaces B's vibestd the way a local
+   update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
+   answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
+5. A reconnects at once: `machine.connect` (`POST /api/machine/{name}/connect`) restarts the supervisor without its
+   backoff and answers once the machine leaves `connecting` (within 30 s).
+
+`vibest machine add --install` runs the same steps when add fails and the probe finds no vibest or an older one; in a
+terminal add asks first, without one it fails naming `--install`.
 
 ## B: agents for another machine
 
@@ -172,7 +196,7 @@ origin has that remote and that project; any other session is `NoSuchSession`.
 `vibest project clone <url> [--machine <B>] [--dir <folder>]` (`Project.Clone`, the user or a session; a remote for its
 own machine only) clones a repository and records it as a project, and is the only way vibest clones: `vibest run`
 never clones, fetches or pulls. Without `--machine` it runs in this vibestd; with it, A forwards the call to B over
-the machine's connection (a B without the `projectClone` capability is refused, "run vibest update on <B>"). The
+the machine's connection (a B whose `remote` list lacks `project.clone` is refused with the advice above). The
 machine that clones picks the folder: `--dir` (relative to its clone base, or absolute; the CLI makes a local one
 absolute against its own directory), otherwise the repository name (the last path segment of the URL without `.git`)
 under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
@@ -274,7 +298,7 @@ Errors follow hc. An error from B reaches A's caller unchanged, with B's type an
 (`NoSuchSession`, `AmbiguousSession` and the rest the method declares).
 A adds only its own line errors: `UnknownMachine` (`unknown machine "x"; machines: mb`), `MachineUnavailable` (`mb
 is unreachable: <why>`, `still connecting to mb`, or `lost the line to mb during the call (…); it may have happened
-there; check, then retry`) and `MachineIncompatible` (B speaks another protocol; run vibest update on <name>). A call to
+there; check, then retry`) and `MachineIncompatible` (B is of another generation, or its release lacks the operation; the reason names the side to update). A call to
 a machine that is not connected fails at once; nothing is queued. Only `remote.sessionSync` is sent again: A pushes
 its sessions at the next connect.
 
@@ -392,9 +416,9 @@ replacing a mirror row when B's vibestd moved to another hc session on the same 
 
 ## Tables
 
-Read-model tables of the ledger (schema.md), written only by their facts: `machine.added`, `machine.connected` and
-`machine.removed`; `remote.seen`; `remote.outbox.queued` and `remote.outbox.acked`, all facts of the ledger aggregate (`meta.ledger`); `remote.outbox.queued`
-names the sending session and, when the receiver is not the sender's own creator (a send or notice that passes an ended creator on to the nearest living one on another machine), the receiving session (`recipient`) in its data. A session that runs on B is in both ledgers under one id: on
+Read-model tables of the event log (schema.md), written only by their facts: `machine.added`, `machine.connected` and
+`machine.removed`; `remote.seen`; `remote.outbox.queued` and `remote.outbox.acked`, durable events in the aggregate of the machine name or the remote id; `remote.outbox.queued`
+names the sending session and, when the receiver is not the sender's own creator (a send or notice that passes an ended creator on to the nearest living one on another machine), the receiving session (`recipient`) in its data. A session that runs on B is in both event logs under one id: on
 A its `session.created` fact names B (`session.machine`) and holds the write-once `start`, and on B
 the replica's `session.created` names A in its `origin`. A asks B for the live state.
 
@@ -415,7 +439,7 @@ CREATE TABLE remote (              -- B: a vibestd that dials this one
 
 CREATE TABLE outbox (              -- B: what this vibestd delivers, or delivered, to a remote
   id         TEXT PRIMARY KEY CHECK (length(id) = 36),  -- random UUIDv4; the dedupe key on A (inbox.transfer_id)
-  seq        INTEGER NOT NULL,     -- its remote.outbox.queued in the ledger aggregate: the order it is sent in
+  seq        INTEGER NOT NULL,     -- its remote.outbox.queued in the remote's aggregate: the order it is sent in
   remote_id  TEXT NOT NULL,
   session_id TEXT NOT NULL,        -- the session that sends it
   recipient  TEXT,                 -- the session on the remote that receives it; null in rows from before it existed (then the sender's origin_session)

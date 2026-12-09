@@ -235,7 +235,7 @@ describe("probeMachineKind", () => {
   )
 })
 
-describe("machine kind across daemon.ping, watch snapshot, machine.list, and peer handshake", () => {
+describe("machine kind across server.ping, watch snapshot, machine.list, and peer handshake", () => {
   it.effect("exposes local machineKind and propagates remote kind over remote.hello; omits when never connected", () =>
     Effect.gen(function* () {
       const net = new Net()
@@ -246,7 +246,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
       net.route("b-host", b.layout.socket)
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
 
-      const pingA = yield* a.cli(a.raw["server.server"]["daemon.ping"]())
+      const pingA = yield* a.cli(a.raw["server.server"]["server.ping"]())
       assert.strictEqual(pingA.machineKind, "mac-mini")
 
       const added = yield* a.cli(
@@ -264,7 +264,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
       assert.strictEqual(listed.find((row) => row.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(listed.find((row) => row.name === "offline-box")?.kind)
 
-      const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ query: {} }))
+      const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.strictEqual(sessions.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(sessions.machines.find((m) => m.name === "offline-box")?.kind)
 
@@ -273,7 +273,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
           a.raw["server.watch"]
             ["watch.subscribe"]({})
             .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          cliHeaders(a.layout.home),
+          cliHeaders(),
         ),
         (chunk) => {
           const first = chunk[0]

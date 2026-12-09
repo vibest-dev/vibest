@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { cliHeaders, protocolHeaders } from "@vibest/client/client"
+import { protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { Inbox } from "@vibest/core/inbox"
@@ -24,7 +24,7 @@ import {
   untilVirtual,
   writeEnd,
 } from "@vibest/testkit/fakes"
-import { asEntry, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { asCli, asEntry, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Deferred, Effect, Exit, Fiber, Option, type Schema, type Scope, Stream } from "effect"
 
 const INSTANCE = "00000000-0000-4000-8000-000000000001"
@@ -35,7 +35,7 @@ const test = <E>(
   options: TestOptions = {},
 ) => rpcTest(name, program, { ...options, identity: { instance: INSTANCE } })
 
-const cli = (repo: string) => Effect.map(client, (c) => authed(c, cliHeaders(repo)))
+const cli = (repo: string) => Effect.flatMap(client, (c) => asCli(c, repo))
 
 const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
@@ -46,13 +46,13 @@ const tagOf = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
 const stopFromCli = (repo: string) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(
-      (yield* cli(repo))["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }),
+      (yield* cli(repo))["server.server"]["server.stop"]({ payload: { instance: INSTANCE } }),
     )
 
     if (Exit.isSuccess(exit)) return "accepted" as const
     const e = errorOf(exit)
 
-    return e?._tag === "DaemonBusy" ? e.blockers : (e?._tag ?? "defect")
+    return e?._tag === "ServerBusy" ? e.blockers : (e?._tag ?? "defect")
   })
 
 const shutdownDone = Effect.flatMap(ServerHandlers.Shutdown, Deferred.isDone)
@@ -78,7 +78,8 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     yield* herdr.seedAgent("wC:p1")
     const raw = yield* client
 
-    const { sessionId, projectId } = yield* authed(raw, cliHeaders(repo))["server.session"]["session.claim"]({
+    const { sessionId, projectId } = yield* (yield* asCli(raw, repo))["server.session"]["session.claim"]({
+      headers: {},
       payload: {
         agent: "coordinator",
         harness,
@@ -88,7 +89,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     })
 
     if (harness === "claude") yield* sessionStore.noteConversation(sessionId, "claude-session")
-    const c = authed(raw, sessionHeaders({ sessionId, repositoryRoot: repo, projectId: String(projectId) }))
+    const c = authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))
 
     const { id: worker } = yield* c["server.session"]["session.run"]({
       payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
@@ -110,7 +111,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     }
   })
 
-describe("daemon.stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
+describe("server.stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
   test(
     "the command line only, for this vibestd's instance; once accepted, no change is admitted, settlement included",
     Effect.gen(function* () {
@@ -120,13 +121,13 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
-            authed(raw, cliHeaders(repo))["server.server"]["daemon.stop"]({ payload: { instance: "another" } }),
+            (yield* asCli(raw, repo))["server.server"]["server.stop"]({ payload: { instance: "another" } }),
           ),
         ),
         "WrongInstance",
       )
       assert.strictEqual(
-        tagOf(yield* Effect.exit(c["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }))),
+        tagOf(yield* Effect.exit(c["server.server"]["server.stop"]({ payload: { instance: INSTANCE } }))),
         "Forbidden",
       )
       assert.isFalse(yield* shutdownDone)
@@ -142,12 +143,13 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
             user["server.session"]["session.claim"]({
+              headers: {},
               payload: {
                 agent: "coordinator",
                 harness: "claude",
@@ -157,7 +159,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
       assert.strictEqual(
         tagOf(
@@ -168,11 +170,11 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
-      assert.strictEqual(yield* stopFromCli(repo), "DaemonStopping")
+      assert.strictEqual(yield* stopFromCli(repo), "ServerStopping")
       assert.isAbove(
-        (yield* user["server.session"]["session.list"]({ query: {} })).sessions.length,
+        (yield* user["server.session"]["session.list"]({ headers: {}, query: {} })).data.length,
         0,
         "reads still answer",
       )
@@ -234,7 +236,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "DaemonStopping",
+        "ServerStopping",
       )
       const refused = yield* joinAdvancingClock(stopping)
       assert.include(JSON.stringify(refused), `start ${id}`)

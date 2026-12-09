@@ -5,18 +5,24 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
+import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { WatchLagged } from "@vibest/protocol/errors"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
-import { AdmissionMiddleware, Caller, CallerMiddleware, ProtocolMiddleware } from "@vibest/protocol/middleware"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import {
+  AdmissionMiddleware,
+  Caller,
+  CallerMiddleware,
+  ProtocolMiddleware,
+  RemoteCallsMiddleware,
+} from "@vibest/protocol/middleware"
+import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { HarnessInfo } from "@vibest/schema/session"
-import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
@@ -32,7 +38,7 @@ const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
     return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
   })
@@ -105,7 +111,7 @@ const remoteHarness = (listedAt: number): HarnessInfo => ({
 })
 
 const fakeRemoteSocket = (options: {
-  readonly protocol: number
+  readonly generation?: number | undefined
   readonly version: string
   readonly remoteWatch?: boolean
   readonly harnesses?: () => ReadonlyArray<HarnessInfo>
@@ -119,16 +125,14 @@ const fakeRemoteSocket = (options: {
 
     const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers
-        .handle("daemon.ping", () =>
+        .handle("server.ping", () =>
           Effect.succeed({
             version: options.version,
-            protocol: options.protocol,
-            capabilities: {
-              ...(options.remoteWatch === true && { remoteWatch: true }),
-            },
+            ...(options.generation !== undefined && { generation: options.generation }),
+            remote: [...REMOTE_CALLS].filter((op) => options.remoteWatch === true || op !== "watch.subscribe"),
           }),
         )
-        .handle("daemon.stop", () => Effect.die("unused"))
+        .handle("server.stop", () => Effect.die("unused"))
         .handle("server.concurrency", () => Effect.die("unused"))
         .handle("server.requests", () => Effect.die("unused")),
     )
@@ -162,8 +166,9 @@ const fakeRemoteSocket = (options: {
     const noopMiddleware = Layer.mergeAll(
       Layer.succeed(AdmissionMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(CallerMiddleware, (httpEffect) =>
-        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const, repositoryRoot: dir }),
+        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
       ),
     )
 
@@ -247,7 +252,7 @@ describe("Watch with remote machines", () => {
         assert.isFalse(remoteSnap.projects.some((p) => p.machine !== undefined))
         assert.isFalse(remoteSnap.sessions.some((s) => s.machine !== undefined))
 
-        const cliWatch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+        const cliWatch = yield* watchStream(a.raw, cliHeaders())
         const cliSnap = yield* cliWatch.next(isSnapshot)
         assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.state === "connected"))
         assert.isTrue(cliSnap.projects.some((p) => p.id === bProject && p.machine === "box2"))
@@ -317,7 +322,7 @@ describe("Watch with remote machines", () => {
       const asked = yield* Deferred.make<void>()
 
       const remote = yield* fakeRemoteSocket({
-        protocol: PROTOCOL,
+        generation: GENERATION,
         version: "0.0.2-dev",
         remoteWatch: true,
         watch: () => Stream.unwrap(Deferred.succeed(asked, undefined).pipe(Effect.as(Stream.never))),
@@ -327,7 +332,7 @@ describe("Watch with remote machines", () => {
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: "hung-host" } }))
       yield* Deferred.await(asked)
 
-      const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+      const watch = yield* watchStream(a.raw, cliHeaders())
       const snapshot = yield* watch.next(isSnapshot)
 
       assert.strictEqual(snapshot.machines.find((m) => m.name === "hung-box")?.state, "connected")
@@ -338,7 +343,7 @@ describe("Watch with remote machines", () => {
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* makeStack(net)
-      const remote = yield* fakeRemoteSocket({ protocol: PROTOCOL, version: "0.0.2-dev", remoteWatch: true })
+      const remote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", remoteWatch: true })
       net.route("offline-host", remote.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "offline-box", target: "offline-host" } }))
 
@@ -347,7 +352,7 @@ describe("Watch with remote machines", () => {
       yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
 
       const startedAt = Date.now()
-      const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+      const watch = yield* watchStream(a.raw, cliHeaders())
       const snapshot = yield* watch.next(isSnapshot)
       const elapsedMs = Date.now() - startedAt
 
@@ -361,24 +366,24 @@ describe("Watch with remote machines", () => {
   )
 
   it.effect(
-    "incompatible remote machine (no remoteWatch capability and protocol mismatch) reports state incompatible",
+    "incompatible remote machine (no watch.subscribe, then no generation) reports state incompatible with the advice",
     () =>
       Effect.gen(function* () {
         const net = new Net()
         const a = yield* makeStack(net)
 
-        const oldRemote = yield* fakeRemoteSocket({ protocol: PROTOCOL, version: "0.0.1-old", remoteWatch: false })
+        const oldRemote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.1-old", remoteWatch: false })
         net.route("old-host", oldRemote.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
 
-        const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+        const watch = yield* watchStream(a.raw, cliHeaders())
         const snap = yield* watch.next(isSnapshot)
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
         assert.strictEqual(oldBox!.state, "incompatible")
-        assert.include(oldBox!.reason ?? "", "run vibest update on old-box")
+        assert.include(oldBox!.reason ?? "", "which has no watch.subscribe")
 
-        const mismatchRemote = yield* fakeRemoteSocket({ protocol: PROTOCOL - 1, version: "0.0.0-mismatch" })
+        const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
         net.route("old-host", mismatchRemote.socket)
         yield* net.cutAll("old-host")
         yield* untilVirtual(
@@ -391,10 +396,10 @@ describe("Watch with remote machines", () => {
             Predicate.isTagged(e, "Machine") &&
             e.machine.name === "old-box" &&
             e.machine.state === "incompatible" &&
-            (e.machine.reason ?? "").includes("protocol"),
+            (e.machine.reason ?? "").includes("generation none"),
         )
 
-        assert.include(mismatched.machine.reason ?? "", "vibest update")
+        assert.include(mismatched.machine.reason ?? "", `this machine ${GENERATION}`)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -411,7 +416,7 @@ describe("Watch with remote machines", () => {
         let watchAttempts = 0
 
         const remote = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           watch: () => {
@@ -487,7 +492,7 @@ describe("Watch with remote machines", () => {
         let watchAttempts = 0
 
         const flaky = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           watch: () => {
@@ -518,7 +523,7 @@ describe("Watch with remote machines", () => {
         })
 
         const gone = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           watch: () =>
@@ -594,7 +599,7 @@ describe("Watch with remote machines", () => {
         let watches = 0
 
         const remote = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
+          generation: GENERATION,
           version: "0.0.2-dev",
           remoteWatch: true,
           harnesses: () => [remoteHarness(++reads)],
@@ -819,7 +824,10 @@ describe("Watch with remote machines", () => {
 
         if (!isSnapshot(snapshot)) return
 
-        const listed = yield* withHeaders(a.raw["server.session"]["session.list"]({ query: {} }), cliHeaders(aRepo))
+        const listed = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ headers: {}, query: {} }),
+          cliHeaders(aProject),
+        )
 
         const gotLocal = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aEntry.sessionId } }))
 
@@ -827,7 +835,7 @@ describe("Watch with remote machines", () => {
 
         const gotRemote = yield* withHeaders(
           a.raw["server.session"]["session.get"]({ params: { id: bRemoteId } }),
-          cliHeaders(aRepo),
+          cliHeaders(aProject),
         )
 
         const expectedLocal = { runtime: "hc", target: { address: "t1pk" } }
@@ -835,16 +843,16 @@ describe("Watch with remote machines", () => {
         const expectedRemote = { runtime: "hc", target: { address: "mac-mini/t9pk" } }
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
-        assert.deepStrictEqual(listed.sessions.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
+        assert.deepStrictEqual(listed.data.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
         assert.deepStrictEqual(gotLocal?.terminal, expectedLocal)
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
-        assert.deepStrictEqual(listed.sessions.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
+        assert.deepStrictEqual(listed.data.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
         assert.deepStrictEqual(gotSecondary?.terminal, expectedSecondary)
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === bRemoteId)?.terminal, expectedRemote)
         assert.deepStrictEqual(
-          listed.sessions.find((s) => s.id === bRemoteId && s.machine === "mac-mini")?.terminal,
+          listed.data.find((s) => s.id === bRemoteId && s.machine === "mac-mini")?.terminal,
           expectedRemote,
         )
         assert.deepStrictEqual(gotRemote?.terminal, expectedRemote)

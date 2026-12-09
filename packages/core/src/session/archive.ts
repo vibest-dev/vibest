@@ -12,7 +12,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import { agentState, formatTerminal, Runtimes, sessionState, stateOf, type Terminal } from "../runtime/registry.ts"
+import { agentState, Runtimes, sessionState, stateOf } from "../runtime/registry.ts"
 import { Git } from "../worktree/git.ts"
 import { busy, busyOf, Executions, STOP_WAIT } from "./executions.ts"
 import { Launcher } from "./launcher.ts"
@@ -26,7 +26,7 @@ export * as Archive from "./archive.ts"
 const interruptNote = (stopped: boolean) =>
   stopped
     ? "it was working: interrupted, then "
-    : `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt keys; `
+    : `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt; `
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -39,21 +39,12 @@ export const make = Effect.gen(function* () {
   const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
-  const { notice, recount, ownTerminal, terminalLocked } = yield* Launcher.Service
+  const { notice, recount, terminalLocked } = yield* Launcher.Service
   const { interruptAgent } = yield* Executions.Service
   const { locked } = locks
   const logged = Reactor.logFailure
   const live = (session: SessionRow) => runtimes.route(runtimeOf(session))
   const dropQueue = inbox.dropQueue
-
-  const otherSessionAt = (session: SessionRow, terminal: Terminal) =>
-    sessionStore.processesAt(runtimeOf(session), terminal).pipe(
-      Effect.map((processes) => {
-        const others = processes.filter((p) => p.sessionId !== session.id).map((p) => p.sessionId)
-
-        return others.length > 0 ? `session ${others.join(", ")} runs in it` : undefined
-      }),
-    )
 
   const release = (id: string) =>
     sessionStore.getSession(id).pipe(Effect.flatMap((row) => sessionLive.release(id, sessionEnded(row))))
@@ -62,8 +53,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
       const h = session.process === null ? undefined : yield* live(session)
-      const recorded = terminalOf(session)
-      const owned = yield* ownTerminal(session)
+      const owned = terminalOf(session)?.target
       const reasons: Array<string> = []
       const seen = owned === undefined || h === undefined ? ("absent" as const) : yield* agentState(h, owned)
       const working = busyOf(seen)
@@ -77,7 +67,7 @@ export const make = Effect.gen(function* () {
           const still = execution !== undefined && (yield* sessionStore.openExecution(id)) === execution
           reasons.push(
             !stopped
-              ? `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt keys; its terminal closed anyway`
+              ? `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt; its terminal closed anyway`
               : still
                 ? `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its terminal closed anyway`
                 : "it was working: interrupted, then its terminal closed",
@@ -98,23 +88,11 @@ export const make = Effect.gen(function* () {
         .remove(layout.sessionFolder(session.projectId, id), { recursive: true, force: true })
         .pipe(Effect.ignore)
 
-      const notOurs =
-        recorded === null
-          ? undefined
-          : owned === undefined
-            ? ((yield* otherSessionAt(session, recorded.target)) ?? "a newer session was recorded at it")
-            : exitedAt(session) !== null
-              ? yield* otherSessionAt(session, recorded.target)
-              : undefined
-
-      if (notOurs !== undefined && recorded !== null)
-        reasons.push(`terminal ${formatTerminal(h, recorded.target)} left open: ${notOurs}`)
-
       const out = yield* locks.withLock(directoryLock((yield* sessionStore.sessionDirectory(id)) ?? ""))(
         releaser.release({
           h,
           session,
-          terminal: notOurs === undefined ? owned : undefined,
+          terminal: owned,
           keepWorktree: options.keepWorktree,
           reasons,
         }),

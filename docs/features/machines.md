@@ -51,11 +51,27 @@ B for a refused run, and A handles the refusal as in M17. A reads the folder at 
 names that would collide on B's file system are refused. A single-repository project runs as in M1, at A's commit
 even when B keeps that checkout inside a project folder.
 
-## M12. A B on an older protocol
+## M12. A B on another release
 
-A `vibest run --machine` to a B whose vibest speaks an older protocol answers with the session id and a note naming
-`run vibest update on <B>`; `vibest ls` on A shows the session `waiting for machine`, and B starts nothing until A
-connects to it again with an equal protocol.
+Machines connect when their vibest has the same generation, whatever their releases. A B of another generation is
+`incompatible` in `vibest machine ls`, with a reason naming B's release and the side to update: `run vibest machine
+update <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
+releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
+keeps the others. A `vibest run --machine` to an incompatible B answers with the session id and that note; `vibest ls`
+on A shows the session `waiting for machine`, and B starts nothing. A keeps trying an incompatible B, and once B runs
+a release of the same generation A connects again by itself and the waiting session starts there.
+
+## M21. Updating B from A
+
+`vibest machine update <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
+when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
+platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest update` there (its agents keep running), and
+A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
+no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
+nothing is changed on B.
+`vibest machine add <B> <target>`, when B has no vibest or an older one, fails without a terminal naming `--install`
+and records nothing; with `--install` it installs this version on B the same way and adds B, connected. Agents may run
+neither.
 
 ## M13. Choosing B's project
 
@@ -95,7 +111,7 @@ typed there gives one message notice; `vibest ls` adds a removed entry back and 
 
 ## M15. Machine kind
 
-Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `daemon.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
+Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
 
 ## M16. One session id on both machines
 

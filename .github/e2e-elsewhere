@@ -5,6 +5,5 @@
 RX1 all rex needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.yml has no macOS E2E job
 RX2 all rex needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.yml has no macOS E2E job
 RX5 all rex needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.yml has no macOS E2E job
-H19-rex all deferred a send after vibest interrupt is sometimes lost on Rex (failed attempt 1 of run 47988527935, 2026-12-08), the defect pull request 874 fixes; not run on Rex until 874 merges and deletes this line
-H19-hc all deferred a send right after vibest interrupt is often lost on the runners (2 of 7 runs, 2026-12-07): a suspected product defect, to be decided (I-135)
+H19-rex all rex needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.yml has no macOS E2E job
 G16 all deferred races vibestd's plugin reload: a reload between the folder move and the vibest.json write drops the plugin and sets it up again (once in 17 CI runs, 2026-12-07); whether set-up-once must hold across that gap is to be decided (I-135)

@@ -1,5 +1,6 @@
 import { withHeaders } from "@vibest/client/client"
 import { connectPipe, type PipeClient } from "@vibest/client/pipe"
+import { App } from "@vibest/core/app"
 import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
@@ -8,8 +9,8 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { type Runtime } from "@vibest/plugin/effect"
 import { Host } from "@vibest/plugin/host"
-import type { DaemonStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
+import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -25,7 +26,6 @@ import {
   UnknownMachine,
 } from "@vibest/schema/machine"
 import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
-import { PROTOCOL } from "@vibest/schema/version"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -50,6 +50,8 @@ import {
 import type * as Sse from "effect/encoding/Sse"
 import type { HttpClientError } from "effect/http"
 import type * as Socket from "effect/socket/Socket"
+
+import { advice, nameProblem, sshArgv, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
 
@@ -108,46 +110,7 @@ interface View {
 
 const NONE: ReadonlyMap<string, Runtime.Terminal> = new Map()
 
-export const REMOTE_LINE = `sh -c 'l=$("$SHELL" -lc env </dev/null 2>/dev/null | sed -n "s/^PATH=//p" | tail -n 1); PATH=$HOME/.local/bin:\${l:+$l:}$PATH; export PATH; p=$(command -v vibest) || { echo "vibest is not installed here" >&2; exit 127; }; exec "$p" connect'`
-
-const NAME = /^[A-Za-z0-9._-]+$/
-const UNSAFE = /[\p{Cc}\s]/u
-
-export const nameProblem = (name: string) =>
-  NAME.test(name) ? undefined : `machine name ${JSON.stringify(name)}: use only letters, digits, -, _ and .`
-
-export const targetProblem = (target: string) => {
-  const at = target.indexOf("@")
-
-  if (target === "") return "the ssh target is empty"
-
-  if (new TextEncoder().encode(target).length > 1024) return "the ssh target is longer than 1024 bytes"
-
-  if (UNSAFE.test(target)) return "the ssh target has a space or a control character"
-
-  if (target.startsWith("-")) return "the ssh target starts with -"
-
-  if (at !== -1 && target.slice(0, at).includes(":"))
-    return "the ssh target names a password; use a key (ssh-agent or ~/.ssh/config)"
-
-  return undefined
-}
-
-export const sshArgv = (target: string) => {
-  const port = /^(.+):(\d+)$/.exec(target)
-
-  return [
-    "ssh",
-    "-o",
-    "BatchMode=yes",
-    "-o",
-    "ServerAliveInterval=15",
-    "-o",
-    "ServerAliveCountMax=3",
-    ...(port === null ? [target] : ["-p", port[2]!, port[1]!]),
-    REMOTE_LINE,
-  ]
-}
+const LINE_CALLS = ["remote.hello", "remote.outbox", "remote.ack"]
 
 class MachineDown extends Schema.TaggedError<MachineDown>()("MachineDown", {
   message: Schema.String,
@@ -172,7 +135,7 @@ type LineError =
   | Sse.SseError
   | InvalidRequestError
   | ProtocolRejected
-  | DaemonStopping
+  | ServerStopping
   | InvalidCaller
   | MachineDown
 
@@ -183,10 +146,19 @@ const LINE_TAGS: Record<LineError["_tag"], true> = {
   SseError: true,
   InvalidRequestError: true,
   ProtocolRejected: true,
-  DaemonStopping: true,
+  ServerStopping: true,
   InvalidCaller: true,
   MachineDown: true,
 }
+
+export class MachineRejected extends Data.TaggedError("MachineRejected")<{
+  readonly machine: string
+  readonly message: string
+  readonly defect: boolean
+}> {}
+
+export const unrejected = <E>(e: E | MachineRejected): E | MachineUnavailable =>
+  e instanceof MachineRejected ? new MachineUnavailable({ machine: e.machine, message: e.message }) : e
 
 const isLineError = (e: unknown): e is LineError =>
   Predicate.hasProperty(e, "_tag") && Predicate.isString(e._tag) && Object.hasOwn(LINE_TAGS, e._tag)
@@ -198,12 +170,15 @@ export interface Link {
   readonly client: PipeClient
   readonly call: <A, E>(
     effect: Effect.Effect<A, E | LineError>,
-  ) => Effect.Effect<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible>
+  ) => Effect.Effect<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible | MachineRejected>
   readonly stream: <A, E>(
     stream: Stream.Stream<A, E | LineError>,
   ) => Stream.Stream<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible>
   readonly exited: Effect.Effect<PipeExit>
-  readonly capabilities: Readonly<Record<string, boolean>>
+  readonly name: string
+  readonly offered: ReadonlySet<string>
+  readonly version: string
+  readonly advice: string
 }
 
 export type MachineChange = Data.TaggedEnum<{
@@ -233,6 +208,8 @@ const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
   const remotePort = yield* RemotePort.Service
   const self = yield* Identity.Service
+  const { version: here } = yield* App.Service
+
   const transport = yield* MachineTransport
   const scope = yield* Effect.scope
   const plugins = yield* Plugins.Service
@@ -378,7 +355,7 @@ const make = Effect.gen(function* () {
       )
     })
 
-  const open = (name: string, target: string) =>
+  const open = (name: string, target: string, saved = true) =>
     Effect.gen(function* () {
       const pipe = yield* transport(sshArgv(target)).pipe(
         Effect.mapError((e) => new MachineDown({ message: `cannot run ssh: ${e.message}` })),
@@ -398,20 +375,44 @@ const make = Effect.gen(function* () {
 
       const unavailable = (message: string) => Effect.fail(new MachineUnavailable({ machine: name, message }))
 
+      const rejected = (message: string) =>
+        Effect.fail(
+          new MachineRejected({
+            machine: name,
+            message: `${name} rejected it: ${message}; when ${name} runs another vibest release, updating one side (vibest update) may help`,
+            defect: false,
+          }),
+        )
+
+      const kept = (message: string) => Effect.fail(new MachineRejected({ machine: name, message, defect: true }))
+
+      const unread = (message: string) =>
+        kept(`${name} answered and this vibestd could not read the answer (${message}); it may have arrived`)
+
+      const answered = (e: HttpClientError.HttpClientError, status: number) =>
+        status >= 500
+          ? kept(`${name} failed on it (${e.message}); its vibestd log says why`)
+          : status >= 400
+            ? rejected(e.message)
+            : unread(e.message)
+
       const recover =
         (lost: (reason: string) => string) =>
-        (e: LineError): Effect.Effect<never, MachineUnavailable | MachineIncompatible> =>
+        (e: LineError): Effect.Effect<never, MachineUnavailable | MachineIncompatible | MachineRejected> =>
           Match.value(e).pipe(
             Match.tagsExhaustive({
-              HttpClientError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              SchemaError: (e) => unavailable(`${name}: ${e.message}`),
+              HttpClientError: (e) =>
+                e.response === undefined
+                  ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason)))
+                  : answered(e, e.response.status),
+              SchemaError: (e) => unread(e.message),
               Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
               SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              InvalidRequestError: (e) => unavailable(`${name}: ${e.message}`),
+              InvalidRequestError: (e) => rejected(e.message),
               MachineDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),
-              DaemonStopping: (e) => unavailable(`${name}: ${e.message}`),
+              ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
               InvalidCaller: (e) => unavailable(`${name}: ${e.message}`),
             }),
           )
@@ -431,7 +432,7 @@ const make = Effect.gen(function* () {
               recover(
                 (reason) =>
                   `lost the line to ${name} during the call (${reason}); it may have happened there; check, then retry`,
-              )(e),
+              )(e).pipe(Effect.mapError(unrejected)),
             ),
           ),
         )
@@ -459,11 +460,20 @@ const make = Effect.gen(function* () {
       )
 
       const failed = (e: { readonly message: string }) => new MachineDown({ message: e.message })
-      const ping = yield* opening(client["server.server"]["daemon.ping"]()).pipe(Effect.mapError(failed))
+      const ping = yield* opening(client["server.server"]["server.ping"]()).pipe(Effect.mapError(failed))
 
-      if (ping.protocol !== PROTOCOL)
+      if (ping.generation !== GENERATION)
         return yield* new MachineDown({
-          message: `${name} runs vibest ${ping.version} (protocol ${ping.protocol ?? "none"}); run vibest update on ${name}`,
+          message: `${name} runs vibest ${ping.version} (generation ${ping.generation ?? "none"}, this machine ${GENERATION}); ${advice(name, ping.version, here, saved)}`,
+          stop: "mismatch",
+        })
+
+      const offered = new Set(ping.remote)
+      const lacking = LINE_CALLS.find((op) => !offered.has(op))
+
+      if (lacking !== undefined)
+        return yield* new MachineDown({
+          message: `${name} runs vibest ${ping.version}, which has no ${lacking}; ${advice(name, ping.version, here, saved)}`,
           stop: "mismatch",
         })
 
@@ -477,7 +487,16 @@ const make = Effect.gen(function* () {
       return {
         hello,
         version: ping.version,
-        link: { client, call, stream, exited: pipe.exited, capabilities: ping.capabilities ?? {} } satisfies Link,
+        link: {
+          client,
+          call,
+          stream,
+          exited: pipe.exited,
+          name,
+          offered,
+          version: ping.version,
+          advice: advice(name, ping.version, here, saved),
+        } satisfies Link,
       }
     })
 
@@ -604,7 +623,9 @@ const make = Effect.gen(function* () {
           ...(down.stop !== "different" && was?.kind !== undefined && { kind: was.kind }),
         })
 
-        return
+        if (down.stop === "different") return
+
+        return yield* Effect.fail(false)
       }
 
       const now = yield* Clock.currentTimeMillis
@@ -616,8 +637,16 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.retry(RETRY), Effect.orDie)
   }
 
+  const stop = (name: string) =>
+    Effect.suspend(() => {
+      const running = fibers.get(name)
+
+      return running === undefined || !fibers.delete(name) ? Effect.void : Fiber.interrupt(running)
+    })
+
   const start = (name: string, first?: First) =>
     Effect.gen(function* () {
+      yield* stop(name)
       fibers.set(name, yield* Effect.forkIn(supervise(name, first), scope, { startImmediately: true }))
     })
 
@@ -667,6 +696,49 @@ const make = Effect.gen(function* () {
     }),
   )
 
+  const listing = Effect.flatMap(states, (rows) =>
+    Effect.forEach(
+      rows,
+      ({ info }) =>
+        Effect.gen(function* () {
+          const seen = there.get(info.name)
+
+          const views = yield* Effect.forEach(
+            seen?.runtimes ?? [],
+            (r) =>
+              (info.state === "connected"
+                ? ensure(info.name, r.kind, new Map())
+                : Effect.succeed<View>({ terminals: NONE, note: `${info.name} is ${info.state}` })
+              ).pipe(
+                Effect.map((view): RuntimeView => ({
+                  kind: r.kind,
+                  status: r.status,
+                  ...(r.reason !== undefined && { reason: r.reason }),
+                  here: {
+                    visible: view.note === undefined,
+                    ...(view.as !== undefined && { as: view.as }),
+                    ...(view.note !== undefined && { note: view.note }),
+                  },
+                })),
+              ),
+            { concurrency: "unbounded" },
+          )
+
+          const notes = [...(noted.get(info.name)?.values() ?? [])].flatMap((kept) =>
+            kept.notes.map((note) => ({ ...note, at: kept.at })),
+          )
+
+          return {
+            ...info,
+            runtimes: views,
+            ...(seen !== undefined && { runtimesAt: seen.at }),
+            notes,
+          } satisfies MachineInfo
+        }),
+      { concurrency: "unbounded" },
+    ),
+  )
+
   const viewSessions = <
     R extends { readonly id: string; readonly runtime: string; readonly terminal: Terminal | null },
   >(
@@ -714,19 +786,26 @@ const make = Effect.gen(function* () {
       })
     })
 
-  type Needs = { readonly capability: string; readonly message: string }
-
-  const gate = (name: string, link: Link, needs: Needs | undefined) =>
-    needs === undefined || link.capabilities[needs.capability] === true
+  const offers = (link: Link, op: string) =>
+    link.offered.has(op)
       ? Effect.succeed(link)
-      : Effect.fail(new MachineIncompatible({ machine: name, message: needs.message }))
+      : Effect.fail(
+          new MachineIncompatible({
+            machine: link.name,
+            message: `${link.name} runs vibest ${link.version}, which has no ${op}; ${link.advice}`,
+          }),
+        )
 
   const askLink = <A, E>(
     link: Link,
+    op: string,
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
     project?: string,
     by?: string,
-  ) => link.call(withHeaders(f(link.client), remoteHeaders(self.id, project, by)))
+  ) =>
+    Effect.flatMap(offers(link, op), (found) =>
+      found.call(withHeaders(f(found.client), remoteHeaders(self.id, project, by))),
+    ).pipe(Effect.mapError(unrejected))
 
   const known = Effect.fn("Machines.known")(function* (name: string) {
     const row = yield* remoteStore.machineNamed(name)
@@ -752,13 +831,24 @@ const make = Effect.gen(function* () {
     return yield* unavailable(name, entry)
   })
 
-  const capable = (name: string, needs?: Needs) => Effect.flatMap(link(name), (found) => gate(name, found, needs))
+  const usable = (name: string, op: string) => Effect.flatMap(link(name), (found) => offers(found, op))
 
   const ask = <A, E>(
     name: string,
+    op: string,
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    options: { readonly project?: string; readonly by?: string; readonly needs?: Needs } = {},
-  ) => Effect.flatMap(capable(name, options.needs), (found) => askLink(found, f, options.project, options.by))
+    options: { readonly project?: string; readonly by?: string } = {},
+  ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, options.project, options.by))
+
+  const answer = <A, E>(
+    name: string,
+    op: string,
+    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
+    options: { readonly project?: string; readonly by?: string } = {},
+  ) =>
+    Effect.flatMap(usable(name, op), (found) =>
+      found.call(withHeaders(f(found.client), remoteHeaders(self.id, options.project, options.by))),
+    )
 
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
@@ -769,7 +859,7 @@ const make = Effect.gen(function* () {
       if ((yield* remoteStore.machineNamed(name)) !== undefined) return yield* failed(alreadyNamed(name))
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, target).pipe(
+      const opened = yield* open(name, target, false).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: ADD_TIMEOUT,
@@ -815,50 +905,30 @@ const make = Effect.gen(function* () {
 
     viewSessions,
 
-    listing: Effect.flatMap(states, (rows) =>
-      Effect.forEach(
-        rows,
-        ({ info }) =>
-          Effect.gen(function* () {
-            const seen = there.get(info.name)
-
-            const views = yield* Effect.forEach(
-              seen?.runtimes ?? [],
-              (r) =>
-                (info.state === "connected"
-                  ? ensure(info.name, r.kind, new Map())
-                  : Effect.succeed<View>({ terminals: NONE, note: `${info.name} is ${info.state}` })
-                ).pipe(
-                  Effect.map((view): RuntimeView => ({
-                    kind: r.kind,
-                    status: r.status,
-                    ...(r.reason !== undefined && { reason: r.reason }),
-                    here: {
-                      visible: view.note === undefined,
-                      ...(view.as !== undefined && { as: view.as }),
-                      ...(view.note !== undefined && { note: view.note }),
-                    },
-                  })),
-                ),
-              { concurrency: "unbounded" },
-            )
-
-            const notes = [...(noted.get(info.name)?.values() ?? [])].flatMap((kept) =>
-              kept.notes.map((note) => ({ ...note, at: kept.at })),
-            )
-
-            return {
-              ...info,
-              runtimes: views,
-              ...(seen !== undefined && { runtimesAt: seen.at }),
-              notes,
-            } satisfies MachineInfo
-          }),
-        { concurrency: "unbounded" },
-      ),
-    ),
+    listing,
 
     states,
+
+    connect: Effect.fn("Machines.connect")(function* (name: string) {
+      const rows = yield* remoteStore.machines
+
+      if (!rows.some((row) => row.name === name))
+        return yield* UnknownMachine.of({ machine: name, machines: rows.map((row) => row.name) })
+
+      if (entries.get(name)?.state !== "connected") {
+        const changed = yield* PubSub.subscribe(changes)
+        yield* lock.withLock(name)(start(name))
+        yield* Stream.fromSubscription(changed).pipe(
+          Stream.filter(
+            (c) => Predicate.isTagged(c, "Updated") && c.machine.name === name && c.machine.state !== "connecting",
+          ),
+          Stream.runHead,
+          Effect.timeoutOption(ADD_TIMEOUT),
+        )
+      }
+
+      return (yield* listing).find((info) => info.name === name)!
+    }, Effect.scoped),
 
     watchStates: Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes)
@@ -873,10 +943,7 @@ const make = Effect.gen(function* () {
 
     remove: Effect.fn("Machines.remove")(function* (name: string) {
       const row = yield* remoteStore.machineNamed(name)
-      const fiber = fibers.get(name)
-      fibers.delete(name)
-
-      if (fiber !== undefined) yield* Fiber.interrupt(fiber)
+      yield* lock.withLock(name)(stop(name))
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))
@@ -895,12 +962,11 @@ const make = Effect.gen(function* () {
     }),
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {
-      const link = yield* capable(name, {
-        capability: "load",
-        message: `${name} runs a vibestd that cannot read its load; run vibest update there`,
-      })
+      const found = yield* link(name)
 
-      return yield* askLink(link, (client) => client["server.machine"]["machine.load"]({ query: {} })).pipe(
+      return yield* askLink(found, "machine.load", (client) =>
+        client["server.machine"]["machine.load"]({ query: {} }),
+      ).pipe(
         Effect.catchTag("NoSuchSession", (e) =>
           Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
         ),
@@ -913,9 +979,11 @@ const make = Effect.gen(function* () {
     }),
 
     link,
+    usable,
     ask,
+
+    answer,
     askLink,
-    capable,
   }
 })
 
@@ -928,5 +996,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [RemoteStore.node, RemotePort.node, machineTransportNode, Plugins.node, Runtimes.node, Identity.node],
+  deps: [RemoteStore.node, RemotePort.node, machineTransportNode, Plugins.node, Runtimes.node, Identity.node, App.node],
 })

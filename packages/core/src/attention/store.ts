@@ -1,5 +1,6 @@
 import { Attention } from "@vibest/schema/attention"
 import { type Sender } from "@vibest/schema/event"
+import type { PageRequest } from "@vibest/schema/page"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
@@ -88,7 +89,9 @@ export const make = Effect.gen(function* () {
   return {
     open,
     resolve,
-    list: Effect.fn("AttentionStore.list")((projectId: string, all: boolean) => items.list(projectId, all)),
+    list: Effect.fn("AttentionStore.list")((projectId: string | undefined, all: boolean, page?: PageRequest) =>
+      items.list(projectId, all, page),
+    ),
     get: Effect.fn("AttentionStore.get")((projectId: string, ref: string) => items.resolve(projectId, ref)),
   }
 })

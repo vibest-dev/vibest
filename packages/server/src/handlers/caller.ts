@@ -8,8 +8,10 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
-import { AmbiguousSession, NotInRepository } from "@vibest/schema/session"
+import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
+import { PROJECT_HEADER } from "@vibest/protocol/protocol"
+import { NoSuchProject } from "@vibest/schema/project"
+import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
 import { userRefused } from "../gates.ts"
@@ -40,11 +42,6 @@ export const oneRemoteMatch = <M>(
   local.length > 0 || remote.length > 1
     ? Effect.fail(new AmbiguousSession({ prefix, matches: [...local, ...remote.map(idOf)] }))
     : Effect.succeed(remote[0]!)
-
-interface Project {
-  readonly id: string
-  readonly directory: string
-}
 
 export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
@@ -78,61 +75,35 @@ export const make = Effect.gen(function* () {
       ),
     )
 
-  const resolveAt = (directory: string) =>
+  const openAt = (directory: string) =>
     atProject(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
 
   const knownAt = (directory: string) =>
     atProject(directory).pipe(Effect.flatMap((at) => knownProject(projectStore, at)))
 
-  const findAt = (directory: string) =>
-    atProject(directory).pipe(Effect.flatMap((at) => projectStore.projectAt(at.root)))
+  const project = (method: MethodOf<"agent" | "owner" | "user" | "cli">) =>
+    Effect.gen(function* () {
+      const c = yield* Caller
 
-  const projectBy =
-    <E>(at: (directory: string) => Effect.Effect<Project, E | NotInRepository>) =>
-    (c: Agent, method: string) =>
-      Effect.gen(function* () {
-        if (Predicate.isTagged(c, "Cli")) return yield* at(c.repositoryRoot)
+      if (Predicate.isTagged(c, "Remote"))
+        return yield* new Forbidden({ method, message: `only the user or a session calls ${method}` })
 
-        if (!Predicate.isTagged(c, "Session"))
-          return yield* new Forbidden({ method, message: `${method} needs a project` })
-        const directory = yield* projectStore.projectDirectory(c.projectId)
+      if (c.projectId === undefined)
+        return yield* new Forbidden({
+          method,
+          message: `${method} acts on a project: run it in a project's folder, or send ${PROJECT_HEADER}`,
+        })
+      const directory = yield* projectStore.projectDirectory(c.projectId)
 
-        if (directory !== undefined) return { id: c.projectId, directory }
+      if (directory === undefined) return yield* new NoSuchProject({ project: c.projectId })
 
-        if (c.repositoryRoot === undefined) return yield* new NotInRepository({ path: `project ${c.projectId}` })
-        const here = yield* at(c.repositoryRoot)
+      return { id: c.projectId, directory }
+    })
 
-        if (here.id !== c.projectId)
-          return yield* new Forbidden({
-            method,
-            message:
-              "a session only works in its own project: cd into the directory where vibest was started and run it again",
-          })
-
-        return here
-      })
-
-  const scopeBy =
-    <E>(at: (directory: string) => Effect.Effect<Project, E | NotInRepository>) =>
-    (method: MethodOf<"agent">, directory?: string) =>
-      agent(method).pipe(
-        Effect.flatMap((c) =>
-          directory === undefined
-            ? projectBy(at)(c, method)
-            : Predicate.isTagged(c, "Session")
-              ? Effect.fail(
-                  new Forbidden({
-                    method,
-                    message: `${method} names no directory from a session; a session works in its own project`,
-                  }),
-                )
-              : at(directory),
-        ),
-      )
-
-  const projectOf = projectBy(resolveAt)
-  const scope = scopeBy(resolveAt)
-  const known = scopeBy(knownAt)
+  const readProject = (method: MethodOf<"agent" | "owner" | "user">) =>
+    Effect.flatMap(Caller, (c) =>
+      !Predicate.isTagged(c, "Remote") && c.projectId === undefined ? Effect.succeed(undefined) : project(method),
+    )
 
   const machineFromCaller = (
     method: "session.launch" | "session.run",
@@ -157,15 +128,6 @@ export const make = Effect.gen(function* () {
         ? Effect.succeed(c)
         : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )
-
-  const userDirectory = (method: MethodOf<"user" | "cli">, directory: string | undefined) =>
-    Effect.flatMap(UserCaller, (c) => {
-      const target = directory ?? (Predicate.isTagged(c, "Cli") ? c.repositoryRoot : undefined)
-
-      return target === undefined
-        ? Effect.fail(new Forbidden({ method, message: `${method} needs directory` }))
-        : Effect.succeed(target)
-    })
 
   const self = (method: MethodOf<"self">, id: string) =>
     Effect.gen(function* () {
@@ -197,15 +159,12 @@ export const make = Effect.gen(function* () {
   return {
     agent,
     atProject,
-    resolveAt,
+    openAt,
     knownAt,
-    findAt,
-    projectOf,
-    scope,
-    known,
+    project,
+    readProject,
     machineFromCaller,
     userOnly,
-    userDirectory,
     self,
     mcpScope,
     requireMcpServer,

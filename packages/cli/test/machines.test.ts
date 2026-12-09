@@ -17,7 +17,8 @@ import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
-import { REMOTE_LINE, RETRY_FIRST, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/machines"
+import { RETRY_FIRST } from "@vibest/server/machine/machines"
+import { REMOTE_LINE, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/ssh"
 import { newSessionId, runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
@@ -46,7 +47,7 @@ const stack = (net: Net) =>
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
     return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
   })
@@ -74,7 +75,7 @@ describe("the remote caller", () => {
       const remote = randomId()
       const as = <A, E, R>(effect: Effect.Effect<A, E, R>) => withHeaders(effect, remoteHeaders(remote))
       assert.strictEqual(
-        failureTag(yield* Effect.exit(as(client["server.session"]["session.list"]({ query: {} })))),
+        failureTag(yield* Effect.exit(as(client["server.session"]["session.list"]({ headers: {}, query: {} })))),
         "InvalidCaller",
         "no Hello yet",
       )
@@ -91,12 +92,17 @@ describe("the remote caller", () => {
       const refused: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
         client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
+          headers: {},
           payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
         }),
-        client["server.server"]["daemon.stop"]({ payload: { instance: "x" } }),
       ]
 
       for (const call of refused) assert.strictEqual(failureTag(yield* Effect.exit(as(call))), "InvalidCaller")
+      assert.strictEqual(
+        failureTag(yield* Effect.exit(as(client["server.server"]["server.stop"]({ payload: { instance: "x" } })))),
+        "Forbidden",
+        "server.stop is stable and refuses every caller but the user's CLI itself",
+      )
 
       const other = yield* Effect.exit(
         withHeaders(
@@ -472,7 +478,10 @@ describe("another machine's vibestd runs agents here", () => {
       )
 
       assert.include(refused.refused, "reviewer")
-      assert.deepStrictEqual((yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions, [])
+      assert.deepStrictEqual(
+        (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data,
+        [],
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -489,12 +498,12 @@ describe("another machine's vibestd runs agents here", () => {
         assert.strictEqual(b.runs[0]!.commit, COMMIT)
         assert.strictEqual(b.runs[0]!.projectId, b.project)
         assert.deepStrictEqual(
-          (yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+          (yield* call(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
           [ran.session],
         )
         assert.deepStrictEqual(
-          yield* (yield* b.as(a, "other"))(b.raw["server.session"]["session.list"]({ query: {} })),
-          { sessions: [], machines: [] },
+          yield* (yield* b.as(a, "other"))(b.raw["server.session"]["session.list"]({ headers: {}, query: {} })),
+          { data: [], cursor: {}, machines: [] },
           "another project of A sees none",
         )
 
@@ -626,16 +635,17 @@ describe("another machine's vibestd runs agents here", () => {
       yield* finish(b.db, session, "for a1")
       assert.lengthOf(yield* a1.outbox.pipe(Stream.take(1), Stream.runCollect), 1)
       const waiting = yield* a2.outbox.pipe(Stream.runCollect, Effect.timeoutOption("300 millis"), Effect.forkScoped)
-      yield* a2(b.raw["server.session"]["session.list"]({ query: {} }))
+      yield* a2(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       yield* yieldToIo
       yield* TestClock.adjust("300 millis")
       assert.isTrue(Option.isNone(yield* Fiber.join(waiting)), "a2's stream stays empty")
       assert.deepStrictEqual(
-        (yield* a1(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+        (yield* a1(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
         [session],
       )
-      assert.deepStrictEqual(yield* a2(b.raw["server.session"]["session.list"]({ query: {} })), {
-        sessions: [],
+      assert.deepStrictEqual(yield* a2(b.raw["server.session"]["session.list"]({ headers: {}, query: {} })), {
+        data: [],
+        cursor: {},
         machines: [],
       })
 
@@ -695,11 +705,11 @@ describe("another machine's vibestd runs agents here", () => {
         const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
         const { session } = yield* b.sync(x)
         assert.deepStrictEqual(
-          (yield* z(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+          (yield* z(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
           [],
         )
         assert.deepStrictEqual(
-          (yield* user(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
+          (yield* user(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.id),
           [session],
         )
 

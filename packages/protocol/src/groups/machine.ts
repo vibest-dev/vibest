@@ -36,6 +36,13 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     success: MachineLoad,
     error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Read machine load", ["cli", "remote"], { codemode: "offered" })),
+  HttpApiEndpoint.post("machine.connect", "/api/machine/:name/connect", {
+    params: Schema.Struct({ name: MachineName }),
+    success: MachineInfo,
+    error: [Forbidden, UnknownMachine],
+  })
+    .middleware(UserMiddleware)
+    .pipe(described("Connect to machine now", "user")),
   HttpApiEndpoint.delete("machine.remove", "/api/machine/:name", {
     params: Schema.Struct({ name: MachineName }),
     success: Schema.Struct({ notes: Schema.Array(MachineNote) }),

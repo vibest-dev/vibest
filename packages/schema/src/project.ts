@@ -72,6 +72,6 @@ export class NoSuchProject extends Schema.TaggedError<NoSuchProject>()(
   { httpApiStatus: 404 },
 ) {
   override get message() {
-    return `no project ${this.project} on this machine`
+    return `no project ${this.project} on this machine; run vibest in its folder to start one`
   }
 }
