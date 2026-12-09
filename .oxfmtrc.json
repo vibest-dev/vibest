@@ -18,6 +18,6 @@
     "packages/herdr-core-sdk/schema/**",
     "packages/protocol/openapi.json",
     "packages/protocol/fixtures/**",
-    "e2e/recordings/**"
+    "replay/recordings/**"
   ]
 }

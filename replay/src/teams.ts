@@ -1,12 +1,23 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import type { Check } from "../check.ts"
-import { recordedModel, recordedPi } from "../fake-model.ts"
-import { binary, checkout, entryIdInLs, expect, needs, row, rows, SESSIONS, until, type World } from "../world.ts"
-import { claudeShadow, FAKE_ANTHROPIC_KEY } from "../world/shadow.ts"
-import { isolatedCore } from "./hc.ts"
-import { project } from "./inbox.ts"
+import type { Check } from "../../e2e/src/check.ts"
+import { isolatedCore } from "../../e2e/src/scenarios/hc.ts"
+import { project } from "../../e2e/src/scenarios/inbox.ts"
+import {
+  binary,
+  checkout,
+  entryIdInLs,
+  expect,
+  needs,
+  row,
+  rows,
+  SESSIONS,
+  until,
+  type World,
+} from "../../e2e/src/world.ts"
+import { claudeShadow, FAKE_ANTHROPIC_KEY } from "../../e2e/src/world/shadow.ts"
+import { recordedModel, recordedPi } from "./recorded-model.ts"
 
 const completed = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
@@ -249,7 +260,6 @@ const reviewerFile = (w: World) => async (_repo: string) => {
 const checks: ReadonlyArray<Check> = [
   {
     id: "S1-team",
-    tier: "recorded",
     covers: ["S45"],
     title:
       "recorded team (Pi entry, Pi child, herdr-core): the entry session dispatches one agent with vibest run; the child does the task, its result is delivered into an execution of the entry session, and that execution completes",
@@ -269,7 +279,6 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S1-fanout",
-    tier: "recorded",
     covers: ["S45", "S39"],
     title:
       "recorded team (Pi entry, two Pi children, herdr-core): the entry session dispatches two agents at once; both results reach the entry session, each taken into an execution that completes, in the recorded order however they race",
@@ -288,7 +297,6 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S62-pipeline",
-    tier: "recorded",
     covers: ["S45", "S60"],
     title:
       "recorded team (Pi entry; Claude Code planner, OpenCode builder, Pi reviewer; herdr-core): the entry session runs plan, build and review one after another on three harnesses; each member's report is taken into an execution of the entry session that completes",
@@ -315,7 +323,6 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S42-team",
-    tier: "recorded",
     covers: ["S45", "S60"],
     title:
       "recorded team (Pi entry, Pi reviewer, herdr-core): the entry session asks a reviewer agent (defined in an agent file) to review a file; the reviewer's findings are delivered into an execution of the entry session, and that execution completes",
@@ -345,7 +352,6 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S22-team",
-    tier: "recorded",
     title:
       "recorded team (Pi entry, Pi child, herdr-core): the child's harness is killed mid-execution; the entry session takes the notice into an execution, and that execution completes",
     run: (w) =>

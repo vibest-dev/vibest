@@ -142,6 +142,18 @@
       "outputs": [],
       "cache": true
     },
+    "@vibest/replay#replay": {
+      "dependsOn": ["@vibest/cli#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/e2e/src/**",
+        "$TURBO_ROOT$/tools/reap.ts",
+        "$TURBO_ROOT$/.github/actions/e2e-tools/action.yml"
+      ],
+      "outputs": [],
+      "env": ["CI"],
+      "passThroughEnv": ["*"]
+    },
     "@vibest/protocol#test": {
       "dependsOn": ["^typecheck"],
       "inputs": [

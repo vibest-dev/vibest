@@ -11,8 +11,8 @@ permissions:
 
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
-# Recorded-tier checks (e2e/recordings) replay in e2e · recorded. Agent-tier checks (a real model, the agy and grok
-# sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
+# Recorded real-model team runs (replay/recordings) replay in the replay jobs: pnpm replay. Agent-tier checks (a real
+# model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
 # The macOS Rex job is skipped for now; Rex checks run only locally on demand: pnpm e2e rex.
 
 # The e2e jobs build and check this commit under a release-shaped version (the development version with -dev made
@@ -123,7 +123,7 @@ jobs:
       matrix:
         suite:
           - { name: sessions, areas: start entry sessions }
-          - { name: delivery-inbox, areas: delivery inbox teams }
+          - { name: delivery-inbox, areas: delivery inbox }
           - { name: exits-hc, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
           - { name: agents-plugins, areas: agents plugins }
@@ -241,13 +241,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The recorded tier: each check is one recorded multi-agent run (e2e/recordings/<id>.json, made on a developer
-  # machine against the real model), replayed by the fake model server with no network and no secret. One check per
+  # pnpm replay: each check is one multi-agent run recorded on a developer machine against the real model
+  # (replay/recordings/<id>.json) and replayed by the fake model server with no network and no secret. One check per
   # runner: a run is several harness processes and terminals. A missing recording, or a request it does not hold, fails.
   # The recorder releases one model response at a time, only when the team is at rest, so the recorded order is the
-  # schedule; S1-fanout, two children racing to report, replays 20 times to show that holds.
-  e2e-recorded:
-    name: e2e · recorded ${{ matrix.check }}
+  # schedule; S1-fanout, two children racing to report, replays 20 times to show that holds. It runs on e2e-build's
+  # binary (--only), with turbo's local cache only (--force for the repeats). S62-pipeline, whose Claude Code member is
+  # recorded on macOS, is left out while macOS runners are not assigned.
+  replay:
+    name: replay · ${{ matrix.check }}
     needs: e2e-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -268,26 +270,23 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: cli-build
-      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
+      - run: tar -xf cli-build.tar packages/cli/dist && rm cli-build.tar
       - uses: ./.github/actions/e2e-tools
       - run: |
           for i in $(seq ${{ matrix.repeat || 1 }}); do
-            pnpm run verify --stage e2e --leg curl --jobs 1 \
-              --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" \
-              ${{ matrix.check }} || exit 1
+            pnpm exec turbo run replay --only --force -- ${{ matrix.check }} || exit 1
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: e2e-evidence-recorded-${{ matrix.check }}
+          name: replay-evidence-${{ matrix.check }}
           path: |
-            e2e/evidence
+            replay/evidence
             /tmp/vbe-*/vibest/vibestd.log
           if-no-files-found: ignore
           retention-days: 7
 
-  # The checks that need Rex, a macOS app, and S62-pipeline, whose Claude Code member is recorded on macOS and whose
-  # system prompt names the platform it runs on. Skipped while GitHub-hosted macos-latest runners are not
+  # The checks that need Rex, a macOS app. Skipped while GitHub-hosted macos-latest runners are not
   # assigned (owner, 2026-12-09). Delete `false &&` on the if line to turn the job back on.
   e2e-macos:
     name: e2e · rex
@@ -311,7 +310,7 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm run verify --stage archive,e2e --leg curl --jobs 1 rex H19-rex S62-pipeline
+      - run: pnpm run verify --stage archive,e2e --leg curl --jobs 1 rex H19-rex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

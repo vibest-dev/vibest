@@ -1026,6 +1026,18 @@ importers:
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
 
+  replay:
+    dependencies:
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
+      '@vibest/e2e':
+        specifier: workspace:*
+        version: link:../e2e
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+
   skills: {}
 
   tools/bench:
