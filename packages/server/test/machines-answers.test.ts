@@ -93,6 +93,38 @@ describe("what B answers to a held send or a waiting session", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("a held send to a B whose release has no session.send stays held and is never asked of B", () =>
+    Effect.gen(function* () {
+      const { net, a, b, entryId, asEntry, x } = yield* twoOnMb()
+      yield* away(net, a)
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m1" } }))
+      const older = net.rewrite("b-host", { toServer: false, from: '"session.send"', to: '"session.sxnd"' })
+      net.route("b-host", b.layout.socket)
+      yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+
+      const direct = yield* asEntry(
+        a.raw["server.session"]["session.send"]({ params: { id: x.id }, payload: { message: "m2" } }),
+      )
+
+      assert.deepStrictEqual(yield* sendsOn(b, x.id), [])
+      assert.deepStrictEqual(
+        (yield* heldOnA(a)).map((held) => held.content),
+        ["m1", "m2"],
+      )
+      assert.include(direct.notes?.[0]?.message, `held for mb: an earlier message to ${x.id} is still held`)
+
+      older()
+      yield* away(net, a)
+      net.route("b-host", b.layout.socket)
+
+      assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, x.id), (sent) => sent.length === 2), ["m1", "m2"])
+      assert.lengthOf(
+        (yield* a.run(inboxOf(entryId))).filter((row) => row.content.includes("was not delivered")),
+        0,
+      )
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect("a held send whose answer A cannot read is not reported undelivered and reaches B once", () =>
     Effect.gen(function* () {
       const { net, a, b, entryId, asEntry, x, y } = yield* twoOnMb()
@@ -278,9 +310,9 @@ describe("what B answers to a held send or a waiting session", () => {
         yield* send(fine.id, "m3")
         assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, fine.id), (sent) => sent.length === 2), ["m1", "m3"])
 
-        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
 
-        assert.strictEqual(listed.sessions.find((row) => row.id === broken.id)?.state, "waiting for machine")
+        assert.strictEqual(listed.data.find((row) => row.id === broken.id)?.state, "waiting for machine")
         defect.on = false
         yield* away(net, a)
         net.route("b-host", b.layout.socket)

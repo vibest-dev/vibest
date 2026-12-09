@@ -231,16 +231,12 @@ const checks: ReadonlyArray<Check> = [
 
         const id8 = printed
 
-        const bRow = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-          (r) => r.id === printed,
-        )
+        const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.id === printed)
 
         expect(bRow?.runtime === "herdr", `B's row: ${JSON.stringify(bRow)}`)
         expect(bRow?.agent === "general", `B's row ran as ${bRow?.agent}, not the default general`)
 
-        const aRow = (JSON.parse(await s.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-          (r) => r.id === printed,
-        )
+        const aRow = (JSON.parse(await s.okA(["ls"])) as { data: Array<Listed> }).data.find((r) => r.id === printed)
 
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
@@ -256,7 +252,7 @@ const checks: ReadonlyArray<Check> = [
           `unknown agent on B: ${JSON.stringify(unknown)}`,
         )
 
-        const refusedRow = (JSON.parse(await s.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
+        const refusedRow = (JSON.parse(await s.okA(["ls"])) as { data: Array<Listed> }).data.find(
           (r) => r.id === unknown.id,
         )
 
@@ -267,7 +263,7 @@ const checks: ReadonlyArray<Check> = [
           asIs: true,
         })
 
-        const onB = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
+        const onB = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
           onB.find((r) => r.id === coordinator)?.agent === "coordinator",
           `B's rows: ${JSON.stringify(onB.map((r) => [r.id, r.agent]))}`,
@@ -286,7 +282,7 @@ const checks: ReadonlyArray<Check> = [
         const name = bPane()!
 
         const shown = async () =>
-          (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
+          (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
             (r) => r.machine === "mb" && r.id === bRow!.id,
           )
 
@@ -340,7 +336,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "A's row of the agent after B's herdr session restarted has its terminal",
           async () => {
-            const row = (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
+            const row = (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
               (r) => r.machine === "mb" && r.id === again,
             )
 

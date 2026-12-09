@@ -3,12 +3,10 @@ import { Mcp } from "@vibest/core/mcp"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { UserCaller } from "@vibest/protocol/middleware"
-import { CWD_HEADER, REPOSITORY_HEADER } from "@vibest/protocol/protocol"
 import { Effect } from "effect"
-import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { askedHere, reader } from "../gates.ts"
+import { askedHere } from "../gates.ts"
 import { Remote } from "../machine/remote.ts"
 
 export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (handlers) =>
@@ -21,17 +19,13 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
     return handlers
       .handle("agent.list", ({ query: { machine } }) =>
         Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest
-          const header = reader(request.headers)
-
           if (machine !== undefined) {
             yield* askedHere("agent.list", "agents")
 
             return yield* remote.agents(machine)
           }
 
-          const directory = header(REPOSITORY_HEADER) ?? header(CWD_HEADER)
-          const configured = yield* mcp.list(directory)
+          const configured = yield* mcp.list()
           const configuredByName = new Map(configured.map((server) => [String(server.name), server]))
 
           return {

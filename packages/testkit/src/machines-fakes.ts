@@ -15,7 +15,7 @@ import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
-import type { Machines } from "@vibest/server/machine/machines"
+import type { Line } from "@vibest/server/machine/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
@@ -28,6 +28,7 @@ export { served }
 type Pipes = {
   readonly cut: Effect.Effect<void>
   readonly hold: Effect.Effect<void>
+  readonly open: { on: boolean }
 }
 
 type Route = {
@@ -36,6 +37,7 @@ type Route = {
   exit?: { readonly code: number; readonly stderr: string }
   readonly pipes: Array<Pipes>
   rewrites?: Array<Rewrite>
+  gate?: Deferred.Deferred<void>
 }
 
 export interface Rewrite {
@@ -95,11 +97,24 @@ export class Net {
     }
   }
 
+  gate(host: string) {
+    const route = this.routes.get(host) ?? { pipes: [] }
+    const gate = Deferred.makeUnsafe<void>()
+    route.gate = gate
+    this.routes.set(host, route)
+
+    return Deferred.succeed(gate, undefined).pipe(Effect.andThen(Effect.sync(() => delete route.gate)))
+  }
+
+  open(host: string) {
+    return (this.routes.get(host)?.pipes ?? []).filter((p) => p.open.on).length
+  }
+
   cutAll(host: string) {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
 
-  transport(_dial?: SocketConnector.Interface): Machines.MachineTransport["Service"] {
+  transport(_dial?: SocketConnector.Interface): Line.MachineTransport["Service"] {
     const { argv: seen, routes } = this
 
     return (argv) =>
@@ -107,6 +122,8 @@ export class Net {
         seen.push([...argv])
         const host = argv.at(-2)!
         const route = routes.get(host)
+
+        if (route?.gate !== undefined) yield* Deferred.await(route.gate)
 
         if (route?.socket === undefined || route.exit !== undefined) {
           const exit = route?.exit ?? { code: 255, stderr: `ssh: Could not resolve hostname ${host}` }
@@ -134,9 +151,11 @@ export class Net {
         })
 
         const cut = yield* Deferred.make<void>()
+        const open = { on: true }
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            open.on = false
             Deferred.doneUnsafe(cut, Exit.void)
             clientToServer.destroy()
             serverToClient.destroy()
@@ -151,6 +170,7 @@ export class Net {
         route.pipes.push({
           cut: Deferred.succeed(cut, undefined).pipe(Effect.asVoid),
           hold: Effect.sync(() => (held.on = true)),
+          open,
         })
         const failOnCut = Deferred.await(cut).pipe(Effect.andThen(Effect.fail(closed())))
 
@@ -288,7 +308,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
     const project = yield* db.project.createProject(directory, [{ path: directory, remote }])
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
     const as = (remote: string, aProject: string, by = A_ENTRY) =>
       Effect.gen(function* () {
@@ -341,10 +361,7 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
     )
 
     const asEntry = <A, E>(effect: Effect.Effect<A, E>) =>
-      withHeaders(
-        effect,
-        sessionHeaders({ sessionId: started.sessionId, projectId: stack.project, repositoryRoot: stack.directory }),
-      )
+      withHeaders(effect, sessionHeaders({ sessionId: started.sessionId, projectId: stack.project }))
 
     return { entryId: started.sessionId, asEntry }
   })

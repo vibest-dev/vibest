@@ -3,6 +3,9 @@
   "cacheMaxAge": "5d",
   "cacheMaxSize": "20GB",
   "concurrency": "2",
+  "futureFlags": {
+    "experimentalGoWorkspaces": true
+  },
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
@@ -18,22 +21,40 @@
       "outputs": ["dist/**"]
     },
     "@vibest/cli#build": {
-      "dependsOn": ["^build"],
-      "env": ["VIBEST_RUST_BINS_DIR"],
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "dependsOn": ["^build", "go#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.cargo/config.toml",
-        "$TURBO_ROOT$/Cargo.toml",
-        "$TURBO_ROOT$/Cargo.lock",
-        "$TURBO_ROOT$/rust-toolchain.toml",
-        "$TURBO_ROOT$/crates/**",
-        "!$TURBO_ROOT$/crates/*/tests/**",
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
+      ],
+      "outputs": ["dist/**", "!dist/npm/**", "!dist/github/**"]
+    },
+    "@vibest/cli#pack:npm": {
+      "dependsOn": ["^build", "go#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/harness-*/src/**",
+        "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
+        "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
+        "$TURBO_ROOT$/tools/harness-files.ts",
+        "$TURBO_ROOT$/skills/**"
+      ],
+      "outputs": ["dist/npm/**", "dist/github/**"]
+    },
+    "@vibest/plugin#pack:npm": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "src/**",
+        "script/pack.ts",
+        "package.json",
+        "README.md",
+        "LICENSE",
+        "$TURBO_ROOT$/packages/schema/src/**",
+        "$TURBO_ROOT$/packages/schema/tsconfig.json",
+        "$TURBO_ROOT$/packages/schema/package.json"
       ],
       "outputs": ["dist/**"]
     },
@@ -69,7 +90,7 @@
       "outputs": []
     },
     "//#lint:root": {
-      "inputs": ["$TURBO_DEFAULT$", "!crates/**", "!docs/**", "!**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!docs/**", "!**/*.md"],
       "outputs": []
     },
     "typecheck": {
@@ -81,7 +102,6 @@
     },
     "@vibest/cli#test": {
       "dependsOn": ["build"],
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "outputs": []
     },
     "@vibest/platform-bun#test": {
@@ -112,6 +132,33 @@
       "inputs": ["e2e/src/**"],
       "outputs": [],
       "cache": true
+    },
+    "@vibest/protocol#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/go/api/types.gen.go",
+        "$TURBO_ROOT$/go/cli/endpoints.gen.go",
+        "$TURBO_ROOT$/go/sock/protocol.gen.go"
+      ],
+      "outputs": []
+    },
+    "go#build": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*_test.go", "!**/testdata/**"]
+    },
+    "go#lint": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "go#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/schema/src/version.ts",
+        "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/packages/protocol/openapi.json"
+      ],
+      "outputs": []
     }
   }
 }

@@ -43,7 +43,7 @@ describe("a Send retried with the same request across machines", () => {
       const asB =
         (sessionId: string) =>
         <A, E>(effect: Effect.Effect<A, E>) =>
-          withHeaders(effect, sessionHeaders({ sessionId, projectId: b.project, repositoryRoot: b.directory }))
+          withHeaders(effect, sessionHeaders({ sessionId, projectId: b.project }))
 
       const sendTwice = (from: string, to: string, request: string) =>
         Effect.gen(function* () {
@@ -127,7 +127,7 @@ describe("a Send retried with the same request across machines", () => {
       )).id
 
       const asMid = <A, E>(effect: Effect.Effect<A, E>) =>
-        withHeaders(effect, sessionHeaders({ sessionId: midOnB, projectId: b.project, repositoryRoot: b.directory }))
+        withHeaders(effect, sessionHeaders({ sessionId: midOnB, projectId: b.project }))
 
       const leafOnC = (yield* asMid(
         b.raw["server.session"]["session.run"]({

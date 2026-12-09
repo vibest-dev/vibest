@@ -26,6 +26,10 @@ export type Status = typeof Status.Type
 
 export const CLOSED: ReadonlySet<Status> = new Set(["done", "canceled"])
 
+export const NUMBER_REF = /^(?:[Ii]-)?([1-9]\d*)$/
+
+export const isNumberRef = (ref: string) => NUMBER_REF.test(ref)
+
 const ARTIFACTS_FOLDER = "artifacts/"
 
 const URL_REF = /^https?:\/\/\S+$/i

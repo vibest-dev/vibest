@@ -1,4 +1,3 @@
-import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { NoSuchProject } from "@vibest/schema/project"
 import { type WorktreeList, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
@@ -6,7 +5,6 @@ import { Effect, FileSystem, Path } from "effect"
 
 import { ALLOCATION_LEAF } from "../paths.ts"
 import { listProjectRepositories } from "../project/create.ts"
-import { locateProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { SessionStore } from "../session/store.ts"
 import { Git } from "./git.ts"
@@ -83,13 +81,6 @@ const placesOf = Effect.fn("Worktree.places")(function* (dir: string) {
   return [{ folder: yield* real(dir), main }]
 })
 
-const rootOf = (folder: string) =>
-  locateProject(folder).pipe(
-    Effect.map((at) => at.root),
-    Effect.catchTag("NotInRepository", () => Effect.succeed(folder)),
-    Effect.catchTag("PlatformError", () => Effect.succeed(folder)),
-  )
-
 const byPath = <A extends { readonly path: string }>(rows: Array<A>) =>
   rows.sort((a, b) => a.path.localeCompare(b.path))
 
@@ -110,23 +101,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
   const chosen = yield* Effect.gen(function* () {
     if (project === undefined) return recorded
 
-    if (ProjectPrefix.test(project)) {
-      const found = recorded.filter((row) => row.id === project)
-
-      if (found.length === 0) return yield* new NoSuchProject({ project })
-
-      return found
-    }
-
-    const given = yield* fs.realPath(project).pipe(Effect.orElseSucceed(() => project))
-    const root = yield* rootOf(given)
-    const found: Array<(typeof recorded)[number]> = []
-
-    for (const row of recorded) {
-      const directory = yield* real(row.directory)
-
-      if (directory === root || directory === given || row.directory === project) found.push(row)
-    }
+    const found = recorded.filter((row) => row.id === project)
 
     if (found.length === 0) return yield* new NoSuchProject({ project })
 

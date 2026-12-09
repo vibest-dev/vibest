@@ -1,6 +1,6 @@
 node_modules/
 dist/
-target/
+go/vibest
 .turbo/
 .cache/
 .*.bun-build

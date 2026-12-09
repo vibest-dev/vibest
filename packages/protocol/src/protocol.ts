@@ -1,3 +1,4 @@
+import { encodeHeaderValue } from "@vibest/schema/header"
 import { Taken } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Schema } from "effect"
@@ -27,11 +28,17 @@ export const protocolMismatch = (
 })
 
 export const PROTOCOL_HEADER = "vibest-protocol"
+export const GENERATION_HEADER = "vibest-generation"
+export const GENERATION = 4
 export const TOKEN_HEADER = "vibest-token"
 export const CALLER_HEADER = "vibest-caller"
 export const SESSION_HEADER = "vibest-session-id"
-export const REPOSITORY_HEADER = "vibest-repository"
 export const PROJECT_HEADER = "vibest-project-id"
+
+export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
+  identifier: "ProjectHeaders",
+})
+
 export const HARNESS_SESSION_HEADER = "vibest-harness-session-id"
 export const HARNESS_HEADER = "vibest-harness"
 export const CWD_HEADER = "vibest-cwd"
@@ -45,7 +52,7 @@ export const REMOTE_BY_HEADER = "vibest-remote-by"
 export const REMOTE_BY_USER = "user"
 
 export const remoteHeaders = (remote: string, project?: string, by?: string) => ({
-  [PROTOCOL_HEADER]: String(PROTOCOL),
+  [GENERATION_HEADER]: String(GENERATION),
   [CALLER_HEADER]: "remote",
   [REMOTE_HEADER]: remote,
   ...(project !== undefined && { [REMOTE_PROJECT_HEADER]: project }),
@@ -75,7 +82,6 @@ export type SessionIdentity = {
   readonly runtime?: string | undefined
   readonly pluginVersion?: string | undefined
   readonly process?: string | undefined
-  readonly repositoryRoot?: string | undefined
 }
 
 const presentHeaders = (headers: ReadonlyArray<readonly [string, string | undefined]>) =>
@@ -89,28 +95,23 @@ export const sessionHeaders = (who: SessionIdentity) => ({
     [PROJECT_HEADER, who.projectId],
     [HARNESS_SESSION_HEADER, who.harnessSessionId],
     [HARNESS_HEADER, who.harness],
-    [CWD_HEADER, who.cwd === undefined ? undefined : encodeURIComponent(who.cwd)],
+    [CWD_HEADER, who.cwd === undefined ? undefined : encodeHeaderValue(who.cwd)],
     [RUNTIME_HEADER, who.runtime],
     [PLUGIN_VERSION_HEADER, who.pluginVersion],
     [PROCESS_HEADER, who.process],
   ]),
-  ...(who.repositoryRoot !== undefined && { [REPOSITORY_HEADER]: who.repositoryRoot }),
 })
 
 export const CAPABILITIES = {
   http: true,
   requests: true,
   watch: true,
-  remoteWatch: true,
   events: true,
   projects: true,
-  projectClone: true,
-  load: true,
-  agents: true,
-  worktrees: true,
   stop: true,
   mcp: true,
   codemode: true,
   automation: true,
   harnessSetup: true,
+  heapDump: true,
 } as const

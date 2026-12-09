@@ -1,10 +1,13 @@
 import { Automation } from "@vibest/schema/automation"
+import { NoSuchProject } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { ProjectHeaders } from "../protocol.ts"
 
 const idParam = { id: Schema.String }
 
@@ -12,28 +15,32 @@ const AUTOMATION_ID = "Automation id (aut_...)"
 
 const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.create", "/api/automation", {
+    headers: ProjectHeaders,
     payload: Automation.CreateInput,
     success: Automation.Info,
-    error: [Forbidden, Automation.InvalidError],
+    error: [Forbidden, Automation.InvalidError, NoSuchProject],
   }).pipe(described("Create a scheduled or MCP event automation", "agent")),
   HttpApiEndpoint.get("automation.list", "/api/automation", {
+    headers: ProjectHeaders,
     query: {
       status: Schema.optional(Automation.Status),
       sessionId: Schema.optional(Schema.String),
-      projectId: Schema.optional(Schema.String),
+      ...PageQuery,
     },
-    success: Schema.Array(Automation.Info),
+    success: Page("AutomationPage", Automation.Info),
+    error: [Forbidden, NoSuchProject, InvalidCursor],
   }).pipe(
     described("List automations", "agent", {
       codemode: "default",
       cli: {
         command: "automation ls",
-        output: "array",
-        about: "List automations as JSON",
+        output: "page",
+        about:
+          "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
         fields: {
           status: "Filter by status: active, paused, or done",
           sessionId: { name: "session", help: "Filter by creating session id" },
-          projectId: { name: "project", help: "Filter by project id" },
+          ...PAGE_FIELDS,
         },
       },
     }),
@@ -58,7 +65,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.pause", "/api/automation/:id/pause", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.NotFoundError],
+    error: [Forbidden, Automation.NotFoundError],
   }).pipe(
     described("Pause an automation", "agent", {
       cli: {
@@ -73,7 +80,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.resume", "/api/automation/:id/resume", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.NotFoundError, Automation.InvalidError],
+    error: [Forbidden, Automation.NotFoundError, Automation.InvalidError],
   }).pipe(
     described("Resume a paused automation", "agent", {
       cli: {
@@ -89,7 +96,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     params: idParam,
     payload: Automation.UpdateInput,
     success: Automation.Info,
-    error: [Automation.NotFoundError, Automation.InvalidError],
+    error: [Forbidden, Automation.NotFoundError, Automation.InvalidError],
   }).pipe(
     described(
       "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
@@ -99,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.delete("automation.remove", "/api/automation/:id", {
     params: idParam,
     success: Schema.Void,
-    error: [Automation.NotFoundError],
+    error: [Forbidden, Automation.NotFoundError],
   }).pipe(
     described("Remove an automation", "agent", {
       cli: {

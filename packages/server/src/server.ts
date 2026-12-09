@@ -10,13 +10,20 @@ import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effe
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
-import { AdmissionLive, CallerGuardsLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
+import {
+  AdmissionLive,
+  CallerGuardsLive,
+  CallerMiddlewareLive,
+  ProtocolMiddlewareLive,
+  RemoteCallsLive,
+} from "./gates.ts"
 import { AgentHandler } from "./handlers/agent.ts"
 import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
+import { DebugHandler } from "./handlers/debug.ts"
 import { EventHandler } from "./handlers/event.ts"
 import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
@@ -36,6 +43,7 @@ import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
 import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
+import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
 import { Kind } from "./machine/kind.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
@@ -74,6 +82,7 @@ export const handlersCore = Layer.mergeAll(
   RemoteHandler,
   EventHandler,
   WatchHandler,
+  DebugHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 
 export const handlers = handlersCore.pipe(
@@ -86,6 +95,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(CallerMiddlewareLive),
   Layer.provide(AdmissionLive),
   Layer.provide(ProtocolMiddlewareLive),
+  Layer.provide(RemoteCallsLive),
   Layer.provide(schemaErrorLayer),
   Layer.merge(defectResponseLayer),
   Layer.merge(redactResponseLayer),
@@ -123,6 +133,7 @@ export const handlerDeps = [
   Processes.node,
   ServerHandlers.shutdownNode,
   UpdateCheck.node,
+  HeapDump.node,
   App.node,
   Identity.node,
   PlatformNode.childProcessSpawner,

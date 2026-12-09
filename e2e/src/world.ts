@@ -15,6 +15,7 @@ import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
+  herdrServers,
   stopHcSocketsUnder,
   stopOwners,
   stopRecordedServer,
@@ -707,6 +708,12 @@ export class World {
       this.herdrSession,
     )
 
+    const servers = names
+      .flatMap((name) => herdrServers(path.join(sessionsDir, name, "herdr.sock"), name))
+      .map((pid) => ({ pid, started: startedAt(pid) }))
+
+    const exited = () => servers.every(({ pid, started }) => !alive(pid) || startedAt(pid) !== started)
+
     try {
       await step(() => this.stopServer())
       await step(() => stopRecordedServer(this.root))
@@ -723,6 +730,7 @@ export class World {
       )
       await step(() => this.killStarted())
       await step(() => stopOwners(this.root))
+      await step(() => until("this world's herdr servers to exit", exited, 10_000))
 
       for (const name of names) {
         await step(() => run(["session", "delete", name]).then(() => undefined))
@@ -738,7 +746,7 @@ export class World {
   }
 }
 
-export { EXECUTIONS, herdrPane, ledgerSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
+export { EXECUTIONS, herdrPane, eventSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
 
 export const row = <A>(w: World, sql: string, ...args: Array<string | number>) => {
   const db = readDb(path.join(w.vibestHome, "vibest.db"))
@@ -844,7 +852,7 @@ const waitForEntryInLs = async <A extends { agent: string }>(
   await until(
     "the entry session in vibest ls",
     async () => {
-      entry = (await w.json<{ sessions: Array<A> }>(["ls"], { cwd })).sessions.find((e) => e.agent === "coordinator")
+      entry = (await w.json<{ data: Array<A> }>(["ls"], { cwd })).data.find((e) => e.agent === "coordinator")
 
       return entry !== undefined && found(entry)
     },
@@ -918,7 +926,7 @@ export const transcript = async (w: World, cwd: string, claudeConfig = path.join
   const entries: Array<{ type?: string | undefined; raw: string; text: string }> = []
 
   for (const f of files)
-    for (const raw of (await fsPromises.readFile(path.join(dir, f), "utf8")).split("\n").filter(Boolean)) {
+    for (const raw of (await fsPromises.readFile(path.join(dir, f), "utf8")).split("\n").slice(0, -1).filter(Boolean)) {
       const e = JSON.parse(raw) as { type?: string; message?: { content?: Schema.Json } }
       const content = e.message?.content
 

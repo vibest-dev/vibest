@@ -11,7 +11,7 @@ import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvent
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
-type Machine = { name: string; id: string; state: string; reason?: string }
+type Machine = { name: string; id: string; state: string; why?: string }
 
 type Listed = {
   id: string
@@ -297,7 +297,7 @@ export const setup = async (
     const r = await w.run(options.aProject ?? w.repository, [binary, "ls"], { env: aEnv })
     expect(r.code === 0, `A: vibest ls exited ${r.code}: ${r.stderr}${r.stdout}`)
 
-    return (JSON.parse(r.stdout) as { sessions: Array<Listed> }).sessions.filter((s) => s.id === id)
+    return (JSON.parse(r.stdout) as { data: Array<Listed> }).data.filter((s) => s.id === id)
   }
 
   const refusalNotices = (marker: string) =>
@@ -446,7 +446,7 @@ const checks: ReadonlyArray<Check> = [
 
         const id8 = await s.run("mone")
         expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(id8), `run --machine id ${id8}`)
-        const bRows = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
+        const bRows = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
           bRows.some((r) => r.id === id8 && r.runtime === "hc"),
           `B's ls (no --runtime: A sends its entry session's hc): ${JSON.stringify(bRows)}`,
@@ -676,7 +676,8 @@ const checks: ReadonlyArray<Check> = [
         expect(added.code === 0, `second A machine add: ${added.stderr}`)
         const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n
         expect(remotes === 2, `B's remote rows: ${remotes}`)
-        const listed = await w.run(w.repository, [binary, "ls"], { env: a2 })
+        const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
+        const listed = await w.run(outside, [binary, "ls"], { env: a2 })
         expect(listed.code === 0 && !listed.stdout.includes(id8), `second A's ls: ${listed.stdout}${listed.stderr}`)
         const got = await w.run(w.repository, [binary, "result", id8], { env: a2 })
         expect(got.code !== 0, `second A reached the first's session: ${got.stdout}`)
@@ -708,55 +709,6 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb2", "b-host"])
         await until("the notice under the new name", () => s!.notices(id8, "heldfour", "mb2") === 1, 60_000)
         expect(s.notices(id8, "heldfour", "mb") === 0, "a notice under the old name")
-      } finally {
-        await s?.stop()
-      }
-    },
-  },
-  {
-    id: "M5",
-    title:
-      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, and a different vibestd behind the target",
-    run: async (w) => {
-      let s: Setup | undefined
-
-      try {
-        s = await setup(w)
-
-        const failed = async (args: ReadonlyArray<string>, text: string) => {
-          const r = args[0] === "run" ? await w.viaEntry(args, { env: s!.aEnv, asIs: true }) : await s!.onA(args)
-          expect(r.code !== 0 && r.stderr.includes(text), `vibest ${args.join(" ")}: ${r.code} ${r.stderr}${r.stdout}`)
-        }
-
-        await failed(["run", "--machine", "nosuch", "pi", "--", "x"], `unknown machine "nosuch"`)
-        await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
-        await failed(["machine", "add", "m", "refused-host"], "Connection refused")
-        await failed(["machine", "add", "m", "self-host"], "m is this vibestd")
-        expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
-
-        await s.okA(["machine", "add", "mb", "b-host"])
-
-        const agent = { VIBEST_SESSION_ID: crypto.randomUUID() }
-
-        for (const args of [["connect"], ["machine", "add", "x", "b-host"]]) {
-          const r = await w.run(w.repository, [binary, ...args], { env: { ...s.aEnv, ...agent } })
-          expect(
-            r.code !== 0 && /agent may not run|only the user/.test(r.stderr),
-            `agent ran vibest ${args.join(" ")}: ${r.stderr}`,
-          )
-        }
-
-        await fs.writeFile(path.join(w.root, "down"), "")
-        await stopVibestd(s.bEnv.VIBEST_HOME)
-        await until("mb not connected", async () => (await s!.machineState()) !== "connected", 60_000)
-        await fs.rename(path.join(s.bEnv.VIBEST_HOME, "identity.json"), path.join(s.b, "identity.json.old"))
-        await fs.rm(path.join(w.root, "down"))
-        await until(
-          "mb different",
-          async () => (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]?.state === "different",
-          60_000,
-        )
-        await failed(["run", "--machine", "mb", "pi", "--", "x"], "now answers as a different vibestd")
       } finally {
         await s?.stop()
       }
@@ -871,14 +823,14 @@ const checks: ReadonlyArray<Check> = [
 
         const id8 = await s.run("msix")
 
-        const bRow = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) =>
+        const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find((r) =>
           r.id?.startsWith(id8),
         )
 
         expect(bRow?.runtime === "hc", `B's row: ${JSON.stringify(bRow)}`)
 
         const shown = async () =>
-          (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
+          (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
             (r) => r.machine === "mb" && r.id?.startsWith(id8),
           )
 

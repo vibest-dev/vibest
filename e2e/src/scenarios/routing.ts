@@ -55,7 +55,7 @@ const withDefaultHarness = async (w: World) => {
 }
 
 const sessions = (w: World, cwd = w.repository) =>
-  w.json<{ sessions: Array<Entry> }>(["ls", "--all"], { cwd }).then((l) => l.sessions)
+  w.json<{ data: Array<Entry> }>(["ls", "--all"], { cwd }).then((l) => l.data)
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.id === id)
 
@@ -381,7 +381,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
     id: "G12",
     covers: ["G2"],
     title:
-      "a plugin's ctx.event.subscribe sees the public ledger facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
+      "a plugin's ctx.event.subscribe sees the public facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "observe")

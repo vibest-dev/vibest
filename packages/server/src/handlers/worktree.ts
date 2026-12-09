@@ -3,6 +3,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import { list } from "@vibest/core/worktree/list"
 import { VibestApi } from "@vibest/protocol/api"
+import { PROJECT_HEADER } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { Effect, FileSystem, Path } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -30,8 +31,10 @@ export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree"
         Effect.provideService(Layout, layout),
       )
 
-    return handlers.handle("worktree.list", ({ query: { project, machine } }) =>
+    return handlers.handle("worktree.list", ({ query: { machine }, headers }) =>
       Effect.gen(function* () {
+        const project = headers[PROJECT_HEADER]
+
         if (machine !== undefined) {
           yield* askedHere("worktree.list", "worktrees")
 

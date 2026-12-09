@@ -4,9 +4,12 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, expect, row, until } from "../world.ts"
+import { sshChildren } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Listed = { id: string; state?: string }
+
+type OnIssue = { id: string; machine?: string; issues: Array<string> }
 
 const exists = (file: string) =>
   fs.access(file).then(
@@ -131,6 +134,43 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "M16-issue",
+    title:
+      "vibest run --machine mb --issue 1 puts the session on A's I-1: A's issue get 1 and ls --issue 1 list it with machine mb, B starts it under the same id and its first message arrives once",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        await s.okA(["issue", "create", "work on mb"])
+
+        const printed = JSON.parse(
+          await w.okViaEntry(["run", "--machine", "mb", "--issue", "1", "pi", "--", ask("issuerun")], {
+            env: s.aEnv,
+            asIs: true,
+          }),
+        ) as { id: string; machine?: string }
+
+        expect(printed.machine === "mb", `run --machine --issue printed ${JSON.stringify(printed)}`)
+
+        const got = JSON.parse(await s.okA(["issue", "get", "1"])) as { sessions: Array<OnIssue> }
+        const listed = (JSON.parse(await s.okA(["ls", "--issue", "1"])) as { data: Array<OnIssue> }).data
+
+        expect(
+          [got.sessions, listed].every((rows) =>
+            rows.some((r) => r.id === printed.id && r.machine === "mb" && r.issues.includes("I-1")),
+          ),
+          `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
+        )
+        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
+        await until("the first notice", () => s!.notices(printed.id, "issuerun") === 1, 120_000)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
     id: "M16-restart",
     title:
       "A's vibestd stops while B's session.start.before plugin holds a new session: once A is started again the run prints the shared id, B has exactly one session with that id, and its first message and a later send each arrive once",
@@ -225,7 +265,7 @@ const checks: ReadonlyArray<Check> = [
         const second = await s.run("mqueued")
 
         const stateOnB = async () =>
-          (JSON.parse(await s!.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) => r.id === second)?.state
+          (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.id === second)?.state
 
         await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
 
@@ -283,6 +323,82 @@ const checks: ReadonlyArray<Check> = [
         expect(endedOnB()?.ended === null, `B archived its copy while away: ${JSON.stringify(endedOnB())}`)
         await s.reconnect()
         await until("B archived its copy", () => (endedOnB()?.ended ?? null) !== null, 60_000)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M2-rejected",
+    title:
+      "two sends held while mb is away; on reconnection mb answers that the first's session was archived there: its sender gets one notice naming it, and the second arrives on mb once with no further connection",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        const gone = await s.run("mgone")
+        const kept = await s.run("mkept")
+        await until(
+          "both first notices",
+          () => s!.notices(gone, "mgone") === 1 && s!.notices(kept, "mkept") === 1,
+          120_000,
+        )
+        await s.cut()
+
+        for (const [id, marker] of [
+          [gone, "mgonelate"],
+          [kept, "mkeptlate"],
+        ] as const) {
+          const sent = await w.okViaEntry(["send", id, "--", ask(marker)], { env: s.aEnv, asIs: true })
+          expect(sent.includes("held for mb"), `send to ${id} while mb is away: ${sent}`)
+        }
+
+        const heldOnA = () =>
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM outbox WHERE acked_at IS NULL AND session_id = recipient")?.n
+
+        expect(heldOnA() === 2, `A holds ${heldOnA()} sends`)
+        await s.okB(["archive", gone])
+        await s.reconnect()
+        const connection = await sshChildren(w.root)
+
+        const told = () =>
+          row<{ n: number }>(
+            w,
+            "SELECT count(*) AS n FROM inbox WHERE content LIKE ? AND content LIKE ?",
+            `%A message to ${gone} on mb was not delivered: ${gone} was archived%`,
+            "%done-mgonelate%",
+          )?.n ?? 0
+
+        await until("the sender told the first send was not delivered", () => told() === 1, 60_000)
+        await until("the second send answered from mb", () => s!.notices(kept, "mkeptlate") === 1, 120_000)
+        await Bun.sleep(2_000)
+
+        const onB = (id: string, marker: string) =>
+          s!.bDb<{ n: number }>(
+            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND content LIKE ?",
+            id,
+            `%done-${marker}%`,
+          )?.n
+
+        const undelivered =
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE ?", "%was not delivered%")?.n ?? 0
+
+        expect(
+          told() === 1 && undelivered === 1 && s.notices(kept, "mkeptlate") === 1,
+          `notices: ${told()} for the archived target, ${undelivered} undelivered in all, ${s.notices(kept, "mkeptlate")} answers`,
+        )
+        expect(
+          onB(kept, "mkeptlate") === 1 && onB(gone, "mgonelate") === 0,
+          `mb's inbox: ${onB(kept, "mkeptlate")} second, ${onB(gone, "mgonelate")} first`,
+        )
+        expect(heldOnA() === 0, `A still holds ${heldOnA()} sends`)
+        const now = await sshChildren(w.root)
+        expect(
+          now.length === connection.length && now.every((pid) => connection.includes(pid)),
+          `mb's connection changed: ${connection.join(",")} then ${now.join(",")}`,
+        )
       } finally {
         await s?.stop()
       }

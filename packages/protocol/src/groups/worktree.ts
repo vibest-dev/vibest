@@ -8,13 +8,12 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
+import { ProjectHeaders } from "../protocol.ts"
 
 const endpoints = HttpApiGroup.make("server.worktree").add(
   HttpApiEndpoint.get("worktree.list", "/api/worktree", {
-    query: Schema.Struct({
-      project: Schema.optional(Schema.String),
-      machine: Schema.optional(MachineName),
-    }),
+    headers: ProjectHeaders,
+    query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: WorktreeList,
     error: [Forbidden, NoSuchProject, UnknownMachine, MachineUnavailable, MachineIncompatible],
   }).pipe(described("List worktrees", ["open", "remote"], { codemode: "offered" })),

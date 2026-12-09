@@ -9,7 +9,15 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { PROMPT_MAX } from "@vibest/schema/machine"
 import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
-import { callerPlugin, FakeGit, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import {
+  callerPlugin,
+  FakeGit,
+  newSessionId,
+  tempDirectory,
+  until,
+  untilVirtual,
+  yieldToIo,
+} from "@vibest/testkit/fakes"
 import {
   COMMIT,
   entryOn,
@@ -17,6 +25,7 @@ import {
   Net,
   onB,
   outboxRows,
+  peerSession,
   REPOSITORY,
   repoStack,
   sendersTo,
@@ -55,15 +64,15 @@ describe("vibest run --machine and remote sessions", () => {
       net.fail("c-host", 255, "ssh: connect to host c-host port 22: Connection refused")
       yield* net.cutAll("c-host")
       yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[1]?.state === "unreachable")
-      const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+      const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.sameDeepMembers(
-        listed.sessions.filter((row) => row.machine !== undefined).map((row) => [row.id, row.machine]),
+        listed.data.filter((row) => row.machine !== undefined).map((row) => [row.id, row.machine]),
         [
           [ran.id, "mb"],
           [onC.id, "mc"],
         ],
       )
-      assert.strictEqual(listed.sessions.find((row) => row.id === onC.id)?.state, "waiting for machine")
+      assert.strictEqual(listed.data.find((row) => row.id === onC.id)?.state, "waiting for machine")
       assert.deepStrictEqual(
         listed.machines.map((m) => [m.name, m.state]),
         [
@@ -71,10 +80,31 @@ describe("vibest run --machine and remote sessions", () => {
           ["mc", "unreachable"],
         ],
       )
-      assert.isUndefined(listed.machines[0]!.reason)
-      assert.match(listed.machines[1]!.reason ?? "", /closed|refused/)
+      assert.isUndefined(listed.machines[0]!.why)
+      assert.match(listed.machines[1]!.why ?? "", /closed|refused/)
       assert.isNumber(listed.machines[1]!.since)
       assert.lengthOf(b.runs, 1)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("List gives each machine 3 s: a silent one holds nothing up and keeps its line state", () =>
+    Effect.gen(function* () {
+      const { net, a, asEntry } = yield* twoMachines()
+      yield* Effect.forEach(net.routes.get("b-host")!.pipes, (p) => p.hold, { discard: true })
+
+      const listing = yield* Effect.forkChild(
+        asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} })),
+      )
+
+      yield* TestClock.adjust("2999 millis")
+      yield* yieldToIo
+      assert.isUndefined(listing.pollUnsafe(), "waits up to 3 s")
+      yield* TestClock.adjust("1 millis")
+      const listed = yield* Fiber.join(listing)
+      assert.deepStrictEqual(
+        listed.machines.map((m) => [m.name, m.state]),
+        [["mb", "connected"]],
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -271,9 +301,9 @@ describe("vibest run --machine and remote sessions", () => {
             machine: (yield* b.db.remote.nameForRemote(a.id))!,
           },
         ])
-        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
         assert.deepInclude(
-          listed.sessions.map((row) => [row.id, row.machine]),
+          listed.data.map((row) => [row.id, row.machine]),
           [ran.id, "mb"],
         )
         assert.lengthOf(yield* a.run(inboxOf(entryId)), 1, "one notice")
@@ -542,19 +572,20 @@ describe("vibest run --machine and remote sessions", () => {
   )
 
   it.effect(
-    "a silent connection is dropped by keepalive: pings go out every 5 s and 10 s without a frame ends it",
+    "a silent line is given up after 45 s without a byte (a ping goes out every 15 s), then dialed again at once",
     () =>
       Effect.gen(function* () {
         const { net, a } = yield* twoMachines()
-        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection timed out")
         yield* Effect.forEach(net.routes.get("b-host")!.pipes, (p) => p.hold, { discard: true })
+        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection timed out")
         const held = yield* Clock.currentTimeMillis
-        yield* TestClock.adjust("14 seconds")
+        const dials = net.argv.length
+        yield* TestClock.adjust("44 seconds")
         yield* yieldToIo
         assert.strictEqual(
           (yield* a.cli(a.raw["server.machine"]["machine.list"]({})))[0]?.state,
           "connected",
-          "not dropped before 15 s",
+          "not given up before 45 s",
         )
 
         const [down] = yield* untilVirtual(
@@ -562,20 +593,29 @@ describe("vibest run --machine and remote sessions", () => {
           (rows) => rows[0]?.state === "unreachable",
         )
 
-        assert.include(down!.reason ?? "", "stopped answering")
+        assert.include(down!.why ?? "", "Connection timed out", "dialed again at once")
+        assert.strictEqual(net.argv.length, dials + 1)
         const after = (yield* Clock.currentTimeMillis) - held
-        assert.isAtLeast(after, 15_000)
-        assert.isBelow(after, 17_000)
+        assert.isAtLeast(after, 45_000)
+        assert.isBelow(after, 60_000)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "a session another machine runs lists the same state, issues and machine with and without --issue and on its issue",
+    "a session another machine runs lists the same state, issues and machine with and without --issue and on its issue, behind more than a page of that machine's sessions",
     () =>
       Effect.gen(function* () {
         const real = { sessions: (s: Session.Interface) => s, hooked: ["pi"] }
         const { a, b, asEntry } = yield* twoMachines({ a: real, b: real })
-        yield* asEntry(a.raw["server.issue"]["issue.create"]({ payload: { title: "Ship it" } }))
+        yield* asEntry(a.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Ship it" } }))
+        const now = yield* Clock.currentTimeMillis
+
+        for (let i = 0; i < 60; i++)
+          yield* b.db.session.insertSession(
+            { ...peerSession, id: newSessionId(), name: `filler ${i}`, createdAt: now - 1000 + i, lastActive: now },
+            b.project,
+            { origin: { remote: a.id, project: a.project } },
+          )
 
         const { id } = yield* asEntry(
           a.raw["server.session"]["session.run"]({
@@ -593,19 +633,19 @@ describe("vibest run --machine and remote sessions", () => {
 
         yield* until(b.db.session.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
 
-        const listed = (query: { readonly issue?: string }) =>
-          Effect.map(asEntry(a.raw["server.session"]["session.list"]({ query })), ({ sessions }) => {
+        const listed = (query: { readonly issue?: string; readonly limit?: number }) =>
+          Effect.map(asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query })), ({ data: sessions }) => {
             const row = sessions.find((session) => session.id === id)
 
             return { state: row?.state, issues: row?.issues, machine: row?.machine }
           })
 
-        const unfiltered = yield* listed({})
+        const unfiltered = yield* listed({ limit: 100 })
         assert.deepStrictEqual(unfiltered, { state: "running", issues: ["I-1"], machine: "mb" })
         assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
 
         const onIssue = (yield* asEntry(
-          a.raw["server.issue"]["issue.get"]({ params: { ref: "I-1" }, query: {} }),
+          a.raw["server.issue"]["issue.get"]({ headers: {}, params: { ref: "I-1" } }),
         )).sessions.find((session) => session.id === id)
 
         assert.deepStrictEqual(
@@ -674,6 +714,39 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     )
 
+    it.effect("a session waiting for mb that mb cannot run is refused when mb is back: its sender is told once", () =>
+      Effect.gen(function* () {
+        const { net, a, b, entryId, asEntry } = yield* twoMachines({ b: { sessions: (s) => s } })
+        yield* away(net, a)
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        const told = Effect.map(a.run(inboxOf(entryId)), (rows) =>
+          rows.filter((row) => row.content.includes("mb refused it")),
+        )
+
+        for (const _ of [1, 2]) {
+          net.route("b-host", b.layout.socket)
+          yield* untilVirtual(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (rows) => rows[0]?.state === "connected",
+          )
+          yield* untilVirtual(told, (rows) => rows.length >= 1)
+          yield* away(net, a)
+        }
+
+        const rows = yield* told
+
+        assert.lengthOf(rows, 1)
+        assert.include(rows[0]!.content, "mb refused it: no harness to inherit")
+        assert.lengthOf(yield* b.run(inboxOf(onB(ran.id))), 0)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
     it.effect("a send to a session that still waits for mb while mb reconnects is held, not refused", () =>
       Effect.gen(function* () {
         const { gate, sessionStore } = gated()
@@ -720,7 +793,7 @@ describe("vibest run --machine and remote sessions", () => {
         for (const message of ["m1", "m2"])
           yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message } }))
 
-        const { sessions } = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+        const { data: sessions } = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
         assert.strictEqual(sessions.find((row) => row.id === ran.id)?.held, 2)
 
         const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))

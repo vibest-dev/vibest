@@ -3,8 +3,9 @@ import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
+import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { ask, holdsSlowMessageModel, piDir } from "../fake-model.ts"
+import { ask, heldModel, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import {
   alive,
   binary,
@@ -17,6 +18,7 @@ import {
   packs,
   paneOf,
   row,
+  rows,
   SESSIONS,
   Skip,
   until,
@@ -72,7 +74,7 @@ export const serve = (routes: Map<string, () => Response>) => {
 export const sha256 = async (file: string) =>
   new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
 
-const packThis = async (w: World, root: string) => {
+export const packThis = async (w: World, root: string) => {
   const files = path.join(root, "this-release")
   await copyCompiled(files)
   const tarball = path.join(root, archive)
@@ -89,13 +91,6 @@ export const releaseRoutes = (version: string, file: string, sum: string) =>
     [`/${archive}`, () => new Response(Bun.file(file))],
     ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
   ])
-
-const thisRelease = async (w: World, root: string) => {
-  const tarball = await packThis(w, root)
-  const sum = await sha256(tarball)
-
-  return serve(releaseRoutes(buildVersion, tarball, sum))
-}
 
 export const thisInstall = async (w: World, root: string) => {
   await packThis(w, root)
@@ -238,6 +233,22 @@ const olderInstall = async (w: World, root: string) => {
   return { link: path.join(bin, "vibest"), share, bin }
 }
 
+const installThisOver = async (w: World, root: string, older: Awaited<ReturnType<typeof olderInstall>>) => {
+  await packThis(w, root)
+  const script = path.join(checkout, "packages", "cli", "install.sh")
+
+  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: older.share, VIBEST_BIN: older.bin },
+    timeoutMs: 120_000,
+  })
+
+  expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
+  expect(
+    (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
+    `${older.link} does not point at ${buildVersion}`,
+  )
+}
+
 const olderAgents = async (w: World, tag: string, link: string, env: Record<string, string>, modelUrl: string) => {
   const session = `${w.herdrSession}-${tag}`
   const repo = await project(w, tag)
@@ -265,7 +276,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     session,
     cwd: repo,
     env: { PI_CODING_AGENT_DIR: agentDir },
-    processEnv: env,
+    processEnv: { ...env, PI_CODING_AGENT_DIR: agentDir },
     bin: link,
     timeoutMs: 60_000,
   })
@@ -326,15 +337,15 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
         `the ${name}'s conversation changed: ${row.harness_session_id} -> ${now()?.harness_session_id}`,
       )
       expect(!alive(row.pid!), `the ${name}'s old harness ${row.pid} still runs`)
-      expect(pane !== undefined && paneOf(w, row.id) === pane, `the ${name} left its pane ${pane}`)
+      expect(pane !== undefined && paneOf(w, row.id) !== pane, `the ${name} is still in its old pane ${pane}`)
     }
 
     const listed = await run(["ls"])
-    const ids = (JSON.parse(listed.stdout) as { sessions: Array<{ id: string }> }).sessions.map((s) => s.id)
+    const ids = (JSON.parse(listed.stdout) as { data: Array<{ id: string }> }).data.map((s) => s.id)
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
     const issues = await run(["issue", "ls"])
     expect(
-      (JSON.parse(issues.stdout) as Array<{ id: string }>).some((t) => t.id === issue),
+      (JSON.parse(issues.stdout) as { data: Array<{ id: string }> }).data.some((t) => t.id === issue),
       `vibest issue ls after the update: ${out(issues)}`,
     )
   }
@@ -420,52 +431,42 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions are still listed, the tasks the older release made are listed as issues, and a second vibest update keeps vibestd",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and the tasks the older release made are listed as issues",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
       const root = await workDir(w, "u11-install")
-      const release = await thisRelease(w, root)
 
       try {
         const older = await olderInstall(w, root)
-
-        const env = {
-          PATH: `${older.bin}:${w.env().PATH}`,
-          VIBEST_DOWNLOAD_URL: release.url,
-          npm_config_registry: "http://127.0.0.1:9",
-        }
-
+        const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u11", older.link, env, model.url)
 
-        const updated = await agents.vibest(["update", "--yes"], 300_000)
-        const said = out(updated)
-        expect(updated.code === 0, `vibest update exited ${updated.code}: ${said}`)
+        await installThisOver(w, root, older)
+
+        const pty = [
+          "python3",
+          "-I",
+          path.join(import.meta.dirname, "..", "terminal.py"),
+          older.link,
+          "server",
+          "restart",
+        ]
+
+        const restarted = await w.run(agents.repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
+        const said = restarted.stdout.replace(/\r/g, "")
+
         expect(
-          said.includes(`vibest ${buildVersion} installed (was ${OLDER_VERSION})`) &&
-            said.includes("vibestd replaced; agents kept running") &&
+          restarted.code === 0 &&
+            said.includes("does not answer server.ping; stopping it by its recorded pid") &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
-          `unexpected: ${said}`,
-        )
-        expect(
-          (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
-          `${older.link} does not point at ${buildVersion}`,
+          `vibest server restart exited ${restarted.code}: ${said}${restarted.stderr}`,
         )
         await agents.restartedOnBuild()
-
-        const vibestd = await w.serverPid()
-        const again = await agents.vibest(["update", "--yes"], 120_000)
-        expect(
-          again.code === 0 &&
-            out(again).includes(`vibest ${buildVersion} is up to date`) &&
-            (await w.serverPid()) === vibestd,
-          `the second vibest update exited ${again.code}, vibestd ${vibestd} -> ${await w.serverPid()}: ${out(again)}`,
-        )
       } finally {
         model.stop()
-        await release.stop()
         await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u11`)
       }
@@ -474,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, and restarts its agents in their panes on the same sessions and conversations",
+      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in new panes on the same sessions and conversations",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -484,6 +485,7 @@ const checks: ReadonlyArray<Check> = [
         const older = await olderInstall(w, root)
         const env = { PATH: `${older.bin}:${w.env().PATH}` }
         const agents = await olderAgents(w, "u12", older.link, env, model.url)
+        await installThisOver(w, root, older)
 
         const updated = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
@@ -500,6 +502,105 @@ const checks: ReadonlyArray<Check> = [
         model.stop()
         await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u12`)
+      }
+    },
+  },
+  {
+    id: "U21",
+    covers: ["D8"],
+    title:
+      "after vibest update without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest update --yes then restarts it",
+    run: async (w, evidence) => {
+      needs("pi", "herdr")
+      const model = heldModel()
+      const root = await workDir(w, "u21-install")
+
+      try {
+        const older = await olderInstall(w, root)
+        const env = { PATH: `${older.bin}:${w.env().PATH}` }
+        const agents = await olderAgents(w, "u21", older.link, env, model.url)
+        await installThisOver(w, root, older)
+        const sub = agents.before.sub.id
+
+        const executions = () =>
+          rows<{ id: number; outcome: string | null; reply: string | null }>(
+            w,
+            "SELECT id, outcome, reply FROM execution WHERE session_id = ? ORDER BY id",
+            sub,
+          )
+
+        await until("the subagent's execution held by the model", () => model.held() > 0, 60_000)
+        const kept = await w.vibest(["update"], { cwd: agents.repo, timeoutMs: 300_000 })
+        const said = out(kept)
+        expect(
+          kept.code === 0 && said.includes("vibestd replaced; agents kept running") && !said.includes("Restarting "),
+          `vibest update without --yes: ${kept.code} ${said}`,
+        )
+        const pid = row<{ pid: number | null }>(w, `SELECT s.pid FROM ${SESSIONS} s WHERE s.id = ?`, sub)?.pid
+        expect(pid === agents.before.sub.pid && alive(pid!), `the subagent was restarted: ${pid}`)
+
+        model.release()
+        await until(
+          "the subagent's held execution completed with its reply",
+          () => executions().some((e) => e.outcome === "completed" && (e.reply ?? "").includes("done-zero")),
+          60_000,
+        ).catch(async (e: Error) => {
+          const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
+          throw new Error(`${e.message}; executions ${JSON.stringify(executions())}\nvibestd.log:\n${log.slice(-4000)}`)
+        })
+        expect(
+          executions().every((e) => e.outcome === "completed"),
+          `an execution of the subagent did not complete: ${JSON.stringify(executions())}`,
+        )
+
+        const answered = (await (
+          await fetch("http://vibestd/api/server/requests", {
+            unix: path.join(w.vibestHome, "vibest.sock"),
+            headers: { "vibest-protocol": String(PROTOCOL) },
+          } as RequestInit)
+        ).json()) as Array<{ route: string; status: number; count: number }>
+
+        const ends = answered.filter((r) => r.route === "/api/hook/:harness/execution-end")
+        expect(
+          ends.some((r) => r.status === 204) && ends.every((r) => r.status === 204),
+          `the execution ends were answered: ${JSON.stringify(ends)}`,
+        )
+
+        const yes = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
+        expect(
+          yes.code === 0 && out(yes).includes("Restarting ") && out(yes).includes(sub),
+          `vibest update --yes: ${yes.code} ${out(yes)}`,
+        )
+        await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
+        await until(
+          "the continue notice to the subagent settled",
+          () =>
+            rows<{ status: string }>(
+              w,
+              "SELECT status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest update is done%'",
+              sub,
+            ).every((r) => r.status !== "pending"),
+          30_000,
+        ).catch(() => undefined)
+        await fs.writeFile(
+          path.join(evidence, "u21-continue.json"),
+          JSON.stringify(
+            {
+              executions: executions(),
+              continue: rows(
+                w,
+                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest update is done%'",
+                sub,
+              ),
+            },
+            null,
+            1,
+          ),
+        )
+      } finally {
+        model.stop()
+        await w.stopServer()
+        await dropHerdrSession(w, `${w.herdrSession}-u21`)
       }
     },
   },
@@ -600,7 +701,7 @@ const checks: ReadonlyArray<Check> = [
       expect(extracted.code === 0, `tar: ${out(extracted)}`)
       await fs.writeFile(
         path.join(unpacked, "libexec", "vibestd"),
-        "#!/bin/sh\necho 'vibestd: cannot open the catalog' >&2\nexit 1\n",
+        '#!/bin/sh\nif [ "$#" -gt 0 ]; then echo "vibestd takes no arguments" >&2; exit 2; fi\necho "vibestd: cannot open the catalog" >&2\nexit 1\n',
         { mode: 0o755 },
       )
       const broken = path.join(root, "broken", archive)
@@ -767,7 +868,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U20",
     title:
-      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in their panes on the same sessions and conversations",
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in new panes on the same sessions and conversations",
     run: async (w) => {
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")

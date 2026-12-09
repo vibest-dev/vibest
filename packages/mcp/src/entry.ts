@@ -61,10 +61,8 @@ export const writeGlobalConfig = (
 ): Effect.Effect<void, McpSchema.ConfigError> => Helpers.writeGlobalConfig(ctx.fs, ctx.path, ctx.configPath, configured)
 
 export const loadConfiguredServers = (
-  ctx: Pick<EntryContext, "fs" | "path" | "configPath">,
-  directory?: string,
-): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
-  Helpers.loadConfiguredServers(ctx.fs, ctx.path, ctx.configPath, directory)
+  ctx: Pick<EntryContext, "fs" | "configPath">,
+): Effect.Effect<Record<string, McpSchema.ServerConfig>> => Helpers.readConfigFile(ctx.fs, ctx.configPath)
 
 export const fingerprintFor = (config: McpSchema.ServerConfig, directory: string, credentialId?: string): string =>
   McpMetadataCache.computeFingerprint({

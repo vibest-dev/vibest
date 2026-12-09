@@ -3,12 +3,12 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { connect } from "@vibest/client/client"
 import { Agents } from "@vibest/core/agent/registry"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { asCli, failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
 
@@ -92,7 +92,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           })
 
           const rawClient = yield* connect(layout.socket)
-          const cli = authed(rawClient, cliHeaders(repo))
+          const cli = yield* asCli(rawClient, repo)
 
           yield* cli["server.mcp"]["mcp.add"]({
             params: { server: "alpha" },
@@ -128,13 +128,14 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.deepStrictEqual(noMcpInfo?.mcpServers, [])
           assert.isUndefined(noMcpInfo?.warnings)
 
-          const cliMcpList = yield* cli["server.mcp"]["mcp.list"]({ query: { directory: repo } })
+          const cliMcpList = yield* cli["server.mcp"]["mcp.list"]()
           assert.sameMembers(
             cliMcpList.map((s) => s.name),
             ["alpha", "beta", "off-srv"],
           )
 
           const scopedClaim = yield* cli["server.session"]["session.claim"]({
+            headers: {},
             payload: {
               agent: "scoped-alpha",
               harness: "pi",
@@ -148,11 +149,10 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             sessionHeaders({
               sessionId: scopedClaim.sessionId,
               projectId: scopedClaim.projectId,
-              repositoryRoot: repo,
             }),
           )
 
-          const sessionMcpList = yield* scopedSession["server.mcp"]["mcp.list"]({ query: { directory: repo } })
+          const sessionMcpList = yield* scopedSession["server.mcp"]["mcp.list"]()
           assert.sameMembers(
             sessionMcpList.map((s) => s.name),
             ["alpha", "off-srv"],
@@ -160,74 +160,60 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           const alphaCall = yield* scopedSession["server.mcp"]["mcp.call"]({
             params: { server: "alpha", tool: "ping" },
-            payload: { arguments: {}, directory: repo },
+            payload: { arguments: {} },
           })
 
           assert.strictEqual(alphaCall.isError, false)
 
-          const allTools = yield* scopedSession["server.mcp"]["mcp.tools"]({ query: { directory: repo } })
+          const allTools = yield* scopedSession["server.mcp"]["mcp.tools"]({ query: {} })
           assert.deepStrictEqual(
             allTools.map((t) => `${t.server}.${t.name}`),
             ["alpha.ping"],
           )
 
-          const searched = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { q: "ping", directory: repo } })
+          const searched = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { q: "ping" } })
           assert.deepStrictEqual(
             searched.map((t) => t.server),
             ["alpha"],
           )
 
           const forbiddenOps: ReadonlyArray<readonly [string, Effect.Effect<unknown, { readonly _tag: string }>]> = [
-            ["mcp.connect", scopedSession["server.mcp"]["mcp.connect"]({ params: { server: "beta" }, payload: {} })],
+            ["mcp.connect", scopedSession["server.mcp"]["mcp.connect"]({ params: { server: "beta" } })],
             ["mcp.disconnect", scopedSession["server.mcp"]["mcp.disconnect"]({ params: { server: "beta" } })],
-            ["mcp.tools", scopedSession["server.mcp"]["mcp.tools"]({ query: { server: "beta", directory: repo } })],
-            [
-              "mcp.describe",
-              scopedSession["server.mcp"]["mcp.describe"]({
-                params: { server: "beta", tool: "ping" },
-                query: { directory: repo },
-              }),
-            ],
+            ["mcp.tools", scopedSession["server.mcp"]["mcp.tools"]({ query: { server: "beta" } })],
+            ["mcp.describe", scopedSession["server.mcp"]["mcp.describe"]({ params: { server: "beta", tool: "ping" } })],
             [
               "mcp.call",
               scopedSession["server.mcp"]["mcp.call"]({
                 params: { server: "beta", tool: "ping" },
-                payload: { arguments: {}, directory: repo },
+                payload: { arguments: {} },
               }),
             ],
-            [
-              "mcp.events",
-              scopedSession["server.mcp"]["mcp.events"]({ params: { server: "beta" }, query: { directory: repo } }),
-            ],
-            [
-              "mcp.skills",
-              scopedSession["server.mcp"]["mcp.skills"]({ params: { server: "beta" }, query: { directory: repo } }),
-            ],
+            ["mcp.events", scopedSession["server.mcp"]["mcp.events"]({ params: { server: "beta" } })],
+            ["mcp.skills", scopedSession["server.mcp"]["mcp.skills"]({ params: { server: "beta" } })],
             [
               "mcp.read",
               scopedSession["server.mcp"]["mcp.read"]({
                 params: { server: "beta" },
-                payload: { uri: "skill://a", directory: repo },
+                payload: { uri: "skill://a" },
               }),
             ],
             [
               "codemode.declarations",
-              scopedSession["server.codemode"]["codemode.declarations"]({
-                query: { server: "beta", directory: repo },
-              }),
+              scopedSession["server.codemode"]["codemode.declarations"]({ query: { server: "beta" } }),
             ],
             [
               "codemode.execute",
               scopedSession["server.codemode"]["codemode.execute"]({
-                payload: { code: "return 1;", servers: ["beta"], directory: repo },
+                payload: { code: "return 1;", servers: ["beta"] },
               }),
             ],
             [
               "automation.create",
               scopedSession["server.automation"]["automation.create"]({
+                headers: {},
                 payload: {
                   name: "forbidden-event",
-                  directory: repo,
                   trigger: { type: "event", server: "beta", event: "tick" },
                   action: { type: "prompt", prompt: "hi" },
                 },
@@ -240,17 +226,16 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           }
 
           const scopedDecls = yield* scopedSession["server.codemode"]["codemode.declarations"]({
-            query: { directory: repo },
+            query: {},
           })
 
           assert.sameMembers([...scopedDecls.servers], ["vibest", "alpha"])
 
           const cmOk = yield* scopedSession["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: repo,
               code: `
                 const ping = await tools.alpha.ping({});
-                const visible = await tools.vibest.mcp_list({ directory: ${JSON.stringify(repo)} });
+                const visible = await tools.vibest.mcp_list({});
                 return { ping, visible: visible.map((s) => s.name) };
               `,
             },
@@ -264,7 +249,6 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           const cmDeniedBeta = yield* scopedSession["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: repo,
               code: "return await tools.beta.ping({});",
             },
           })
@@ -276,9 +260,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           }
 
           const autoBeta = yield* scopedSession["server.automation"]["automation.create"]({
+            headers: {},
             payload: {
               name: "try-beta-in-bg",
-              directory: repo,
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "code", code: "return await tools.beta.ping({});" },
             },
@@ -289,9 +273,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.include(autoBetaRun.lastOutput ?? "", "not included in the allowed servers list")
 
           const autoAlpha = yield* scopedSession["server.automation"]["automation.create"]({
+            headers: {},
             payload: {
               name: "use-alpha-in-bg",
-              directory: repo,
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "code", code: "const r = await tools.alpha.ping({}); return { state: r };" },
             },
@@ -304,6 +288,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.isFalse(fs.existsSync(betaSentinel), "disallowed server beta must never be spawned")
 
           const noMcpClaim = yield* cli["server.session"]["session.claim"]({
+            headers: {},
             payload: {
               agent: "no-mcp",
               harness: "pi",
@@ -317,22 +302,18 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             sessionHeaders({
               sessionId: noMcpClaim.sessionId,
               projectId: noMcpClaim.projectId,
-              repositoryRoot: repo,
             }),
           )
 
-          assert.deepStrictEqual(yield* noMcpSession["server.mcp"]["mcp.list"]({ query: { directory: repo } }), [])
+          assert.deepStrictEqual(yield* noMcpSession["server.mcp"]["mcp.list"](), [])
 
-          const noMcpDecls = yield* noMcpSession["server.codemode"]["codemode.declarations"]({
-            query: { directory: repo },
-          })
+          const noMcpDecls = yield* noMcpSession["server.codemode"]["codemode.declarations"]({ query: {} })
 
           assert.deepStrictEqual([...noMcpDecls.servers], ["vibest"])
 
           const noMcpCm = yield* noMcpSession["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: repo,
-              code: `const s = await tools.vibest.mcp_list({ directory: ${JSON.stringify(repo)} }); return s.length;`,
+              code: `const s = await tools.vibest.mcp_list({}); return s.length;`,
             },
           })
 
@@ -342,7 +323,6 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           const noMcpCmDenied = yield* noMcpSession["server.codemode"]["codemode.execute"]({
             payload: {
-              directory: repo,
               code: "return await tools.alpha.ping({});",
             },
           })

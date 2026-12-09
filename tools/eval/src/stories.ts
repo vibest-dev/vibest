@@ -36,7 +36,7 @@ export interface ServiceSla {
 }
 
 export const SETTLEMENT_SLAS: ReadonlyArray<ServiceSla> = [
-  { service: "ledger-core", owner: "@tanghao", thresholdUsd: 500 },
+  { service: "billing-core", owner: "@tanghao", thresholdUsd: 500 },
   { service: "fx-quote", owner: "@suqing", thresholdUsd: 600 },
   { service: "card-vault", owner: "@luyang", thresholdUsd: 450 },
   { service: "payout-ach", owner: "@guanyu", thresholdUsd: 800 },
@@ -75,7 +75,7 @@ export const buildRegionalShards = (): ReadonlyArray<RegionalShard> => {
         rows.push({ txId, service, status: "failed", amountCents: 2435 + rIdx * 100 })
       } else if (service === "payout-ach" && i < 15) {
         rows.push({ txId, service, status: "failed", amountCents: 4120 + rIdx * 150 })
-      } else if (service === "ledger-core" && i === 0) {
+      } else if (service === "billing-core" && i === 0) {
         rows.push({ txId, service, status: "failed", amountCents: 3250 })
       } else if (service === "card-vault" && i === 2) {
         rows.push({ txId, service, status: "failed", amountCents: 2800 })
@@ -428,7 +428,7 @@ const s2Gateway504Triage: StorySpec = {
   },
 }
 
-const startBillingLedgerMcpServer = async (
+const startBillingRecordsMcpServer = async (
   shards: ReadonlyArray<RegionalShard>,
 ): Promise<{ readonly url: string; readonly close: () => Promise<void> }> => {
   const byRegion = new Map(shards.map((s) => [s.region, s]))
@@ -493,7 +493,7 @@ const startBillingLedgerMcpServer = async (
         result: {
           supportedVersions: ["2026-07-28"],
           capabilities: { tools: {} },
-          serverInfo: { name: "billing_ledger", version: "1.0.0", title: "Regional Billing Ledger MCP" },
+          serverInfo: { name: "billing_records", version: "1.0.0", title: "Regional Billing Records MCP" },
           instructions: "Query monthly settlement shards by region.",
         },
       }
@@ -508,7 +508,7 @@ const startBillingLedgerMcpServer = async (
         result: {
           protocolVersion: proto,
           capabilities: { tools: {} },
-          serverInfo: { name: "billing_ledger", version: "1.0.0", title: "Regional Billing Ledger MCP" },
+          serverInfo: { name: "billing_records", version: "1.0.0", title: "Regional Billing Records MCP" },
           instructions: "Query monthly settlement shards by region.",
         },
       }
@@ -640,7 +640,7 @@ const startBillingLedgerMcpServer = async (
 
   if (!address || Predicate.isString(address)) {
     server.close()
-    throw new Error("Failed to bind billing_ledger HTTP MCP server")
+    throw new Error("Failed to bind billing_records HTTP MCP server")
   }
 
   return {
@@ -665,7 +665,7 @@ const s3RegionalReconciliation: StorySpec = {
     await fs.writeFile(path.join(repoDir, "README.md"), "# Monthly Settlement Audit Workspace\n", "utf8")
 
     const shards = buildRegionalShards()
-    const billingServer = await startBillingLedgerMcpServer(shards)
+    const billingServer = await startBillingRecordsMcpServer(shards)
 
     const entitiesPayload = JSON.stringify({
       entities: SETTLEMENT_SLAS.map((s) => ({
@@ -680,7 +680,7 @@ const s3RegionalReconciliation: StorySpec = {
     return {
       prompt: s3RegionalReconciliation.promptTemplate,
       mcpServers: {
-        billing_ledger: {
+        billing_records: {
           type: "remote",
           url: billingServer.url,
         },
