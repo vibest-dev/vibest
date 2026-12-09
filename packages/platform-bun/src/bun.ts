@@ -472,10 +472,11 @@ export const replacements: LayerNode.Replacements = [
     }),
   ),
   TcpListener.listenerLayer.replace(
-    Layer.succeed(TcpListener.ListenerLayer, (port) =>
+    Layer.succeed(
+      TcpListener.ListenerLayer,
       BunHttpServer.layerServer({
         hostname: "127.0.0.1",
-        port,
+        port: 0,
         idleTimeout: 0,
         gracefulShutdownTimeout: Duration.zero,
       }),

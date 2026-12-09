@@ -80,7 +80,7 @@ Db and Runtimes depend on, so a commit is visible to whoever subscribed first. T
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
 every node in its `deps`, and the nodes the host supplies are replacements, so vibestd and the tests compile the
 same graph. The RPC and HTTP servers list the whole services group (`packages/server/src/services.ts`) in their
-`deps`, so the socket and the TCP listener bind only after every service is built, whatever the order of the roots.
+`deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots.
 
 ## Admission while draining
 

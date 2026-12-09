@@ -1323,7 +1323,6 @@ npm in its prefix. Its own entries:
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
-  vibestd.port               the TCP listener's last port; bound again at the next start, a new one only when it is taken
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
