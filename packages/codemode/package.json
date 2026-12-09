@@ -2,7 +2,7 @@
   "name": "@vibest/codemode",
   "version": "0.0.2-dev",
   "private": true,
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"

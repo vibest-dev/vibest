@@ -71,13 +71,8 @@ func runRun(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	callerEnv := map[string]string{}
-	for _, entry := range os.Environ() {
-		key, value, _ := strings.Cut(entry, "=")
-		callerEnv[key] = value
-	}
 	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (any, error) {
-		return attemptRun(client, m, prompt, attachments, requestID, callerEnv)
+		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))
 	})
 	if !ok {
 		return 1

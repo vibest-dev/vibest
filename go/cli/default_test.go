@@ -36,9 +36,18 @@ func parsedBody(t *testing.T, body string) *sock.Object {
 	return object
 }
 
-func TestCallerEnvSkipsNonUTF8Entries(t *testing.T) {
-	env := callerEnvFrom([]string{"TERM=xterm", "B\xff=ignored", "BAD_VAL=\xfeV", "HOME=/tmp/home"})
-	if !reflect.DeepEqual(env, map[string]string{"HOME": "/tmp/home", "TERM": "xterm"}) {
+func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
+	env := callerEnvFrom([]string{
+		"TERM=xterm",
+		"B\xff=ignored",
+		"BAD_VAL=\xfeV",
+		"HOME=/tmp/home",
+		"HERDR_PANE_ID=p1",
+		"AWS_SECRET_ACCESS_KEY=secret",
+		"REX_BLOCK=b1",
+		"HC_TERMINAL_SOCKET=",
+	})
+	if !reflect.DeepEqual(env, map[string]string{"HC_TERMINAL_SOCKET": "", "HERDR_PANE_ID": "p1", "REX_BLOCK": "b1"}) {
 		t.Fatalf("%v", env)
 	}
 }
