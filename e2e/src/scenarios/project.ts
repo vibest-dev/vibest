@@ -456,7 +456,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P12",
     title:
-      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
+      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive, naming that session, until --force archives it",
     run: async (w) => {
       needs("pi", "herdr")
 
@@ -494,10 +494,22 @@ const checks: ReadonlyArray<Check> = [
         const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find((p) => p.id === project!.id)
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
-        const refused = await w.vibest(["project", "archive", project!.id], { cwd: repo })
+        const live = await w.entryOf(repo)
+        const refused = await vibestd(w, repo, "POST", `/api/project/${project!.id}/archive`, {})
+
+        const body = refused.error as {
+          readonly _tag?: string
+          readonly message?: string
+          readonly reason?: { readonly type?: string; readonly sessionIds?: ReadonlyArray<string> }
+        }
+
         expect(
-          refused.code !== 0 && refused.stderr.includes("live sessions"),
-          `archive with a live session: ${refused.code} ${refused.stderr}`,
+          refused.status === 409 &&
+            body?._tag === "ProjectArchiveRefused" &&
+            body.reason?.type === "live-sessions" &&
+            JSON.stringify(body.reason.sessionIds) === JSON.stringify([live]) &&
+            (body.message ?? "").includes("live sessions"),
+          `archive with a live session: ${JSON.stringify(refused)}`,
         )
 
         const forced = await w.json<{ archivedSessions: Array<string> }>(["project", "archive", repo, "--force"], {

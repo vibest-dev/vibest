@@ -28245,6 +28245,9 @@
             },
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "reason": {
+              "$ref": "#/components/schemas/ProjectArchiveReason"
             }
           },
           "required": [
@@ -28252,6 +28255,51 @@
             "message"
           ],
           "additionalProperties": false
+        },
+        "ProjectArchiveReason": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "live-sessions"
+                  ]
+                },
+                "sessionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "sessionIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "session-archive-failed"
+                  ]
+                },
+                "sessionId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "sessionId"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "MoveRefusedEncoded": {
           "type": "object",

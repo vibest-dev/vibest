@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
+import { SessionId } from "./id.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { SessionNotFound } from "./session.ts"
 
@@ -58,13 +59,32 @@ export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
   () => ({ action: "Fix the cause the message names and create the project again." }),
 ) {}
 
+export const ProjectArchiveReason = Schema.Union([
+  Schema.Struct({
+    type: Schema.tag("live-sessions"),
+    sessionIds: Schema.Array(SessionId),
+  }),
+  Schema.Struct({
+    type: Schema.tag("session-archive-failed"),
+    sessionId: SessionId,
+  }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "ProjectArchiveReason" }))
+
+export type ProjectArchiveReason = typeof ProjectArchiveReason.Type
+
 export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
   "ProjectArchiveRefused",
   {
     message: Schema.String,
+    reason: Schema.optionalKey(ProjectArchiveReason),
   },
   409,
-  () => ({ action: "Resolve what the message names, then archive again; the project was not archived." }),
+  (e) => ({
+    action:
+      e.reason?.type === "session-archive-failed"
+        ? `Archive ${e.reason.sessionId} alone (\`vibest archive ${e.reason.sessionId}\`) to see why it failed, then archive the project again; the project was not archived.`
+        : "Stop or archive the sessions the message lists, then archive the project again; the project was not archived.",
+  }),
 ) {}
 
 export class ProjectNotFound extends GuidedError<ProjectNotFound>()(

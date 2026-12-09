@@ -61,12 +61,26 @@ const instancesOf = (error: GuidedClass) => {
       ? [base]
       : literals(choice.type).map((literal) => ({ ...Object(base), [String(choice.name)]: literal }))
 
+  const required = SchemaAST.isObjects(encoded)
+    ? encoded.propertySignatures.filter((p) => !SchemaAST.isOptional(p.type)).map((p) => String(p.name))
+    : []
+
   return variants.map((variant) => {
-    try {
-      return new error(Object(variant))
-    } catch {
-      return new error({ ...Object(variant), message: "<message>" })
-    }
+    const candidates = [
+      Object(variant),
+      { ...Object(variant), message: "<message>" },
+      {
+        ...Object.fromEntries(Object.entries(Object(variant)).filter(([key]) => required.includes(key))),
+        message: "<message>",
+      },
+    ]
+
+    for (const candidate of candidates.slice(0, -1))
+      try {
+        return new error(candidate)
+      } catch {}
+
+    return new error(candidates.at(-1))
   })
 }
 

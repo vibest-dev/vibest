@@ -9,13 +9,14 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
+import { refusalFrom, VibestdError } from "./refusal.ts"
 import { SseResponse } from "./sse.ts"
 import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
 import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STATE, VibestFeed } from "./vibest-feed.ts"
 import { type HarnessList, LOCAL, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { type Failure, harnessListsOf, viewOf } from "./watch-state.ts"
+import { harnessListsOf, viewOf } from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -81,17 +82,7 @@ export type VibestAttention = Attention.Info
 
 export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
-export class VibestdError extends Error {
-  readonly tag: string
-
-  constructor(
-    readonly status: number,
-    readonly failure: Failure,
-  ) {
-    super(failure.message ?? `vibestd answered ${status}`)
-    this.tag = failure._tag ?? ""
-  }
-}
+export { VibestdError }
 
 interface Page<T> {
   readonly data: readonly T[]
@@ -122,11 +113,8 @@ const call = async <T>(
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
 
-  if (!response.ok) {
-    const failure: Failure = text.startsWith("{") ? JSON.parse(text) : { message: text || undefined }
-
-    throw new VibestdError(response.status, failure)
-  }
+  if (!response.ok)
+    throw refusalFrom(response.status, text.startsWith("{") ? JSON.parse(text) : text === "" ? null : { message: text })
 
   const reply: T | null = text === "" ? null : JSON.parse(text)
 
