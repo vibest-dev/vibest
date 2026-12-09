@@ -205,7 +205,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
@@ -214,7 +213,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -402,13 +400,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -449,7 +445,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
@@ -458,7 +453,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -646,13 +640,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -693,13 +685,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -735,7 +725,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -923,13 +912,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -970,13 +957,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -1009,7 +994,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -1045,7 +1029,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -1850,13 +1833,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -1897,13 +1878,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -1936,7 +1915,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -1969,7 +1947,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -1996,7 +1973,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -2244,13 +2220,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -2291,13 +2265,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -2330,7 +2302,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -2363,7 +2334,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -2387,7 +2357,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -2420,7 +2389,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -2620,7 +2588,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -3259,7 +3226,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -3292,7 +3258,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -3931,7 +3896,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -3961,7 +3925,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -3994,7 +3957,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -4633,7 +4595,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -4663,7 +4624,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -4693,7 +4653,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -5378,7 +5337,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -5408,7 +5366,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -5438,7 +5395,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -5514,7 +5470,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -6153,7 +6108,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -6183,7 +6137,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -6213,7 +6166,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -6286,7 +6238,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -6319,7 +6270,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -6958,7 +6908,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -6988,7 +6937,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -7018,7 +6966,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -7091,7 +7038,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -7121,7 +7067,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -7154,7 +7099,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -7793,7 +7737,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -7823,7 +7766,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -7853,7 +7795,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -7926,7 +7867,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -7956,7 +7896,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -7986,7 +7925,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -8019,7 +7957,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1034b82b0c64fa48fd3d19f",
                   "type": "tool_result"
                 }
@@ -8658,7 +8595,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -8688,7 +8624,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -8718,7 +8653,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -8791,7 +8725,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -8821,7 +8754,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -8851,7 +8783,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -8881,7 +8812,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1034b82b0c64fa48fd3d19f",
                   "type": "tool_result"
                 }
@@ -9552,7 +9482,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -9582,7 +9511,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -9612,7 +9540,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -9685,7 +9612,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -9715,7 +9641,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -9745,7 +9670,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -9775,7 +9699,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1034b82b0c64fa48fd3d19f",
                   "type": "tool_result"
                 }
@@ -9833,7 +9756,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b70bbb011a4a4ac6a5c8a033",
                   "type": "tool_result"
                 }
@@ -10472,7 +10394,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -10502,7 +10423,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -10532,7 +10452,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -10605,7 +10524,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -10635,7 +10553,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -10665,7 +10582,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -10695,7 +10611,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1034b82b0c64fa48fd3d19f",
                   "type": "tool_result"
                 }
@@ -10750,7 +10665,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b70bbb011a4a4ac6a5c8a033",
                   "type": "tool_result"
                 }
@@ -10783,7 +10697,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_07b45199b7b04b5288807e6b",
                   "type": "tool_result"
                 }
@@ -11422,7 +11335,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -11452,7 +11364,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -11482,7 +11393,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -11555,7 +11465,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -11585,7 +11494,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -11615,7 +11523,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -11645,7 +11552,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1034b82b0c64fa48fd3d19f",
                   "type": "tool_result"
                 }
@@ -11700,7 +11606,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b70bbb011a4a4ac6a5c8a033",
                   "type": "tool_result"
                 }
@@ -11730,7 +11635,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_07b45199b7b04b5288807e6b",
                   "type": "tool_result"
                 }
@@ -12401,7 +12305,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_900a722c07674de2a1c8d5f0",
                   "type": "tool_result"
                 }
@@ -12431,7 +12334,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_64fb558f616b405dba912328",
                   "type": "tool_result"
                 }
@@ -12461,7 +12363,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_cd356a4b45af471c88fdcb20",
                   "type": "tool_result"
                 }
@@ -12534,7 +12435,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9a681e19c89541b9ba85e11a",
                   "type": "tool_result"
                 }
@@ -12564,7 +12464,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_910e4c7d1b654a31a52d58c2",
                   "type": "tool_result"
                 }
@@ -12594,7 +12493,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_77a83e4e711740e6ab158b4a",
                   "type": "tool_result"
                 }
@@ -12624,7 +12522,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1034b82b0c64fa48fd3d19f",
                   "type": "tool_result"
                 }
@@ -12679,7 +12576,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b70bbb011a4a4ac6a5c8a033",
                   "type": "tool_result"
                 }
@@ -12709,7 +12605,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_07b45199b7b04b5288807e6b",
                   "type": "tool_result"
                 }
@@ -12766,7 +12661,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_c2cdf97b355e416ab3741672",
                   "type": "tool_result"
                 }
@@ -13396,13 +13290,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -13443,13 +13335,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -13482,7 +13372,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -13515,7 +13404,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -13539,7 +13427,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -13569,7 +13456,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -13778,13 +13664,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -13825,13 +13709,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -13864,7 +13746,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -13897,7 +13778,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -13921,7 +13801,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -13951,7 +13830,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -14006,7 +13884,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -14649,13 +14526,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -14696,13 +14571,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -14735,7 +14608,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -14768,7 +14640,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -14792,7 +14663,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -14822,7 +14692,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -14874,7 +14743,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -14901,7 +14769,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -15546,13 +15413,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -15593,13 +15458,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -15632,7 +15495,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -15665,7 +15527,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -15689,7 +15550,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -15719,7 +15579,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -15771,7 +15630,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -15795,7 +15653,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -15833,7 +15690,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -20402,13 +20258,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -20449,13 +20303,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -20488,7 +20340,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -20521,7 +20372,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -20545,7 +20395,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -20575,7 +20424,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -20627,7 +20475,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -20651,7 +20498,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -20686,7 +20532,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -21678,13 +21523,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -21725,13 +21568,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -21764,7 +21605,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -21797,7 +21637,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -21821,7 +21660,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -21851,7 +21689,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -21903,7 +21740,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -21927,7 +21763,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -21962,7 +21797,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -22016,7 +21850,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -22204,13 +22037,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -22251,13 +22082,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -22290,7 +22119,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -22323,7 +22151,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -22347,7 +22174,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -22377,7 +22203,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -22429,7 +22254,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -22453,7 +22277,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -22488,7 +22311,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -22539,7 +22361,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -22566,7 +22387,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -22754,13 +22574,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -22801,13 +22619,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -22840,7 +22656,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -22873,7 +22688,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -22897,7 +22711,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -22927,7 +22740,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -22979,7 +22791,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -23003,7 +22814,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -23038,7 +22848,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -23089,7 +22898,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -23113,7 +22921,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -23149,7 +22956,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_5b2d85ee8807477599bf1eda",
                   "type": "tool_result"
                 }
@@ -23487,13 +23293,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -23534,13 +23338,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -23573,7 +23375,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -23606,7 +23407,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -23630,7 +23430,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -23660,7 +23459,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -23712,7 +23510,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -23736,7 +23533,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -23771,7 +23567,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -23822,7 +23617,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -23846,7 +23640,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -23879,7 +23672,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_5b2d85ee8807477599bf1eda",
                   "type": "tool_result"
                 }
@@ -23915,7 +23707,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b3fc77a0eba54e15aac36717",
                   "type": "tool_result"
                 }
@@ -24103,13 +23894,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -24150,13 +23939,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -24189,7 +23976,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -24222,7 +24008,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -24246,7 +24031,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -24276,7 +24060,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -24328,7 +24111,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -24352,7 +24134,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -24387,7 +24168,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -24438,7 +24218,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -24462,7 +24241,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -24495,7 +24273,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_5b2d85ee8807477599bf1eda",
                   "type": "tool_result"
                 }
@@ -24528,7 +24305,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b3fc77a0eba54e15aac36717",
                   "type": "tool_result"
                 }
@@ -24566,7 +24342,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_166673880bdb4525b7ff8e82",
                   "type": "tool_result"
                 }
@@ -24750,7 +24525,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
@@ -24759,7 +24533,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -24943,13 +24716,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -24990,7 +24761,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
@@ -24999,7 +24769,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -25183,13 +24952,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -25230,13 +24997,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -25272,7 +25037,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -25456,13 +25220,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -25503,13 +25265,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -25542,7 +25302,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -25578,7 +25337,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1807cb978204b19970cf4c6",
                   "type": "tool_result"
                 }
@@ -25762,13 +25520,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -25809,13 +25565,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -25848,7 +25602,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -25881,7 +25634,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1807cb978204b19970cf4c6",
                   "type": "tool_result"
                 }
@@ -25918,7 +25670,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_33cb4c137a944a1b8cf69a7f",
                   "type": "tool_result"
                 }
@@ -26102,13 +25853,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -26149,13 +25898,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -26188,7 +25935,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -26221,7 +25967,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1807cb978204b19970cf4c6",
                   "type": "tool_result"
                 }
@@ -26255,7 +26000,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_33cb4c137a944a1b8cf69a7f",
                   "type": "tool_result"
                 }
@@ -26282,7 +26026,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_2b03e2d3e9c44f679f463b94",
                   "type": "tool_result"
                 }
@@ -26466,13 +26209,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -26513,13 +26254,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -26552,7 +26291,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -26585,7 +26323,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1807cb978204b19970cf4c6",
                   "type": "tool_result"
                 }
@@ -26619,7 +26356,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_33cb4c137a944a1b8cf69a7f",
                   "type": "tool_result"
                 }
@@ -26643,7 +26379,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_2b03e2d3e9c44f679f463b94",
                   "type": "tool_result"
                 }
@@ -26679,7 +26414,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_772f087eb5f64d989bb596eb",
                   "type": "tool_result"
                 }
@@ -26863,13 +26597,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -26910,13 +26642,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -26949,7 +26679,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -26982,7 +26711,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1807cb978204b19970cf4c6",
                   "type": "tool_result"
                 }
@@ -27016,7 +26744,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_33cb4c137a944a1b8cf69a7f",
                   "type": "tool_result"
                 }
@@ -27040,7 +26767,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_2b03e2d3e9c44f679f463b94",
                   "type": "tool_result"
                 }
@@ -27073,7 +26799,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_772f087eb5f64d989bb596eb",
                   "type": "tool_result"
                 }
@@ -27109,7 +26834,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d29178043ec841ffa6c960bb",
                   "type": "tool_result"
                 }
@@ -27293,13 +27017,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ce86c536377944cbadc23dab",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_11b99a2697b24217b9d30ce2",
                   "type": "tool_result"
                 }
@@ -27340,13 +27062,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_8a52a3941c654a059c0d9545",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a3f9bbb769c748dfb8d428f2",
                   "type": "tool_result"
                 }
@@ -27379,7 +27099,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a9f9b2b2aae14db09b23786f",
                   "type": "tool_result"
                 }
@@ -27412,7 +27131,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d1807cb978204b19970cf4c6",
                   "type": "tool_result"
                 }
@@ -27446,7 +27164,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_33cb4c137a944a1b8cf69a7f",
                   "type": "tool_result"
                 }
@@ -27470,7 +27187,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_2b03e2d3e9c44f679f463b94",
                   "type": "tool_result"
                 }
@@ -27503,7 +27219,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_772f087eb5f64d989bb596eb",
                   "type": "tool_result"
                 }
@@ -27536,7 +27251,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d29178043ec841ffa6c960bb",
                   "type": "tool_result"
                 }
@@ -27572,7 +27286,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6c227c4bd0bb40d985669b79",
                   "type": "tool_result"
                 }
@@ -27760,13 +27473,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -27807,13 +27518,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -27846,7 +27555,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -27879,7 +27587,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -27903,7 +27610,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -27933,7 +27639,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -27985,7 +27690,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -28009,7 +27713,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -28044,7 +27747,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -28095,7 +27797,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -28119,7 +27820,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -28152,7 +27852,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_5b2d85ee8807477599bf1eda",
                   "type": "tool_result"
                 }
@@ -28185,7 +27884,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b3fc77a0eba54e15aac36717",
                   "type": "tool_result"
                 }
@@ -28220,7 +27918,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_166673880bdb4525b7ff8e82",
                   "type": "tool_result"
                 }
@@ -28429,13 +28126,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -28476,13 +28171,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -28515,7 +28208,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -28548,7 +28240,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -28572,7 +28263,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -28602,7 +28292,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -28654,7 +28343,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -28678,7 +28366,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -28713,7 +28400,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -28764,7 +28450,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -28788,7 +28473,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -28821,7 +28505,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_5b2d85ee8807477599bf1eda",
                   "type": "tool_result"
                 }
@@ -28854,7 +28537,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b3fc77a0eba54e15aac36717",
                   "type": "tool_result"
                 }
@@ -28889,7 +28571,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_166673880bdb4525b7ff8e82",
                   "type": "tool_result"
                 }
@@ -28943,7 +28624,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_387825046c79479ab38fed43",
                   "type": "tool_result"
                 }
@@ -29131,13 +28811,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_9e6484268b6242e9852d26cb",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_bbb6b1cc9d744bb8ae07bd52",
                   "type": "tool_result"
                 }
@@ -29178,13 +28856,11 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_3adc9cd31abf4b81b0d6c7a7",
                   "type": "tool_result"
                 },
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_e4ab25ba4dfa4bf9a1a416e5",
                   "type": "tool_result"
                 }
@@ -29217,7 +28893,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d5daae635f334384bf3915bd",
                   "type": "tool_result"
                 }
@@ -29250,7 +28925,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_f1df175bd8e740269cd73e89",
                   "type": "tool_result"
                 }
@@ -29274,7 +28948,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_6e9fa2d01c4c4797a151067b",
                   "type": "tool_result"
                 }
@@ -29304,7 +28977,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_2a6112df5c3e47f195c80747",
                   "type": "tool_result"
                 }
@@ -29356,7 +29028,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_509fd55bc36944f990ee17f0",
                   "type": "tool_result"
                 }
@@ -29380,7 +29051,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_a04f799d9e6f418196239480",
                   "type": "tool_result"
                 }
@@ -29415,7 +29085,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_d2b78155d59d42129baabe43",
                   "type": "tool_result"
                 }
@@ -29466,7 +29135,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_454a819bee1443879704785c",
                   "type": "tool_result"
                 }
@@ -29490,7 +29158,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_7cb33450180642979605afe6",
                   "type": "tool_result"
                 }
@@ -29523,7 +29190,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": true,
                   "tool_use_id": "call_5b2d85ee8807477599bf1eda",
                   "type": "tool_result"
                 }
@@ -29556,7 +29222,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_b3fc77a0eba54e15aac36717",
                   "type": "tool_result"
                 }
@@ -29591,7 +29256,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_166673880bdb4525b7ff8e82",
                   "type": "tool_result"
                 }
@@ -29642,7 +29306,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_387825046c79479ab38fed43",
                   "type": "tool_result"
                 }
@@ -29689,7 +29352,6 @@
               "content": [
                 {
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_ad22f0310ac641ac9fd6aead",
                   "type": "tool_result"
                 },
@@ -29698,7 +29360,6 @@
                     "type": "ephemeral"
                   },
                   "content": "<tool output>",
-                  "is_error": false,
                   "tool_use_id": "call_c6342fae2fa44f13a7891ce4",
                   "type": "tool_result"
                 }

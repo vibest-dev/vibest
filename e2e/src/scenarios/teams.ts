@@ -38,10 +38,11 @@ const teamState = (w: World, held: ReadonlySet<string>) => {
      FROM session s`,
   )
 
-  return {
-    atRest: sessions.filter((s) => !s.ended).every((s) => (s.open > 0 ? held.has(s.id) : s.pending === 0)),
-    ended: new Set(sessions.filter((s) => s.ended).map((s) => s.id)),
-  }
+  const busy = sessions
+    .filter((s) => !s.ended && (s.open > 0 ? !held.has(s.id) : s.pending > 0))
+    .map((s) => `${s.id} (${s.open > 0 ? "an open execution and no request held" : "a message waiting in its inbox"})`)
+
+  return { atRest: busy.length === 0, busy, ended: new Set(sessions.filter((s) => s.ended).map((s) => s.id)) }
 }
 
 const childOf = async (w: World, entry: string) => {

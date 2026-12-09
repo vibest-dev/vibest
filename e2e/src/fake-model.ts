@@ -628,12 +628,14 @@ const withoutToolOutput = (value: Schema.Json): Schema.Json =>
     ? value.map(withoutToolOutput)
     : Predicate.isObject(value)
       ? Object.fromEntries(
-          Object.entries(value as Schema.JsonObject).map(([key, v]) => [
-            key,
-            key === "content" && (value as Schema.JsonObject).type === "tool_result"
-              ? "<tool output>"
-              : withoutToolOutput(v),
-          ]),
+          Object.entries(value as Schema.JsonObject)
+            .filter(([key]) => !(key === "is_error" && (value as Schema.JsonObject).type === "tool_result"))
+            .map(([key, v]) => [
+              key,
+              key === "content" && (value as Schema.JsonObject).type === "tool_result"
+                ? "<tool output>"
+                : withoutToolOutput(v),
+            ]),
         )
       : value
 
@@ -675,6 +677,8 @@ const diffOf = (expected: Schema.Json | undefined, received: Schema.Json | undef
 const upstreamUrl = process.env.VIBEST_E2E_GLM_URL
 const upstreamKey = process.env.FX_TCPA_KEY
 
+const STALL_MS = 120_000
+
 const isCI = () => !["", "0", "false"].includes(process.env.CI ?? "")
 
 type Held = {
@@ -688,7 +692,11 @@ type Held = {
 export const recordedModel = async (
   name: string,
   literals: Record<string, ReadonlyArray<string>>,
-  team: (held: ReadonlySet<string>) => { readonly atRest: boolean; readonly ended: ReadonlySet<string> },
+  team: (held: ReadonlySet<string>) => {
+    readonly atRest: boolean
+    readonly busy: ReadonlyArray<string>
+    readonly ended: ReadonlySet<string>
+  },
 ) => {
   const file = path.join(recordings, `${name}.json`)
 
@@ -795,7 +803,7 @@ export const recordedModel = async (
     try {
       return team(new Set(held.flatMap((h) => (h.session ? [h.session] : []))))
     } catch {
-      return { atRest: false, ended: new Set<string>() }
+      return { atRest: false, busy: [], ended: new Set<string>() }
     }
   }
 
@@ -812,10 +820,25 @@ export const recordedModel = async (
 
   const step = () => {
     if (held.length === 0 || misses.length > 0) return
-    const { atRest, ended } = stateOf()
+    const { atRest, busy, ended } = stateOf()
     dropEnded(ended)
 
-    if (held.length === 0 || !atRest) return
+    if (held.length === 0) {
+      progress = Date.now()
+
+      return
+    }
+
+    if (!atRest) {
+      if (stored !== undefined && Date.now() - progress > STALL_MS)
+        miss(
+          `step ${used.size + 1}: the team has not come to rest in ${STALL_MS / 1000} s; waiting on ${busy.join(", ")}`,
+        )
+
+      return
+    }
+
+    progress = Date.now()
 
     if (stored === undefined) {
       const next = finished.shift()
@@ -850,6 +873,7 @@ export const recordedModel = async (
     match.answer.resolve(respond(expected.response, match.mapping))
   }
 
+  let progress = Date.now()
   const stepper = setInterval(step, 50)
 
   const server = Bun.serve({
