@@ -136,9 +136,10 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(tcpCaller)),
 )
 
-export class ListenerLayer extends Context.Service<ListenerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
-  "vibest/ListenerLayer",
-) {}
+export class ListenerLayer extends Context.Service<
+  ListenerLayer,
+  (port: number) => Layer.Layer<HttpServer.HttpServer, ServeError>
+>()("vibest/ListenerLayer") {}
 
 export const listenerLayer = LayerNode.unbound(ListenerLayer)
 
@@ -149,6 +150,21 @@ const listener = Layer.unwrap(
     }
 
     const listen = yield* ListenerLayer
+    const layout = yield* Layout
+    const fs = yield* FileSystem.FileSystem
+    const portFile = `${layout.home}/vibestd.port`
+
+    const remembered = yield* fs.readFileString(portFile).pipe(
+      Effect.map((text) => Number(text.trim())),
+      Effect.option,
+      Effect.map(Option.filter((port) => Number.isInteger(port) && port > 0)),
+    )
+
+    const bound = Option.match(remembered, {
+      onNone: () => listen(0),
+      onSome: (port) => listen(port).pipe(Layer.catchCause(() => listen(0))),
+    })
+
     const token = randomHex(32)
     const expectedToken = textEncoder.encode(token)
     let closing = false
@@ -217,6 +233,7 @@ const listener = Layer.unwrap(
         )
 
         const port = server.address.port
+        yield* fs.writeFileString(portFile, String(port)).pipe(Effect.orDie)
 
         return Option.some({
           url: `http://127.0.0.1:${port}`,
@@ -238,7 +255,7 @@ const listener = Layer.unwrap(
     return endpoint.pipe(
       Layer.provideMerge(serve),
       Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-      Layer.provide(listen),
+      Layer.provide(bound),
     )
   }),
 )

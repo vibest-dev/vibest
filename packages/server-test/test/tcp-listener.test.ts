@@ -26,11 +26,10 @@ import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Duration, Effect, Exit, FileSystem, Layer, Option, Predicate, Schema, Scope } from "effect"
 
 const listenerDeps = Layer.merge(
-  Layer.succeed(
-    TcpListener.ListenerLayer,
+  Layer.succeed(TcpListener.ListenerLayer, (port) =>
     BunHttpServer.layerServer({
       hostname: "127.0.0.1",
-      port: 0,
+      port,
       gracefulShutdownTimeout: Duration.millis(100),
     }),
   ),
@@ -166,6 +165,68 @@ describe("the TCP listener", () => {
       assert.match(info.token, /^[a-f0-9]{64}$/)
       assert.strictEqual(info.protocol, PROTOCOL)
     }).pipe(Effect.provide(servedWithListener())),
+  )
+
+  it.live("binds the port it bound before again after a restart", () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make()
+      const ctx = yield* Layer.buildWithScope(served(), scope)
+
+      const start = Effect.gen(function* () {
+        const listenerScope = yield* Scope.make()
+
+        const listenerCtx = yield* Layer.buildWithScope(
+          TcpListener.layer.pipe(Layer.provide(listenerDeps)),
+          listenerScope,
+        ).pipe(Effect.provide(ctx))
+
+        const info = Option.getOrThrow(yield* Effect.provide(TcpListener.Service, listenerCtx))
+        yield* Scope.close(listenerScope, Exit.void)
+
+        return info.port
+      })
+
+      const first = yield* start
+      const second = yield* start
+      assert.strictEqual(second, first)
+      yield* Scope.close(scope, Exit.void)
+    }),
+  )
+
+  it.live("binds a new port and remembers it when the one it bound before is taken", () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make()
+      const ctx = yield* Layer.buildWithScope(served(), scope)
+      const layout = yield* Effect.provide(Layout, ctx)
+      const fsSvc = yield* Effect.provide(FileSystem.FileSystem, ctx)
+
+      const holder = yield* Effect.acquireRelease(
+        Effect.promise(
+          () =>
+            new Promise<http.Server>((resolve) => {
+              const held = http.createServer()
+              held.listen(0, "127.0.0.1", () => resolve(held))
+            }),
+        ),
+        (held) => Effect.sync(() => held.close()),
+      )
+
+      const taken = (holder.address() as { readonly port: number }).port
+      yield* fsSvc.writeFileString(`${layout.home}/vibestd.port`, String(taken))
+
+      const listenerScope = yield* Scope.make()
+
+      const listenerCtx = yield* Layer.buildWithScope(
+        TcpListener.layer.pipe(Layer.provide(listenerDeps)),
+        listenerScope,
+      ).pipe(Effect.provide(ctx))
+
+      const info = Option.getOrThrow(yield* Effect.provide(TcpListener.Service, listenerCtx))
+      assert.notStrictEqual(info.port, taken)
+      assert.strictEqual(yield* fsSvc.readFileString(`${layout.home}/vibestd.port`), String(info.port))
+      yield* Scope.close(listenerScope, Exit.void)
+      yield* Scope.close(scope, Exit.void)
+    }).pipe(Effect.scoped),
   )
 
   it.live("rejects missing or wrong vibest-token with 401 and any Origin header with 403", () =>
