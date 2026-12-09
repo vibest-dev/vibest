@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
+import { CALLER_HEADER, PROJECT_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { Effect, Option, Result, type Schema } from "effect"
 
 import type { CodeMode } from "../codemode.ts"
@@ -93,9 +94,9 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   const headers =
     input.caller !== undefined
       ? {
-          "vibest-caller": "session",
-          "vibest-session-id": input.caller.sessionId,
-          "vibest-project-id": input.caller.projectId,
+          [CALLER_HEADER]: "session",
+          [SESSION_HEADER]: input.caller.sessionId,
+          [PROJECT_HEADER]: input.caller.projectId,
         }
       : undefined
 

@@ -98,17 +98,16 @@ func assertOutput(t *testing.T, got hookOutput, want hookOutput) {
 }
 
 func TestBuildsIdentityHeadersAndAppliesOverrides(t *testing.T) {
-	headers := buildHeaders(hookEnv{vibestHome: "/tmp/vibest", sessionID: "ses_123", projectID: "prj_456", process: "proc_789"},
-		[]string{"Content-Type: application/json", "vibest-harness: grok", "vibest-plugin-version: 0.0.2"})
+	headers := buildHeaders(hookEnv{vibestHome: "/tmp/vibest", sessionID: "ses_123", projectID: "prj_456", process: "789"},
+		[]string{"Content-Type: application/json", "vibest-harness: grok", "user-agent: vibest-grok/0.0.2"})
 	want := map[string]string{
-		"content-type":          "application/json",
-		"vibest-protocol":       sock.Protocol,
-		"vibest-caller":         "session",
-		"vibest-session-id":     "ses_123",
-		"vibest-project-id":     "prj_456",
-		"vibest-process":        "proc_789",
-		"vibest-harness":        "grok",
-		"vibest-plugin-version": "0.0.2",
+		"content-type":      "application/json",
+		"vibest-protocol":   sock.Protocol,
+		"vibest-caller":     "session",
+		"vibest-session-id": "ses_123;process=789",
+		"vibest-project-id": "prj_456",
+		"vibest-harness":    "grok",
+		"user-agent":        "vibest-grok/0.0.2",
 	}
 	for name, value := range want {
 		if got, _ := headers.Get(name); got != value {
@@ -117,16 +116,16 @@ func TestBuildsIdentityHeadersAndAppliesOverrides(t *testing.T) {
 	}
 }
 
-func TestOmitsVibestProcessWhenUnset(t *testing.T) {
+func TestOmitsTheSessionWhenUnset(t *testing.T) {
 	headers := buildHeaders(hookEnv{vibestHome: "/tmp/vibest"}, nil)
 	if got, _ := headers.Get("content-type"); got != "text/plain" {
 		t.Errorf("content-type = %q", got)
 	}
-	if _, ok := headers.Get("vibest-process"); ok {
-		t.Error("vibest-process present")
+	if got, ok := headers.Get("vibest-session-id"); ok {
+		t.Errorf("vibest-session-id = %q; want absent", got)
 	}
-	if got, ok := headers.Get("vibest-session-id"); !ok || got != "" {
-		t.Errorf("vibest-session-id = %q, %v; want empty and present", got, ok)
+	if got, _ := buildHeaders(hookEnv{sessionID: "ses_1"}, nil).Get("vibest-session-id"); got != "ses_1" {
+		t.Errorf("vibest-session-id without a process = %q", got)
 	}
 }
 
@@ -173,8 +172,8 @@ func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 	}()
 
 	output := runHook(t, home,
-		[]string{"/api/hook/grok/guard", "vibest-harness: grok", "vibest-plugin-version: 0.0.2-beta.11", "content-type: application/json"},
-		map[string]string{"VIBEST_SESSION_ID": "ses_alpha", "VIBEST_PROJECT_ID": "prj_beta", "VIBEST_PROCESS": "proc_gamma"},
+		[]string{"/api/hook/grok/guard", "vibest-harness: grok", "user-agent: vibest-grok/0.0.2-beta.11", "content-type: application/json"},
+		map[string]string{"VIBEST_SESSION_ID": "ses_alpha", "VIBEST_PROJECT_ID": "prj_beta", "VIBEST_PROCESS": "3"},
 		`{"tool":"bash"}`)
 	captured := <-requests
 
@@ -184,14 +183,13 @@ func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 		t.Errorf("request line = %q", captured.Line)
 	}
 	want := map[string]string{
-		"vibest-protocol":       sock.Protocol,
-		"vibest-caller":         "session",
-		"vibest-session-id":     "ses_alpha",
-		"vibest-project-id":     "prj_beta",
-		"vibest-process":        "proc_gamma",
-		"vibest-harness":        "grok",
-		"vibest-plugin-version": "0.0.2-beta.11",
-		"content-type":          "application/json",
+		"vibest-protocol":   sock.Protocol,
+		"vibest-caller":     "session",
+		"vibest-session-id": "ses_alpha;process=3",
+		"vibest-project-id": "prj_beta",
+		"vibest-harness":    "grok",
+		"user-agent":        "vibest-grok/0.0.2-beta.11",
+		"content-type":      "application/json",
 	}
 	for name, value := range want {
 		if captured.Headers[name] != value {

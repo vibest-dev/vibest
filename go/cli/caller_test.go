@@ -12,10 +12,10 @@ func headerOf(headers sock.Headers, name string) string {
 }
 
 func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
-	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Harness: "claude", Runtime: "herdr", Process: "42"}
+	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Harness: "claude", Process: "42"}
 	headers := ctx.headers()
-	want := map[string]string{"vibest-protocol": sock.Protocol, "vibest-caller": "cli", "vibest-project-id": "prj_1"}
-	for _, name := range []string{"vibest-protocol", "vibest-caller", "vibest-repository", "vibest-session-id", "vibest-project-id", "vibest-cwd", "vibest-harness", "vibest-runtime", "vibest-process"} {
+	want := map[string]string{sock.HeaderProtocol: sock.Protocol, sock.HeaderCaller: "user", sock.HeaderProjectId: "prj_1", sock.HeaderUserAgent: "vibest/" + Version}
+	for _, name := range []string{sock.HeaderProtocol, sock.HeaderCaller, "vibest-repository", sock.HeaderSessionId, sock.HeaderProjectId, sock.HeaderDirectory, sock.HeaderHarness, sock.HeaderUserAgent} {
 		got, present := headers.Get(name)
 		if got != want[name] || present != (want[name] != "") {
 			t.Errorf("%s: got %q present=%v", name, got, present)
@@ -24,17 +24,15 @@ func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
 }
 
 func TestSessionCallerEmitsFullSessionIdentityHeaders(t *testing.T) {
-	ctx := CallerContext{Cwd: "/tmp/my repo/中文", SessionID: "ses_abc", ProjectID: "prj_123", Harness: "pi", Runtime: "hc", Process: "99"}
+	ctx := CallerContext{Cwd: "/tmp/my repo/中文", SessionID: "ses_abc", ProjectID: "prj_123", Harness: "pi", Process: "99"}
 	headers := ctx.headers()
 	for name, want := range map[string]string{
-		"vibest-caller":     "session",
-		"vibest-session-id": "ses_abc",
-		"vibest-project-id": "prj_123",
-		"vibest-harness":    "pi",
-		"vibest-runtime":    "hc",
-		"vibest-process":    "99",
-		"vibest-cwd":        "/tmp/my repo/中文",
-		"vibest-repository": "",
+		sock.HeaderCaller:    "session",
+		sock.HeaderSessionId: "ses_abc;process=99",
+		sock.HeaderProjectId: "prj_123",
+		sock.HeaderHarness:   "pi",
+		sock.HeaderDirectory: "/tmp/my repo/中文",
+		"vibest-repository":  "",
 	} {
 		if got := headerOf(headers, name); got != want {
 			t.Errorf("%s: got %q want %q", name, got, want)

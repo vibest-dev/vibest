@@ -3,6 +3,13 @@ import path from "node:path"
 
 import type { Schema } from "effect"
 
+import {
+  CALLER_HEADER,
+  HARNESS_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+} from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { answerFolderTrust, typeAndEnter } from "../drivers/claude.ts"
@@ -238,12 +245,11 @@ export const curl = async (
   body: Schema.JsonObject = {},
 ) => {
   const headers = {
-    "vibest-protocol": who.protocol ?? String(PROTOCOL),
-    "vibest-caller": "session",
-    "vibest-session-id": who.entryId,
-    "vibest-project-id": String(who.projectId),
-    "vibest-agent": "entry",
-    "vibest-harness": harness,
+    [PROTOCOL_HEADER]: who.protocol ?? String(PROTOCOL),
+    [CALLER_HEADER]: "session",
+    [SESSION_HEADER]: who.entryId,
+    [PROJECT_HEADER]: String(who.projectId),
+    [HARNESS_HEADER]: harness,
     "content-type": "application/json",
   }
 

@@ -157,7 +157,7 @@ func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
 			t.Errorf("%s: %+v %s %s", args, out, req.Method, req.Route)
 		}
-		if req.Headers["vibest-protocol"] != pingProtocolText() || req.Headers["vibest-caller"] != "cli" || req.Headers["vibest-project-id"] != mockProject {
+		if req.Headers["vibest-protocol"] != pingProtocolText() || req.Headers["vibest-caller"] != "user" || req.Headers["vibest-project-id"] != mockProject {
 			t.Errorf("%s: headers %v", args, req.Headers)
 		}
 		if _, ok := req.Headers["vibest-session-id"]; ok {
@@ -180,18 +180,18 @@ func pingProtocolText() string {
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
-	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_RUNTIME=herdr", "VIBEST_PROCESS=7")
+	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS=7")
 	req := server.one(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)
 	}
-	for name, want := range map[string]string{"vibest-caller": "session", "vibest-session-id": "ses_caller", "vibest-project-id": "prj_caller", "vibest-harness": "claude", "vibest-runtime": "herdr", "vibest-process": "7"} {
+	for name, want := range map[string]string{"vibest-caller": "session", "vibest-session-id": "ses_caller;process=7", "vibest-project-id": "prj_caller", "vibest-harness": "claude"} {
 		if req.Headers[name] != want {
 			t.Errorf("%s: %q", name, req.Headers[name])
 		}
 	}
-	if _, ok := req.Headers["vibest-cwd"]; !ok {
-		t.Error("missing vibest-cwd")
+	if _, ok := req.Headers["vibest-directory"]; !ok {
+		t.Error("missing vibest-directory")
 	}
 }
 

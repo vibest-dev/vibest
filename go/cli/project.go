@@ -187,7 +187,7 @@ func projectAdd(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	return runVibestWithHeaders(api.CLIHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
 		var opened api.ProjectOpenResponse
 		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: root}, &opened); err != nil {
 			return 1, err

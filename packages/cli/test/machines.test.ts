@@ -9,7 +9,15 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
-import { MACHINE_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
+import {
+  CALLER_HEADER,
+  GENERATION_HEADER,
+  MACHINE_HEADER,
+  PROJECT_HEADER,
+  VIA_HEADER,
+  viaOf,
+} from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
@@ -72,7 +80,7 @@ describe("the remote caller", () => {
       const self = yield* Identity.Service
       const client = yield* pipeToSocket(layout.socket)
       const remote = randomId()
-      const as = <A, E, R>(effect: Effect.Effect<A, E, R>) => withHeaders(effect, remoteHeaders(remote))
+      const as = <A, E, R>(effect: Effect.Effect<A, E, R>) => withHeaders(effect, peerHeaders(remote))
       assert.strictEqual(
         failureTag(yield* Effect.exit(as(client["server.session"]["session.list"]({ headers: {}, query: {} })))),
         "InvalidCaller",
@@ -106,7 +114,7 @@ describe("the remote caller", () => {
       const other = yield* Effect.exit(
         withHeaders(
           client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "x", callsMe: "y" } }),
-          remoteHeaders(randomId()),
+          peerHeaders(randomId()),
         ),
       )
 
@@ -122,7 +130,7 @@ describe("the remote caller", () => {
 
       const hello = yield* withHeaders(
         client["server.remote"]["remote.hello"]({ payload: { id: self.id, name: "me", callsMe: "loop" } }),
-        remoteHeaders(self.id),
+        peerHeaders(self.id),
       )
 
       assert.strictEqual(hello.id, self.id)
@@ -210,7 +218,7 @@ describe("machine add, ls and rm", () => {
       assert.deepStrictEqual(yield* a.on("mb", a.raw["server.harness"]["harness.list"]()), there)
 
       const second = yield* Effect.flip(
-        withHeaders(b.raw["server.harness"]["harness.list"](), { ...remoteHeaders(a.id), [MACHINE_HEADER]: "mc" }),
+        withHeaders(b.raw["server.harness"]["harness.list"](), { ...peerHeaders(a.id), [MACHINE_HEADER]: "mc" }),
       )
 
       assert.strictEqual(second._tag, "Forbidden")
@@ -827,24 +835,21 @@ describe("another machine's vibestd runs agents here", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a forwarded call names who made it: a call without that is refused", () =>
+  it.effect("a forwarded call declares its caller: a call without that is refused", () =>
     Effect.gen(function* () {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(call)
       const get = b.raw["server.session"]["session.get"]({ params: { sessionId: session } })
-      assert.strictEqual((yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj"))))._tag, "InvalidCaller")
-      assert.strictEqual(
-        (yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj", "somebody"))))._tag,
-        "InvalidCaller",
-      )
-      const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
-      assert.strictEqual(
-        (yield* user(b.raw["server.session"]["session.get"]({ params: { sessionId: session } }))).sessionId,
-        session,
-        "the user may reach it",
-      )
+      const undeclared = { [GENERATION_HEADER]: String(GENERATION), [VIA_HEADER]: viaOf(a), [PROJECT_HEADER]: "aproj" }
+      const sessionless = { ...peerHeaders(a, { projectId: "aproj" }), [CALLER_HEADER]: "session" }
+
+      for (const headers of [undeclared, sessionless])
+        assert.strictEqual((yield* Effect.flip(withHeaders(get, headers)))._tag, "InvalidCaller")
+
+      const user = yield* b.as(a, "aproj", "user")
+      assert.strictEqual((yield* user(get)).sessionId, session, "the user may reach it")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -857,7 +862,7 @@ describe("another machine's vibestd runs agents here", () => {
         const other = "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"
         const x = yield* b.as(a, "aproj")
         const z = yield* b.as(a, "aproj", other)
-        const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
+        const user = yield* b.as(a, "aproj", "user")
         const { sessionId: session } = yield* b.start(x)
         assert.deepStrictEqual(
           (yield* z(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.sessionId),

@@ -6,8 +6,9 @@ import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
-import { GENERATION, GENERATION_HEADER, PROJECT_HEADER, remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
+import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { authed, FakeRuntime, makeRepository, projectOf, until } from "@vibest/testkit/fakes"
@@ -295,14 +296,14 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(misplaced))
         assert.match(yield* refusal(call), new RegExp(`^InvalidCaller: ${method} claims project ${elsewhere}`), method)
       const remoteId = randomId()
-      const remote = authed(bare, remoteHeaders(remoteId))
+      const remote = authed(bare, peerHeaders(remoteId))
       yield* remote["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "r", callsMe: "a" } })
 
       for (const [method, call] of [...protectedCalls(remote), ...openCalls(remote)].filter(
         ([m]) => !REMOTE_CALLS.has(m) && !STABLE_CALLS.has(m),
       ))
         assert.strictEqual(yield* refusal(call), `InvalidCaller: a remote vibestd may not call ${method}`, method)
-      const otherGeneration = authed(bare, { ...remoteHeaders(remoteId), [GENERATION_HEADER]: String(GENERATION + 1) })
+      const otherGeneration = authed(bare, { ...peerHeaders(remoteId), [GENERATION_HEADER]: String(GENERATION + 1) })
 
       for (const [method, call] of [...protectedCalls(otherGeneration), ...openCalls(otherGeneration)].filter(
         ([m]) => !STABLE_CALLS.has(m),

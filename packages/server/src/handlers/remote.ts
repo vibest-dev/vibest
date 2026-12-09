@@ -6,7 +6,7 @@ import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
-import { REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
+import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -27,9 +27,7 @@ const remoteScope = (method: string) =>
     if (!Predicate.isTagged(c, "Remote")) return Effect.succeed(undefined)
 
     if (c.projectId === undefined)
-      return Effect.fail(
-        new Forbidden({ method, message: `${method} needs the calling project (${REMOTE_PROJECT_HEADER})` }),
-      )
+      return Effect.fail(new Forbidden({ method, message: `${method} needs the calling project (${PROJECT_HEADER})` }))
 
     return Effect.succeed({
       remote: c.remoteId,

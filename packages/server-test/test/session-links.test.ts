@@ -1,7 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import { peerHeaders } from "@vibest/protocol/protocol"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, test } from "@vibest/testkit/rpc-helpers"
@@ -211,7 +211,7 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(remoteLinks._tag, "MachineNotFound")
       assert.notInclude(remoteLinks.message, "not available with --machine")
 
-      const remote = authed(base, remoteHeaders("remote-1", opened.projectId))
+      const remote = authed(base, peerHeaders("remote-1", { projectId: opened.projectId }))
 
       const remoteLink = yield* Effect.flip(
         remote["server.session"]["session.link"]({

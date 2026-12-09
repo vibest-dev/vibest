@@ -5,6 +5,7 @@ import path from "node:path"
 import { Predicate } from "effect"
 
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
+import { CALLER_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
@@ -175,8 +176,8 @@ const checks: ReadonlyArray<Check> = [
             path: "/api/server/stop",
             headers: {
               "content-type": "application/json",
-              "vibest-protocol": String(PROTOCOL),
-              "vibest-caller": "cli",
+              [PROTOCOL_HEADER]: String(PROTOCOL),
+              [CALLER_HEADER]: "user",
             },
             body: JSON.stringify({ instance: info.instance }),
           })
@@ -225,7 +226,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.ok(["server", "start"])
 
-      for (const headers of [undefined, { "vibest-protocol": "0" }]) {
+      for (const headers of [undefined, { [PROTOCOL_HEADER]: "0" }]) {
         const reply = await raw(w, {
           method: "GET",
           path: "/api/session",

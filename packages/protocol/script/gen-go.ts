@@ -1,12 +1,13 @@
 import path from "node:path"
 
 import { CALLER_ENV_KEYS } from "@vibest/schema/caller-env"
+import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
-import { CAPABILITIES, PROJECT_HEADER } from "../src/protocol.ts"
+import { CAPABILITIES } from "../src/protocol.ts"
 import {
   COMPONENT_REF_PREFIX,
   HEADER_CONSTANTS,
@@ -33,7 +34,7 @@ export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.ge
 export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
 
 export const renderGoProtocol = (): string =>
-  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
+  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
 
 const RAW = "json.RawMessage"
 
@@ -529,8 +530,6 @@ export const renderGoTypes = (): string => {
     "package api",
     "",
     'import "encoding/json"',
-    "",
-    ...HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}`),
     "",
     ...Object.keys(CAPABILITIES)
       .sort(asciiCompare)

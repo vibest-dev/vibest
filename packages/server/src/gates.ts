@@ -3,7 +3,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { SessionNotFound } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
+import { REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
@@ -19,24 +19,23 @@ import {
   UserCaller,
   UserMiddleware,
 } from "@vibest/protocol/middleware"
+import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
 import {
+  APP_HEADER,
   CALLER_HEADER,
-  HARNESS_HEADER,
-  HARNESS_SESSION_HEADER,
-  PLUGIN_VERSION_HEADER,
-  PROCESS_HEADER,
-  PROJECT_HEADER,
-  GENERATION,
   GENERATION_HEADER,
+  HARNESS_HEADER,
+  integrationVersion,
+  parseItem,
+  PROJECT_HEADER,
   PROTOCOL_HEADER,
-  protocolMismatch,
-  REMOTE_BY_HEADER,
-  REMOTE_BY_USER,
-  REMOTE_HEADER,
-  REMOTE_PROJECT_HEADER,
   SESSION_HEADER,
-} from "@vibest/protocol/protocol"
-import { ID, SessionPrefix } from "@vibest/schema/id"
+  tokenOf,
+  USER_AGENT_HEADER,
+  VIA_HEADER,
+  viaOrigin,
+} from "@vibest/schema/headers"
+import { ID } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
 import * as Headers from "effect/http/Headers"
@@ -58,11 +57,43 @@ export const reader =
 const notUtf8 = (headers: Headers.Headers) =>
   Object.keys(headers).find((name) => name.startsWith("vibest-") && Option.isNone(utf8(headers[name]!)))
 
-export const processOf = (read: Read) => {
-  const process = Number(read(PROCESS_HEADER))
+const itemOf = (read: Read, name: string) => {
+  const value = read(name)
 
-  return Number.isSafeInteger(process) && process > 0 ? process : undefined
+  return value === undefined ? undefined : parseItem(value)
 }
+
+export const sessionOf = (read: Read) => {
+  const item = itemOf(read, SESSION_HEADER)
+
+  if (item === undefined || !item.token) return undefined
+  const process = item.params.process
+
+  return {
+    id: String(item.value),
+    process: Number.isSafeInteger(process) && Number(process) > 0 ? Number(process) : undefined,
+  }
+}
+
+export const harnessOf = (read: Read, name = HARNESS_HEADER) => {
+  const item = itemOf(read, name)
+
+  if (item === undefined || !item.token) return undefined
+  const session = item.params.session
+
+  return { name: String(item.value), session: Predicate.isString(session) ? session : undefined }
+}
+
+export const processOf = (read: Read) => sessionOf(read)?.process
+
+const PARSES: ReadonlyArray<readonly [string, (read: Read) => boolean]> = [
+  [SESSION_HEADER, (read) => sessionOf(read) !== undefined],
+  [HARNESS_HEADER, (read) => harnessOf(read) !== undefined],
+  [APP_HEADER, (read) => harnessOf(read, APP_HEADER) !== undefined],
+  [CALLER_HEADER, (read) => tokenOf(read(CALLER_HEADER) ?? "") !== undefined],
+]
+
+const malformed = (read: Read) => PARSES.find(([name, parses]) => read(name) !== undefined && !parses(read))?.[0]
 
 export const admit = <A, E, R, A2, E2>(
   drain: Drain.Interface,
@@ -96,9 +127,10 @@ export const AdmissionLive = Layer.effect(
 
 const noteConversation = (sessionStore: SessionStore.Interface, read: Read, row: { id: string; harness: string }) =>
   Effect.gen(function* () {
-    const conversation = read(HARNESS_SESSION_HEADER)
+    const harness = harnessOf(read)
+    const conversation = harness?.session
 
-    if (!conversation || read(HARNESS_HEADER) !== row.harness) return
+    if (!conversation || harness?.name !== row.harness) return
 
     yield* sessionStore.noteConversation(row.id, conversation, processOf(read))
   })
@@ -118,7 +150,7 @@ const Callers = Data.taggedEnum<CallerIdentity>()
 
 export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
   Effect.gen(function* () {
-    const id = read(SESSION_HEADER)
+    const id = sessionOf(read)?.id
     const row = id ? yield* sessionStore.sessionIdentity(id) : undefined
 
     if (!row) return Identity.NoSession({ id })
@@ -133,7 +165,7 @@ export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
   })
 
 export const noteOpen = (sessionStore: SessionStore.Interface, read: Read, sessionId: string) =>
-  read(SESSION_HEADER) === sessionId ? Effect.asVoid(identify(sessionStore, read)) : Effect.void
+  sessionOf(read)?.id === sessionId ? Effect.asVoid(identify(sessionStore, read)) : Effect.void
 
 const generationMismatch = (read: Read, version: string) => {
   const generation = read(GENERATION_HEADER)
@@ -158,7 +190,7 @@ export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, 
   Effect.gen(function* () {
     yield* noteIntegration(sessionStore, read)
 
-    if (read(CALLER_HEADER) === "remote") return generationMismatch(read, version)
+    if (read(VIA_HEADER) !== undefined) return generationMismatch(read, version)
 
     const sent = read(PROTOCOL_HEADER)
 
@@ -170,7 +202,7 @@ export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, 
         sent === undefined ? undefined : Number(sent),
         PROTOCOL,
         version,
-        read(PLUGIN_VERSION_HEADER),
+        integrationOf(read)?.version,
       ),
     }
   })
@@ -189,76 +221,67 @@ export const resolveCaller = (
 ) =>
   Effect.gen(function* () {
     const read = reader(headers)
-    const kind = Headers.get(headers, CALLER_HEADER)
-    const sessionId = Headers.get(headers, SESSION_HEADER)
     const bad = (message: string) => new InvalidCaller({ method, message })
     const invalid = notUtf8(headers)
 
     if (invalid !== undefined) return yield* bad(`${method}: the ${invalid} header is not UTF-8`)
+    const unparsed = malformed(read)
 
-    if (Option.isNone(kind))
-      return yield* bad(`${method} needs an ${CALLER_HEADER} header (cli or session); it does not default to cli`)
+    if (unparsed !== undefined) return yield* bad(`${method}: the ${unparsed} header does not parse`)
+    const kind = read(CALLER_HEADER)
+    const session = sessionOf(read)
 
-    if (kind.value === "remote") {
-      const remote = read(REMOTE_HEADER)
+    if (kind === undefined)
+      return yield* bad(`${method} needs a ${CALLER_HEADER} header (user or session); it does not default to user`)
+
+    if (kind !== "user" && kind !== "session" && !(kind === "cli" && STABLE_CALLS.has(method)))
+      return yield* bad(`${method} has caller ${kind}; expected user or session`)
+
+    if (kind === "session" && session === undefined)
+      return yield* bad(`${method} claims session without a ${SESSION_HEADER}`)
+
+    if (kind !== "session" && session !== undefined) return yield* bad(`${method} claims ${kind} and a session id`)
+    const via = read(VIA_HEADER)
+
+    if (via !== undefined) {
+      const remote = viaOrigin(via)
 
       if (remote === undefined || !ID.test(remote))
-        return yield* bad(`${method} claims remote without a valid ${REMOTE_HEADER}`)
-
-      if (Option.isSome(sessionId)) return yield* bad(`${method} claims remote and a session id`)
+        return yield* bad(`${method} came through ${VIA_HEADER} without a valid machine id`)
 
       if (method !== "remote.hello" && !(yield* remoteStore.remoteKnown(remote)))
         return yield* bad(`remote ${remote} has not said remote.hello; call it first`)
-      const by = read(REMOTE_BY_HEADER)
-
-      if (
-        (by === undefined && FORWARDED_CALLS.has(method)) ||
-        (by !== undefined && by !== REMOTE_BY_USER && !SessionPrefix.test(by))
-      )
-        return yield* bad(`${method} is forwarded for the user or for a session; ${REMOTE_BY_HEADER} says neither`)
-      const project = read(REMOTE_PROJECT_HEADER)
+      const project = read(PROJECT_HEADER)
 
       return Callers.Remote({
         remoteId: remote,
-        ...(project !== undefined && { projectId: project }),
-        ...(by !== undefined && by !== REMOTE_BY_USER && { session: by }),
+        ...(project !== undefined && project !== "" && { projectId: project }),
+        ...(session !== undefined && { session: session.id }),
       })
     }
 
-    if (kind.value === "cli") {
-      if (Option.isSome(sessionId)) return yield* bad(`${method} claims cli and a session id`)
+    if (session === undefined) return Callers.Cli(userProject(read))
+    const who = yield* identify(sessionStore, read)
 
-      return Callers.Cli(userProject(read))
-    }
+    if (Predicate.isTagged(who, "NoSession"))
+      return yield* new SessionNotFound({ sessionId: session.id, message: `no session ${session.id}` })
 
-    if (kind.value === "session") {
-      if (Option.isNone(sessionId) || sessionId.value.trim() === "")
-        return yield* bad(`${method} claims session without a session id`)
+    if (Predicate.isTagged(who, "NoProject"))
+      return yield* bad(`${method} claims session ${who.row.id} without ${PROJECT_HEADER} (VIBEST_PROJECT_ID)`)
 
-      const who = yield* identify(sessionStore, read)
+    if (Predicate.isTagged(who, "WrongProject"))
+      return yield* bad(
+        `${method} claims project ${who.project}; session ${who.row.id} is in project ${who.row.projectId}`,
+      )
 
-      if (Predicate.isTagged(who, "NoSession"))
-        return yield* new SessionNotFound({ sessionId: sessionId.value, message: `no session ${sessionId.value}` })
-
-      if (Predicate.isTagged(who, "NoProject"))
-        return yield* bad(`${method} claims session ${who.row.id} without ${PROJECT_HEADER} (VIBEST_PROJECT_ID)`)
-
-      if (Predicate.isTagged(who, "WrongProject"))
-        return yield* bad(
-          `${method} claims project ${who.project}; session ${who.row.id} is in project ${who.row.projectId}`,
-        )
-
-      return Callers.Session({
-        sessionId: who.row.id,
-        projectId: who.row.projectId,
-      })
-    }
-
-    return yield* bad(`${method} has caller ${kind.value}; expected cli or session`)
+    return Callers.Session({
+      sessionId: who.row.id,
+      projectId: who.row.projectId,
+    })
   })
 
 export const integrationOf = (read: Read) => {
-  const version = read(PLUGIN_VERSION_HEADER)
+  const version = integrationVersion(read(USER_AGENT_HEADER))
 
   if (!version) return undefined
   const protocol = Number(read(PROTOCOL_HEADER) ?? "0")
@@ -268,7 +291,7 @@ export const integrationOf = (read: Read) => {
 
 const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const sessionId = read(SESSION_HEADER)
+    const sessionId = sessionOf(read)?.id
     const integration = integrationOf(read)
 
     if (!sessionId || !integration) return
@@ -285,7 +308,7 @@ export const RemoteCallsLive = Layer.effect(
       Effect.gen(function* () {
         const read = reader((yield* HttpServerRequest.HttpServerRequest).headers)
 
-        if (read(CALLER_HEADER) !== "remote") return yield* effect
+        if (read(VIA_HEADER) === undefined) return yield* effect
 
         const rejected = generationMismatch(read, version)
 
@@ -358,7 +381,7 @@ export const userRefused = (method: string) => `only the user runs ${method}`
 
 export const askedHere = (method: string, things: string) =>
   Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-    reader(request.headers)(CALLER_HEADER) === "remote"
+    reader(request.headers)(VIA_HEADER) !== undefined
       ? Effect.fail(new Forbidden({ method, message: `a remote asks for this machine's ${things} only` }))
       : Effect.void,
   )

@@ -7,8 +7,9 @@ import { SessionStore } from "@vibest/core/session/store"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import type { CallerIdentity } from "@vibest/protocol/middleware"
-import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { peerHeaders } from "@vibest/protocol/protocol"
 import { SessionInfo } from "@vibest/protocol/schemas"
+import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import { HandoffRefused, SessionNotFound } from "@vibest/schema/session"
@@ -104,8 +105,14 @@ export const target = (url: string, header: string | undefined) => {
     : { machine, others, url: `${segments.join("/")}${params.length === 0 ? "" : `?${params.join("&")}`}` }
 }
 
-const PASSED = (name: string) =>
-  !name.startsWith("vibest-") && name !== "host" && name !== "content-length" && name !== "connection"
+const DROPPED = new Set([
+  ...HEADERS.filter((header) => !header.forwarded).map((header) => header.name),
+  "host",
+  "content-length",
+  "connection",
+])
+
+const PASSED = (name: string) => !DROPPED.has(name)
 
 type CallerOf = (
   sessionStore: SessionStore.Interface,
@@ -222,7 +229,7 @@ const make = (callerOf: CallerOf) =>
           const method = endpoint.identifier
           const read = reader(request.headers)
 
-          if (read(CALLER_HEADER) === "remote")
+          if (read(VIA_HEADER) !== undefined)
             return yield* new Forbidden({
               method,
               message: `${method} from another machine is not sent on to ${at.machine}`,
@@ -261,8 +268,7 @@ const make = (callerOf: CallerOf) =>
 
           const headers = {
             ...Object.fromEntries(Object.entries(request.headers).filter(([name]) => PASSED(name))),
-            ...(session === undefined && project !== undefined && { [PROJECT_HEADER]: project }),
-            ...remoteHeaders(self.id, project ?? "", session?.sessionId ?? REMOTE_BY_USER),
+            ...peerHeaders(self.id, { projectId: project, sessionId: session?.sessionId }),
           }
 
           const outgoing = HttpClientRequest.make(endpoint.method)(`${PIPE_BASE}${at.url}`).pipe(

@@ -148,11 +148,11 @@ export const harnessHeaderValue = (harness: string, session?: string) =>
 export const userAgentOf = (harness: string | undefined, pluginVersion: string | undefined) =>
   harness !== undefined && pluginVersion !== undefined ? `vibest-${harness}/${pluginVersion}` : undefined
 
-export const productVersion = (userAgent: string | undefined, product: string) => {
+export const integrationVersion = (userAgent: string | undefined) => {
   for (const word of (userAgent ?? "").split(/\s+/)) {
-    const at = word.indexOf("/")
+    const found = /^vibest-[a-z0-9]+\/(\S+)$/.exec(word)
 
-    if (at > 0 && word.slice(0, at) === product) return word.slice(at + 1)
+    if (found !== null) return found[1]
   }
 
   return undefined

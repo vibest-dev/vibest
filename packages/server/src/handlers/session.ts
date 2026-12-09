@@ -15,9 +15,9 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller } from "@vibest/protocol/errors"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
-import { PROJECT_HEADER } from "@vibest/protocol/protocol"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
 import type { AgentFrom, AgentSender } from "@vibest/schema/event"
+import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { parseAddress, SessionPrefix } from "@vibest/schema/id"
 import {
   MachineFailed,

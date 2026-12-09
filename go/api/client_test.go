@@ -117,7 +117,7 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 		io.WriteString(conn, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}")
 	})
 	caller := SessionHeaders("ses_1", new("prj_1"))
-	caller.Cwd = new("/tmp/a b")
+	caller.Directory = new("/tmp/a b")
 	client := UnixWithHeaders(path, caller)
 	var out any
 	ignore(func() error { _, err := client.Ping(); return err })
@@ -181,7 +181,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		}
 	})
 	caller := SessionHeaders("ses_123", new("prj_456"))
-	caller.Cwd = new("/tmp/my repo/中文")
+	caller.Directory = new("/tmp/my repo/中文")
 	client := UnixWithHeaders(path, caller)
 
 	ping, err := client.Ping()
@@ -207,11 +207,11 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		t.Fatalf("captured %d", len(captured))
 	}
 	want := map[string]string{
-		HeaderProtocol:  sock.Protocol,
-		HeaderCaller:    "session",
-		HeaderSessionId: "ses_123",
-		HeaderProjectId: "prj_456",
-		HeaderCwd:       "/tmp/my repo/中文",
+		sock.HeaderProtocol:  sock.Protocol,
+		sock.HeaderCaller:    "session",
+		sock.HeaderSessionId: "ses_123",
+		sock.HeaderProjectId: "prj_456",
+		sock.HeaderDirectory: "/tmp/my repo/中文",
 	}
 	for _, request := range captured {
 		for name, value := range want {
@@ -278,7 +278,7 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 		io.WriteString(conn, chunk("event: "+EffectStreamFailureEvent+"\ndata: {\"_tag\":\"WatchLagged\",\"message\":\"consumer fell behind\"}\n\n"))
 		io.WriteString(conn, "0\r\n\r\n")
 	})
-	stream, err := UnixWithHeaders(path, CLIHeaders(new("prj_1"))).GetSSE(EndpointEventSubscribe.Path)
+	stream, err := UnixWithHeaders(path, UserHeaders(new("prj_1"))).GetSSE(EndpointEventSubscribe.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -90,33 +90,53 @@ func isASCIIAlnum(b byte) bool {
 }
 
 type VibestHeaders struct {
-	Caller    string
-	SessionID string
-	ProjectID string
-	Harness   string
-	Runtime   string
-	Process   string
-	Cwd       string
-	Machine   string
+	Caller         string
+	SessionID      string
+	Process        string
+	ProjectID      string
+	Harness        string
+	HarnessSession string
+	App            string
+	AppSession     string
+	Directory      string
+	Machine        string
+	UserAgent      string
 }
 
 func (v VibestHeaders) ToHeaders() Headers {
-	headers := Headers{{"vibest-protocol", Protocol}}
+	headers := Headers{{HeaderProtocol, Protocol}}
 	for _, pair := range [][2]string{
-		{"vibest-caller", v.Caller},
-		{"vibest-session-id", v.SessionID},
-		{"vibest-project-id", v.ProjectID},
-		{"vibest-harness", v.Harness},
-		{"vibest-runtime", v.Runtime},
-		{"vibest-process", v.Process},
-		{"vibest-cwd", v.Cwd},
-		{"vibest-machine", v.Machine},
+		{HeaderCaller, v.Caller},
+		{HeaderSessionId, SessionValue(v.SessionID, v.Process)},
+		{HeaderProjectId, v.ProjectID},
+		{HeaderHarness, ItemValue(v.Harness, v.HarnessSession)},
+		{HeaderApp, ItemValue(v.App, v.AppSession)},
+		{HeaderDirectory, v.Directory},
+		{HeaderMachine, v.Machine},
+		{HeaderUserAgent, v.UserAgent},
 	} {
 		if pair[1] != "" {
 			headers = append(headers, Header{pair[0], pair[1]})
 		}
 	}
 	return headers
+}
+
+func SessionValue(sessionID, process string) string {
+	if sessionID == "" {
+		return ""
+	}
+	if n, err := strconv.ParseUint(process, 10, 63); err == nil && strings.Trim(process, "0123456789") == "" {
+		return sessionID + ";process=" + strconv.FormatUint(n, 10)
+	}
+	return sessionID
+}
+
+func ItemValue(token, session string) string {
+	if token == "" || session == "" {
+		return token
+	}
+	return token + ";session=\"" + strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(session) + "\""
 }
 
 func ProtocolNumber() uint32 {

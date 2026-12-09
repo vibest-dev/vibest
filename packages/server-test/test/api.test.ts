@@ -468,14 +468,19 @@ describe("vibest.sock", () => {
       const bare = yield* client
       yield* withHeaders(
         bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }),
-        sessionHeaders({ sessionId: id, pluginVersion: "1.2.3" }),
+        sessionHeaders({ sessionId: id, harness: "pi", pluginVersion: "1.2.3" }),
       )
       assert.deepStrictEqual(
         (yield* sessionStore.getSession(id))?.process?.integration,
         { version: "1.2.3", protocol: PROTOCOL },
         "an integration's version is recorded even when its protocol is refused",
       )
-      const old = { ...sessionHeaders({ sessionId: id, pluginVersion: "1.0.0" }), "vibest-protocol": "1" }
+
+      const old = {
+        ...sessionHeaders({ sessionId: id, harness: "pi", pluginVersion: "1.0.0" }),
+        "vibest-protocol": "1",
+      }
+
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(

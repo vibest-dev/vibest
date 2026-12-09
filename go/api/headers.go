@@ -7,31 +7,28 @@ import (
 )
 
 type CallerHeaders struct {
-	Protocol         uint32
-	Caller           *string
-	SessionID        *string
-	ProjectID        *string
-	Harness          *string
-	HarnessSessionID *string
-	Cwd              *string
-	Runtime          *string
-	PluginVersion    *string
-	Process          *string
-	Remote           *string
-	RemoteProject    *string
-	RemoteBy         *string
-	Token            *string
-	OlderRepository  *string
-	Machine          *string
+	Protocol        uint32
+	Caller          *string
+	SessionID       *string
+	Process         *string
+	ProjectID       *string
+	Harness         *string
+	HarnessSession  *string
+	App             *string
+	AppSession      *string
+	Directory       *string
+	Machine         *string
+	UserAgent       *string
+	OlderRepository *string
 }
 
 func ProtocolOnly() CallerHeaders {
 	return CallerHeaders{Protocol: sock.ProtocolNumber()}
 }
 
-func CLIHeaders(projectID *string) CallerHeaders {
+func UserHeaders(projectID *string) CallerHeaders {
 	headers := ProtocolOnly()
-	headers.Caller = new("cli")
+	headers.Caller = new("user")
 	headers.ProjectID = projectID
 	return headers
 }
@@ -44,27 +41,46 @@ func SessionHeaders(sessionID string, projectID *string) CallerHeaders {
 	return headers
 }
 
+func StopHeaders(repository string) CallerHeaders {
+	headers := ProtocolOnly()
+	headers.Caller = new("cli")
+	headers.OlderRepository = &repository
+	return headers
+}
+
+func value(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func item(token, session *string) *string {
+	if token == nil {
+		return nil
+	}
+	return new(sock.ItemValue(*token, value(session)))
+}
+
 func (h CallerHeaders) HeaderList() (sock.Headers, error) {
+	var session *string
+	if h.SessionID != nil {
+		session = new(sock.SessionValue(*h.SessionID, value(h.Process)))
+	}
 	entries := []struct {
 		name  string
 		value *string
 	}{
-		{HeaderProtocol, new(strconv.FormatUint(uint64(h.Protocol), 10))},
-		{HeaderCaller, h.Caller},
-		{HeaderSessionId, h.SessionID},
-		{HeaderProjectId, h.ProjectID},
-		{HeaderHarness, h.Harness},
-		{HeaderHarnessSessionId, h.HarnessSessionID},
-		{HeaderCwd, h.Cwd},
-		{HeaderRuntime, h.Runtime},
-		{HeaderPluginVersion, h.PluginVersion},
-		{HeaderProcess, h.Process},
-		{HeaderRemote, h.Remote},
-		{HeaderRemoteProject, h.RemoteProject},
-		{HeaderRemoteBy, h.RemoteBy},
-		{HeaderToken, h.Token},
+		{sock.HeaderProtocol, new(strconv.FormatUint(uint64(h.Protocol), 10))},
+		{sock.HeaderCaller, h.Caller},
+		{sock.HeaderSessionId, session},
+		{sock.HeaderProjectId, h.ProjectID},
+		{sock.HeaderHarness, item(h.Harness, h.HarnessSession)},
+		{sock.HeaderApp, item(h.App, h.AppSession)},
+		{sock.HeaderDirectory, h.Directory},
+		{sock.HeaderMachine, h.Machine},
+		{sock.HeaderUserAgent, h.UserAgent},
 		{"vibest-repository", h.OlderRepository},
-		{HeaderMachine, h.Machine},
 	}
 	var headers sock.Headers
 	for _, entry := range entries {

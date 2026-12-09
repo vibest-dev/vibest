@@ -4,9 +4,9 @@ import { normalized } from "../shared.mjs"
 
 const RULES = ".agents/rules/identity-context.md"
 const SCOPE = /\/(packages\/[^/]+\/(src|fakes)|apps\/[^/]+\/src|e2e\/src|tools\/[^/]+\/src)\//
-const EXEMPT = /\/packages\/protocol\/src\/headers\.ts$|\/test\/|\.test\.[a-z]+$/
-const NAME = /^(vibest-[a-z]+(-[a-z]+)*|x-[a-z0-9]+(-[a-z0-9]+)*)$/
-const LINE = /(^|["'\s])(vibest|x)-[a-z0-9]+(-[a-z0-9]+)*: /
+const EXEMPT = /\/packages\/schema\/src\/headers\.ts$|\/test\/|\.test\.[a-z]+$/
+const NAME = /^vibest-[a-z]+(-[a-z]+)*$/
+const LINE = /(^|["'\s])vibest-[a-z]+(-[a-z]+)*: /
 const HEADER_METHODS = new Set(["get", "set", "has", "append", "delete", "remove", "getHeader", "setHeader"])
 
 const keyName = (key) => (key.type === "Identifier" ? undefined : Predicate.isString(key.value) ? key.value : undefined)
@@ -16,9 +16,9 @@ export const headerName = {
     const file = normalized(context)
 
     if (!SCOPE.test(file) || EXEMPT.test(file)) return {}
-    const message = `A request header is declared once in packages/protocol/src/headers.ts and used through its constant (${RULES}).`
+    const message = `A request header is declared once in packages/schema/src/headers.ts and used through its constant (${RULES}).`
 
-    const named = (value) => Predicate.isString(value) && NAME.test(value) && value.startsWith("vibest-")
+    const named = (value) => Predicate.isString(value) && NAME.test(value)
 
     return {
       Property(node) {
@@ -39,8 +39,7 @@ export const headerName = {
           !callee.computed &&
           HEADER_METHODS.has(callee.property.name) &&
           first?.type === "Literal" &&
-          Predicate.isString(first.value) &&
-          NAME.test(first.value)
+          named(first.value)
         )
           context.report({ node: first, message })
       },

@@ -2,16 +2,15 @@ import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
 import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
-
 import {
   HEADERS,
   harnessHeaderValue,
   parseItem,
-  productVersion,
+  integrationVersion,
   RETIRED_HEADERS,
   sessionHeaderValue,
   viaOrigin,
-} from "../src/headers.ts"
+} from "@vibest/schema/headers"
 
 type Fixtures = {
   readonly session: ReadonlyArray<{ readonly sessionId: string; readonly process?: string; readonly wire: string }>
@@ -73,8 +72,8 @@ describe("request headers", () => {
   })
 
   it("reads the integration version from user-agent and the origin machine from via", () => {
-    assert.strictEqual(productVersion("vibest-claude/0.0.2 vibest/0.4.0", "vibest-claude"), "0.0.2")
-    assert.isUndefined(productVersion("vibest/0.4.0", "vibest-claude"))
+    assert.strictEqual(integrationVersion("vibest-claude/0.0.2 vibest/0.4.0"), "0.0.2")
+    assert.isUndefined(integrationVersion("vibest/0.4.0"))
     assert.strictEqual(viaOrigin("1.1 mac_mini, 1.1 studio"), "mac_mini")
     assert.isUndefined(viaOrigin("1.1"))
   })
