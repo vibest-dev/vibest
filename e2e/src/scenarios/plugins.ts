@@ -454,7 +454,6 @@ export default Plugin.define({
           "-H",
           `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          "-H",
           `${SESSION_HEADER}: ${entry.sessionId}`,
           "-H",
           `${PROJECT_HEADER}: ${entry.projectId}`,
