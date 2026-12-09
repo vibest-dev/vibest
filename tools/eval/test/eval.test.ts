@@ -15,15 +15,7 @@ import {
 } from "../src/remote-project.ts"
 import { renderHtmlReport, renderMarkdownReport } from "../src/report.ts"
 import { ALL_STORIES, computeExpectedReconciliation, FORBIDDEN_HINT_PATTERNS } from "../src/stories.ts"
-import {
-  membersFrom,
-  parseSessionRows,
-  reReviewAttempts,
-  storyPassed,
-  parseAutomationPage,
-  parseSessionPage,
-  worldSettled,
-} from "../src/team.ts"
+import { reReviewAttempts, storyPassed, parseAutomationPage, parseSessionPage, worldSettled } from "../src/team.ts"
 import type { SuiteReport } from "../src/types.ts"
 
 describe("@vibest/eval zero-hint real user stories", () => {
@@ -208,33 +200,21 @@ describe("@vibest/eval zero-hint real user stories", () => {
   })
 
   it("waits for every session in the world, not the entry agent going idle", () => {
-    const entry = {
-      id: "entry",
-      status: "idle",
-      executionState: "none",
-      parentId: null,
-      agent: "general",
-    }
+    const entry = { id: "entry", status: "idle", executionState: "none" }
 
     assert.strictEqual(worldSettled([entry], "entry"), false)
 
     const idleDone = { id: "entry", status: "idle", executionState: "completed" }
-    const rows = parseSessionRows("entry||general|completed\nchild|entry|general|not_started\n")
-    const members = membersFrom([idleDone, { id: "child", status: "idle", executionState: "open" }], rows)
-    assert.strictEqual(worldSettled(members, "entry"), false)
-    assert.strictEqual(members.find((member) => member.id === "child")?.parentId, "entry")
+    const openChild = { id: "child", status: "idle", executionState: "open" }
 
-    const finished = membersFrom([idleDone, { id: "child", status: "idle", executionState: "completed" }], rows)
+    assert.strictEqual(worldSettled([idleDone, openChild], "entry"), false)
+
+    const finished = [idleDone, { id: "child", status: "idle", executionState: "completed" }]
+
     assert.strictEqual(worldSettled(finished, "entry"), true)
     assert.strictEqual(reReviewAttempts([{ id: "rev", messages: 3 }], new Set(["rev", "entry"])), 2)
 
-    const refused = {
-      id: "child",
-      status: "idle",
-      executionState: "not_started",
-      parentId: "entry",
-      agent: "general",
-    }
+    const refused = { id: "child", status: "idle", executionState: "not_started" }
 
     assert.strictEqual(worldSettled([{ ...entry, executionState: "completed" }, refused], "entry"), true)
   })

@@ -39,23 +39,13 @@ import {
   Fiber,
   Layer,
   Match,
-  Option,
   Predicate,
   PubSub,
   Scope,
   Stream,
 } from "effect"
 
-import {
-  EXIT_WAIT,
-  exitReason,
-  type Link,
-  Line,
-  type LineError,
-  MachineDown,
-  machineTransportNode,
-  unrejected,
-} from "./line.ts"
+import { EXIT_WAIT, type Link, Line, type LineError, MachineDown, machineTransportNode, unrejected } from "./line.ts"
 import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
@@ -350,29 +340,15 @@ const make = Effect.gen(function* () {
       ).pipe(
         Stream.runForEach((item) => receive(row, link, item)),
         Effect.matchCauseEffect({
-          onSuccess: () => Effect.succeed(`${row.name} closed the connection`),
-          onFailure: (cause) =>
-            Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed(`${row.name} stopped answering`),
+          onSuccess: () => Effect.void,
+          onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
+        Effect.andThen(Effect.sleep(EXIT_WAIT)),
       )
 
-      const reason = yield* link.exited.pipe(
-        Effect.map((exit) => exitReason(row.name, exit)),
-        Effect.raceFirst(
-          outbox.pipe(
-            Effect.flatMap((fallback) =>
-              link.exited.pipe(
-                Effect.timeoutOption(EXIT_WAIT),
-                Effect.map((exit) =>
-                  Option.match(exit, { onNone: () => fallback, onSome: (e) => exitReason(row.name, e) }),
-                ),
-              ),
-            ),
-          ),
-        ),
-      )
+      yield* link.exited.pipe(Effect.raceFirst(outbox))
 
-      return yield* new MachineDown({ message: reason, held: true })
+      return yield* new MachineDown({ message: `${row.name} dropped the line`, held: true })
     }).pipe(Effect.scoped)
 
   const supervise = (name: string, first: First | undefined) =>
