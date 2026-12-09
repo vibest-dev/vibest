@@ -195,7 +195,7 @@ describe("vibest run links and vibest api session.link/unlink", () => {
         ])
 
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(JSON.parse(r.stdout), { sessionId: runId, harness: "pi", decidedBy: {}, trace: [] })
+        assert.deepStrictEqual(JSON.parse(r.stdout), { sessionId: runId })
         assert.deepInclude(d.runs[0], {
           harness: "pi",
           prompt: "do work",
