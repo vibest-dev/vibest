@@ -45,9 +45,16 @@ the ordinary RPC protocol (`packages/client/src/pipe.ts`: a socket over the chil
 
 Every request on the pipe carries `vibest-caller: remote`, `vibest-remote: <A's identity id>` and, when it acts for a
 project, `vibest-remote-project: <A's project id>`. B refuses every remote request except `Ping` and `Remote.Hello` until
-that id has a `remote` row, and refuses every method not in `REMOTE_CALLS` (`packages/protocol/src/access.ts`). A forwarded
-call (`FORWARDED_CALLS`: the session and project calls a remote may make) also carries `vibest-remote-by`, which is
-`user` or the id of the session on A that made the call, and B refuses it without that header. A session `X` reaches
+that id has a `remote` row. Every endpoint is forwarded, with no allow or deny list: the line runs over ssh, so a
+linked machine is already trusted, and what matters is who calls. Two kinds are not, each a property of the endpoint
+(`here` in `described`, read as `HERE` in `packages/protocol/src/access.ts`): `process`, the calls about the vibestd
+process itself (`server.ping`, `server.stop`), and `link`, the machine link itself (`machine.add`, `machine.connect`,
+`machine.remove`, `remote.*`). A refuses to forward those, B refuses a remote caller on them except the `remote.*` calls
+and `Ping` the line makes, and a request that arrived forwarded is never forwarded again. A forwarded call carries
+`vibest-remote-by`, `user` or the id of the session on A that made the call (a call naming neither is the user's, as
+the line's own calls are), and B applies to it exactly the rules of a local call: an endpoint only the user calls
+admits a forwarded user and refuses a forwarded session; an endpoint only a session calls refuses a forwarded user, and
+a forwarded session too, since that session runs on A, not on B. A session `X` reaches
 on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
 sends them is signed with `X`; `user` reaches every session A's project started there. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.
