@@ -6,6 +6,7 @@
   "futureFlags": {
     "experimentalGoWorkspaces": true
   },
+  "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
