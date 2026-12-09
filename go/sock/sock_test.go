@@ -45,6 +45,20 @@ func TestStructuredValuesMatchTheSharedFixtures(t *testing.T) {
 	}
 }
 
+func TestItemValueLeavesOutWhatCannotBeWritten(t *testing.T) {
+	for _, c := range []struct{ token, session, want string }{
+		{"claude", "a\nb", "claude"},
+		{"claude", "中文", "claude"},
+		{"claude", "a\x7fb", "claude"},
+		{"not a token", "s", ""},
+		{"", "s", ""},
+	} {
+		if got := ItemValue(c.token, c.session); got != c.want {
+			t.Errorf("ItemValue(%q, %q) = %q, want %q", c.token, c.session, got, c.want)
+		}
+	}
+}
+
 func TestAppendServerLog(t *testing.T) {
 	dir := t.TempDir()
 	AppendServerLog(dir, "first line")

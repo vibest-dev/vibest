@@ -36,6 +36,18 @@ func TestUserCallerNamesTheHarnessAndAppItRunsIn(t *testing.T) {
 	}
 }
 
+func TestUserCallerWithAnUnwritableDetectedIdStillCalls(t *testing.T) {
+	ctx := CallerContext{Detected: harnessdetect.Detect(map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "a\x01b", "CONDUCTOR_SESSION_ID": "中文"})}
+	for _, headers := range []sock.Headers{ctx.headers(), mustHeaderList(t, ctx)} {
+		if got := headerOf(headers, sock.HeaderHarness); got != "claude" {
+			t.Errorf("harness: %q", got)
+		}
+		if got := headerOf(headers, sock.HeaderApp); got != "conductor" {
+			t.Errorf("app: %q", got)
+		}
+	}
+}
+
 func mustHeaderList(t *testing.T, c CallerContext) sock.Headers {
 	headers, err := c.apiHeaders().HeaderList()
 	if err != nil {

@@ -131,10 +131,24 @@ func SessionValue(sessionID, process string) string {
 }
 
 func ItemValue(token, session string) string {
-	if token == "" || session == "" {
+	if !isToken(token) {
+		return ""
+	}
+	if session == "" || strings.IndexFunc(session, func(r rune) bool { return r < 0x20 || r > 0x7e }) >= 0 {
 		return token
 	}
 	return token + ";session=\"" + strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(session) + "\""
+}
+
+func isToken(value string) bool {
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		letter := b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+		if i == 0 && !letter && b != '*' || i > 0 && !letter && !(b >= '0' && b <= '9') && !strings.ContainsRune("!#$%&'*+-.^_`|~:/", rune(b)) {
+			return false
+		}
+	}
+	return value != ""
 }
 
 func ProtocolNumber() uint32 {
