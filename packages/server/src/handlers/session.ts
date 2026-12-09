@@ -269,16 +269,23 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const remoteByMachine = new Map<string, Array<RemoteEdge>>()
 
+        const onMachine = (machine: string, edge: RemoteEdge) =>
+          remoteByMachine.set(machine, [...(remoteByMachine.get(machine) ?? []), edge])
+
         for (const [from, to] of pairs) {
-          if (from.local) {
-            localEdges.push(to.local ? { from: from.id, to: to.id } : { from: from.id, to: to.id, remote: to.remoteId })
+          const sameMachine = from.local ? to.local : !to.local && to.machine === from.machine
+
+          if (sameMachine) {
+            if (from.local) localEdges.push({ from: from.id, to: to.id })
+            else onMachine(from.machine, { from: from.id, to: to.id })
             continue
           }
 
-          const list = remoteByMachine.get(from.machine) ?? []
-          const sameRemote = !to.local && to.machine === from.machine
-          list.push(sameRemote ? { from: from.id, to: to.id } : { from: from.id, to: to.id, remote: to.remoteId })
-          remoteByMachine.set(from.machine, list)
+          if (from.local) localEdges.push({ from: from.id, to: to.id, remote: to.remoteId })
+          else onMachine(from.machine, { from: from.id, to: to.id, remote: to.remoteId })
+
+          if (to.local) localEdges.push({ from: from.id, to: to.id })
+          else onMachine(to.machine, { from: from.id, to: to.id, incoming: true })
         }
 
         if (localEdges.length > 0)

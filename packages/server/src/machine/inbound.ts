@@ -96,7 +96,7 @@ const make = Effect.gen(function* () {
   const resolveEdges = (edges: ReadonlyArray<RemoteEdge>) =>
     Effect.forEach(edges, (edge) =>
       Effect.gen(function* () {
-        const from = yield* resolveLiveLocal(edge.from)
+        const from = edge.incoming === true ? edge.from : yield* resolveLiveLocal(edge.from)
         const to = edge.remote === undefined ? yield* resolveLiveLocal(edge.to) : edge.to
 
         return { from, to, ...(edge.remote !== undefined && { remote: edge.remote }) }

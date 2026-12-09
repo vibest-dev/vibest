@@ -222,7 +222,7 @@ B handles one sync per session id at a time (`server/src/machine/inbound.ts`):
 `remote.sessionReconcile { sessions }` names every session A has on B that is not archived; B archives each replica
 from A whose id is not on the list: a session archived on A while B was away.
 
-Every notice of a remote session with a `reportTo` goes to B's `outbox` as a `notice`, and every `vibest send` it makes to a linked remote session goes as a `send`; an execution end queues nothing. The item is written as `remote.outbox.queued` in the transaction that writes the row. A forward writes no local inbox row: the outbox item is the receipt, and it is not an inbox delivery. With no `remote` row nothing is queued. `Remote.Outbox` streams
+Every notice of a remote session with a `reportTo` goes to B's `outbox` as a `notice`, and every `vibest send` it makes to a linked remote session goes as a `send`; an execution end queues nothing. The item is written as `remote.outbox.queued` in the transaction that writes the row. With no `remote` row for the recipient's machine nothing is queued: a session on B reaches only the machines that dialed B, never a third machine through A (herdr-core has no relay either: a peer reaches only the work it started, `remote.rs` 833-834). `Remote.Outbox` streams
 the remote's rows in `seq` order, then each new one after its commit; an item over 1 MiB is sent cut with `cut: true`.
 `Remote.Ack { ids }` appends `remote.outbox.acked`, which sets their `acked_at`; an acknowledged row stays, so a retry of the
 same request id finds it and queues nothing. Archiving a remote session (`session.archived`) deletes its unacknowledged
@@ -345,11 +345,16 @@ a machine being dialed waits up to 30 s, and to one in another state that is not
 its sessions at the next connect.
 
 After `Remote.Hello`, A opens `Remote.Outbox`. For each item it runs one transaction (`Db.receiveRemoteItem`): the
-recipient's project (none: logged and acknowledged); an inbox row whose `transfer_id` is the outbox id, or an outbox
-row already carrying that id (found: only acknowledged); otherwise a `session.inbox.enqueued` with `transferId` set to that
+recipient (none: logged and acknowledged); the grant, as herdr-core's `from_machine` (`remote.rs` 833-860): the
+recipient has an edge to that machine (`session_edge` from it to that remote id, which `vibest run --machine`, `--from`,
+`--with` and `session link` write) or the sending session has an edge to it (`session link` records an edge between
+sessions on two machines on both: on the machine of its `from` as an edge to the other machine, on the machine of its
+`to` as an `incoming` edge from the sender's id; none: logged as having no link to that machine and acknowledged, and a
+`send` is answered with a held send to the sender saying it was not delivered, so adding a machine gives it no say over
+sessions that did not reach it); an inbox row whose
+`transfer_id` is the outbox id (found: only acknowledged); otherwise a `session.inbox.enqueued` with `transferId` set to that
 id, from the remote agent session with its machine (a `notice` is from `"vibest"`), routed to the recipient while it
-has not ended, else to the project's entry session, pending when that one is present, else dropped without being
-handed to an agent. A forward to another machine reuses the same id on the outbox and writes no local delivery. A `notice` has content
+has not ended, else to its nearest living creator on A, else dropped without being handed to an agent. A `notice` has content
 `<id8> (on <name>): <text>`; a `send` is a `send` row whose content is an `<vibest-agent-message>` carrying `<session-id><id8></session-id>` and `<machine><name></machine>` (a pointer to `vibest result <id>` follows the text when the item was cut). Then `Remote.Ack`. A pipe that drops
 between the commit and the ack sends the item again at the next connect, and `peer_item` finds it wherever the first
 copy was routed. The outbox stream failing (the 45 s silence of a held pipe, for one) counts as the connection going

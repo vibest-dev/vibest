@@ -66,9 +66,8 @@ arguments alone never do. A message that arrives while that execution is still o
 A row is delivered only when a handoff report names its id. A take, a claim, launch arguments, a start report, a working
 terminal, or another input on the same execution do not. What those leave behind stays `delivering`: not delivered again,
 and not a failure. Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
-failure, and the two are different. An inbound transfer id is one receipt. An earlier outbound row with the same id is a
-different leg, so a forward that still has to be sent is its own unacked outbox row; a repeat of that inbound id does not
-enqueue another. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
+failure, and the two are different. An inbound transfer id is one receipt: a repeat of that inbound id does not enqueue another, also when an
+outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
 earliest inbox row.
 
 ## S11. Claude entry session inbox

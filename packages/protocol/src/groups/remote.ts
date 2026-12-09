@@ -12,6 +12,7 @@ export const RemoteEdge = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
   remote: Schema.optional(Schema.String),
+  incoming: Schema.optional(Schema.Boolean),
 })
 
 export type RemoteEdge = typeof RemoteEdge.Type

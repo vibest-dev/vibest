@@ -17068,6 +17068,16 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "incoming": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -17178,6 +17188,16 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "incoming": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -17230,6 +17250,16 @@
                               "anyOf": [
                                 {
                                   "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "incoming": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
                                 },
                                 {
                                   "type": "null"
@@ -17340,6 +17370,16 @@
                             "anyOf": [
                               {
                                 "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "incoming": {
+                            "anyOf": [
+                              {
+                                "type": "boolean"
                               },
                               {
                                 "type": "null"

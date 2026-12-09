@@ -1,7 +1,6 @@
 import { withHeaders } from "@vibest/client/client"
 import { type PipeClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
-import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
@@ -112,7 +111,6 @@ type Entry = {
 
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
-  const remotePort = yield* RemotePort.Service
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
@@ -270,24 +268,10 @@ const make = Effect.gen(function* () {
       const sender = item.session
       const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender})` : ""}`
       const from = { machine: name, ...(item.from ?? { session: item.session }) }
-      const sep = item.recipient.indexOf(":")
-
-      if (sep > 0) {
-        const settled = yield* remotePort.relay({
-          id: item.id,
-          remote: item.recipient.slice(0, sep),
-          session: item.recipient.slice(sep + 1),
-          content,
-          from,
-        })
-
-        if (settled) yield* ack(link, item.id)
-
-        return
-      }
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.id,
+        remoteId: row.remoteId,
         recipient: item.recipient,
         kind: item.kind,
         sender,
@@ -298,6 +282,11 @@ const make = Effect.gen(function* () {
       if (outcome === "unknown")
         yield* Effect.logWarning(
           `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
+        )
+
+      if (outcome === "ungranted")
+        yield* Effect.logWarning(
+          `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
         )
       yield* ack(link, item.id)
     })
@@ -786,7 +775,6 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [
     RemoteStore.node,
-    RemotePort.node,
     machineTransportNode,
     Plugins.node,
     Runtimes.node,

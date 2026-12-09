@@ -27,6 +27,7 @@ import type { SessionInfo } from "@vibest/protocol/schemas"
 import type { AgentFrom } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { MachineEvent } from "@vibest/schema/machine-event"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
@@ -46,7 +47,6 @@ import {
   Result,
   Stream,
 } from "effect"
-import { Digest } from "effect/crypto"
 
 import { MachineRejected, unrejected } from "./line.ts"
 import { Machines } from "./machines.ts"
@@ -113,7 +113,6 @@ const make = Effect.gen(function* () {
   const sshHosts = yield* RepositoryUrl.Service
   const remotePort = yield* RemotePort.Service
   const bus = yield* Bus.Service
-  const digest = yield* Digest.Digest
   const scope = yield* Effect.scope
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
@@ -406,15 +405,6 @@ const make = Effect.gen(function* () {
       .transaction(tellSender(held.from, message).pipe(Effect.tap(() => remoteStore.ackOutbox(remoteId, [held.id]))))
       .pipe(Effect.orDie, Effect.flatMap(wake))
 
-  const noticeId = (id: string) =>
-    digest.digestHex(Digest.sha256, new TextEncoder().encode(`notice ${id}`)).pipe(
-      Effect.orDie,
-      Effect.map(
-        (hex) =>
-          `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${((Number.parseInt(hex[16]!, 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
-      ),
-    )
-
   const notDelivered = (recipient: string, machine: string, reason: string, content: string) =>
     `A message to ${recipient} on ${machine} was not delivered: ${reason}\n\n${content}`
 
@@ -575,52 +565,17 @@ const make = Effect.gen(function* () {
     ),
   )
 
-  const relayItem = Effect.fn("Remote.relayItem")(function* (item: RemotePort.Relayed) {
-    const machine = yield* remoteStore.machineWithRemote(item.remote)
+  yield* remotePort.bind({ push })
 
-    if (machine === undefined) {
-      yield* Effect.logWarning(`dropped a message for ${item.session} on unknown remote ${item.remote}`)
-
-      return true
-    }
-
-    const project = (yield* sessionStore.getSession(item.session))?.projectId ?? ""
-
-    const sent = yield* Effect.result(
-      send({ machine: machine.name, id: item.session }, project, REMOTE_BY_USER, {
-        content: item.content,
-        request: item.id,
-        from: item.from,
-      }),
-    )
-
-    if (Result.isSuccess(sent)) return true
-    const err = sent.failure
-
-    if (
-      Predicate.isTagged(err, "NoSuchSession") ||
-      Predicate.isTagged(err, "Forbidden") ||
-      Predicate.isTagged(err, "UnknownMachine") ||
-      (Predicate.isTagged(err, "MachineRejected") && !err.defect)
-    ) {
-      yield* Effect.logWarning(`${machine.name}: dropped a relayed message for ${item.session}: ${err.message}`)
-      yield* tellSender(
-        item.from,
-        notDelivered(item.session, machine.name, err.message, item.content),
-        yield* noticeId(item.id),
-      ).pipe(Effect.flatMap(wake))
-
-      return true
-    }
-
-    yield* Effect.logWarning(
-      `${machine.name}: a relayed message for ${item.session} is tried again later: ${err.message}`,
-    )
-
-    return false
-  })
-
-  yield* remotePort.bind({ push, relay: relayItem })
+  yield* Stream.fromSubscription(yield* bus.subscribe([MachineEvent.OutboxQueued])).pipe(
+    Stream.filter((event) => event.data.session === event.data.recipient),
+    Stream.runForEach((event) =>
+      remoteStore.machines.pipe(
+        Effect.flatMap((rows) => wake(rows.find((row) => row.remoteId === event.data.remoteId)?.name)),
+      ),
+    ),
+    Effect.forkScoped,
+  )
 
   const watching = yield* machines.watchStates
 
