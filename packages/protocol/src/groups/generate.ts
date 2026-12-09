@@ -6,7 +6,6 @@ import {
   ServiceUnavailableError,
   UnsupportedModelError,
 } from "@vibest/schema/provider"
-import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -16,7 +15,7 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 const endpoints = HttpApiGroup.make("server.generate").add(
   HttpApiEndpoint.post("experimental.generate.decisions", "/api/experimental/generate/decisions", {
     payload: Generate.DecisionRequest,
-    success: Schema.Struct({ data: Generate.DecisionResult }).annotate({ identifier: "GenerateDecisionsResponse" }),
+    success: Generate.DecisionResult,
     error: [
       Forbidden,
       InvalidRequestError,

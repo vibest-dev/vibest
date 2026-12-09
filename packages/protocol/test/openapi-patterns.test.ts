@@ -91,3 +91,93 @@ describe("openapi patterns", () => {
     }
   })
 })
+
+const PATH_PARAMETERS = new Set([
+  "sessionId",
+  "projectId",
+  "automationId",
+  "issueId",
+  "attentionId",
+  "harness",
+  "machine",
+  "secret",
+  "server",
+  "tool",
+  "integrationID",
+  "attemptID",
+  "credentialID",
+])
+
+const OLD_NOT_FOUND = /^(NoSuch|Unknown)|NotFoundError$/
+
+type JsonSchema = {
+  readonly $ref?: string
+  readonly type?: string
+  readonly properties?: Record<string, JsonSchema>
+  readonly anyOf?: ReadonlyArray<JsonSchema>
+  readonly enum?: ReadonlyArray<string>
+}
+
+type JsonResponse = { readonly content?: Record<string, { readonly schema?: JsonSchema }> }
+
+describe("vocabulary", () => {
+  it("path parameters are named after their entity, a read of many items answers {data, cursor}, one item answers bare, not found is <Entity>NotFound", () => {
+    const spec = OpenApi.fromApi(VibestApi)
+    const schemas = (spec.components?.schemas ?? {}) as Record<string, JsonSchema>
+
+    const resolve = (schema: JsonSchema | undefined): JsonSchema | undefined => {
+      let at = schema
+
+      while (at?.$ref !== undefined) at = schemas[at.$ref.split("/").pop()!]
+
+      return at
+    }
+
+    const json = (response: JsonResponse) => resolve(response.content?.["application/json"]?.schema)
+
+    for (const [route, item] of Object.entries(spec.paths)) {
+      for (const name of route.match(/\{[^}]+\}/g) ?? [])
+        assert.isTrue(
+          PATH_PARAMETERS.has(name.slice(1, -1)),
+          `${route}: path parameter ${name} is not named after its entity`,
+        )
+
+      for (const method of ["get", "post", "put", "patch", "delete"] as const) {
+        const operation = item[method]
+
+        if (operation === undefined) continue
+        const where = `${method.toUpperCase()} ${route} (${operation.operationId})`
+
+        for (const [status, response] of Object.entries(operation.responses as Record<string, JsonResponse>)) {
+          const schema = json(response)
+
+          if (Number(status) >= 400) {
+            for (const error of schema?.anyOf ?? [schema]) {
+              const tag = resolve(error)?.properties?._tag?.enum?.[0]
+
+              if (tag === undefined) continue
+              assert.notMatch(tag, OLD_NOT_FOUND, `${where}: ${tag}`)
+
+              if (status === "404") assert.match(tag, /^[A-Z][A-Za-z]*NotFound$/, `${where}: ${tag}`)
+            }
+
+            continue
+          }
+
+          const data = resolve(schema?.properties?.data)
+
+          if (data !== undefined)
+            assert.isTrue(
+              data.type === "array" && schema?.properties?.cursor !== undefined,
+              `${where} answers {data} without a cursor, or one item inside {data}`,
+            )
+
+          if (method === "get") assert.notStrictEqual(schema?.type, "array", `${where} answers a bare array`)
+
+          if ((operation.operationId ?? "").endsWith(".list"))
+            assert.isDefined(data, `${where} lists without {data, cursor}`)
+        }
+      }
+    }
+  })
+})

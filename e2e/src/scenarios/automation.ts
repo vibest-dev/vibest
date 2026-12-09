@@ -27,7 +27,7 @@ const checks: ReadonlyArray<Check> = [
 
         await fs.writeFile(
           gate,
-          `const r = await ${decisionCall}; return { state: { probability: r.data.answers[0].probability } }`,
+          `const r = await ${decisionCall}; return { state: { probability: r.answers[0].probability } }`,
         )
 
         await w.entry()

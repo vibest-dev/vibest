@@ -12643,11 +12643,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "GenerateDecisionsResponse",
+              "description": "Generate.DecisionResult",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/GenerateDecisionsResponse"
+                    "$ref": "#/components/schemas/Generate.DecisionResult"
                   }
                 }
               }
@@ -21150,18 +21150,6 @@
             "providerID",
             "modelID",
             "message"
-          ],
-          "additionalProperties": false
-        },
-        "GenerateDecisionsResponse": {
-          "type": "object",
-          "properties": {
-            "data": {
-              "$ref": "#/components/schemas/Generate.DecisionResult"
-            }
-          },
-          "required": [
-            "data"
           ],
           "additionalProperties": false
         },

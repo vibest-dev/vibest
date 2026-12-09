@@ -16,7 +16,7 @@ catalog once, and a catalog provider shows a key method and its environment vari
 ## PRV3. `experimental.generate.decisions`
 
 `POST /api/experimental/generate/decisions` takes OpenCode's `DecisionRequest` (a model ref, text, JSON or file input,
-and predicate, choice or score questions) and returns `{ data: DecisionResult }`: one answer per question, in order, with
+and predicate, choice or score questions) and returns the `DecisionResult` bare: one answer per question, in order, with
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
 its environment variable, authenticates the call; failures carry OpenCode's errors (`ModelNotFound` 404,
 `UnsupportedModelError` 422, `InvalidRequestError` 400, `ProviderRequestError` 502). Working means a decision model

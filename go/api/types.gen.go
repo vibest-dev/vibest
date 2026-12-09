@@ -2265,18 +2265,6 @@ func (v *GenerateUsage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type GenerateDecisionsResponse struct {
-	Data GenerateDecisionResult `json:"data"`
-}
-
-func (v GenerateDecisionsResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionsResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HandoffRefusedEncoded struct {
 	Tag       string `json:"_tag"`
 	SessionId string `json:"sessionId"`
@@ -5735,7 +5723,7 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 
 type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest
 
-type ExperimentalGenerateDecisionsResponse = GenerateDecisionsResponse
+type ExperimentalGenerateDecisionsResponse = GenerateDecisionResult
 
 type HarnessListResponse = HarnessPage
 
