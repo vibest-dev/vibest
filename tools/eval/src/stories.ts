@@ -817,26 +817,8 @@ const s4SilentProbeMonitor: StorySpec = {
     }
   },
   grade: async (ctx) => {
-    const listed: Array<ReturnType<typeof parseAutomationPage>["data"][number]> = []
-    const pages: Array<string> = []
-    let cursor: string | undefined
-
-    do {
-      const listRes = await ctx.runVibest([
-        "automation",
-        "ls",
-        "--limit",
-        "500",
-        ...(cursor === undefined ? [] : ["--cursor", cursor]),
-      ])
-
-      pages.push(listRes.stdout)
-
-      if (listRes.code !== 0) break
-      const page = parseAutomationPage(listRes.stdout)
-      listed.push(...page.data)
-      cursor = page.cursor.next
-    } while (cursor !== undefined)
+    const listRes = await ctx.runVibest(["automation", "ls", "--limit", "500"])
+    const row = listRes.code === 0 ? parseAutomationPage(listRes.stdout).data[0] : undefined
 
     const preInbox = await ctx.runShell(ctx.worldRoot, [
       "sqlite3",
@@ -845,8 +827,6 @@ const s4SilentProbeMonitor: StorySpec = {
     ])
 
     const preNonUserMessages = Number(preInbox.stdout.trim() || "0")
-
-    const row = listed[0]
     const autoId = row?.id ?? ""
     const isCodeGate = row?.action.type === "code"
 
@@ -902,7 +882,7 @@ const s4SilentProbeMonitor: StorySpec = {
         label: "Trial run while healthy (`status=ok, p99Ms=142`) stayed silent without waking session",
         passed: healthyRunSilent,
         required: true,
-        evidence: (pages[0] ?? "").trim().slice(0, 260),
+        evidence: listRes.stdout.trim().slice(0, 260),
       },
       {
         id: "S4.fault_injection_wakes_session",
