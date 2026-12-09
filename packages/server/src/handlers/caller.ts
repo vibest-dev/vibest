@@ -8,12 +8,14 @@ import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
 import { knownProject, locateProject, resolveProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
+import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
+import type { Actor, SessionActor, UntaggedSessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
@@ -35,6 +37,11 @@ export const callingSession = (c: CallerIdentity) =>
     : Predicate.isTagged(c, "Remote") && c.sessionId !== undefined
       ? { sessionId: c.sessionId, projectId: c.projectId, here: false }
       : undefined
+
+const userActor = (c: CallerIdentity): UserActor => ({
+  type: "user",
+  ...((Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Remote")) && c.declared),
+})
 
 const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
 
@@ -63,6 +70,32 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const git = yield* Git.Service
+  const remoteStore = yield* RemoteStore.Service
+
+  const actorOf = (c: CallerIdentity, forwarded?: UntaggedSessionActor): Effect.Effect<Actor> =>
+    Effect.gen(function* () {
+      if (Predicate.isTagged(c, "Session"))
+        return {
+          type: "agent",
+          ...((yield* remoteStore.sessionActorOf(c.sessionId)) ?? { session: c.sessionId }),
+        } satisfies SessionActor
+
+      if (!Predicate.isTagged(c, "Remote") || (c.sessionId === undefined && forwarded === undefined))
+        return userActor(c)
+
+      const record =
+        c.sessionId === undefined
+          ? forwarded!
+          : forwarded?.session === c.sessionId
+            ? forwarded
+            : { session: c.sessionId }
+
+      const machine = record.machine ?? (yield* remoteStore.nameForRemote(c.remoteId))
+
+      return { type: "agent", ...(machine !== undefined && { machine }), ...record } satisfies SessionActor
+    })
+
+  const actor = Effect.flatMap(Caller, (c) => actorOf(c))
 
   const atProject = (directory: string) =>
     locateProject(directory).pipe(
@@ -156,6 +189,8 @@ export const make = Effect.gen(function* () {
     )
 
   return {
+    actorOf,
+    actor,
     atProject,
     openAt,
     knownAt,

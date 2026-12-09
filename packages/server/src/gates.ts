@@ -21,7 +21,7 @@ import {
   UserMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
-import type { Declared, UserActor } from "@vibest/schema/event"
+import type { Declared } from "@vibest/schema/event"
 import {
   APP_HEADER,
   GENERATION_HEADER,
@@ -105,11 +105,6 @@ const userDeclared = (read: Read) => {
 
   return declared === undefined ? {} : { declared }
 }
-
-export const userActor = (caller: CallerIdentity): UserActor => ({
-  type: "user",
-  ...((Predicate.isTagged(caller, "Cli") || Predicate.isTagged(caller, "Remote")) && caller.declared),
-})
 
 const PARSES: ReadonlyArray<readonly [string, (read: Read) => boolean]> = [
   [SESSION_HEADER, (read) => sessionOf(read) !== undefined],
