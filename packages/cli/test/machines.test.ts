@@ -88,15 +88,18 @@ describe("the remote caller", () => {
       yield* as(client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "mac-mini-2", callsMe: "mb" } }))
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini-2" }])
 
-      const refused: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
+      const answered: Array<string | undefined> = []
+
+      for (const call of [
         client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
           headers: {},
           payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
         }),
-      ]
-
-      for (const call of refused) assert.strictEqual(failureTag(yield* Effect.exit(as(call))), "InvalidCaller")
+        client["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }),
+      ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
+        answered.push(failureTag(yield* Effect.exit(as(call))))
+      assert.deepStrictEqual(answered, ["NoCallingSession", "Forbidden", "InvalidCaller"])
       assert.strictEqual(
         failureTag(yield* Effect.exit(as(client["server.server"]["server.stop"]({ payload: { instance: "x" } })))),
         "Forbidden",
@@ -827,14 +830,14 @@ describe("another machine's vibestd runs agents here", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a forwarded call names who made it: a call without that is refused", () =>
+  it.effect("a forwarded call names who made it, the user when it names nobody; anyone else is refused", () =>
     Effect.gen(function* () {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(call)
       const get = b.raw["server.session"]["session.get"]({ params: { sessionId: session } })
-      assert.strictEqual((yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj"))))._tag, "InvalidCaller")
+      assert.strictEqual((yield* withHeaders(get, remoteHeaders(a, "aproj"))).sessionId, session)
       assert.strictEqual(
         (yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj", "somebody"))))._tag,
         "InvalidCaller",
@@ -972,7 +975,7 @@ describe("another machine's vibestd runs agents here", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("archive drops the session's rows; a peer may not call Machine.*", () =>
+  it.effect("archive drops the session's rows; a peer may not call the machine link's own calls", () =>
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
@@ -986,7 +989,7 @@ describe("another machine's vibestd runs agents here", () => {
         [kept.sessionId],
       )
       assert.strictEqual(
-        failureTag(yield* Effect.exit(call(b.raw["server.machine"]["machine.list"]({})))),
+        failureTag(yield* Effect.exit(call(b.raw["server.machine"]["machine.remove"]({ params: { machine: "mc" } })))),
         "InvalidCaller",
       )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),

@@ -16,7 +16,7 @@ const endpoints = HttpApiGroup.make("server.agent").add(
       invalid: Schema.Array(InvalidAgent),
     }).annotate({ identifier: "AgentPage" }),
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("List agent definitions", ["open", "remote"], { codemode: "default" })),
+  }).pipe(described("List agent definitions", "open", { codemode: "default" })),
   HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
     success: Page(
       "OutdatedAgentPage",
