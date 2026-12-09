@@ -8,7 +8,14 @@ import { type MachineMember, projectGroups } from "../../shared/project-groups.t
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
+import {
+  projectNotes,
+  projectSnapshot,
+  replyAttention,
+  resolveAttention,
+  SharedVibestState,
+} from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import {
@@ -18,6 +25,7 @@ import {
   type InspectorTab,
   type IssuesView,
   loadedBundle,
+  loadedNotes,
   mayRead,
   type ProjectBundle,
 } from "./panel-data.ts"
@@ -110,8 +118,10 @@ export default class Agents extends View {
 
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
+    const remote = member.machine !== LOCAL
 
-    if (!mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now())) return
+    if (remote ? this.tab !== "notes" : !mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now()))
+      return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)
@@ -126,10 +136,15 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const next = await projectSnapshot(member.project.id).then(
-        (snap) => loadedBundle(existing, snap, Date.now()),
-        () => failedBundle(existing, "load"),
-      )
+      const next = await (remote
+        ? projectNotes(member.project.id, member.machine).then(
+            (notes) => loadedNotes(existing, notes, Date.now()),
+            () => failedBundle(existing, "load"),
+          )
+        : projectSnapshot(member.project.id).then(
+            (snap) => loadedBundle(existing, snap, Date.now()),
+            () => failedBundle(existing, "load"),
+          ))
 
       this.bundles.set(key, next)
 

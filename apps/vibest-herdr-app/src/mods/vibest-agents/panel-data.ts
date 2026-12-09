@@ -1,3 +1,5 @@
+import { ProjectFolder } from "@vibest/schema/project-folder"
+
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import {
   isBusy,
@@ -44,6 +46,14 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   loadedAt: now,
 })
 
+export const loadedNotes = (bundle: ProjectBundle, notes: string | null, now: number): ProjectBundle => ({
+  ...bundle,
+  loading: false,
+  notes,
+  failure: null,
+  loadedAt: now,
+})
+
 export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): ProjectBundle => ({
   ...bundle,
   loading: false,
@@ -64,7 +74,7 @@ export const mayRead = (
 
 export const NO_PROJECT = "No vibest project selected."
 
-export const NOT_ON_THIS_MACHINE = "Issues, attention and notes are not available for a project on another machine."
+export const NOT_ON_THIS_MACHINE = "Issues and attention are not available for a project on another machine."
 
 export const LOADING = "Loading…"
 
@@ -165,10 +175,11 @@ export const artifactRelPath = (ref: string): string | null => {
   if (trimmed === "" || isHttpUrl(trimmed)) return null
 
   const normalized = trimmed.replace(/^\.\//, "")
+  const artifacts = `${ProjectFolder.artifacts}/`
 
-  if (!normalized.startsWith("artifacts/")) return null
+  if (!normalized.startsWith(artifacts)) return null
 
-  const rel = normalized.slice("artifacts/".length)
+  const rel = normalized.slice(artifacts.length)
 
   return rel === "" ? null : rel
 }

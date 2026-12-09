@@ -1,3 +1,4 @@
+import { ProjectFolder } from "@vibest/schema/project-folder"
 import { Effect, FileSystem, Option, type PlatformError, Predicate } from "effect"
 
 const isDirectory = (files: FileSystem.FileSystem, target: string) =>
@@ -229,7 +230,7 @@ export const migrateProjectMemory = Effect.fn("migrateProjectMemory")(function* 
   projectDir: string,
 ) {
   const legacy = `${projectDir}/memories`
-  const current = `${projectDir}/memory`
+  const current = `${projectDir}/${ProjectFolder.memory}`
 
   if (!(yield* isDirectory(files, legacy))) return
 
