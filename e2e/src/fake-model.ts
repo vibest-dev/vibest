@@ -597,6 +597,46 @@ const normalizer = (literals: Record<string, ReadonlyArray<string>>) => {
   }
 }
 
+const DELTA_TEXT = { text_delta: "text", input_json_delta: "partial_json", thinking_delta: "thinking" } as const
+
+const whole = (stream: string) => {
+  if (!stream.startsWith("event:")) return stream
+  const events: Array<{ event: string; data: { index?: number; delta?: Record<string, string> } }> = []
+
+  for (const chunk of stream.split("\n\n").filter((c) => c.trim().length > 0)) {
+    const event = /^event: (.*)$/m.exec(chunk)?.[1] ?? ""
+    const data = JSON.parse(/^data: (.*)$/m.exec(chunk)?.[1] ?? "{}")
+    const last = events.at(-1)
+    const field = DELTA_TEXT[data.delta?.type as keyof typeof DELTA_TEXT]
+
+    if (
+      event === "content_block_delta" &&
+      field !== undefined &&
+      last?.event === "content_block_delta" &&
+      last.data.index === data.index &&
+      last.data.delta?.type === data.delta.type
+    )
+      last.data.delta![field] += data.delta[field]
+    else events.push({ event, data })
+  }
+
+  return events.map(({ event, data }) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("")
+}
+
+const withoutToolOutput = (value: Schema.Json): Schema.Json =>
+  Array.isArray(value)
+    ? value.map(withoutToolOutput)
+    : Predicate.isObject(value)
+      ? Object.fromEntries(
+          Object.entries(value as Schema.JsonObject).map(([key, v]) => [
+            key,
+            key === "content" && (value as Schema.JsonObject).type === "tool_result"
+              ? "<tool output>"
+              : withoutToolOutput(v),
+          ]),
+        )
+      : value
+
 const diffOf = (expected: Schema.Json | undefined, received: Schema.Json | undefined, at = "$"): Array<string> => {
   if (JSON.stringify(expected) === JSON.stringify(received)) return []
 
@@ -648,7 +688,7 @@ type Held = {
 export const recordedModel = async (
   name: string,
   literals: Record<string, ReadonlyArray<string>>,
-  quiescent: (held: ReadonlySet<string>) => boolean,
+  team: (held: ReadonlySet<string>) => { readonly atRest: boolean; readonly ended: ReadonlySet<string> },
 ) => {
   const file = path.join(recordings, `${name}.json`)
 
@@ -660,7 +700,12 @@ export const recordedModel = async (
   if (stored === undefined && (!upstreamUrl || !upstreamKey))
     throw new Skip(`no recording ${path.relative(checkout, file)}; recording needs VIBEST_E2E_GLM_URL and FX_TCPA_KEY`)
 
-  const normalize = normalizer(literals)
+  const scrubbed =
+    stored === undefined
+      ? { ...literals, user: [os.userInfo().username], host: [os.hostname(), os.hostname().split(".")[0]!] }
+      : literals
+
+  const normalize = normalizer(scrubbed)
   const interactions: Array<Recorded> = stored?.interactions ?? []
   const used = new Set<number>()
   const held: Array<Held> = []
@@ -717,12 +762,12 @@ export const recordedModel = async (
       },
     )
 
-    let body = await answer.text()
+    let body = whole(await answer.text())
 
     for (const [placeholder, value] of [...mapping].toSorted(([, a], [, b]) => b.length - a.length))
-      body = body.replaceAll(value, placeholder)
+      body = body.replace(new RegExp(`(?<![0-9A-Za-z_])${RegExp.escape(value)}(?![0-9A-Za-z_])`, "g"), placeholder)
 
-    for (const [n, value] of literalsOf(literals)) body = body.replaceAll(value, `<${n}>`)
+    for (const [n, value] of literalsOf(scrubbed)) body = body.replaceAll(value, `<${n}>`)
 
     return { status: answer.status, contentType: answer.headers.get("content-type") ?? "application/json", body }
   }
@@ -746,16 +791,31 @@ export const recordedModel = async (
     return respond(interactions[index]!.response, mapping)
   }
 
-  const atRest = () => {
+  const stateOf = () => {
     try {
-      return quiescent(new Set(held.flatMap((h) => (h.session ? [h.session] : []))))
+      return team(new Set(held.flatMap((h) => (h.session ? [h.session] : []))))
     } catch {
-      return false
+      return { atRest: false, ended: new Set<string>() }
+    }
+  }
+
+  const dropEnded = (ended: ReadonlySet<string>) => {
+    for (const h of held.filter((h) => h.session !== undefined && ended.has(h.session))) {
+      held.splice(held.indexOf(h), 1)
+
+      if (finished.includes(h)) finished.splice(finished.indexOf(h), 1)
+      h.answer.resolve(
+        Response.json({ type: "error", error: { type: "api_error", message: "session ended" } }, { status: 500 }),
+      )
     }
   }
 
   const step = () => {
-    if (held.length === 0 || misses.length > 0 || !atRest()) return
+    if (held.length === 0 || misses.length > 0) return
+    const { atRest, ended } = stateOf()
+    dropEnded(ended)
+
+    if (held.length === 0 || !atRest) return
 
     if (stored === undefined) {
       const next = finished.shift()
@@ -772,7 +832,9 @@ export const recordedModel = async (
     const expected = interactions[index]
 
     if (expected === undefined)
-      return miss(`${held.length} requests held after all ${interactions.length} recorded ones were served`)
+      return miss(
+        `${held.length} requests held after all ${interactions.length} recorded ones were served; the first ends with ${JSON.stringify(JSON.stringify((held[0]!.request.body as { messages?: Array<unknown> }).messages?.at(-1)).slice(-400))}`,
+      )
     const match = held.find((h) => keyOf(h.request) === keyOf(expected.request))
 
     if (match === undefined)
@@ -798,7 +860,7 @@ export const recordedModel = async (
       const raw = await req.text()
       const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
-      const request = { path: `${url.pathname}${url.search}`, body }
+      const request = { path: `${url.pathname}${url.search}`, body: withoutToolOutput(body) }
 
       const session = url.pathname.endsWith("/messages")
         ? /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]

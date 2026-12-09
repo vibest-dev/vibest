@@ -29,17 +29,23 @@ const deliveredFrom = (w: World, sender: string, recipient: string) =>
     recipient,
   )?.execution ?? undefined
 
-const atRest = (w: World, held: ReadonlySet<string>) =>
-  rows<{ id: string; open: number; pending: number }>(
+const teamState = (w: World, held: ReadonlySet<string>) => {
+  const sessions = rows<{ id: string; ended: number; open: number; pending: number }>(
     w,
-    `SELECT s.id,
+    `SELECT s.id, s.ended_at IS NOT NULL AS ended,
        (SELECT count(*) FROM execution e WHERE e.session_id = s.id AND e.outcome IS NULL) AS open,
        (SELECT count(*) FROM inbox i WHERE i.recipient_session_id = s.id AND i.status IN ('pending', 'delivering')) AS pending
-     FROM session s WHERE s.ended_at IS NULL`,
-  ).every((s) => (s.open > 0 ? held.has(s.id) : s.pending === 0))
+     FROM session s`,
+  )
+
+  return {
+    atRest: sessions.filter((s) => !s.ended).every((s) => (s.open > 0 ? held.has(s.id) : s.pending === 0)),
+    ended: new Set(sessions.filter((s) => s.ended).map((s) => s.id)),
+  }
+}
 
 const childOf = async (w: World, entry: string) => {
-  await until("the entry session started a child", () => childrenOf(w, entry).length > 0, 300_000)
+  await until("the entry session started a child", () => childrenOf(w, entry).length > 0, MODEL_WAIT)
 
   return childrenOf(w, entry)[0]!
 }
@@ -48,15 +54,24 @@ const executionCompleted = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE id = ? AND outcome = 'completed'", id)?.n === 1
 
 const takenAndCompleted = async (w: World, what: string, taken: () => string | undefined) => {
-  await until(`${what} delivered into the entry session`, () => taken() !== undefined, 300_000)
+  await until(`${what} delivered into the entry session`, () => taken() !== undefined, MODEL_WAIT)
   const execution = taken()!
-  await until(`the entry execution that took ${what} completed`, () => executionCompleted(w, execution), 300_000)
+  await until(`the entry execution that took ${what} completed`, () => executionCompleted(w, execution), MODEL_WAIT)
 }
 
 const directoryOf = (w: World, id: string) =>
   row<{ directory: string }>(w, `SELECT directory FROM ${SESSIONS} WHERE id = ?`, id)!.directory
 
-const FIXED_DATES = { GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" }
+const MODEL_WAIT = 1_800_000
+
+const FIXED_GIT = {
+  GIT_AUTHOR_NAME: "vibest e2e",
+  GIT_AUTHOR_EMAIL: "e2e@vibest.invalid",
+  GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z",
+  GIT_COMMITTER_NAME: "vibest e2e",
+  GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
+  GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
+}
 
 const harnessPath = (w: World) => [process.env.VIBEST_E2E_HARNESS_PATH, w.env().PATH].filter(Boolean).join(":")
 
@@ -92,7 +107,23 @@ const team = async (
   w.ownRuntimes.add("hc")
   await w.stopServer()
   const repo = await project(w, "app")
-  await w.run(repo, ["git", "commit", "-q", "--amend", "--no-edit", "--reset-author"], { env: FIXED_DATES })
+
+  const fixed = await w.run(
+    repo,
+    [
+      "git",
+      "commit",
+      "-q",
+      "--amend",
+      "--allow-empty",
+      "--no-edit",
+      "--author=vibest e2e <e2e@vibest.invalid>",
+      "--date=2026-01-01T00:00:00Z",
+    ],
+    { env: FIXED_GIT },
+  )
+
+  expect(fixed.code === 0, `the first commit with a fixed author and date: ${fixed.stderr}`)
   await prepare(repo)
   const pi = fs.realpathSync(Bun.which("pi")!).replace(/\/dist\/.*$/, "")
 
@@ -107,13 +138,27 @@ const team = async (
       pi: [pi],
       scratch: [`vibest-${process.getuid!()}`],
     },
-    (held) => atRest(w, held),
+    (held) => teamState(w, held),
   )
 
   await recordedPi(w.config.pi, model.url)
   const home = path.join(w.root, "home")
   fs.mkdirSync(home)
   const claude = await claudeShadow(path.join(w.root, "claude-team"), "first-run")
+  const claudeSettings = path.join(claude, "settings.json")
+  const firstRun = JSON.parse(fs.readFileSync(claudeSettings, "utf8"))
+
+  fs.writeFileSync(
+    claudeSettings,
+    JSON.stringify({
+      ...firstRun,
+      permissions: {
+        ...firstRun.permissions,
+        defaultMode: "acceptEdits",
+        allow: ["Bash", "Read", "Edit", "Write", "Glob", "Grep"],
+      },
+    }),
+  )
   const opencode = path.join(w.root, "opencode-team.json")
 
   fs.writeFileSync(
@@ -136,7 +181,7 @@ const team = async (
     PATH: harnessPath(w),
     PI_OFFLINE: "1",
     SHELL: "/bin/bash",
-    ...FIXED_DATES,
+    ...FIXED_GIT,
     CLAUDE_CONFIG_DIR: claude,
     ANTHROPIC_BASE_URL: model.url,
     ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
@@ -160,7 +205,7 @@ const team = async (
     const entry = await entryIdInLs(w, repo, 90_000)
     await w.ok(["send", entry, "--", task], { cwd: repo })
     await Promise.race([body(entry), model.missed])
-    await until("every execution of the team ended", () => working(w) === 0, 120_000)
+    await until("every execution of the team ended", () => working(w) === 0, MODEL_WAIT)
     await model.finish()
   } catch (e) {
     throw new Error(`${e instanceof Error ? e.message : String(e)}\nterminals:\n${await core.screens()}`)
@@ -194,7 +239,7 @@ const reviewerFile = (w: World) => async (_repo: string) => {
 const checks: ReadonlyArray<Check> = [
   {
     id: "S1-team",
-    tier: "agent",
+    tier: "recorded",
     covers: ["S45"],
     title:
       "recorded team (Pi entry, Pi child, herdr-core): the entry session dispatches one agent with vibest run; the child does the task, its result is delivered into an execution of the entry session, and that execution completes",
@@ -205,7 +250,7 @@ const checks: ReadonlyArray<Check> = [
         "Start one Pi agent with vibest run to create the file result.txt in this repository containing the single word ORANGE. Wait for its report, then tell me in one line what it reported.",
         async (entry) => {
           const child = await childOf(w, entry)
-          await until("the child's execution completed", () => completed(w, child.id) > 0, 300_000)
+          await until("the child's execution completed", () => completed(w, child.id) > 0, MODEL_WAIT)
           await takenAndCompleted(w, "the child's result", () => deliveredFrom(w, child.id, entry))
           const written = fs.readFileSync(path.join(directoryOf(w, child.id), "result.txt"), "utf8").trim()
           expect(written === "ORANGE", `result.txt holds ${JSON.stringify(written)}`)
@@ -214,7 +259,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S1-fanout",
-    tier: "agent",
+    tier: "recorded",
     covers: ["S45", "S39"],
     title:
       "recorded team (Pi entry, two Pi children, herdr-core): the entry session dispatches two agents at once; both results reach the entry session, each taken into an execution that completes, in the recorded order however they race",
@@ -224,7 +269,7 @@ const checks: ReadonlyArray<Check> = [
         "S1-fanout",
         "Start two Pi agents with vibest run, both at once: one to create the file result.txt in its own worktree containing the single word ORANGE, the other the same with the word LEMON. When both have reported, tell me in one line what they reported.",
         async (entry) => {
-          await until("the entry session started two children", () => childrenOf(w, entry).length === 2, 300_000)
+          await until("the entry session started two children", () => childrenOf(w, entry).length === 2, MODEL_WAIT)
 
           for (const child of childrenOf(w, entry))
             await takenAndCompleted(w, `the result of ${child.id}`, () => deliveredFrom(w, child.id, entry))
@@ -233,7 +278,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S62-pipeline",
-    tier: "agent",
+    tier: "recorded",
     covers: ["S45", "S60"],
     title:
       "recorded team (Pi entry; Claude Code planner, OpenCode builder, Pi reviewer; herdr-core): the entry session runs plan, build and review one after another on three harnesses; each member's report is taken into an execution of the entry session that completes",
@@ -243,7 +288,7 @@ const checks: ReadonlyArray<Check> = [
         "S62-pipeline",
         "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run claude) for a short plan, then have an OpenCode agent (vibest run opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
         async (entry) => {
-          await until("three members started", () => childrenOf(w, entry).length === 3, 600_000)
+          await until("three members started", () => childrenOf(w, entry).length === 3, MODEL_WAIT)
           const members = childrenOf(w, entry)
           expect(
             members.map((m) => `${m.harness}:${m.agent}`).join(" ") === "claude:general opencode:general pi:reviewer",
@@ -258,7 +303,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S42-team",
-    tier: "agent",
+    tier: "recorded",
     covers: ["S45", "S60"],
     title:
       "recorded team (Pi entry, Pi reviewer, herdr-core): the entry session asks a reviewer agent (defined in an agent file) to review a file; the reviewer's findings are delivered into an execution of the entry session, and that execution completes",
@@ -280,7 +325,7 @@ const checks: ReadonlyArray<Check> = [
             ["git", "add", "calc.sh"],
             ["git", "commit", "-q", "-m", "calc"],
           ]) {
-            const r = await w.run(repo, argv, { env: FIXED_DATES })
+            const r = await w.run(repo, argv, { env: FIXED_GIT })
             expect(r.code === 0, `${argv.join(" ")}: ${r.stderr}`)
           }
         },
@@ -288,7 +333,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S22-team",
-    tier: "agent",
+    tier: "recorded",
     title:
       "recorded team (Pi entry, Pi child, herdr-core): the child's harness is killed mid-execution; the entry session takes the notice into an execution, and that execution completes",
     run: (w) =>
@@ -301,7 +346,7 @@ const checks: ReadonlyArray<Check> = [
           await until(
             "the child ran its command",
             () => fs.existsSync(path.join(directoryOf(w, child.id), "started")),
-            300_000,
+            MODEL_WAIT,
           )
 
           const pid = row<{ pid: number | null }>(
