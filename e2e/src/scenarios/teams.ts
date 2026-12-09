@@ -290,7 +290,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S22-team",
     tier: "agent",
     title:
-      "recorded team (Pi entry, Pi child, herdr-core): the child's harness is killed mid-execution; the entry session takes the notice into an execution, looks at the child with vibest read, and that execution completes",
+      "recorded team (Pi entry, Pi child, herdr-core): the child's harness is killed mid-execution; the entry session takes the notice into an execution, and that execution completes",
     run: (w) =>
       team(
         w,

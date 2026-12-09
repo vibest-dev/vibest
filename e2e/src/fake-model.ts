@@ -652,9 +652,7 @@ export const recordedModel = async (
 ) => {
   const file = path.join(recordings, `${name}.json`)
 
-  const stored = (await Bun.file(file)
-    .json()
-    .catch(() => undefined)) as Cassette | undefined
+  const stored = (await Bun.file(file).exists()) ? ((await Bun.file(file).json()) as Cassette) : undefined
 
   if (stored === undefined && isCI())
     throw new Error(`${path.relative(checkout, file)} is missing: record it locally (CI replays only)`)
