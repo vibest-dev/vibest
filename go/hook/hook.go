@@ -50,16 +50,11 @@ func envFromProcess() hookEnv {
 }
 
 func buildHeaders(env hookEnv, headerLines []string) sock.Headers {
-	headers := sock.Headers{
-		{Name: "content-type", Value: "text/plain"},
-		{Name: "vibest-protocol", Value: sock.Protocol},
-		{Name: "vibest-caller", Value: "session"},
-		{Name: "vibest-session-id", Value: env.sessionID},
-		{Name: "vibest-project-id", Value: env.projectID},
-	}
-	if env.process != "" {
-		headers = append(headers, sock.Header{Name: "vibest-process", Value: env.process})
-	}
+	headers := append(sock.Headers{{Name: "content-type", Value: "text/plain"}}, sock.VibestHeaders{
+		SessionID: env.sessionID,
+		Process:   env.process,
+		ProjectID: env.projectID,
+	}.ToHeaders()...)
 	for _, line := range headerLines {
 		name, value, found := strings.Cut(line, ":")
 		if !found {
@@ -125,11 +120,11 @@ func postWithRetry(socketPath, route string, headers sock.Headers, body []byte, 
 }
 
 func appendFailureLog(home string, headers sock.Headers, route, detail string) {
-	harness, ok := headers.Get("vibest-harness")
+	harness, ok := headers.Get(sock.HeaderHarness)
 	if !ok {
 		harness = "hook"
 	}
-	sessionID, _ := headers.Get("vibest-session-id")
+	sessionID, _ := headers.Get(sock.HeaderSessionId)
 	line := fmt.Sprintf("timestamp=%s level=WARN run=hook message=\"did not reach vibestd\" harness=%s route=%s session.id=%s detail=%s",
 		sock.UTCNowISO(), logfmtValue(harness), logfmtValue(route), logfmtValue(sessionID), logfmtValue(detail))
 	sock.AppendServerLog(home, line)

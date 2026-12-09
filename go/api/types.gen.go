@@ -2,23 +2,6 @@ package api
 
 import "encoding/json"
 
-const HeaderProtocol = "vibest-protocol"
-const HeaderToken = "vibest-token"
-const HeaderCaller = "vibest-caller"
-const HeaderSessionId = "vibest-session-id"
-const HeaderProjectId = "vibest-project-id"
-const HeaderHarnessSessionId = "vibest-harness-session-id"
-const HeaderHarness = "vibest-harness"
-const HeaderCwd = "vibest-cwd"
-const HeaderRuntime = "vibest-runtime"
-const HeaderPluginVersion = "vibest-plugin-version"
-const HeaderProcess = "vibest-process"
-const HeaderRemote = "vibest-remote"
-const HeaderRemoteProject = "vibest-remote-project"
-const HeaderRemoteBy = "vibest-remote-by"
-const HeaderRemoteByUser = "user"
-const HeaderMachine = "vibest-machine"
-
 const CapabilityAutomation = "automation"
 const CapabilityCodemode = "codemode"
 const CapabilityEvents = "events"

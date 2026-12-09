@@ -19,7 +19,7 @@ import {
   RemoteCallsMiddleware,
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
-import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -250,7 +250,7 @@ describe("Watch with remote machines", () => {
           },
         )
 
-        const remoteWatch = yield* watchStream(a.raw, remoteHeaders(b.id))
+        const remoteWatch = yield* watchStream(a.raw, peerHeaders(b.id))
         const remoteSnap = yield* remoteWatch.next(isSnapshot)
         assert.deepStrictEqual(remoteSnap.machines, [])
         assert.isFalse(remoteSnap.projects.some((p) => p.machine !== undefined))

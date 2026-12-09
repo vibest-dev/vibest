@@ -5,7 +5,7 @@ never edit by hand.
 
 - `openapi.json`: OpenAPI 3.1 specification of every endpoint, request/response schema, and error (`ProtocolRejected`,
   `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.). Regenerate with `pnpm --filter @vibest/protocol contract`.
-- Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `vibest-token`).
+- Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`).
   Streaming endpoints (`GET /api/watch`, `GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).
 

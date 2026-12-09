@@ -2,7 +2,7 @@ import { withHeaders } from "@vibest/client/client"
 import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import { peerHeaders } from "@vibest/protocol/protocol"
 import { type ProjectRow, type WatchEvent, type WatchSession } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
 import type { ListedMachine } from "@vibest/schema/machine"
@@ -165,7 +165,7 @@ const make = Effect.gen(function* () {
 
   const watchRemote = (name: string, mirror: Mirror, link: Line.Link) =>
     link
-      .stream(Stream.unwrap(withHeaders(link.client["server.watch"]["watch.subscribe"](), remoteHeaders(self.id))))
+      .stream(Stream.unwrap(withHeaders(link.client["server.watch"]["watch.subscribe"](), peerHeaders(self.id))))
       .pipe(
         Stream.runForEach((event) => applyRemoteEvent(name, mirror, event)),
         Effect.tap(() => Effect.logWarning("remote watch stream ended; reconnecting", { machine: name })),

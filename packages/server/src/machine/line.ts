@@ -4,7 +4,7 @@ import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
 import { VibestApi } from "@vibest/protocol/api"
 import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
-import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { MachineIncompatible, type MachineState, MachineUnavailable } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -258,7 +258,7 @@ export const opener = Effect.gen(function* () {
       const hello = yield* opening(
         withHeaders(
           client["server.remote"]["remote.hello"]({ payload: { id: self.id, name: self.name, callsMe: name } }),
-          remoteHeaders(self.id),
+          peerHeaders(self.id),
         ),
       ).pipe(Effect.mapError(failed))
 

@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { REMOTE_BY_USER } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { A_ENTRY, failureTag, repoStack } from "@vibest/testkit/machines-fakes"
 import { Effect } from "effect"
@@ -16,7 +15,7 @@ describe("a session forwarded from another machine gets B's rules for a session"
         const b = yield* peerB
         const a = randomId()
         const session = yield* b.as(a, b.project)
-        const user = yield* b.as(a, b.project, REMOTE_BY_USER)
+        const user = yield* b.as(a, b.project, "user")
         const connect = b.raw["server.mcp"]["mcp.connect"]({ params: { server: "notes" } })
         const refused = yield* Effect.flip(session(connect))
         assert.strictEqual(refused._tag, "Forbidden")
@@ -30,7 +29,7 @@ describe("a session forwarded from another machine gets B's rules for a session"
     Effect.gen(function* () {
       const b = yield* peerB
       const a = randomId()
-      const user = yield* b.as(a, b.project, REMOTE_BY_USER)
+      const user = yield* b.as(a, b.project, "user")
       const session = yield* b.as(a, b.project)
       const elsewhere = yield* b.as(a, "aproj")
 
@@ -59,7 +58,7 @@ describe("a session forwarded from another machine gets B's rules for a session"
       const open = b.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick a or b" } })
       const refused = yield* Effect.flip((yield* b.as(a, b.project))(open))
       assert.include(refused.message, `session ${A_ENTRY} runs on another machine`)
-      assert.isNull((yield* (yield* b.as(a, b.project, REMOTE_BY_USER))(open)).sessionId)
+      assert.isNull((yield* (yield* b.as(a, b.project, "user"))(open)).sessionId)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

@@ -1,6 +1,10 @@
 package api
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/vibest-dev/vibest/go/sock"
+)
 
 func TestHTTP426WithTaggedBodyIsProtocolRejected(t *testing.T) {
 	err := ApiErrorFromResponse(426, []byte(`{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}`))
@@ -46,17 +50,17 @@ func TestFormatsDomainTaggedErrors(t *testing.T) {
 
 func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
 	caller := SessionHeaders("ses_1", nil)
-	caller.Cwd = new("/tmp/中文")
+	caller.Directory = new("/tmp/中文")
 	headers, err := caller.HeaderList()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if value, _ := headers.Get(HeaderCwd); value != "/tmp/中文" {
+	if value, _ := headers.Get(sock.HeaderDirectory); value != "/tmp/中文" {
 		t.Fatalf("cwd %q", value)
 	}
-	caller.Cwd = new("/tmp/a\x1bb")
+	caller.Directory = new("/tmp/a\x1bb")
 	_, err = caller.HeaderList()
-	if err == nil || err.Error() != "invalid HTTP header \"vibest-cwd\" = \"/tmp/a\\u{1b}b\"" {
+	if err == nil || err.Error() != "invalid HTTP header \"vibest-directory\" = \"/tmp/a\\u{1b}b\"" {
 		t.Fatalf("got %v", err)
 	}
 }

@@ -5,18 +5,19 @@ import { assert, describe, it } from "@effect/vitest"
 import { PluginLoader } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
+import { EdgeMutual } from "@vibest/protocol/schemas"
 import {
-  CWD_HEADER,
+  AUTHORIZATION_HEADER,
+  bearer,
+  DIRECTORY_HEADER,
   HARNESS_HEADER,
-  HARNESS_SESSION_HEADER,
+  harnessHeaderValue,
   MACHINE_HEADER,
-  PLUGIN_VERSION_HEADER,
   PROJECT_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
-  TOKEN_HEADER,
-} from "@vibest/protocol/protocol"
-import { EdgeMutual } from "@vibest/protocol/schemas"
+  USER_AGENT_HEADER,
+} from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
@@ -168,7 +169,7 @@ describe("the TCP listener", () => {
     }).pipe(Effect.provide(servedWithListener())),
   )
 
-  it.live("rejects missing or wrong vibest-token with 401 and any Origin header with 403", () =>
+  it.live("rejects a missing or wrong bearer token with 401 and any Origin header with 403", () =>
     Effect.gen(function* () {
       const info = Option.getOrThrow(yield* TcpListener.Service)
 
@@ -176,14 +177,14 @@ describe("the TCP listener", () => {
       assert.strictEqual(missingToken.status, 401)
 
       const wrongToken = yield* httpReq(info.port, "GET", "/api/machine", {
-        [TOKEN_HEADER]: "0".repeat(64),
+        [AUTHORIZATION_HEADER]: bearer("0".repeat(64)),
         [PROTOCOL_HEADER]: String(PROTOCOL),
       })
 
       assert.strictEqual(wrongToken.status, 401)
 
       const localhostOrigin = yield* httpReq(info.port, "GET", "/api/machine", {
-        [TOKEN_HEADER]: info.token,
+        [AUTHORIZATION_HEADER]: bearer(info.token),
         [PROTOCOL_HEADER]: String(PROTOCOL),
         Origin: "http://localhost:3000",
       })
@@ -192,7 +193,7 @@ describe("the TCP listener", () => {
       assert.deepStrictEqual(JSON.parse(localhostOrigin.body), { error: "browser origin refused" })
 
       const nullOrigin = yield* httpReq(info.port, "GET", "/api/machine", {
-        [TOKEN_HEADER]: info.token,
+        [AUTHORIZATION_HEADER]: bearer(info.token),
         [PROTOCOL_HEADER]: String(PROTOCOL),
         Origin: "null",
       })
@@ -215,7 +216,7 @@ describe("the TCP listener", () => {
         assert.strictEqual(unsigned.status, 401)
 
         const named = yield* httpReq(info.port, "GET", "/api/harness", {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
           [MACHINE_HEADER]: "nowhere",
         })
@@ -228,7 +229,7 @@ describe("the TCP listener", () => {
           "POST",
           `/api/session/${encodeURIComponent("nowhere/ses_x")}/send`,
           {
-            [TOKEN_HEADER]: info.token,
+            [AUTHORIZATION_HEADER]: bearer(info.token),
             [PROTOCOL_HEADER]: String(PROTOCOL),
           },
           { message: "hi" },
@@ -245,7 +246,7 @@ describe("the TCP listener", () => {
         const info = Option.getOrThrow(yield* TcpListener.Service)
 
         const sse = yield* openSse(info.port, "/api/watch", {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
         })
 
@@ -284,7 +285,7 @@ describe("the TCP listener", () => {
         const info = Option.getOrThrow(yield* TcpListener.Service)
 
         const headers = {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
         }
 
@@ -329,7 +330,7 @@ describe("the TCP listener", () => {
         yield* entry["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick one" } })
 
         const headers = {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
           [PROJECT_HEADER]: issue.projectId,
         }
@@ -359,7 +360,7 @@ describe("the TCP listener", () => {
         const project = yield* ask("GET", "/api/project/current")
         assert.strictEqual(project.status, 200, project.body)
 
-        const global = { [TOKEN_HEADER]: info.token, [PROTOCOL_HEADER]: String(PROTOCOL) }
+        const global = { [AUTHORIZATION_HEADER]: bearer(info.token), [PROTOCOL_HEADER]: String(PROTOCOL) }
         const everywhere = yield* httpReq(info.port, "GET", `/api/issue/${issue.id}`, global)
         assert.strictEqual(everywhere.status, 200, everywhere.body)
 
@@ -391,11 +392,11 @@ describe("the TCP listener", () => {
         const beforeIntegration = (yield* sessionStore.getSession(id))?.process?.integration
 
         const sse = yield* openSse(info.port, "/api/watch", {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
           [SESSION_HEADER]: id,
-          [PLUGIN_VERSION_HEADER]: "9.9.9-spoofed",
-          [CWD_HEADER]: "%ZZ",
+          [USER_AGENT_HEADER]: "vibest-pi/9.9.9-spoofed",
+          [DIRECTORY_HEADER]: "%ZZ",
         })
 
         const first = yield* sse.nextEvent("spoof-snapshot")
@@ -411,12 +412,11 @@ describe("the TCP listener", () => {
           "POST",
           "/api/hook/pi/execution-end",
           {
-            [TOKEN_HEADER]: info.token,
+            [AUTHORIZATION_HEADER]: bearer(info.token),
             [PROTOCOL_HEADER]: String(PROTOCOL),
             [SESSION_HEADER]: id,
             [PROJECT_HEADER]: String(before.projectId),
-            [HARNESS_HEADER]: "pi",
-            [HARNESS_SESSION_HEADER]: "spoofed-conversation",
+            [HARNESS_HEADER]: harnessHeaderValue("pi", "spoofed-conversation"),
           },
           {},
         )
@@ -435,7 +435,7 @@ describe("the TCP listener", () => {
         const repo = yield* makeRepository
 
         const headers = {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
         }
 
@@ -556,7 +556,7 @@ describe("the TCP listener", () => {
         })
 
         const headers = {
-          [TOKEN_HEADER]: info.token,
+          [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
         }
 

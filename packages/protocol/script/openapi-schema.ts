@@ -1,24 +1,6 @@
+import { HEADERS } from "@vibest/schema/headers"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
-
-import {
-  CALLER_HEADER,
-  CWD_HEADER,
-  HARNESS_HEADER,
-  HARNESS_SESSION_HEADER,
-  MACHINE_HEADER,
-  PLUGIN_VERSION_HEADER,
-  PROCESS_HEADER,
-  PROJECT_HEADER,
-  PROTOCOL_HEADER,
-  REMOTE_BY_HEADER,
-  REMOTE_BY_USER,
-  REMOTE_HEADER,
-  REMOTE_PROJECT_HEADER,
-  RUNTIME_HEADER,
-  SESSION_HEADER,
-  TOKEN_HEADER,
-} from "../src/protocol.ts"
 
 export const COMPONENT_REF_PREFIX = "#/components/schemas/"
 
@@ -290,24 +272,13 @@ export const untaggedVariantName = (branch: JsonSchemaNode, index: number): stri
   return `Variant${index + 1}`
 }
 
-export const HEADER_CONSTANTS: ReadonlyArray<readonly [string, string]> = [
-  ["PROTOCOL", PROTOCOL_HEADER],
-  ["TOKEN", TOKEN_HEADER],
-  ["CALLER", CALLER_HEADER],
-  ["SESSION_ID", SESSION_HEADER],
-  ["PROJECT_ID", PROJECT_HEADER],
-  ["HARNESS_SESSION_ID", HARNESS_SESSION_HEADER],
-  ["HARNESS", HARNESS_HEADER],
-  ["CWD", CWD_HEADER],
-  ["RUNTIME", RUNTIME_HEADER],
-  ["PLUGIN_VERSION", PLUGIN_VERSION_HEADER],
-  ["PROCESS", PROCESS_HEADER],
-  ["REMOTE", REMOTE_HEADER],
-  ["REMOTE_PROJECT", REMOTE_PROJECT_HEADER],
-  ["REMOTE_BY", REMOTE_BY_HEADER],
-  ["REMOTE_BY_USER", REMOTE_BY_USER],
-  ["MACHINE", MACHINE_HEADER],
-]
+export const HEADER_CONSTANTS: ReadonlyArray<readonly [string, string]> = HEADERS.map((header) => [
+  header.name
+    .replace(/^vibest-/, "")
+    .replaceAll("-", "_")
+    .toUpperCase(),
+  header.name,
+])
 
 export const decodeOperationRecord = (
   pathItem: OpenApi.OpenAPISpecPathItem,

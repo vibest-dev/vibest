@@ -15,7 +15,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RunPayload } from "@vibest/protocol/payloads"
-import { REMOTE_BY_USER } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -215,7 +214,7 @@ const make = Effect.gen(function* () {
                           ...(cursor !== undefined && { cursor }),
                         },
                       }),
-                    { project: scope.id, by: REMOTE_BY_USER },
+                    { projectId: scope.id },
                   )
 
                   rows.push(...got.data)
@@ -260,7 +259,7 @@ const make = Effect.gen(function* () {
                 headers: {},
                 query: { limit: MAX_LIMIT, ...(cursor !== undefined && { cursor }) },
               }),
-            { project, by: REMOTE_BY_USER },
+            { projectId: project },
           )
           .pipe(
             Effect.catchTags({
@@ -316,7 +315,7 @@ const make = Effect.gen(function* () {
               request: input.request ?? randomId(),
             },
           }),
-        { project: from.project, by: from.session },
+        { projectId: from.project, sessionId: from.session },
       )
 
       return {

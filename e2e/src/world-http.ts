@@ -3,6 +3,8 @@ import path from "node:path"
 
 import type { Schema } from "effect"
 
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
+
 const unixHttp = (
   socketPath: string,
   method: string,
@@ -91,12 +93,12 @@ const vibestdProtocol = async (socketPath: string) => {
 
 const cliHeadersAt = async (socketPath: string, repo: string) => {
   const protocol = await vibestdProtocol(socketPath)
-  const base = { "vibest-protocol": protocol, "vibest-caller": "cli" }
+  const base = { [PROTOCOL_HEADER]: protocol }
   const located = await unixHttp(socketPath, "GET", `/api/project/location?directory=${encodeURIComponent(repo)}`, base)
 
   const parsed = JSON.parse(located.body) as { projectId: string }
 
-  return located.status === 200 ? { ...base, "vibest-project-id": parsed.projectId } : base
+  return located.status === 200 ? { ...base, [PROJECT_HEADER]: parsed.projectId } : base
 }
 
 export const vibestd = async (
@@ -129,7 +131,7 @@ export const vibestdAs = async (
   body?: Schema.Json,
 ) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const sent = { "vibest-protocol": await vibestdProtocol(socketPath), ...headers }
+  const sent = { [PROTOCOL_HEADER]: await vibestdProtocol(socketPath), ...headers }
   const reply = await unixHttp(socketPath, method, urlPath, sent, body === undefined ? undefined : JSON.stringify(body))
 
   return { status: reply.status, body: reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown) }
@@ -143,7 +145,7 @@ export const vibestdFirstEventAs = async (
   const socketPath = path.join(w.vibestHome, "vibest.sock")
 
   return (
-    await firstSseEvent(socketPath, urlPath, { "vibest-protocol": await vibestdProtocol(socketPath), ...headers })
+    await firstSseEvent(socketPath, urlPath, { [PROTOCOL_HEADER]: await vibestdProtocol(socketPath), ...headers })
   ).data
 }
 

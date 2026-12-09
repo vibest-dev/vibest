@@ -43,18 +43,20 @@ joins its stdin and stdout to B's vibestd socket, starting B's vibestd when it i
 the ordinary RPC protocol (`packages/client/src/pipe.ts`: a socket over the child's stdin and stdout, pinged every
 15 s and given up after 45 s without a byte, herdr-core's silence rule; no reconnect of its own).
 
-Every request on the pipe carries `vibest-caller: remote`, `vibest-remote: <A's identity id>` and, when it acts for a
-project, `vibest-remote-project: <A's project id>`. B refuses every remote request except `Ping` and `Remote.Hello` until
-that id has a `remote` row. Every endpoint is forwarded, with no allow or deny list: the line runs over ssh, so a
+Every request on the pipe carries `vibest-generation` and `via: 1.1 <A's identity id>` (RFC 9110 `Via`; the first
+hop is the origin machine), with `vibest-session-id` and `vibest-project-id` of the caller it acts for:
+the user (no session id, also for A's own line calls) or a session on A (its id), and A's project when it acts for
+one. A forwarded call keeps the caller's `vibest-harness`, `vibest-app`,
+`vibest-directory` and `user-agent` as they came. B refuses every remote request except `Ping` and `Remote.Hello`
+until that id has a `remote` row. Every endpoint is forwarded, with no allow or deny list: the line runs over ssh, so a
 linked machine is already trusted, and what matters is who calls. Two kinds are not, each a property of the endpoint
 (`here` in `described`, read as `HERE` in `packages/protocol/src/access.ts`): `process`, the calls about the vibestd
 process itself (`server.ping`, `server.stop`), and `link`, the machine link itself (`machine.add`, `machine.connect`,
 `machine.remove`, `remote.*`). A refuses to forward those, B refuses a remote caller on them except the `remote.*` calls
-and `Ping` the line makes, and a request that arrived forwarded is never forwarded again. A forwarded call carries
-`vibest-remote-by`, `user` or the id of the session on A that made the call (a call naming neither is the user's, as
-the line's own calls are), and B applies to it exactly the rules of a local call: an endpoint only the user calls
-admits a forwarded user and refuses a forwarded session; an endpoint only a session calls refuses a forwarded user, and
-a forwarded session too, since that session runs on A, not on B. A session `X` reaches
+and `Ping` the line makes, and a request that arrived with `via` is never forwarded again. B applies to a forwarded call
+exactly the rules of a local call: an endpoint only the user calls admits a forwarded user and refuses a forwarded
+session; an endpoint only a session calls refuses a forwarded user, and a forwarded session too, since that session runs
+on A, not on B. A session `X` reaches
 on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
 sends them is signed with `X`; `user` reaches every session A's project started there. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.
@@ -180,7 +182,7 @@ terminal add asks first, without one it fails naming `--install`.
 
 ## B: agents for another machine
 
-`remote.run` (`/api/remote/run`, remote caller, with `vibest-remote-project` naming A's project) is the one call that
+`remote.run` (`/api/remote/run`, remote caller, with `vibest-project-id` naming A's project) is the one call that
 creates a session for another machine. B makes the session under its own id and answers it; A shows it as
 `<B>/<id>` and keeps no row of it: the session belongs wholly to B, as a terminal belongs to the herdr-core that runs it.
 The call carries the session's agent (`--agent`, else the one A's `session.agent` hooks chose), name, prompt and
@@ -209,7 +211,7 @@ Folder names that are not safe directory names, or repeat, are refused. B never 
 the agent A's `session.agent` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
 own restart, as it does a local session. Who started it is the `origin` of its `session.created` fact (remote,
 project, reportTo), kept in the session's `origin_*` columns (`reportTo` as `origin_session`): the session on A that
-ran `vibest run --machine`, carried in `vibest-remote-by`, or none when that is `user`. A v1 `peer.start` event that did not decode was imported as a local session (the import counts it): its
+ran `vibest run --machine`, carried as the forwarded `vibest-session-id`, or none when the caller is the user. A v1 `peer.start` event that did not decode was imported as a local session (the import counts it): its
 notices go to B's own inbox delivery and no outbox row is written for it.
 
 B's refusals (`NoProject`, `NoCommit`, `NoRuntime`, an unknown agent, a failed start) are `remote.run`'s errors and
@@ -300,7 +302,7 @@ machine it was started on.
 Addressing follows herdr-core. A session on another machine is `<machine>/<id>`; any request naming one, in its path
 or query, or carrying the `vibest-machine` header (`--machine` on `harness ls`, `project clone` and the other commands
 that take it), is forwarded whole by one middleware (`server/src/machine/forward.ts`) over that machine's line, with
-`vibest-remote-project` set to the caller's project and `vibest-remote-by` set to the calling session, or `user`, and
+the caller's `vibest-session-id` and `vibest-project-id` kept and `via` naming this machine, and
 B's answer is returned with B's ids turned into addresses. A call to a machine that is not connected fails (after
 waiting up to 30 s for one being dialed); nothing is kept on A to send later. An id prefix without a machine names only
 this machine's sessions. `vibest session link` and `run --with` resolve a prefix among A's sessions and the live

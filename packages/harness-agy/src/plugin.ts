@@ -1,3 +1,5 @@
+import { HARNESS_HEADER, USER_AGENT_HEADER } from "@vibest/schema/headers"
+
 import pkg from "../package.json" with { type: "json" }
 
 export const PLUGIN = "vibest"
@@ -5,7 +7,7 @@ export const PLUGIN = "vibest"
 export const HOOK = `#!/bin/sh
 # @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" harness hook "$1" "vibest-harness: agy" "vibest-plugin-version: ${pkg.version}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" harness hook "$1" "${HARNESS_HEADER}: agy" "${USER_AGENT_HEADER}: vibest-agy/${pkg.version}" 2>&1
 }
 # Hooks carry no subagent marker: the first conversation this process reports is its own; agy's subagents are not.
 own_conversation() {
