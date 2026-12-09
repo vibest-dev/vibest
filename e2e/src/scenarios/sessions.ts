@@ -54,7 +54,7 @@ type Removed = {
 type Project = Awaited<ReturnType<typeof piProject>>
 
 const ls = async (w: World, p: Project, all = false) =>
-  (await w.json<{ data: Array<Listed> }>(all ? ["ls", "--all"] : ["ls"], { cwd: p.repo, env: p.env })).data
+  (await w.json<{ data: Array<Listed> }>(all ? ["ls", "--stopped"] : ["ls"], { cwd: p.repo, env: p.env })).data
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{
@@ -226,7 +226,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S5",
     title:
-      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest ls --all lists it, exited",
+      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest ls --stopped lists it, exited",
     run: async (w) => {
       const p = await piProject(w, "s5")
 
@@ -301,7 +301,7 @@ const checks: ReadonlyArray<Check> = [
         await archive(w, p, a)
         expect(!(await ls(w, p)).some((e) => e.sessionId === a), "ls still lists the archived subagent")
         const gone = (await ls(w, p, true)).find((e) => e.sessionId === a)
-        expect(gone !== undefined && gone.exitedAt !== null, `ls --all: ${JSON.stringify(gone)}`)
+        expect(gone !== undefined && gone.exitedAt !== null, `ls --stopped: ${JSON.stringify(gone)}`)
       } finally {
         await p.close()
       }

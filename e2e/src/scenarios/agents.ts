@@ -51,7 +51,7 @@ const listing = (w: World) => w.json<Listed>(["agent", "ls"])
 const listed = (w: World, what: string, ok: (l: Listed) => boolean) =>
   until(what, async () => ok(await listing(w)), 20_000)
 
-const sessions = (w: World) => w.json<{ data: Array<Entry> }>(["ls", "--all"]).then((l) => l.data)
+const sessions = (w: World) => w.json<{ data: Array<Entry> }>(["ls", "--stopped"]).then((l) => l.data)
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 

@@ -71,7 +71,8 @@ repository.
 
 ## S37. Listing outside a project
 
-`vibest ls` outside any repository lists the sessions of every project (the global view, P15). In a git repository
+`vibest ls` outside any repository lists the sessions of every project (the global view, P15). `vibest ls --all`
+lists that same global view from inside a project. In a git repository
 that is no Project it answers `ProjectNotFound` and records nothing, and the CLI runs no git to find that out (P14).
 
 ## P13. Any characters in a path

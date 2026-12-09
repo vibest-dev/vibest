@@ -298,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
               "shop's worktree holds vendor/sdk",
             )
           const other = task === "shop" ? admin : shop
-          const listed = await w.json<{ data: Array<{ sessionId: string }> }>(["ls", "--all"], { cwd: other })
+          const listed = await w.json<{ data: Array<{ sessionId: string }> }>(["ls", "--stopped"], { cwd: other })
           expect(!listed.data.some((e) => e.sessionId === id), `${task}'s run is listed in the other repository`)
         }
       } finally {

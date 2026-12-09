@@ -58,7 +58,8 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		body   string
 	}{
 		{[]string{"ls"}, "GET", "/api/session?stopped=false", ""},
-		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=true", ""},
+		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&all=true", ""},
+		{[]string{"ls", "--stopped"}, "GET", "/api/session?stopped=true", ""},
 		{[]string{"ls", "--issue", "I-2"}, "GET", "/api/session?stopped=false&issue=I-2", ""},
 		{[]string{"result", "ses_a"}, "GET", "/api/session/ses_a", ""},
 		{[]string{"interrupt", "ses_1"}, "POST", "/api/session/ses_1/interrupt", ""},
@@ -150,9 +151,9 @@ func canonical(t *testing.T, path string) string {
 }
 
 func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
-	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=true", "ls --all": "/api/session?stopped=true"} {
+	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&all=true", "ls --all": "/api/session?stopped=false&all=true", "ls --stopped": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
-		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","status":"working","execution":{"executionId":3,"outcome":null}}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
+		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","status":"working","startedAt":1,"exitedAt":null,"execution":{"executionId":3,"outcome":null}}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
 			t.Errorf("%s: %+v %s %s", args, out, req.Method, req.Route)
 		}
@@ -162,7 +163,7 @@ func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
 		if _, ok := req.Headers["vibest-session-id"]; ok {
 			t.Errorf("%s: session header", args)
 		}
-		if out.Stdout != "{\"data\":[{\"sessionId\":\"ses_1\",\"title\":\"Build feature\",\"agent\":\"general\",\"status\":\"working\",\"execution\":{\"executionId\":3,\"outcome\":null},\"state\":\"running\"}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
+		if out.Stdout != "{\"data\":[{\"sessionId\":\"ses_1\",\"title\":\"Build feature\",\"agent\":\"general\",\"status\":\"working\",\"startedAt\":1,\"exitedAt\":null,\"execution\":{\"executionId\":3,\"outcome\":null},\"state\":\"running\"}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
 			t.Errorf("%s: %s", args, out.Stdout)
 		}
 	}

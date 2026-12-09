@@ -570,7 +570,7 @@ How `packages/core/src/session/release.ts` and `processes.ts` keep this:
   process on vibestd's machine; a remote one needs a runtime operation), and a pid reused by another program before
   vibest saw the harness exit would get the signal.
 
-Rows are never deleted. `vibest ls` lists Agents that have not exited; `vibest ls --all` and `vibest result <id>` still show an exited one.
+Rows are never deleted. `vibest ls` lists Agents that have not exited; `vibest ls --stopped` and `vibest result <id>` still show an exited one.
 
 An archive marks the session archived before anything is closed, so from then no Send, check or resume brings it
 back. A session keeps at most one terminal, because a harness that exits leaves the terminal's shell running in the
