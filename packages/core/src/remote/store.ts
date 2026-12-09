@@ -102,7 +102,19 @@ export const make = Effect.gen(function* () {
                 OR (from_session_id = ${item.sender} AND to_remote_id = '' AND to_session_id = ${item.recipient})
               LIMIT 1`
 
-            if (granted.length === 0) return "ungranted" as const
+            if (granted.length === 0) {
+              if (item.kind === "send")
+                yield* publish(MachineEvent.OutboxQueued, {
+                  id: randomId(),
+                  remoteId: item.remoteId,
+                  session: item.sender,
+                  recipient: item.sender,
+                  kind: "send",
+                  content: `Your message to ${item.recipient} was not delivered: no link from ${item.sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                })
+
+              return "ungranted" as const
+            }
 
             if (yield* hasRemoteItem(sql, item.id)) return "duplicate" as const
 

@@ -658,10 +658,9 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("an item from mb for an A session with no link to mb is dropped and acked; a linked one arrives", () =>
+  it.effect("a link drawn on A from a session on mb to a session on A lets that session send; it arrives on A", () =>
     Effect.gen(function* () {
-      const { a, b, entryId, asEntry } = yield* twoMachines()
-      const aId = (yield* a.run(Identity.Service)).id
+      const { a, b, asEntry } = yield* twoMachines()
 
       const local = yield* asEntry(
         a.raw["server.session"]["session.run"]({
@@ -675,14 +674,52 @@ describe("cross-machine directed session graph", () => {
         }),
       )
 
-      const queue = (recipient: string, message: string) =>
-        b.run(Effect.flatMap(RemoteStore.Service, (store) => store.sendToRemote(remote.id, aId, recipient, message)))
+      yield* asEntry(
+        a.raw["server.session"]["session.link"]({
+          headers: {},
+          payload: { spec: EdgeDirected.make({ from: [{ id: remote.id, machine: "mb" }], to: [{ id: local.id }] }) },
+        }),
+      )
 
-      assert.isTrue(yield* queue(local.id, "not linked"))
-      assert.isTrue(yield* queue(entryId, "to my creator"))
-      yield* until(b.run(outboxRows), (rows) => rows.length === 0)
-      yield* until(a.run(inboxOf(entryId)), (rows) => rows.some((r) => r.content.includes("to my creator")))
-      assert.isFalse((yield* a.run(inboxOf(local.id))).some((r) => r.content.includes("not linked")))
+      yield* asSession(
+        remote.id,
+        b.project,
+      )(b.raw["server.session"]["session.send"]({ params: { id: local.id }, payload: { message: "linked on A" } }))
+
+      yield* until(a.run(inboxOf(local.id)), (rows) => rows.some((r) => r.content.includes("linked on A")))
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "an item from mb for an A session with no link to mb is refused back to its sender; a linked one arrives",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId, asEntry } = yield* twoMachines()
+        const aId = (yield* a.run(Identity.Service)).id
+
+        const local = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", prompt: "local worker", callerEnv: {} },
+          }),
+        )
+
+        const remote = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+          }),
+        )
+
+        const queue = (recipient: string, message: string) =>
+          b.run(Effect.flatMap(RemoteStore.Service, (store) => store.sendToRemote(remote.id, aId, recipient, message)))
+
+        assert.isTrue(yield* queue(local.id, "not linked"))
+        assert.isTrue(yield* queue(entryId, "to my creator"))
+        yield* until(b.run(outboxRows), (rows) => rows.length === 0)
+        yield* until(a.run(inboxOf(entryId)), (rows) => rows.some((r) => r.content.includes("to my creator")))
+        assert.isFalse((yield* a.run(inboxOf(local.id))).some((r) => r.content.includes("not linked")))
+        yield* until(b.run(inboxOf(remote.id)), (rows) =>
+          rows.some((r) => r.content.includes(local.id) && r.content.includes("was not delivered")),
+        )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

@@ -6487,9 +6487,10 @@ func (v *RemoteHelloResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteLinkRequestEdgesItem struct {
-	From   string  `json:"from"`
-	To     string  `json:"to"`
-	Remote *string `json:"remote,omitzero"`
+	From     string  `json:"from"`
+	To       string  `json:"to"`
+	Remote   *string `json:"remote,omitzero"`
+	Incoming *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteLinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
@@ -6513,9 +6514,10 @@ func (v *RemoteLinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteLinkResponseEdgesItem struct {
-	From   string  `json:"from"`
-	To     string  `json:"to"`
-	Remote *string `json:"remote,omitzero"`
+	From     string  `json:"from"`
+	To       string  `json:"to"`
+	Remote   *string `json:"remote,omitzero"`
+	Incoming *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteLinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
@@ -6771,9 +6773,10 @@ func (v *RemoteSessionSyncResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteUnlinkRequestEdgesItem struct {
-	From   string  `json:"from"`
-	To     string  `json:"to"`
-	Remote *string `json:"remote,omitzero"`
+	From     string  `json:"from"`
+	To       string  `json:"to"`
+	Remote   *string `json:"remote,omitzero"`
+	Incoming *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteUnlinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
@@ -6797,9 +6800,10 @@ func (v *RemoteUnlinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteUnlinkResponseEdgesItem struct {
-	From   string  `json:"from"`
-	To     string  `json:"to"`
-	Remote *string `json:"remote,omitzero"`
+	From     string  `json:"from"`
+	To       string  `json:"to"`
+	Remote   *string `json:"remote,omitzero"`
+	Incoming *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteUnlinkResponseEdgesItem) MarshalJSON() ([]byte, error) {

@@ -338,8 +338,11 @@ its sessions at the next connect.
 After `Remote.Hello`, A opens `Remote.Outbox`. For each item it runs one transaction (`Db.receiveRemoteItem`): the
 recipient (none: logged and acknowledged); the grant, as herdr-core's `from_machine` (`remote.rs` 833-860): the
 recipient has an edge to that machine (`session_edge` from it to that remote id, which `vibest run --machine`, `--from`,
-`--with` and `session link` write) or the sending session has an edge to it (none: logged as having no link to that
-machine and acknowledged, so adding a machine gives it no say over sessions that did not reach it); an inbox row whose
+`--with` and `session link` write) or the sending session has an edge to it (`session link` records an edge between
+sessions on two machines on both: on the machine of its `from` as an edge to the other machine, on the machine of its
+`to` as an `incoming` edge from the sender's id; none: logged as having no link to that machine and acknowledged, and a
+`send` is answered with a held send to the sender saying it was not delivered, so adding a machine gives it no say over
+sessions that did not reach it); an inbox row whose
 `transfer_id` is the outbox id (found: only acknowledged); otherwise a `session.inbox.enqueued` with `transferId` set to that
 id, from the remote agent session with its machine (a `notice` is from `"vibest"`), routed to the recipient while it
 has not ended, else to its nearest living creator on A, else dropped without being handed to an agent. A `notice` has content

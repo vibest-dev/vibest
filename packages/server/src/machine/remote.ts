@@ -27,6 +27,7 @@ import type { SessionInfo } from "@vibest/protocol/schemas"
 import type { AgentFrom } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { MachineEvent } from "@vibest/schema/machine-event"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
@@ -565,6 +566,16 @@ const make = Effect.gen(function* () {
   )
 
   yield* remotePort.bind({ push })
+
+  yield* Stream.fromSubscription(yield* bus.subscribe([MachineEvent.OutboxQueued])).pipe(
+    Stream.filter((event) => event.data.session === event.data.recipient),
+    Stream.runForEach((event) =>
+      remoteStore.machines.pipe(
+        Effect.flatMap((rows) => wake(rows.find((row) => row.remoteId === event.data.remoteId)?.name)),
+      ),
+    ),
+    Effect.forkScoped,
+  )
 
   const watching = yield* machines.watchStates
 
