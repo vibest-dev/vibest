@@ -39,7 +39,7 @@ const allowed = {
   cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve", "#platform"],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr-core": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-core-sdk"],
-  "runtime-rex": ["@vibest/plugin"],
+  "runtime-rex": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-sdk"],
   "harness-claude": ["@vibest/schema", "@vibest/protocol"],
   "harness-pi": ["@vibest/schema", "@vibest/protocol", "@vibest/client"],

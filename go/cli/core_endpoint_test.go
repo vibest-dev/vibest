@@ -58,7 +58,8 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		body   string
 	}{
 		{[]string{"ls"}, "GET", "/api/session?stopped=false", ""},
-		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=true", ""},
+		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&all=true", ""},
+		{[]string{"ls", "--stopped"}, "GET", "/api/session?stopped=true", ""},
 		{[]string{"ls", "--issue", "I-2"}, "GET", "/api/session?stopped=false&issue=I-2", ""},
 		{[]string{"result", "ses_a"}, "GET", "/api/session/ses_a", ""},
 		{[]string{"interrupt", "ses_1"}, "POST", "/api/session/ses_1/interrupt", ""},
@@ -161,7 +162,7 @@ func canonical(t *testing.T, path string) string {
 }
 
 func TestLsDefaultAndAllFlagsTransformTitledAndSendCLIHeaders(t *testing.T) {
-	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=true", "ls --all": "/api/session?stopped=true"} {
+	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&all=true", "ls --all": "/api/session?stopped=false&all=true", "ls --stopped": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
 		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"id":"ses_1","name":"Build feature","agent":"general","status":"working"}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {

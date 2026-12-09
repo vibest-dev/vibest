@@ -55,7 +55,7 @@ const withDefaultHarness = async (w: World) => {
 }
 
 const sessions = (w: World, cwd = w.repository) =>
-  w.json<{ data: Array<Entry> }>(["ls", "--all"], { cwd }).then((l) => l.data)
+  w.json<{ data: Array<Entry> }>(["ls", "--stopped"], { cwd }).then((l) => l.data)
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.id === id)
 
