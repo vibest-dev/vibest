@@ -471,6 +471,7 @@ const codemode: ReadonlyArray<Check> = [
       const pidfile = path.join(w.root, "hang.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       await w.ok(["mcp", "add", "hang", "--idle-timeout", "0", "--", process.execPath, script, pidfile])
       const started = Date.now()
       const ran = await executed(w, "return await tools.hang.sleep({})", ["--timeout", "2000"])

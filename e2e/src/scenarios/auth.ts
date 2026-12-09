@@ -197,6 +197,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await w.freshServer()
+        await w.ok(["project", "add"])
         const before = await w.ok(["auth", "list"])
         expect(/^linear\s+mcp_[0-9a-f]{16}\s+not connected$/m.test(before), `auth list before sign-in: ${before}`)
 
