@@ -83,7 +83,6 @@ interface ResolveAttentionParams {
 }
 
 interface ArchiveProjectParams {
-  readonly project: string
   readonly force?: boolean
 }
 
@@ -180,13 +179,13 @@ const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> =>
 }
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
-  const body: ArchiveProjectParams = force ? { project: projectId, force: true } : { project: projectId }
+  const body: ArchiveProjectParams = force ? { force: true } : {}
 
-  await call<object>("POST", "/api/project/archive", body, machine)
+  await call<object>("POST", `/api/project/${encodeURIComponent(projectId)}/archive`, body, machine)
 }
 
 export const addProject = async (directory: string): Promise<string | null> =>
-  (await call<OpenedProject>("POST", "/api/project/open", { directory }))?.projectId ?? null
+  (await call<OpenedProject>("POST", "/api/project/location", { directory }))?.projectId ?? null
 
 export const addMachine = async (name: string, target: string): Promise<void> => {
   await call<object>("POST", "/api/machine", { name, target })
@@ -219,7 +218,7 @@ export const projectSnapshot = async (projectId: string): Promise<ProjectSnapsho
   const [issues, attention, info] = await Promise.all([
     everyPage<VibestIssue>("/api/issue", projectId),
     everyPage<VibestAttention>("/api/attention", projectId),
-    call<VibestProjectInfo>("GET", "/api/project/info", undefined, LOCAL, projectId),
+    call<VibestProjectInfo>("GET", "/api/project/current", undefined, LOCAL, projectId),
   ])
 
   const notes = info === null ? null : await readTextFile(info.notes)
