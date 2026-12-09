@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { Sender } from "./event.ts"
+import { address } from "./id.ts"
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "unknown"])
 
@@ -70,11 +71,11 @@ const agentHead = (sender: Extract<Detail["sender"], { readonly type: "agent" }>
   const id = sender.session
 
   if (sender.agent !== undefined)
-    return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : `${id} on ${sender.machine}`})`
+    return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : address(sender.machine, id)})`
 
   return sender.machine === undefined
     ? `Message from @${titledSender(id)}`
-    : `Message from @${titledSender(sender.machine)} · (${id} on ${sender.machine})`
+    : `Message from @${titledSender(sender.machine)} · (${address(sender.machine, id)})`
 }
 
 export const senderHead = (sender: Detail["sender"]) => {

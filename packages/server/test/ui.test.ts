@@ -9,6 +9,7 @@ import {
   CWD_HEADER,
   HARNESS_HEADER,
   HARNESS_SESSION_HEADER,
+  MACHINE_HEADER,
   PLUGIN_VERSION_HEADER,
   PROJECT_HEADER,
   PROTOCOL_HEADER,
@@ -198,6 +199,43 @@ describe("local UI HTTP+SSE server", () => {
 
       assert.strictEqual(nullOrigin.status, 403)
     }).pipe(Effect.provide(servedWithUi())),
+  )
+
+  it.live(
+    "forwards a call that names a machine by vibest-machine, after the token check, as the unix socket does",
+    () =>
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
+
+        const unsigned = yield* httpReq(info.port, "GET", "/api/harness", {
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+          [MACHINE_HEADER]: "nowhere",
+        })
+
+        assert.strictEqual(unsigned.status, 401)
+
+        const named = yield* httpReq(info.port, "GET", "/api/harness", {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+          [MACHINE_HEADER]: "nowhere",
+        })
+
+        assert.strictEqual(named.status, 404)
+        assert.strictEqual(JSON.parse(named.body)._tag, "UnknownMachine")
+
+        const addressed = yield* httpReq(
+          info.port,
+          "POST",
+          `/api/session/${encodeURIComponent("nowhere/ses_x")}/send`,
+          {
+            [TOKEN_HEADER]: info.token,
+            [PROTOCOL_HEADER]: String(PROTOCOL),
+          },
+          { message: "hi" },
+        )
+
+        assert.strictEqual(JSON.parse(addressed.body)._tag, "UnknownMachine")
+      }).pipe(Effect.provide(servedWithUi())),
   )
 
   it.live("streams Watch Snapshot and live deltas over SSE", () =>
