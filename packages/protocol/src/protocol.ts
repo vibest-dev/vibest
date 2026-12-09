@@ -42,7 +42,7 @@ export const protocolMismatch = (
   action: MISMATCH_ACTION,
 })
 
-export const GENERATION = 6
+export const GENERATION = 7
 
 export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
   identifier: "ProjectHeaders",
