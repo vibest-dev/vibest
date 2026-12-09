@@ -28,6 +28,7 @@
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
+        "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
@@ -40,6 +41,7 @@
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
+        "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
@@ -53,6 +55,7 @@
         "package.json",
         "README.md",
         "LICENSE",
+        "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/packages/schema/src/**",
         "$TURBO_ROOT$/packages/schema/tsconfig.json",
         "$TURBO_ROOT$/packages/schema/package.json"

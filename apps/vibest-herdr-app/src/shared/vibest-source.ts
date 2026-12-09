@@ -6,10 +6,12 @@ import type { Attention } from "@vibest/schema/attention"
 import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { ProjectInfoResult } from "@vibest/schema/project"
+import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
+import { type RefusalBody, refusalFrom, VibestdError } from "./refusal.ts"
 import { SseResponse } from "./sse.ts"
 import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
 import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STATE, VibestFeed } from "./vibest-feed.ts"
@@ -82,14 +84,7 @@ export type VibestAttention = Attention.Info
 
 export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
-export class VibestdError extends Error {
-  constructor(
-    readonly tag: string,
-    message: string,
-  ) {
-    super(message)
-  }
-}
+export { VibestdError }
 
 interface Page<T> {
   readonly data: readonly T[]
@@ -119,11 +114,9 @@ const call = async <T>(
 
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
-  const reply: (T & { _tag?: string; message?: string }) | null = text === "" ? null : JSON.parse(text)
+  const reply: (T & RefusalBody) | null = text === "" ? null : JSON.parse(text)
 
-  if (!response.ok) {
-    throw new VibestdError(reply?._tag ?? "", reply?.message ?? `vibestd answered ${response.status}`)
-  }
+  if (!response.ok) throw refusalFrom(response.status, reply)
 
   return reply
 }
@@ -179,6 +172,15 @@ const everyPage = async <T>(path: string, projectId: string, after?: string): Pr
   return [...(page?.data ?? []), ...rest]
 }
 
+const notesText = (directory: string, machine: string) =>
+  readTextFile(projectNotesPath(directory), { on: machine === LOCAL ? null : machine })
+
+export const projectNotes = async (projectId: string, machine: string): Promise<string | null> => {
+  const info = await call<VibestProjectInfo>("GET", "/api/project/current", undefined, machine, projectId)
+
+  return info === null ? null : notesText(info.directory, machine)
+}
+
 export const projectSnapshot = async (projectId: string): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
     everyPage<VibestIssue>("/api/issue", projectId),
@@ -186,7 +188,7 @@ export const projectSnapshot = async (projectId: string): Promise<ProjectSnapsho
     call<VibestProjectInfo>("GET", "/api/project/current", undefined, LOCAL, projectId),
   ])
 
-  const notes = info === null ? null : await readTextFile(info.notes)
+  const notes = info === null ? null : await notesText(info.directory, LOCAL)
 
   return { issues, attention, info, notes }
 }

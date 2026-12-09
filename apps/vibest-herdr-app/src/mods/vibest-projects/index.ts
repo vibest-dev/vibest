@@ -36,7 +36,7 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { archiveFailure } from "./archive-failure.ts"
+import { archiveFailure, archiveOffer } from "./archive-failure.ts"
 import {
   type ConnectAttempts,
   type HerdrMachineRow,
@@ -180,7 +180,7 @@ export default class Projects extends View implements ProjectsUi {
 
         if (refused === null) continue
 
-        if (!force && refused instanceof VibestdError && refused.tag === "ProjectArchiveRefused") {
+        if (refused instanceof VibestdError && archiveOffer(force, refused) === "confirm") {
           this.pendingArchiveKey = group.key
           openOverlay({
             mod: "confirm",

@@ -171,7 +171,7 @@ try {
     description: pkg.description,
     license: pkg.license,
     repository: pkg.repository,
-    files: ["dist", "README.md", "LICENSE"],
+    files: ["dist", "README.md", "LICENSE", "NOTICE"],
     type: pkg.type,
     exports: {
       ".": { types: "./dist/promise/index.d.ts", import: "./dist/promise/index.js" },
@@ -191,6 +191,7 @@ try {
   fs.cpSync(distDir, path.join(staged, "dist"), { recursive: true, filter: (from) => from !== packsDir })
 
   for (const file of ["README.md", "LICENSE"]) fs.copyFileSync(path.join(pluginDir, file), path.join(staged, file))
+  fs.copyFileSync(path.join(repoRoot, "NOTICE"), path.join(staged, "NOTICE"))
   fs.writeFileSync(path.join(staged, "package.json"), `${JSON.stringify(packed, null, 2)}\n`)
   run(["pnpm", "pack", "--pack-destination", packsDir], staged)
 } finally {

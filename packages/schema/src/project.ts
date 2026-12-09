@@ -1,9 +1,11 @@
 import { Schema } from "effect"
 
+import { SessionId } from "./id.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
+import { ProjectFolder } from "./project-folder.ts"
 import { SessionNotFound } from "./session.ts"
 
-export const ProjectKind = Schema.Literals(["memory", "artifacts"])
+export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
 export type ProjectKind = typeof ProjectKind.Type
 
@@ -55,10 +57,24 @@ export class ProjectCreateFailed extends Schema.TaggedError<ProjectCreateFailed>
   { httpApiStatus: 500 },
 ) {}
 
+export const ProjectArchiveReason = Schema.Union([
+  Schema.Struct({
+    type: Schema.tag("live-sessions"),
+    sessionIds: Schema.Array(SessionId),
+  }),
+  Schema.Struct({
+    type: Schema.tag("session-archive-failed"),
+    sessionId: SessionId,
+  }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "ProjectArchiveReason" }))
+
+export type ProjectArchiveReason = typeof ProjectArchiveReason.Type
+
 export class ProjectArchiveRefused extends Schema.TaggedError<ProjectArchiveRefused>()(
   "ProjectArchiveRefused",
   {
     message: Schema.String,
+    reason: Schema.optionalKey(ProjectArchiveReason),
   },
   { httpApiStatus: 409 },
 ) {}
