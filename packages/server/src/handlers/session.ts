@@ -30,6 +30,7 @@ import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
+import { userSender } from "../gates.ts"
 import * as Listing from "../listing.ts"
 import { Machines } from "../machine/machines.ts"
 import { Remote } from "../machine/remote.ts"
@@ -92,9 +93,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         : undefined
 
       return Predicate.isTagged(caller, "Remote")
-        ? ((yield* remoteSender(caller, undefined)) ?? { type: "user" as const })
+        ? ((yield* remoteSender(caller, undefined)) ?? userSender(caller))
         : fromSession === undefined
-          ? { type: "user" as const }
+          ? userSender(caller)
           : { type: "agent" as const, ...fromSession }
     })
 
@@ -684,7 +685,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.actor) : undefined
-            const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request, steer)
+            const queued = yield* sessions.send(target, p.message, from ?? userSender(caller), p.request, steer)
 
             return { sessionId: target, queued }
           })

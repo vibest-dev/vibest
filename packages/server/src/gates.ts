@@ -21,6 +21,7 @@ import {
   UserMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
+import type { Declared, UserSender } from "@vibest/schema/event"
 import {
   APP_HEADER,
   GENERATION_HEADER,
@@ -84,6 +85,31 @@ export const harnessOf = (read: Read, name = HARNESS_HEADER) => {
 }
 
 export const processOf = (read: Read) => sessionOf(read)?.process
+
+const declaredOf = (read: Read): Declared | undefined => {
+  const harness = harnessOf(read)
+  const app = harnessOf(read, APP_HEADER)
+
+  if (harness === undefined && app === undefined) return undefined
+
+  return {
+    ...(harness !== undefined && { harness: harness.name }),
+    ...(harness?.session && { harnessSessionId: harness.session }),
+    ...(app !== undefined && { app: app.name }),
+    ...(app?.session && { appSessionId: app.session }),
+  }
+}
+
+const userDeclared = (read: Read) => {
+  const declared = declaredOf(read)
+
+  return declared === undefined ? {} : { declared }
+}
+
+export const userSender = (caller: CallerIdentity): UserSender => ({
+  type: "user",
+  ...((Predicate.isTagged(caller, "Cli") || Predicate.isTagged(caller, "Remote")) && caller.declared),
+})
 
 const PARSES: ReadonlyArray<readonly [string, (read: Read) => boolean]> = [
   [SESSION_HEADER, (read) => sessionOf(read) !== undefined],
@@ -246,11 +272,11 @@ export const resolveCaller = (
       return Callers.Remote({
         remoteId: remote,
         ...(project !== undefined && project !== "" && { projectId: project }),
-        ...(session !== undefined && { session: session.id }),
+        ...(session === undefined ? userDeclared(read) : { session: session.id }),
       })
     }
 
-    if (session === undefined) return Callers.Cli(userProject(read))
+    if (session === undefined) return Callers.Cli({ ...userProject(read), ...userDeclared(read) })
     const who = yield* identify(sessionStore, read)
 
     if (Predicate.isTagged(who, "NoSession"))

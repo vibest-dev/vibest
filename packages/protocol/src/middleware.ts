@@ -1,4 +1,5 @@
 import { GuidedError } from "@vibest/schema/error"
+import type { Declared } from "@vibest/schema/event"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
@@ -13,7 +14,7 @@ import {
 } from "./errors.ts"
 
 export type CallerIdentity =
-  | { readonly _tag: "Cli"; readonly projectId?: string }
+  | { readonly _tag: "Cli"; readonly projectId?: string; readonly declared?: Declared }
   | { readonly _tag: "Tcp"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
@@ -25,6 +26,7 @@ export type CallerIdentity =
       readonly remoteId: string
       readonly projectId?: string
       readonly session?: string
+      readonly declared?: Declared
     }
 
 export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Caller") {}

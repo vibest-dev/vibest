@@ -103,6 +103,11 @@ as a stop does in `process.ended` and a handoff in `session.handoff`:
 an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
 id: `session.harness` and the process that ran at the event's time.
 
+A user caller that is no vibest session sends the harness and app it runs in, as the CLI detects them from its
+environment, in `vibest-harness` and `vibest-app`; the user actor then carries them as `harness`, `harnessSessionId`,
+`app` and `appSessionId`, also when the call is forwarded to another machine. A declaration, not proof: it grants and
+refuses nothing.
+
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
