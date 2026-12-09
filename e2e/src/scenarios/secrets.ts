@@ -19,7 +19,7 @@ const refusal = (command: string, run: string) =>
 const userOnly = (method: string) => `only the user runs ${method}`
 
 const secretNames = async (w: World) =>
-  (await w.json<{ data: Array<{ name: string; description?: string }> }>(["api", "secret.list"])).data
+  (await w.json<{ data: Array<{ name: string; description?: string | null }> }>(["api", "secret.list"])).data
 
 const writeEchoMcp = (w: World, url: string) =>
   fs.writeFile(
@@ -95,7 +95,7 @@ const checks: ReadonlyArray<Check> = [
         const listed = await secretNames(w)
 
         expect(
-          listed.some((s) => s.name === "stripe-key" && s.description === undefined) &&
+          listed.some((s) => s.name === "stripe-key" && s.description === null) &&
             listed.some((s) => s.name === "auth/local" && s.description === "Local judge") &&
             !listed.some((s) => s.name === "missing-one"),
           `secret.list: ${JSON.stringify(listed)}`,
