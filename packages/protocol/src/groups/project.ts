@@ -85,7 +85,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     headers: ProjectHeaders,
     success: ProjectInfoResult,
     error: [Forbidden, ProjectNotFound],
-  }).pipe(described("Project info", "agent", { codemode: "default" })),
+  }).pipe(described("Project info", ["agent", "remote"], { codemode: "default" })),
   HttpApiEndpoint.get("project.search", "/api/project/current/search", {
     headers: ProjectHeaders,
     query: Schema.Struct({

@@ -7,6 +7,7 @@ import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
+import { REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
@@ -125,7 +126,25 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.info", () => scope("project.info").pipe(Effect.flatMap(project.info)))
+      .handle("project.info", () =>
+        Effect.gen(function* () {
+          const caller = yield* Caller
+
+          if (!Predicate.isTagged(caller, "Remote"))
+            return yield* scope("project.info").pipe(Effect.flatMap(project.info))
+
+          if (caller.projectId === undefined)
+            return yield* new Forbidden({
+              method: "project.info",
+              message: `project.info acts on a project: send ${REMOTE_PROJECT_HEADER}`,
+            })
+
+          if ((yield* projectStore.projectDirectory(caller.projectId)) === undefined)
+            return yield* new ProjectNotFound({ project: caller.projectId })
+
+          return yield* project.info({ id: caller.projectId })
+        }),
+      )
       .handle("project.search", ({ query }) =>
         scope("project.search").pipe(
           Effect.flatMap((s) => project.search(s, query)),

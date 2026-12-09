@@ -34,7 +34,10 @@
       "remote"
     ],
     "project.list": "user",
-    "project.info": "agent",
+    "project.info": [
+      "agent",
+      "remote"
+    ],
     "project.search": "agent",
     "project.clone": [
       "agent",

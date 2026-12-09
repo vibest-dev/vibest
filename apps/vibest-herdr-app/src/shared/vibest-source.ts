@@ -5,6 +5,7 @@ import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
 import type { ProjectInfoResult } from "@vibest/schema/project"
+import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
@@ -178,6 +179,15 @@ const everyPage = async <T>(path: string, projectId: string, after?: string): Pr
   return [...(page?.data ?? []), ...rest]
 }
 
+const notesText = (directory: string, machine: string) =>
+  readTextFile(projectNotesPath(directory), { on: machine === LOCAL ? null : machine })
+
+export const projectNotes = async (projectId: string, machine: string): Promise<string | null> => {
+  const info = await call<VibestProjectInfo>("GET", "/api/project/current", undefined, machine, projectId)
+
+  return info === null ? null : notesText(info.directory, machine)
+}
+
 export const projectSnapshot = async (projectId: string): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
     everyPage<VibestIssue>("/api/issue", projectId),
@@ -185,7 +195,7 @@ export const projectSnapshot = async (projectId: string): Promise<ProjectSnapsho
     call<VibestProjectInfo>("GET", "/api/project/current", undefined, LOCAL, projectId),
   ])
 
-  const notes = info === null ? null : await readTextFile(info.notes)
+  const notes = info === null ? null : await notesText(info.directory, LOCAL)
 
   return { issues, attention, info, notes }
 }

@@ -257,7 +257,7 @@ describe("reloading a project's issues", () => {
   })
 
   it("says a project on another machine has no overview here, loaded or not", () => {
-    const said = "Issues, attention and notes are not available for a project on another machine."
+    const said = "Issues and attention are not available for a project on another machine."
 
     expect(overviewUnknown(elsewhere!, null)).toBe(said)
     expect(overviewUnknown(elsewhere!, empty)).toBe(said)
