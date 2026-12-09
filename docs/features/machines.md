@@ -22,7 +22,9 @@ When an execution ends on B without the session sending anything, B queues nothi
 ## M2. Messages survive a lost connection
 
 A message sent while A's vibestd is stopped, and one sent while the ssh connection is down, each arrive once;
-meanwhile `vibest ls` shows the machine as not connected.
+meanwhile `vibest ls` shows the machine as not connected. When B, on reconnection, answers that it will not take one held
+message (its target session was archived on B meanwhile), the sender gets one notice naming that message and B's reason,
+and the messages held behind it still arrive on B once, on the same connection; nothing stays held.
 
 ## M3. Two machines on one B
 
