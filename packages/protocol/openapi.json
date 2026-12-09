@@ -1,6 +1,6 @@
 {
-  "protocol": 37,
-  "generation": 7,
+  "protocol": 36,
+  "generation": 6,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -189,7 +189,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "37"
+      "version": "36"
     },
     "paths": {
       "/api/server/ping": {
