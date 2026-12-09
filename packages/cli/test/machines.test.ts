@@ -850,6 +850,7 @@ describe("another machine's vibestd runs agents here", () => {
 
       const user = yield* b.as(a, "aproj", "user")
       assert.strictEqual((yield* user(get)).sessionId, session, "the user may reach it")
+      assert.strictEqual((yield* withHeaders(get, peerHeaders(a))).sessionId, session, "outside any project too")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

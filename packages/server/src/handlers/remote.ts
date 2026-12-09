@@ -26,12 +26,12 @@ const remoteScope = (method: string) =>
   Effect.flatMap(Caller, (c): Effect.Effect<RemoteScope | undefined, Forbidden> => {
     if (!Predicate.isTagged(c, "Remote")) return Effect.succeed(undefined)
 
-    if (c.projectId === undefined)
+    if (c.projectId === undefined && c.session !== undefined)
       return Effect.fail(new Forbidden({ method, message: `${method} needs the calling project (${PROJECT_HEADER})` }))
 
     return Effect.succeed({
       remote: c.remoteId,
-      project: c.projectId,
+      project: c.projectId ?? "",
       ...(c.session !== undefined && { session: c.session }),
     })
   })
