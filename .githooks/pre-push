@@ -1,0 +1,2 @@
+#!/bin/sh
+exec pnpm exec turbo run build typecheck lint lint:root test test:oxlint --filter='...[origin/main]'
