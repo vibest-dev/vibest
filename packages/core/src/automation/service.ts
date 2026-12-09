@@ -1,6 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { Identifier } from "@vibest/schema/identifier"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -61,18 +61,22 @@ const TIMER_KEY = "automation.next"
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
 export interface Interface {
-  readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | NoSuchProject>
+  readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | ProjectNotFound>
   readonly list: (filter?: ListFilter) => Effect.Effect<ReadonlyArray<Automation.Info>>
-  readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
-  readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
-  readonly resume: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
+  readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.AutomationNotFound>
+  readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.AutomationNotFound>
+  readonly resume: (
+    id: string,
+  ) => Effect.Effect<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError>
   readonly update: (
     id: string,
     input: Automation.UpdateInput,
-  ) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
-  readonly remove: (id: string) => Effect.Effect<void, Automation.NotFoundError>
+  ) => Effect.Effect<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError>
+  readonly remove: (id: string) => Effect.Effect<void, Automation.AutomationNotFound>
   readonly tick: Effect.Effect<void>
-  readonly runNow: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
+  readonly runNow: (
+    id: string,
+  ) => Effect.Effect<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Automation") {}
@@ -142,13 +146,13 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
-  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project, NoSuchProject> =>
+  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project, ProjectNotFound> =>
     projectStore
       .projectDirectory(info.projectId)
       .pipe(
         Effect.flatMap((directory) =>
           directory === undefined
-            ? Effect.fail(new NoSuchProject({ project: info.projectId }))
+            ? Effect.fail(new ProjectNotFound({ project: info.projectId }))
             : Effect.succeed({ id: info.projectId, directory }),
         ),
       )
@@ -255,7 +259,7 @@ export const make = Effect.gen(function* () {
 
   const create = Effect.fn("Automation.create")(function* (
     input: CreateRequest,
-  ): Effect.fn.Return<Automation.Info, Automation.InvalidError | NoSuchProject> {
+  ): Effect.fn.Return<Automation.Info, Automation.InvalidError | ProjectNotFound> {
     const now = yield* Clock.currentTimeMillis
     const tzInput = "tz" in input.trigger ? input.trigger.tz : undefined
     const zone = yield* resolveZone(tzInput)
@@ -354,7 +358,7 @@ export const make = Effect.gen(function* () {
 
   const resume = Effect.fn("Automation.resume")(function* (
     id: string,
-  ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
+  ): Effect.fn.Return<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError> {
     const row = yield* store.requireRow(id)
     const info = toInfo(row)
 
@@ -405,7 +409,7 @@ export const make = Effect.gen(function* () {
   const update = Effect.fn("Automation.update")(function* (
     id: string,
     input: Automation.UpdateInput,
-  ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
+  ): Effect.fn.Return<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError> {
     const refuse = (message: string) => new Automation.InvalidError({ message })
 
     if (Object.values(input).every((value) => value === undefined))
@@ -484,7 +488,7 @@ export const make = Effect.gen(function* () {
 
   const runNow = Effect.fn("Automation.runNow")(function* (
     id: string,
-  ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
+  ): Effect.fn.Return<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError> {
     const initial = yield* store.requireRow(id)
 
     yield* runLocks.withLock(Automation.ID.make(initial.id))(

@@ -2,9 +2,9 @@ import { InvalidRequestError, messageOf } from "@vibest/schema/error"
 import {
   Credential as Schemas,
   Integration,
-  IntegrationAttemptNotFoundError,
-  IntegrationMethodNotFoundError,
-  IntegrationNotFoundError,
+  IntegrationAttemptNotFound,
+  IntegrationMethodNotFound,
+  IntegrationNotFound,
   type ServiceUnavailableError,
 } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -43,15 +43,15 @@ export interface Interface {
     integrationID: string,
     key: string,
     label: string | undefined,
-  ) => Effect.Effect<void, IntegrationNotFoundError | InvalidRequestError | ListError>
+  ) => Effect.Effect<void, IntegrationNotFound | InvalidRequestError | ListError>
   readonly oauth: {
     readonly connect: (
       integrationID: string,
-    ) => Effect.Effect<Integration.Attempt, IntegrationNotFoundError | IntegrationMethodNotFoundError | ListError>
-    readonly status: (input: AttemptRef) => Effect.Effect<Integration.AttemptStatus, IntegrationAttemptNotFoundError>
+    ) => Effect.Effect<Integration.Attempt, IntegrationNotFound | IntegrationMethodNotFound | ListError>
+    readonly status: (input: AttemptRef) => Effect.Effect<Integration.AttemptStatus, IntegrationAttemptNotFound>
     readonly complete: (
       input: AttemptRef & { readonly code: string | undefined },
-    ) => Effect.Effect<void, IntegrationAttemptNotFoundError | InvalidRequestError>
+    ) => Effect.Effect<void, IntegrationAttemptNotFound | InvalidRequestError>
     readonly cancel: (input: AttemptRef) => Effect.Effect<void>
   }
 }
@@ -124,7 +124,7 @@ export const make = Effect.gen(function* () {
     const found = (yield* definitions).find((definition) => definition.id === integrationID)
 
     if (found === undefined)
-      return yield* new IntegrationNotFoundError({ integrationID, message: `Integration not found: ${integrationID}` })
+      return yield* new IntegrationNotFound({ integrationID, message: `Integration not found: ${integrationID}` })
 
     return found
   })
@@ -212,7 +212,7 @@ export const make = Effect.gen(function* () {
     const definition = yield* find(integrationID)
 
     if (definition.authorize === undefined)
-      return yield* new IntegrationMethodNotFoundError({
+      return yield* new IntegrationMethodNotFound({
         integrationID,
         methodID: "oauth",
         message: `${definition.name} has no OAuth sign-in`,
@@ -256,7 +256,7 @@ export const make = Effect.gen(function* () {
 
     return attempt === undefined || attempt.integrationID !== integrationID
       ? Effect.fail(
-          new IntegrationAttemptNotFoundError({
+          new IntegrationAttemptNotFound({
             integrationID,
             attemptID,
             message: `OAuth attempt not found: ${attemptID}`,

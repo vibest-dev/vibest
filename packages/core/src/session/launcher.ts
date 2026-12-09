@@ -2,7 +2,7 @@ import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -114,7 +114,7 @@ export const make = Effect.gen(function* () {
         directory
           ? Effect.succeed(directory)
           : Effect.fail(
-              new NoSuchSession({
+              new SessionNotFound({
                 id: session.id,
                 message: `${session.id} records no directory; nothing was deleted`,
               }),
@@ -207,7 +207,7 @@ export const make = Effect.gen(function* () {
     const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
-      Effect.catchTag("NoSuchSession", (error) =>
+      Effect.catchTag("SessionNotFound", (error) =>
         projectStore
           .projectDirectory(session.projectId)
           .pipe(Effect.flatMap((dir) => (dir ? Effect.succeed(dir) : Effect.fail(error)))),
@@ -421,10 +421,10 @@ export const make = Effect.gen(function* () {
       const beside = yield* sessionStore.getSession(splitFrom)
 
       if (beside === undefined)
-        return yield* new NoSuchSession({ id: splitFrom, message: `--split ${splitFrom}: no session ${splitFrom}` })
+        return yield* new SessionNotFound({ id: splitFrom, message: `--split ${splitFrom}: no session ${splitFrom}` })
 
       if (terminalOf(beside) === null)
-        return yield* new NoSuchSession({
+        return yield* new SessionNotFound({
           id: splitFrom,
           message: `--split ${splitFrom}: it has no terminal in the runtime to open beside`,
         })

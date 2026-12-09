@@ -21,20 +21,20 @@ export { Model } from "@opencode/schema/model"
 
 export { Money } from "@opencode/schema/money"
 
-export class IntegrationNotFoundError extends Schema.TaggedError<IntegrationNotFoundError>()(
-  "IntegrationNotFoundError",
+export class IntegrationNotFound extends Schema.TaggedError<IntegrationNotFound>()(
+  "IntegrationNotFound",
   { integrationID: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
 ) {}
 
-export class IntegrationAttemptNotFoundError extends Schema.TaggedError<IntegrationAttemptNotFoundError>()(
-  "IntegrationAttemptNotFoundError",
+export class IntegrationAttemptNotFound extends Schema.TaggedError<IntegrationAttemptNotFound>()(
+  "IntegrationAttemptNotFound",
   { integrationID: Schema.String, attemptID: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
 ) {}
 
-export class IntegrationMethodNotFoundError extends Schema.TaggedError<IntegrationMethodNotFoundError>()(
-  "IntegrationMethodNotFoundError",
+export class IntegrationMethodNotFound extends Schema.TaggedError<IntegrationMethodNotFound>()(
+  "IntegrationMethodNotFound",
   { integrationID: Schema.String, methodID: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
 ) {}
@@ -45,8 +45,8 @@ export class ServiceUnavailableError extends Schema.TaggedError<ServiceUnavailab
   { httpApiStatus: 503 },
 ) {}
 
-export class ModelNotFoundError extends Schema.TaggedError<ModelNotFoundError>()(
-  "ModelNotFoundError",
+export class ModelNotFound extends Schema.TaggedError<ModelNotFound>()(
+  "ModelNotFound",
   { providerID: Schema.String, modelID: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
 ) {}

@@ -1,3 +1,3 @@
 package sock
 
-const Protocol = "35"
+const Protocol = "36"

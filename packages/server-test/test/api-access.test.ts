@@ -447,7 +447,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       assert.deepStrictEqual(sent, { id: entry })
       assert.strictEqual(got.id, id)
-      assert.strictEqual(failureTag(stranger), "NoSuchSession")
+      assert.strictEqual(failureTag(stranger), "SessionNotFound")
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.message, /second/)
     }),
   )

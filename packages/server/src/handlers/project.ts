@@ -10,7 +10,7 @@ import { Caller } from "@vibest/protocol/middleware"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -31,13 +31,13 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
 
     const byId = (ref: string) =>
       Effect.gen(function* () {
-        if (!ProjectPrefix.test(ref)) return yield* new NoSuchProject({ project: ref })
+        if (!ProjectPrefix.test(ref)) return yield* new ProjectNotFound({ project: ref })
 
         const found = (yield* projectStore.listProjects({ includeArchived: true })).filter((row) =>
           row.id.startsWith(ref),
         )
 
-        if (found.length === 0) return yield* new NoSuchProject({ project: ref })
+        if (found.length === 0) return yield* new ProjectNotFound({ project: ref })
 
         if (found.length > 1)
           return yield* new Forbidden({

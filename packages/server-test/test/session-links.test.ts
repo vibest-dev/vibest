@@ -175,7 +175,7 @@ describe("Session graph links RPC", () => {
         }),
       )
 
-      assert.strictEqual(remoteLinks._tag, "UnknownMachine")
+      assert.strictEqual(remoteLinks._tag, "MachineNotFound")
       assert.notInclude(remoteLinks.message, "not available with --machine")
 
       const remote = authed(base, remoteHeaders("remote-1", opened.projectId))

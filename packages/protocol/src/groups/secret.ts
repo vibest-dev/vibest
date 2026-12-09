@@ -1,6 +1,6 @@
 import { InvalidRequestError } from "@vibest/schema/error"
 import { ServiceUnavailableError } from "@vibest/schema/provider"
-import { Info, Name, SecretNotFoundError } from "@vibest/schema/secret"
+import { Info, Name, SecretNotFound } from "@vibest/schema/secret"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -29,12 +29,12 @@ const endpoints = HttpApiGroup.make("server.secret").add(
   HttpApiEndpoint.delete("secret.remove", "/api/secret/:name", {
     params: nameParam,
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, SecretNotFoundError, ServiceUnavailableError],
+    error: [Forbidden, SecretNotFound, ServiceUnavailableError],
   }).pipe(described("Remove secret", "user", { description: "Remove a stored secret." })),
   HttpApiEndpoint.get("secret.reveal", "/api/secret/:name/value", {
     params: nameParam,
     success: Schema.Struct({ value: Schema.String }),
-    error: [Forbidden, SecretNotFoundError, ServiceUnavailableError],
+    error: [Forbidden, SecretNotFound, ServiceUnavailableError],
   }).pipe(
     described("Reveal secret", "user", {
       description: "Return a stored secret value or the active key of auth/<integration>; the user only.",

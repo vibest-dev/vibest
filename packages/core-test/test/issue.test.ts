@@ -57,8 +57,8 @@ describe("IssueStore", () => {
       assert.strictEqual((yield* issues.get(project, "I-2")).id, second.id)
       assert.strictEqual((yield* issues.get(project, "1")).id, first.id)
       assert.strictEqual((yield* issues.get(project, first.id.slice(0, 20))).id, first.id)
-      assert.strictEqual((yield* Effect.flip(issues.get(project, away.id)))._tag, "NoSuchIssue")
-      assert.strictEqual((yield* Effect.flip(issues.get(project, "iss_")))._tag, "NoSuchIssue")
+      assert.strictEqual((yield* Effect.flip(issues.get(project, away.id)))._tag, "IssueNotFound")
+      assert.strictEqual((yield* Effect.flip(issues.get(project, "iss_")))._tag, "IssueNotFound")
 
       for (const artifact of ["/Users/me/plan.md", "artifacts/../secret", "artifacts/", "ftp://x/y", "notes.md"])
         assert.strictEqual(

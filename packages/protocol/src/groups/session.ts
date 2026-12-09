@@ -9,10 +9,10 @@ import {
   NoCommit,
   NoProject,
   PromptTooLarge,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import {
   AllocationFailed,
   AmbiguousSession,
@@ -22,12 +22,12 @@ import {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   NotInRepository,
   RuntimeIncompatible,
   RuntimeUnreachable,
   SessionBusy,
-  UnknownAgent,
+  AgentNotFound,
 } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -54,11 +54,11 @@ import {
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
-const LINE_ERRORS = [UnknownMachine, MachineUnavailable, MachineIncompatible] as const
+const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
 const PROCESS_ERRORS = [
   Forbidden,
-  NoSuchSession,
+  SessionNotFound,
   AmbiguousSession,
   SessionBusy,
   RuntimeUnreachable,
@@ -80,7 +80,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       cursor: PageCursor,
       machines: Schema.Array(ListedMachine),
     }).annotate({ identifier: "SessionPage" }),
-    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", ["agent", "remote"], {
       codemode: "default",
@@ -107,7 +107,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.get", "/api/session/:id", {
     params: Schema.Struct({ id: Schema.String }),
     success: SessionStatusInfo,
-    error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
     described("Get session", ["agent", "remote"], {
       codemode: "default",
@@ -130,7 +130,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       terminal: Schema.optional(Terminal),
       view: Schema.optional(Schema.String),
     }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
   }).pipe(
     described("Read session terminal", ["owner", "remote"], {
       codemode: "default",
@@ -155,7 +155,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       InvalidCaller,
       Forbidden,
       MachineFailed,
-      UnknownMachine,
+      MachineNotFound,
       MachineUnavailable,
       MachineIncompatible,
       NoProject,
@@ -164,18 +164,18 @@ const endpoints = HttpApiGroup.make("server.session").add(
       AllocationFailed,
       HarnessUnavailable,
       NotInRepository,
-      NoSuchProject,
+      ProjectNotFound,
       NoCallingSession,
       NoHarnessChosen,
       NoRuntime,
       SessionRefused,
       PluginsNotActive,
-      UnknownAgent,
-      NoSuchSession,
+      AgentNotFound,
+      SessionNotFound,
       AmbiguousSession,
       RuntimeUnreachable,
       RuntimeIncompatible,
-      Issue.NoSuchIssue,
+      Issue.IssueNotFound,
       Issue.AmbiguousIssue,
     ],
   })
@@ -188,13 +188,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [
       InvalidCaller,
       Forbidden,
-      NoSuchProject,
-      NoSuchSession,
+      ProjectNotFound,
+      SessionNotFound,
       LaunchFailed,
       NoRuntime,
       SessionRefused,
       PluginsNotActive,
-      UnknownAgent,
+      AgentNotFound,
       ...LINE_ERRORS,
     ],
   })
@@ -207,10 +207,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [
       InvalidCaller,
       Forbidden,
-      NoSuchProject,
-      NoSuchSession,
+      ProjectNotFound,
+      SessionNotFound,
       LaunchFailed,
-      UnknownAgent,
+      AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,
     ],
@@ -224,8 +224,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [
       InvalidCaller,
       Forbidden,
-      NoSuchProject,
-      NoSuchSession,
+      ProjectNotFound,
+      SessionNotFound,
       NoHarnessChosen,
       SessionRefused,
       PluginsNotActive,
@@ -234,7 +234,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       HarnessUnavailable,
       NoRuntime,
       LaunchFailed,
-      UnknownAgent,
+      AgentNotFound,
     ],
   })
     .middleware(UserMiddleware)
@@ -364,7 +364,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Link sessions", "agent")),
@@ -372,7 +372,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink sessions", "agent")),
@@ -380,7 +380,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     params: Schema.Struct({ id: Schema.String }),
     payload: Schema.Struct({ finished: Schema.Number }),
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, NoSuchSession, RuntimeUnreachable],
+    error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)

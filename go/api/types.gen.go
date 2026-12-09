@@ -258,6 +258,34 @@ var AllEndpoints = []Endpoint{
 	EndpointWorktreeList,
 }
 
+type AgentNotFoundEncodedKnownItem struct {
+	Id          string `json:"id"`
+	Description string `json:"description"`
+}
+
+func (v AgentNotFoundEncodedKnownItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentNotFoundEncodedKnownItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AgentNotFoundEncoded struct {
+	Tag     string                          `json:"_tag"`
+	Agent   string                          `json:"agent"`
+	Known   []AgentNotFoundEncodedKnownItem `json:"known"`
+	Invalid *string                         `json:"invalid,omitzero"`
+}
+
+func (v AgentNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AllocationFailedEncoded struct {
 	Tag     string `json:"_tag"`
 	Message string `json:"message"`
@@ -345,6 +373,19 @@ func (v AttentionInfo) MarshalJSON() ([]byte, error) {
 }
 
 func (v *AttentionInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AttentionNotFoundEncoded struct {
+	Tag string `json:"_tag"`
+	Ref string `json:"ref"`
+}
+
+func (v AttentionNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AttentionNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -543,17 +584,17 @@ func (v *AutomationInvalidErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AutomationNotFoundErrorEncoded struct {
+type AutomationNotFoundEncoded struct {
 	Tag          string `json:"_tag"`
 	AutomationId string `json:"automationId"`
 	Message      string `json:"message"`
 }
 
-func (v AutomationNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v AutomationNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *AutomationNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -2877,47 +2918,47 @@ func (v *IntegrationOAuthMethod) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IntegrationAttemptNotFoundErrorEncoded struct {
+type IntegrationAttemptNotFoundEncoded struct {
 	Tag           string `json:"_tag"`
 	IntegrationId string `json:"integrationID"`
 	AttemptId     string `json:"attemptID"`
 	Message       string `json:"message"`
 }
 
-func (v IntegrationAttemptNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v IntegrationAttemptNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *IntegrationAttemptNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IntegrationMethodNotFoundErrorEncoded struct {
+type IntegrationMethodNotFoundEncoded struct {
 	Tag           string `json:"_tag"`
 	IntegrationId string `json:"integrationID"`
 	MethodId      string `json:"methodID"`
 	Message       string `json:"message"`
 }
 
-func (v IntegrationMethodNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v IntegrationMethodNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationMethodNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *IntegrationMethodNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IntegrationNotFoundErrorEncoded struct {
+type IntegrationNotFoundEncoded struct {
 	Tag           string `json:"_tag"`
 	IntegrationId string `json:"integrationID"`
 	Message       string `json:"message"`
 }
 
-func (v IntegrationNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v IntegrationNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *IntegrationNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3238,6 +3279,19 @@ func (v *IssueInfo) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type IssueNotFoundEncoded struct {
+	Tag string `json:"_tag"`
+	Ref string `json:"ref"`
+}
+
+func (v IssueNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *IssueNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type IssuePage struct {
 	Data   []IssueInfo `json:"data"`
 	Cursor PageCursor  `json:"cursor"`
@@ -3323,6 +3377,21 @@ func (v MachineIncompatibleEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *MachineIncompatibleEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineNotFoundEncoded struct {
+	Tag      string   `json:"_tag"`
+	Machine  string   `json:"machine"`
+	Machines []string `json:"machines"`
+	Message  string   `json:"message"`
+}
+
+func (v MachineNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3529,20 +3598,6 @@ func (v McpLocalServerConfig) MarshalJSON() ([]byte, error) {
 }
 
 func (v *McpLocalServerConfig) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type McpNotFoundErrorEncoded struct {
-	Tag     string `json:"_tag"`
-	Server  string `json:"server"`
-	Message string `json:"message"`
-}
-
-func (v McpNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3804,6 +3859,20 @@ func (v *McpServerInfo) UnmarshalJSON(data []byte) error {
 }
 
 type McpServerName = string
+
+type McpServerNotFoundEncoded struct {
+	Tag     string `json:"_tag"`
+	Server  string `json:"server"`
+	Message string `json:"message"`
+}
+
+func (v McpServerNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpServerNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
 
 type McpSkillEntry struct {
 	Uri         string              `json:"uri"`
@@ -4069,18 +4138,18 @@ func (v *McpToolInfo) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpToolNotFoundErrorEncoded struct {
+type McpToolNotFoundEncoded struct {
 	Tag     string `json:"_tag"`
 	Server  string `json:"server"`
 	Tool    string `json:"tool"`
 	Message string `json:"message"`
 }
 
-func (v McpToolNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v McpToolNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpToolNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *McpToolNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4098,18 +4167,18 @@ func (v *ModelRef) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ModelNotFoundErrorEncoded struct {
+type ModelNotFoundEncoded struct {
 	Tag        string `json:"_tag"`
 	ProviderId string `json:"providerID"`
 	ModelId    string `json:"modelID"`
 	Message    string `json:"message"`
 }
 
-func (v ModelNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v ModelNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ModelNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *ModelNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4192,59 +4261,6 @@ func (v *NoRuntimeEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type NoSuchAttentionEncoded struct {
-	Tag string `json:"_tag"`
-	Ref string `json:"ref"`
-}
-
-func (v NoSuchAttentionEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *NoSuchAttentionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type NoSuchIssueEncoded struct {
-	Tag string `json:"_tag"`
-	Ref string `json:"ref"`
-}
-
-func (v NoSuchIssueEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *NoSuchIssueEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type NoSuchProjectEncoded struct {
-	Tag     string `json:"_tag"`
-	Project string `json:"project"`
-}
-
-func (v NoSuchProjectEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *NoSuchProjectEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type NoSuchSessionEncoded struct {
-	Tag     string `json:"_tag"`
-	Id      string `json:"id"`
-	Message string `json:"message"`
-}
-
-func (v NoSuchSessionEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *NoSuchSessionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type NotInRepositoryEncoded struct {
 	Tag  string `json:"_tag"`
 	Path string `json:"path"`
@@ -4319,6 +4335,19 @@ func (v ProjectCreateFailedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ProjectCreateFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectNotFoundEncoded struct {
+	Tag     string `json:"_tag"`
+	Project string `json:"project"`
+}
+
+func (v ProjectNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4462,17 +4491,17 @@ func (v *SecretInfo) UnmarshalJSON(data []byte) error {
 
 type SecretName = string
 
-type SecretNotFoundErrorEncoded struct {
+type SecretNotFoundEncoded struct {
 	Tag     string `json:"_tag"`
 	Name    string `json:"name"`
 	Message string `json:"message"`
 }
 
-func (v SecretNotFoundErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v SecretNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretNotFoundErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *SecretNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4540,6 +4569,20 @@ func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionBusyEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionNotFoundEncoded struct {
+	Tag     string `json:"_tag"`
+	Id      string `json:"id"`
+	Message string `json:"message"`
+}
+
+func (v SessionNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4826,49 +4869,6 @@ func (v SessionState) serdeEnum() serdeEnum {
 }
 
 func (v *SessionState) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type UnknownAgentEncodedKnownItem struct {
-	Id          string `json:"id"`
-	Description string `json:"description"`
-}
-
-func (v UnknownAgentEncodedKnownItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *UnknownAgentEncodedKnownItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type UnknownAgentEncoded struct {
-	Tag     string                         `json:"_tag"`
-	Agent   string                         `json:"agent"`
-	Known   []UnknownAgentEncodedKnownItem `json:"known"`
-	Invalid *string                        `json:"invalid,omitzero"`
-}
-
-func (v UnknownAgentEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *UnknownAgentEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type UnknownMachineEncoded struct {
-	Tag      string   `json:"_tag"`
-	Machine  string   `json:"machine"`
-	Machines []string `json:"machines"`
-	Message  string   `json:"message"`
-}
-
-func (v UnknownMachineEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *UnknownMachineEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

@@ -1,5 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { type WorktreeList, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
 import { Effect, FileSystem, Path } from "effect"
 
@@ -103,7 +103,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
 
     const found = recorded.filter((row) => row.id === project)
 
-    if (found.length === 0) return yield* new NoSuchProject({ project })
+    if (found.length === 0) return yield* new ProjectNotFound({ project })
 
     return found
   })

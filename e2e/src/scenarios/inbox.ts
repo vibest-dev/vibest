@@ -702,7 +702,7 @@ const checks: ReadonlyArray<Check> = [
         const few = await w.ok(["read", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
         const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
-        expect(unknown.code !== 0 && /NoSuchSession/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
+        expect(unknown.code !== 0 && /SessionNotFound/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
         const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })

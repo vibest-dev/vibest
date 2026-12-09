@@ -1,5 +1,5 @@
 import { Issue } from "@vibest/schema/issue"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -28,7 +28,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     headers: ProjectHeaders,
     payload: Issue.CreateInput,
     success: Issue.Info,
-    error: [Forbidden, NoSuchProject, Issue.InvalidIssue],
+    error: [Forbidden, ProjectNotFound, Issue.InvalidIssue],
   }).pipe(
     described("Create an issue in the project", "agent", {
       cli: {
@@ -53,7 +53,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     headers: ProjectHeaders,
     payload: Issue.UpdateInput,
     success: Issue.Info,
-    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Update an issue", "agent", {
       cli: {
@@ -77,7 +77,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     headers: ProjectHeaders,
     query: { status: Schema.optional(Issue.Status), ...PageQuery },
     success: Page("IssuePage", Issue.Info),
-    error: [Forbidden, NoSuchProject, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List issues", "agent", {
       cli: {
@@ -93,7 +93,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     params: refParam,
     headers: ProjectHeaders,
     success: IssueDetail,
-    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
       cli: {

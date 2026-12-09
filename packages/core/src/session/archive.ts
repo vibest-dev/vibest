@@ -1,7 +1,7 @@
 import type { Sender } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { NoSuchSession, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
@@ -129,7 +129,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const session = yield* requireSession(sessionStore, id)
 
-        if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
+        if (archived(session)) return yield* new SessionNotFound({ id, message: `${id} was archived` })
 
         if (session.process === null || exitedAt(session) !== null)
           return {

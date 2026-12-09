@@ -141,8 +141,8 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 }
 
 func TestServerErrorsAndProtocolMismatchesReachStderr(t *testing.T) {
-	missing := callEndpoint(t, []string{"result", "ses_x"}, nil, reply("404 Not Found", `{"_tag":"NoSuchSession","id":"ses_x"}`))
-	if missing.out.Code != 1 || !strings.HasPrefix(missing.out.Stderr, "NoSuchSession") {
+	missing := callEndpoint(t, []string{"result", "ses_x"}, nil, reply("404 Not Found", `{"_tag":"SessionNotFound","id":"ses_x"}`))
+	if missing.out.Code != 1 || !strings.HasPrefix(missing.out.Stderr, "SessionNotFound") {
 		t.Errorf("%+v", missing.out)
 	}
 	newer := callEndpoint(t, []string{"send", "ses_1", "hi"}, nil, ok200(`{"protocol":999,"version":"9.0.0"}`))
@@ -317,8 +317,8 @@ func TestAutomationLsPauseResumeAndRemoveMatchContractAndMutatingPolicy(t *testi
 	if out.Code != 0 || req.Method != "DELETE" || req.Route != "/api/automation/aut_1" || out.Stdout != "{\"removed\":\"aut_1\"}\n" {
 		t.Errorf("rm: %+v %s", out, req.Route)
 	}
-	out, _ = h.mockOne(t, []string{"automation", "rm", "aut_missing"}, "404 Not Found", `{"_tag":"AutomationNotFoundError","automationId":"aut_missing","message":"no automation aut_missing"}`)
-	if out.Code != 1 || out.Stderr != "AutomationNotFoundError: no automation aut_missing\n" {
+	out, _ = h.mockOne(t, []string{"automation", "rm", "aut_missing"}, "404 Not Found", `{"_tag":"AutomationNotFound","automationId":"aut_missing","message":"no automation aut_missing"}`)
+	if out.Code != 1 || out.Stderr != "AutomationNotFound: no automation aut_missing\n" {
 		t.Errorf("rm missing: %+v", out)
 	}
 	out, _ = h.mockOne(t, []string{"automation", "pause", "aut_1"}, "500 Internal Server Error", `{"message":"boom"}`)
@@ -420,12 +420,12 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *testing.T) {
 	h := newHarness(t, false)
 	checkErr(t, h, []string{"issue", "create", ""}, "422 Unprocessable Entity", `{"_tag":"InvalidIssue","message":"title must not be empty"}`, "InvalidIssue: title must not be empty\n")
-	checkErr(t, h, []string{"issue", "update", "I-99", "--status", "done"}, "404 Not Found", `{"_tag":"NoSuchIssue","ref":"I-99"}`, "NoSuchIssue: no issue I-99 in this project\n")
+	checkErr(t, h, []string{"issue", "update", "I-99", "--status", "done"}, "404 Not Found", `{"_tag":"IssueNotFound","ref":"I-99"}`, "IssueNotFound: no issue I-99 in this project\n")
 	checkErr(t, h, []string{"issue", "update", "iss_a", "--status", "done"}, "409 Conflict", `{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}`, "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id\n")
 	checkErr(t, h, []string{"attention", "open", "Help"}, "422 Unprocessable Entity", `{"_tag":"NotInRepository","path":"/tmp/plain"}`, "NotInRepository: /tmp/plain is not inside a git repository\n")
 	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.reply","message":"user only"}`, "Forbidden: user only\n")
 	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"attention.reply"}`, "ServerStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n")
-	checkErr(t, h, []string{"attention", "resolve", "att_9"}, "404 Not Found", `{"_tag":"NoSuchAttention","ref":"att_9"}`, "NoSuchAttention: no attention item att_9 in this project\n")
+	checkErr(t, h, []string{"attention", "resolve", "att_9"}, "404 Not Found", `{"_tag":"AttentionNotFound","ref":"att_9"}`, "AttentionNotFound: no attention item att_9 in this project\n")
 	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
 
 	_ = os.Remove(h.sock)
@@ -575,7 +575,7 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		status     string
 		body, want string
 	}{
-		{[]string{"send", "ses_1", "hi"}, true, "404 Not Found", `{"_tag":"NoSuchSession","id":"ses_1","message":"no session ses_1"}`, "NoSuchSession: no session ses_1\n"},
+		{[]string{"send", "ses_1", "hi"}, true, "404 Not Found", `{"_tag":"SessionNotFound","id":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1\n"},
 		{[]string{"send", "ses_1", "hi"}, true, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"session.send"}`, "ServerStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n"},
 		{[]string{"interrupt", "ses_1"}, false, "409 Conflict", `{"_tag":"SessionBusy","id":"ses_1","message":"session busy"}`, "SessionBusy: session busy\n"},
 		{[]string{"stop", "ses_1"}, false, "403 Forbidden", `{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}`, "Forbidden: not started by this session\n"},

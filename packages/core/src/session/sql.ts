@@ -10,7 +10,7 @@ import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { type AgentStatus, NoSuchSession } from "@vibest/schema/session"
+import { type AgentStatus, SessionNotFound } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Clock, Effect, Schema } from "effect"
@@ -945,6 +945,6 @@ export const requireSession = <A, E, R>(
 ) =>
   Effect.flatMap(store.getSession(id), (session) =>
     session === undefined
-      ? Effect.fail(new NoSuchSession({ id, message: `no session ${id}` }))
+      ? Effect.fail(new SessionNotFound({ id, message: `no session ${id}` }))
       : Effect.succeed(session),
   )

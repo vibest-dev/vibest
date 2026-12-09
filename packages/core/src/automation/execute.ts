@@ -1,6 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
-import type { NoSuchProject } from "@vibest/schema/project"
+import type { ProjectNotFound } from "@vibest/schema/project"
 import { Clock, Effect, Option, Result } from "effect"
 
 import type { AgentMcpScope } from "../agent/mcp-scope.ts"
@@ -29,7 +29,7 @@ export interface ExecuteDeps {
   readonly codemode: CodeMode.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
-  readonly folderOf: (info: Automation.Info) => Effect.Effect<string, NoSuchProject>
+  readonly folderOf: (info: Automation.Info) => Effect.Effect<string, ProjectNotFound>
 }
 
 export interface ExecuteOptions {

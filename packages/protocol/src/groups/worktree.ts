@@ -1,5 +1,5 @@
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
-import { NoSuchProject } from "@vibest/schema/project"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { WorktreeList } from "@vibest/schema/worktree"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -12,7 +12,7 @@ const endpoints = HttpApiGroup.make("server.worktree").add(
   HttpApiEndpoint.get("worktree.list", "/api/worktree", {
     headers: ProjectHeaders,
     success: WorktreeList,
-    error: [Forbidden, NoSuchProject, UnknownMachine, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, ProjectNotFound, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("List worktrees", ["open", "remote"], { codemode: "offered" })),
 )
 

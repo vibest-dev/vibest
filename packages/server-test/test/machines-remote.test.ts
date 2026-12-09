@@ -399,14 +399,14 @@ describe("vibest run --machine and remote sessions", () => {
         ),
       )
 
-      assert.strictEqual(nosuch._tag, "UnknownMachine")
+      assert.strictEqual(nosuch._tag, "MachineNotFound")
       assert.strictEqual(nosuch.message, 'unknown machine "nosuch"; machines: mb')
 
       const missing = yield* Effect.flip(
         asEntry(a.raw["server.session"]["session.get"]({ params: { id: "deadbeef" } })),
       )
 
-      assert.strictEqual(missing._tag, "NoSuchSession")
+      assert.strictEqual(missing._tag, "SessionNotFound")
       assert.strictEqual(missing.message, "no session deadbeef")
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")

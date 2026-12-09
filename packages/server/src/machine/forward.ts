@@ -10,8 +10,8 @@ import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import { SessionInfo } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
-import { HandoffRefused, NoSuchSession } from "@vibest/schema/session"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { HandoffRefused, SessionNotFound } from "@vibest/schema/session"
 import { Data, Effect, Option, Predicate, Schema, Stream } from "effect"
 import {
   HttpBody,
@@ -39,8 +39,8 @@ const Refusal = Schema.Union([
   Forbidden,
   InvalidCaller,
   ProtocolRejected,
-  NoSuchSession,
-  UnknownMachine,
+  SessionNotFound,
+  MachineNotFound,
   MachineUnavailable,
   MachineIncompatible,
   HandoffRefused,
@@ -52,8 +52,8 @@ const STATUS: Record<Refusal["_tag"], number> = {
   Forbidden: 403,
   InvalidCaller: 403,
   ProtocolRejected: 426,
-  NoSuchSession: 404,
-  UnknownMachine: 404,
+  SessionNotFound: 404,
+  MachineNotFound: 404,
   MachineUnavailable: 503,
   MachineIncompatible: 409,
   HandoffRefused: 422,
@@ -112,7 +112,7 @@ type CallerOf = (
   remoteStore: RemoteStore.Interface,
   request: HttpServerRequest.HttpServerRequest,
   method: string,
-) => Effect.Effect<CallerIdentity, InvalidCaller | NoSuchSession>
+) => Effect.Effect<CallerIdentity, InvalidCaller | SessionNotFound>
 
 const make = (callerOf: CallerOf) =>
   HttpRouter.middleware(

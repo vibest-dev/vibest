@@ -1,7 +1,7 @@
 import { InvalidRequestError } from "@vibest/schema/error"
 import {
   Generate,
-  ModelNotFoundError,
+  ModelNotFound,
   ProviderRequestError,
   ServiceUnavailableError,
   UnsupportedModelError,
@@ -20,7 +20,7 @@ const endpoints = HttpApiGroup.make("server.generate").add(
     error: [
       Forbidden,
       InvalidRequestError,
-      ModelNotFoundError,
+      ModelNotFound,
       UnsupportedModelError,
       ProviderRequestError,
       ServiceUnavailableError,

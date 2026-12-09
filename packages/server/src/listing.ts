@@ -237,7 +237,7 @@ export const sessionListing = (deps: {
       const view = yield* sessions
         .get(id)
         .pipe(
-          Effect.catchTag("NoSuchSession", () =>
+          Effect.catchTag("SessionNotFound", () =>
             Effect.succeed({ ...row, worktree: "", repositoryRoot: undefined, git: undefined }),
           ),
         )

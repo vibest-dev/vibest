@@ -221,7 +221,7 @@ describe("local UI HTTP+SSE server", () => {
         })
 
         assert.strictEqual(named.status, 404)
-        assert.strictEqual(JSON.parse(named.body)._tag, "UnknownMachine")
+        assert.strictEqual(JSON.parse(named.body)._tag, "MachineNotFound")
 
         const addressed = yield* httpReq(
           info.port,
@@ -234,7 +234,7 @@ describe("local UI HTTP+SSE server", () => {
           { message: "hi" },
         )
 
-        assert.strictEqual(JSON.parse(addressed.body)._tag, "UnknownMachine")
+        assert.strictEqual(JSON.parse(addressed.body)._tag, "MachineNotFound")
       }).pipe(Effect.provide(servedWithUi())),
   )
 

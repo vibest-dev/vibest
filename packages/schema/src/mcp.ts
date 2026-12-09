@@ -300,8 +300,8 @@ export const ReadResourceResult = Schema.Struct({
 
 export type ReadResourceResult = typeof ReadResourceResult.Type
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "McpNotFoundError",
+export class McpServerNotFound extends Schema.TaggedError<McpServerNotFound>()(
+  "McpServerNotFound",
   {
     server: Schema.String,
     message: Schema.String,
@@ -309,8 +309,8 @@ export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
   { httpApiStatus: 404 },
 ) {}
 
-export class ToolNotFoundError extends Schema.TaggedError<ToolNotFoundError>()(
-  "McpToolNotFoundError",
+export class McpToolNotFound extends Schema.TaggedError<McpToolNotFound>()(
+  "McpToolNotFound",
   {
     server: Schema.String,
     tool: Schema.String,

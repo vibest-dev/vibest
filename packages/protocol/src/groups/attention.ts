@@ -1,6 +1,6 @@
 import { Attention } from "@vibest/schema/attention"
-import { NoSuchProject } from "@vibest/schema/project"
-import { NoSuchSession } from "@vibest/schema/session"
+import { ProjectNotFound } from "@vibest/schema/project"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -16,14 +16,14 @@ const refParam = { ref: Schema.String }
 
 const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
-const LOOKUP_ERRORS = [Forbidden, NoSuchProject, Attention.NoSuchAttention, Attention.AmbiguousAttention] as const
+const LOOKUP_ERRORS = [Forbidden, ProjectNotFound, Attention.AttentionNotFound, Attention.AmbiguousAttention] as const
 
 const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.open", "/api/attention", {
     headers: ProjectHeaders,
     payload: Attention.OpenInput,
     success: Attention.Info,
-    error: [Forbidden, NoSuchProject, Attention.InvalidAttention],
+    error: [Forbidden, ProjectNotFound, Attention.InvalidAttention],
   }).pipe(
     described("Ask the user for a decision, review or unblock", "agent", {
       cli: {
@@ -44,7 +44,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     headers: ProjectHeaders,
     payload: Schema.Struct({ message: Schema.String }),
     success: Attention.Info,
-    error: [...LOOKUP_ERRORS, Attention.InvalidAttention, NoSuchSession],
+    error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
@@ -81,7 +81,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     headers: ProjectHeaders,
     query: { all: Schema.optional(BooleanFromQuery), ...PageQuery },
     success: Page("AttentionPage", Attention.Info),
-    error: [Forbidden, NoSuchProject, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List attention items", "agent", {
       cli: {

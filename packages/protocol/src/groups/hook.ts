@@ -1,4 +1,4 @@
-import { Accepted, HarnessUnavailable, NoSuchSession } from "@vibest/schema/session"
+import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -13,7 +13,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
       conversation: Schema.optional(Schema.Struct({ harness: Schema.String, id: Schema.String })),
     }),
     success: Schema.Struct({ process: Schema.optional(Schema.Number) }),
-    error: [Forbidden, NoSuchSession],
+    error: [Forbidden, SessionNotFound],
   })
     .middleware(AgentMiddleware)
     .middleware(CallerMiddleware)

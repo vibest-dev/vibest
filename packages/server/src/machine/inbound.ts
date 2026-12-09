@@ -19,7 +19,7 @@ import {
   PromptTooLarge,
 } from "@vibest/schema/machine"
 import { MachineEvent } from "@vibest/schema/machine-event"
-import { NoRuntime, NoSuchSession } from "@vibest/schema/session"
+import { NoRuntime, SessionNotFound } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Queue, Stream } from "effect"
@@ -84,9 +84,9 @@ const make = Effect.gen(function* () {
       const id = yield* sessionStore.resolveSession(ref)
       const row = yield* sessionStore.getSession(id)
 
-      if (row === undefined) return yield* new NoSuchSession({ id, message: `no session ${id}` })
+      if (row === undefined) return yield* new SessionNotFound({ id, message: `no session ${id}` })
 
-      if (archived(row)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
+      if (archived(row)) return yield* new SessionNotFound({ id, message: `${id} was archived` })
 
       return id
     })
@@ -277,7 +277,7 @@ const make = Effect.gen(function* () {
         Effect.catchTag("NoRuntime", (e) => new NoRuntime({ message: `${self.name}: ${e.message}` })),
         Effect.catchTag("LinkRefused", Effect.die),
         Effect.catchTag("AmbiguousSession", Effect.die),
-        Effect.catchTags({ NoSuchIssue: Effect.die, AmbiguousIssue: Effect.die }),
+        Effect.catchTags({ IssueNotFound: Effect.die, AmbiguousIssue: Effect.die }),
       )
 
     return ran

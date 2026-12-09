@@ -7,7 +7,7 @@ import {
   MachineLoad,
   MachineNote,
   MachineUnavailable,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
@@ -34,19 +34,19 @@ const endpoints = HttpApiGroup.make("server.machine").add(
   HttpApiEndpoint.get("machine.load", "/api/machine/load", {
     query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: MachineLoad,
-    error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Read machine load", ["cli", "remote"], { codemode: "offered" })),
   HttpApiEndpoint.post("machine.connect", "/api/machine/:name/connect", {
     params: Schema.Struct({ name: MachineName }),
     success: MachineInfo,
-    error: [Forbidden, UnknownMachine],
+    error: [Forbidden, MachineNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Connect to machine now", "user")),
   HttpApiEndpoint.delete("machine.remove", "/api/machine/:name", {
     params: Schema.Struct({ name: MachineName }),
     success: Schema.Struct({ notes: Schema.Array(MachineNote) }),
-    error: [Forbidden, UnknownMachine],
+    error: [Forbidden, MachineNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Remove machine", "user")),

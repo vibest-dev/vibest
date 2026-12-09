@@ -3,7 +3,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { UserCaller } from "@vibest/protocol/middleware"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Effect, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -29,7 +29,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
                 .resolveSession(session)
                 .pipe(
                   Effect.catchTag("AmbiguousSession", (e) =>
-                    Effect.fail(new NoSuchSession({ id: session, message: e.message })),
+                    Effect.fail(new SessionNotFound({ id: session, message: e.message })),
                   ),
                 )
 

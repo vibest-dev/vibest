@@ -264,7 +264,7 @@ const make = Effect.gen(function* () {
           )
           .pipe(
             Effect.catchTags({
-              NoSuchIssue: Effect.die,
+              IssueNotFound: Effect.die,
               AmbiguousIssue: Effect.die,
               InvalidIssue: Effect.die,
               InvalidCursor: Effect.die,

@@ -232,7 +232,7 @@ func projectArchive(m *Matches) int {
 		}
 		found, err := locateProject(resolved)
 		if err == nil && found == "" {
-			err = errors.New("NoSuchProject: " + resolved + " is in no git repository")
+			err = errors.New("ProjectNotFound: " + resolved + " is in no git repository")
 		}
 		if err != nil {
 			WriteStderrLine(err.Error())

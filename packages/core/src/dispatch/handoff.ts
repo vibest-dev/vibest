@@ -1,6 +1,6 @@
 import { messageOf } from "@vibest/schema/error"
 import type { Sender } from "@vibest/schema/event"
-import { NoHarnessChosen, NoSuchSession, HandoffRefused, LaunchFailed, SessionBusy } from "@vibest/schema/session"
+import { NoHarnessChosen, SessionNotFound, HandoffRefused, LaunchFailed, SessionBusy } from "@vibest/schema/session"
 import { Cause, Effect, Predicate, Ref } from "effect"
 
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
@@ -55,7 +55,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || archived(session))
-        return yield* new NoSuchSession({
+        return yield* new SessionNotFound({
           id,
           message: session === undefined ? `no session ${id}` : `${id} was archived`,
         })
@@ -243,7 +243,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           if (candidate !== undefined)
             yield* sessionStore.endOther(id, candidate, "launch_failed", `${id} was archived during the handoff`)
 
-          return yield* new NoSuchSession({ id, message: `${id} was archived during the handoff` })
+          return yield* new SessionNotFound({ id, message: `${id} was archived during the handoff` })
         }
 
         yield* launcher.recount(rt.id, session.projectId).pipe(Effect.ignore)
@@ -256,7 +256,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             : `${id} will run on ${carrierLabel(choice)} when its next input starts it`,
         }
       }).pipe(
-        Effect.catchTag("UnknownAgent", (e) => new LaunchFailed({ message: e.message })),
+        Effect.catchTag("AgentNotFound", (e) => new LaunchFailed({ message: e.message })),
         Effect.ensuring(sessionLive.endHandoff(id)),
       )
     }, provided)

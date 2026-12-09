@@ -1,6 +1,6 @@
 {
-  "protocol": 35,
-  "generation": 5,
+  "protocol": 36,
+  "generation": 6,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -189,7 +189,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "35"
+      "version": "36"
     },
     "paths": {
       "/api/server/ping": {
@@ -707,11 +707,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -827,16 +827,16 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | NoSuchSession",
+              "description": "MachineNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -973,16 +973,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -1114,11 +1114,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -1265,11 +1265,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -1399,16 +1399,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -1548,11 +1548,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -1652,16 +1652,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -1761,16 +1761,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -1928,7 +1928,7 @@
                                       "_tag": {
                                         "type": "string",
                                         "enum": [
-                                          "NoSuchSession"
+                                          "SessionNotFound"
                                         ]
                                       },
                                       "id": {
@@ -1951,7 +1951,7 @@
                                       "_tag": {
                                         "type": "string",
                                         "enum": [
-                                          "UnknownMachine"
+                                          "MachineNotFound"
                                         ]
                                       },
                                       "machine": {
@@ -2096,10 +2096,10 @@
                           "$ref": "#/components/schemas/ProjectCloneFailedEncoded"
                         },
                         {
-                          "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                          "$ref": "#/components/schemas/SessionNotFoundEncoded"
                         },
                         {
-                          "$ref": "#/components/schemas/UnknownMachineEncoded"
+                          "$ref": "#/components/schemas/MachineNotFoundEncoded"
                         },
                         {
                           "$ref": "#/components/schemas/MachineUnavailableEncoded"
@@ -2142,11 +2142,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -2171,10 +2171,10 @@
                         "$ref": "#/components/schemas/ProjectCloneFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
@@ -2341,19 +2341,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchIssue | NoSuchSession",
+              "description": "ProjectNotFound | IssueNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
+                        "$ref": "#/components/schemas/IssueNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -3029,16 +3029,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -3217,16 +3217,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -3545,25 +3545,25 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | NoSuchProject | UnknownAgent | NoSuchSession | NoSuchIssue",
+              "description": "MachineNotFound | ProjectNotFound | AgentNotFound | SessionNotFound | IssueNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownAgentEncoded"
+                        "$ref": "#/components/schemas/AgentNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
+                        "$ref": "#/components/schemas/IssueNotFoundEncoded"
                       }
                     ]
                   }
@@ -4095,22 +4095,22 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession | UnknownAgent | UnknownMachine",
+              "description": "ProjectNotFound | SessionNotFound | AgentNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownAgentEncoded"
+                        "$ref": "#/components/schemas/AgentNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -4488,19 +4488,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession | UnknownAgent",
+              "description": "ProjectNotFound | SessionNotFound | AgentNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownAgentEncoded"
+                        "$ref": "#/components/schemas/AgentNotFoundEncoded"
                       }
                     ]
                   }
@@ -4761,19 +4761,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession | UnknownAgent",
+              "description": "ProjectNotFound | SessionNotFound | AgentNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownAgentEncoded"
+                        "$ref": "#/components/schemas/AgentNotFoundEncoded"
                       }
                     ]
                   }
@@ -5099,16 +5099,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -5336,16 +5336,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -5494,16 +5494,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -5671,16 +5671,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -6000,16 +6000,16 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | UnknownMachine",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -6227,19 +6227,19 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | NoSuchProject | UnknownMachine",
+              "description": "SessionNotFound | ProjectNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -6587,19 +6587,19 @@
               }
             },
             "404": {
-              "description": "NoSuchSession | NoSuchProject | UnknownMachine",
+              "description": "SessionNotFound | ProjectNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -6873,11 +6873,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -7121,11 +7121,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -7215,11 +7215,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -7384,11 +7384,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -7475,11 +7475,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -7815,11 +7815,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -8047,16 +8047,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | UnknownMachine",
+              "description": "ProjectNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -8264,11 +8264,11 @@
               }
             },
             "404": {
-              "description": "UnknownMachine",
+              "description": "MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownMachineEncoded"
+                    "$ref": "#/components/schemas/MachineNotFoundEncoded"
                   }
                 }
               }
@@ -8397,11 +8397,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -8460,11 +8460,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -8582,11 +8582,11 @@
               }
             },
             "404": {
-              "description": "UnknownMachine",
+              "description": "MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownMachineEncoded"
+                    "$ref": "#/components/schemas/MachineNotFoundEncoded"
                   }
                 }
               }
@@ -8687,7 +8687,7 @@
               }
             },
             "404": {
-              "description": "HarnessNotFound | UnknownMachine",
+              "description": "HarnessNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -8696,7 +8696,7 @@
                         "$ref": "#/components/schemas/HarnessNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -8810,7 +8810,7 @@
               }
             },
             "404": {
-              "description": "HarnessNotFound | UnknownMachine",
+              "description": "HarnessNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -8819,7 +8819,7 @@
                         "$ref": "#/components/schemas/HarnessNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       }
                     ]
                   }
@@ -8968,11 +8968,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -9039,11 +9039,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -9494,11 +9494,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -9580,11 +9580,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -9660,16 +9660,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -9746,16 +9746,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -9825,16 +9825,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -9914,16 +9914,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10003,11 +10003,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -10090,19 +10090,19 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | McpToolNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | McpToolNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/McpToolNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpToolNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10197,16 +10197,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10337,16 +10337,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10436,16 +10436,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10542,16 +10542,16 @@
               }
             },
             "404": {
-              "description": "McpNotFoundError | NoSuchSession",
+              "description": "McpServerNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/McpServerNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10666,11 +10666,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -10755,11 +10755,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -10841,16 +10841,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -10974,16 +10974,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11079,16 +11079,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFoundError | NoSuchSession",
+              "description": "AutomationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/AutomationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11182,16 +11182,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFoundError | NoSuchSession",
+              "description": "AutomationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/AutomationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11269,16 +11269,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFoundError | NoSuchSession",
+              "description": "AutomationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/AutomationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11369,16 +11369,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFoundError | NoSuchSession",
+              "description": "AutomationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/AutomationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11473,16 +11473,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFoundError | NoSuchSession",
+              "description": "AutomationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/AutomationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11554,11 +11554,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -11640,16 +11640,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFoundError | NoSuchSession",
+              "description": "AutomationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/AutomationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11741,11 +11741,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -11824,16 +11824,16 @@
               }
             },
             "404": {
-              "description": "IntegrationNotFoundError | NoSuchSession",
+              "description": "IntegrationNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/IntegrationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/IntegrationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -11950,19 +11950,19 @@
               }
             },
             "404": {
-              "description": "IntegrationNotFoundError | IntegrationMethodNotFoundError | NoSuchSession",
+              "description": "IntegrationNotFound | IntegrationMethodNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/IntegrationNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/IntegrationNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/IntegrationMethodNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/IntegrationMethodNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -12058,16 +12058,16 @@
               }
             },
             "404": {
-              "description": "IntegrationAttemptNotFoundError | NoSuchSession",
+              "description": "IntegrationAttemptNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/IntegrationAttemptNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/IntegrationAttemptNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -12144,11 +12144,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -12225,16 +12225,16 @@
               }
             },
             "404": {
-              "description": "IntegrationAttemptNotFoundError | NoSuchSession",
+              "description": "IntegrationAttemptNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/IntegrationAttemptNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/IntegrationAttemptNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -12338,11 +12338,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -12421,11 +12421,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -12504,11 +12504,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -12597,11 +12597,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -12680,11 +12680,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -12790,16 +12790,16 @@
               }
             },
             "404": {
-              "description": "SecretNotFoundError | NoSuchSession",
+              "description": "SecretNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/SecretNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/SecretNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -12896,16 +12896,16 @@
               }
             },
             "404": {
-              "description": "SecretNotFoundError | NoSuchSession",
+              "description": "SecretNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/SecretNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/SecretNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -12993,11 +12993,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -13114,11 +13114,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -13218,16 +13218,16 @@
               }
             },
             "404": {
-              "description": "ModelNotFoundError | NoSuchSession",
+              "description": "ModelNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/ModelNotFoundErrorEncoded"
+                        "$ref": "#/components/schemas/ModelNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -13345,16 +13345,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -13501,16 +13501,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -13610,19 +13610,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchIssue | NoSuchSession",
+              "description": "ProjectNotFound | IssueNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
+                        "$ref": "#/components/schemas/IssueNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -13769,19 +13769,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchIssue | NoSuchSession",
+              "description": "ProjectNotFound | IssueNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
+                        "$ref": "#/components/schemas/IssueNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -13890,16 +13890,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -14041,16 +14041,16 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchSession",
+              "description": "ProjectNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -14153,19 +14153,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchAttention | NoSuchSession",
+              "description": "ProjectNotFound | AttentionNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchAttentionEncoded"
+                        "$ref": "#/components/schemas/AttentionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -14311,19 +14311,19 @@
               }
             },
             "404": {
-              "description": "NoSuchProject | NoSuchAttention | NoSuchSession",
+              "description": "ProjectNotFound | AttentionNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchAttentionEncoded"
+                        "$ref": "#/components/schemas/AttentionNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -14894,11 +14894,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -15039,11 +15039,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -15304,16 +15304,16 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | NoSuchSession",
+              "description": "MachineNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -15667,16 +15667,16 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | NoSuchSession",
+              "description": "MachineNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -15795,16 +15795,16 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | NoSuchSession",
+              "description": "MachineNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -15962,11 +15962,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -16263,16 +16263,16 @@
               }
             },
             "404": {
-              "description": "UnknownAgent | NoSuchSession",
+              "description": "AgentNotFound | SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/UnknownAgentEncoded"
+                        "$ref": "#/components/schemas/AgentNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       }
                     ]
                   }
@@ -16740,11 +16740,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -16803,11 +16803,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -16940,11 +16940,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -17127,11 +17127,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -17449,11 +17449,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -19225,11 +19225,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -19314,11 +19314,11 @@
               }
             },
             "404": {
-              "description": "NoSuchSession",
+              "description": "SessionNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
                   }
                 }
               }
@@ -19382,13 +19382,13 @@
     },
     "components": {
       "schemas": {
-        "NoSuchSessionEncoded": {
+        "SessionNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchSession"
+                "SessionNotFound"
               ]
             },
             "id": {
@@ -19909,13 +19909,13 @@
           ],
           "additionalProperties": false
         },
-        "UnknownAgentEncoded": {
+        "AgentNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "UnknownAgent"
+                "AgentNotFound"
               ]
             },
             "agent": {
@@ -20196,13 +20196,13 @@
           ],
           "additionalProperties": false
         },
-        "UnknownMachineEncoded": {
+        "MachineNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "UnknownMachine"
+                "MachineNotFound"
               ]
             },
             "machine": {
@@ -20344,13 +20344,13 @@
           ],
           "additionalProperties": false
         },
-        "NoSuchProjectEncoded": {
+        "ProjectNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchProject"
+                "ProjectNotFound"
               ]
             },
             "project": {
@@ -20546,13 +20546,13 @@
           ],
           "additionalProperties": false
         },
-        "NoSuchAttentionEncoded": {
+        "AttentionNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchAttention"
+                "AttentionNotFound"
               ]
             },
             "ref": {
@@ -20637,13 +20637,13 @@
           ],
           "additionalProperties": false
         },
-        "NoSuchIssueEncoded": {
+        "IssueNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchIssue"
+                "IssueNotFound"
               ]
             },
             "ref": {
@@ -21498,13 +21498,13 @@
           ],
           "additionalProperties": false
         },
-        "ModelNotFoundErrorEncoded": {
+        "ModelNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "ModelNotFoundError"
+                "ModelNotFound"
               ]
             },
             "providerID": {
@@ -22041,13 +22041,13 @@
         "Provider.ID": {
           "type": "string"
         },
-        "SecretNotFoundErrorEncoded": {
+        "SecretNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "SecretNotFoundError"
+                "SecretNotFound"
               ]
             },
             "name": {
@@ -22140,13 +22140,13 @@
         "Integration.AttemptID": {
           "type": "string"
         },
-        "IntegrationAttemptNotFoundErrorEncoded": {
+        "IntegrationAttemptNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "IntegrationAttemptNotFoundError"
+                "IntegrationAttemptNotFound"
               ]
             },
             "integrationID": {
@@ -22399,13 +22399,13 @@
             }
           ]
         },
-        "IntegrationMethodNotFoundErrorEncoded": {
+        "IntegrationMethodNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "IntegrationMethodNotFoundError"
+                "IntegrationMethodNotFound"
               ]
             },
             "integrationID": {
@@ -22426,13 +22426,13 @@
           ],
           "additionalProperties": false
         },
-        "IntegrationNotFoundErrorEncoded": {
+        "IntegrationNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "IntegrationNotFoundError"
+                "IntegrationNotFound"
               ]
             },
             "integrationID": {
@@ -23281,13 +23281,13 @@
           ],
           "additionalProperties": false
         },
-        "AutomationNotFoundErrorEncoded": {
+        "AutomationNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "AutomationNotFoundError"
+                "AutomationNotFound"
               ]
             },
             "automationId": {
@@ -24228,13 +24228,13 @@
           ],
           "additionalProperties": false
         },
-        "McpNotFoundErrorEncoded": {
+        "McpServerNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "McpNotFoundError"
+                "McpServerNotFound"
               ]
             },
             "server": {
@@ -24581,13 +24581,13 @@
           ],
           "additionalProperties": false
         },
-        "McpToolNotFoundErrorEncoded": {
+        "McpToolNotFoundEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "McpToolNotFoundError"
+                "McpToolNotFound"
               ]
             },
             "server": {

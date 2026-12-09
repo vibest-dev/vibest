@@ -86,7 +86,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(blockedForward._tag, "NoSuchSession", "B has no link from it, so B does not show it")
+      assert.strictEqual(blockedForward._tag, "SessionNotFound", "B has no link from it, so B does not show it")
 
       const blockedBack = yield* Effect.flip(
         asRemote(
@@ -94,7 +94,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(blockedBack._tag, "NoSuchSession")
+      assert.strictEqual(blockedBack._tag, "SessionNotFound")
 
       yield* asEntry(
         a.raw["server.session"]["session.link"]({
@@ -122,7 +122,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(stillBlockedBack._tag, "NoSuchSession")
+      assert.strictEqual(stillBlockedBack._tag, "SessionNotFound")
 
       yield* asEntry(
         a.raw["server.session"]["session.link"]({
@@ -184,7 +184,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(afterUnlink._tag, "NoSuchSession")
+      assert.strictEqual(afterUnlink._tag, "SessionNotFound")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -255,7 +255,7 @@ describe("cross-machine directed session graph", () => {
           ),
         )
 
-        assert.strictEqual(invalidRun._tag, "NoSuchSession")
+        assert.strictEqual(invalidRun._tag, "SessionNotFound")
         assert.lengthOf(b.runs, 0)
 
         const remote = yield* asEntry(
@@ -284,7 +284,7 @@ describe("cross-machine directed session graph", () => {
           ),
         )
 
-        assert.strictEqual(shortSend._tag, "NoSuchSession")
+        assert.strictEqual(shortSend._tag, "SessionNotFound")
 
         const shortLink = yield* Effect.flip(
           asEntry(
@@ -295,7 +295,7 @@ describe("cross-machine directed session graph", () => {
           ),
         )
 
-        assert.strictEqual(shortLink._tag, "NoSuchSession")
+        assert.strictEqual(shortLink._tag, "SessionNotFound")
 
         yield* b.db.session.endProcess(remoteId, "archived")
         yield* b.db.session.archive(remoteId)
@@ -309,7 +309,7 @@ describe("cross-machine directed session graph", () => {
           ),
         )
 
-        assert.strictEqual(archivedLink._tag, "NoSuchSession")
+        assert.strictEqual(archivedLink._tag, "SessionNotFound")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -587,7 +587,7 @@ describe("cross-machine directed session graph", () => {
         )(b.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "through A" } })),
       )
 
-      assert.strictEqual(sent._tag, "NoSuchSession")
+      assert.strictEqual(sent._tag, "SessionNotFound")
       assert.lengthOf(yield* b.run(outboxRows), 0)
       assert.isFalse((yield* a.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))
       assert.isFalse((yield* c.run(inboxOf(rcId))).some((r) => r.content.includes("through A")))

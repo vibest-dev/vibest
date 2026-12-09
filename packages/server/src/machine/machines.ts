@@ -23,7 +23,7 @@ import {
   type OutboxItem,
   type RuntimeThere,
   type RuntimeView,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -566,7 +566,7 @@ const make = Effect.gen(function* () {
     const row = yield* remoteStore.machineNamed(name)
 
     if (row === undefined)
-      return yield* UnknownMachine.of({
+      return yield* MachineNotFound.of({
         machine: name,
         machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
@@ -687,7 +687,7 @@ const make = Effect.gen(function* () {
       const rows = yield* remoteStore.machines
 
       if (!rows.some((row) => row.name === name))
-        return yield* UnknownMachine.of({ machine: name, machines: rows.map((row) => row.name) })
+        return yield* MachineNotFound.of({ machine: name, machines: rows.map((row) => row.name) })
 
       if (entries.get(name)?.state !== "connected") {
         const changed = yield* PubSub.subscribe(changes)
@@ -715,7 +715,7 @@ const make = Effect.gen(function* () {
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))
-        return yield* UnknownMachine.of({
+        return yield* MachineNotFound.of({
           machine: name,
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })
@@ -734,7 +734,7 @@ const make = Effect.gen(function* () {
         Effect.flatMap((found) =>
           askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
         ),
-        Effect.catchTag("NoSuchSession", (e) =>
+        Effect.catchTag("SessionNotFound", (e) =>
           Effect.fail(new MachineUnavailable({ machine: name, state: "connected", message: e.message })),
         ),
         Effect.timeoutOrElse({

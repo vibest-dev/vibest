@@ -9,10 +9,10 @@ import {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   RuntimeUnreachable,
   SessionBusy,
-  type UnknownAgent,
+  type AgentNotFound,
   HarnessUnavailable,
 } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
@@ -49,7 +49,7 @@ export {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   NotReady,
   RuntimeUnreachable,
   SessionBusy,
@@ -109,15 +109,15 @@ export interface Interface {
     | AllocationFailed
     | HarnessUnavailable
     | NoCallingSession
-    | UnknownAgent
+    | AgentNotFound
     | NoHarnessChosen
     | NoRuntime
     | SessionRefused
     | PluginsNotActive
-    | NoSuchSession
+    | SessionNotFound
     | AmbiguousSession
     | LinkRefused
-    | Issue.NoSuchIssue
+    | Issue.IssueNotFound
     | Issue.AmbiguousIssue
   >
   readonly handoff: Handoff
@@ -127,24 +127,27 @@ export interface Interface {
     sender?: Sender,
     request?: string,
     steer?: boolean,
-  ) => Effect.Effect<boolean, NoSuchSession>
+  ) => Effect.Effect<boolean, SessionNotFound>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
     message: string,
     request?: string,
     steer?: boolean,
-  ) => Effect.Effect<{ readonly id: string; readonly queued?: boolean }, NoSuchSession | AmbiguousSession | SendRefused>
+  ) => Effect.Effect<
+    { readonly id: string; readonly queued?: boolean },
+    SessionNotFound | AmbiguousSession | SendRefused
+  >
   readonly interrupt: (
     id: string,
     only?: number,
-  ) => Effect.Effect<{ message: string }, NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable>
+  ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,
     options?: { readonly keepWorktree?: boolean | undefined },
   ) => Effect.Effect<
     ArchiveOutcome | undefined,
-    NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable | RuntimeError
+    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError
   >
   readonly stop: (
     id: string,
@@ -152,11 +155,11 @@ export interface Interface {
     idleSince?: number,
   ) => Effect.Effect<
     { stopped: boolean; message: string },
-    NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable
+    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable
   >
-  readonly get: (id: string) => Effect.Effect<SessionView, NoSuchSession>
-  readonly read: (id: string, lines: number) => Effect.Effect<string, NoSuchSession | NoRuntime | RuntimeUnreachable>
-  readonly seen: (id: string, finished: number) => Effect.Effect<void, NoSuchSession | RuntimeUnreachable>
+  readonly get: (id: string) => Effect.Effect<SessionView, SessionNotFound>
+  readonly read: (id: string, lines: number) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
+  readonly seen: (id: string, finished: number) => Effect.Effect<void, SessionNotFound | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionView>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
@@ -193,7 +196,7 @@ export const make = Effect.gen(function* () {
   const seen = Effect.fn("Session.seen")(function* (id: string, finished: number) {
     const identity = yield* sessionStore.sessionIdentity(id)
 
-    if (identity === undefined) return yield* new NoSuchSession({ id, message: `no session ${id}` })
+    if (identity === undefined) return yield* new SessionNotFound({ id, message: `no session ${id}` })
     const at = yield* sessionStore.getSession(id)
     const terminal = at === undefined ? null : terminalOf(at)
 
@@ -219,7 +222,7 @@ export const make = Effect.gen(function* () {
     const terminal = terminalOf(session)
 
     if (exitedAt(session) !== null || terminal === null)
-      return yield* new NoSuchSession({
+      return yield* new SessionNotFound({
         id,
         message: `${id} has no terminal to read (it exited or never started)`,
       })
@@ -322,7 +325,7 @@ export const make = Effect.gen(function* () {
         Effect.flatMap((rows) =>
           Effect.forEach(
             rows,
-            (row) => view(row).pipe(Effect.catchTag("NoSuchSession", () => Effect.succeed(unlocated(row)))),
+            (row) => view(row).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(unlocated(row)))),
             { concurrency: LIST_CONCURRENCY },
           ),
         ),

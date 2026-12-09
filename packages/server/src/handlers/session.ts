@@ -7,7 +7,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
-import { defaultSessionName, NoSuchSession, Session } from "@vibest/core/session"
+import { defaultSessionName, SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
@@ -23,10 +23,10 @@ import {
   MachineFailed,
   type MachineIncompatible,
   type MachineUnavailable,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import { pageReply, pageRequest } from "@vibest/schema/page"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession, LaunchFailed, NoCallingSession, RuntimeUnreachable } from "@vibest/schema/session"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
@@ -125,7 +125,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const linkedFrom = (scope: { readonly session?: string | undefined }, target: string) =>
       Effect.map(linkedTargets(scope), (targets) => targets.includes(target))
 
-    const linkedMatch = (scope: { readonly session?: string | undefined }, input: string, missing: NoSuchSession) =>
+    const linkedMatch = (scope: { readonly session?: string | undefined }, input: string, missing: SessionNotFound) =>
       Effect.gen(function* () {
         const matches = (yield* linkedTargets(scope)).filter((id) => id.startsWith(input))
 
@@ -151,7 +151,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const session = yield* sessionStore.getSession(id)
 
-        if (!session) return yield* new NoSuchSession({ id, message: `no session ${id}` })
+        if (!session) return yield* new SessionNotFound({ id, message: `no session ${id}` })
 
         const manager = yield* sessionStore.nearestAlive(id)
 
@@ -181,7 +181,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           for (const candidate of candidates) {
             const resolved = yield* sessionStore
               .resolveSession(candidate.id)
-              .pipe(Effect.catchTag("NoSuchSession", () => Effect.succeed(undefined)))
+              .pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
 
             if (resolved !== undefined) {
               const identity = yield* sessionStore.sessionIdentity(resolved)
@@ -192,7 +192,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const first = candidates[0] ?? refs[0]!
 
-          return yield* new NoSuchSession({ id: first.id, message: `no session ${first.id}` })
+          return yield* new SessionNotFound({ id: first.id, message: `no session ${first.id}` })
         }
 
         return (yield* scope(method)).id
@@ -216,10 +216,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     ): Effect.Effect<
       ResolvedEndpoint,
       | Forbidden
-      | NoSuchSession
+      | SessionNotFound
       | AmbiguousSession
-      | NoSuchProject
-      | UnknownMachine
+      | ProjectNotFound
+      | MachineNotFound
       | MachineUnavailable
       | MachineIncompatible
     > =>
@@ -261,11 +261,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         }
 
         if (!SessionPrefix.test(ref.id))
-          return yield* new NoSuchSession({ id: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
+          return yield* new SessionNotFound({ id: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
         const machineRow = yield* remoteStore.machineNamed(ref.machine)
 
         if (machineRow === undefined)
-          return yield* UnknownMachine.of({
+          return yield* MachineNotFound.of({
             machine: ref.machine,
             machines: (yield* remoteStore.machines).map((m) => m.name),
           })
@@ -273,7 +273,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         const matches = yield* remoteLiveMatches(ref.machine, machineRow.remoteId, projectId, ref.id)
 
         if (matches.length === 0)
-          return yield* new NoSuchSession({ id: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
+          return yield* new SessionNotFound({ id: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
 
         if (matches.length > 1)
           return yield* new AmbiguousSession({
@@ -547,7 +547,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             const directory = yield* projectStore.projectDirectory(projectId)
 
-            if (directory === undefined) return yield* new NoSuchProject({ project: projectId })
+            if (directory === undefined) return yield* new ProjectNotFound({ project: projectId })
 
             return { id: projectId, directory }
           })
@@ -675,7 +675,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const target = yield* sessionStore
               .resolveSession(input, scope)
               .pipe(
-                Effect.catchTag("NoSuchSession", (err) =>
+                Effect.catchTag("SessionNotFound", (err) =>
                   scope === undefined
                     ? Effect.fail(err)
                     : scope.session !== undefined

@@ -410,7 +410,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
             }),
           ),
         ),
-        "NoSuchSession",
+        "SessionNotFound",
       )
       yield* leave
       assert.isFalse(yield* shutdownDone)

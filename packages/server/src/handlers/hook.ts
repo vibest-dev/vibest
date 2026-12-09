@@ -6,7 +6,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { AgentCaller } from "@vibest/protocol/middleware"
 import { SESSION_HEADER } from "@vibest/protocol/protocol"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -63,7 +63,8 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           const read = reader(request.headers)
           const row = yield* sessionStore.sessionIdentity(caller.sessionId)
 
-          if (!row) return yield* new NoSuchSession({ id: caller.sessionId, message: `no session ${caller.sessionId}` })
+          if (!row)
+            return yield* new SessionNotFound({ id: caller.sessionId, message: `no session ${caller.sessionId}` })
 
           if (conversation !== undefined) {
             if (row.parentId === null && conversation.harness === row.harness)

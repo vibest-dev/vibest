@@ -1,4 +1,4 @@
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Context } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
@@ -44,7 +44,7 @@ export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddle
 export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware, { provides: Caller }>()(
   "vibest/CallerMiddleware",
   {
-    error: [InvalidCaller, Forbidden, NoSuchSession],
+    error: [InvalidCaller, Forbidden, SessionNotFound],
   },
 ) {}
 

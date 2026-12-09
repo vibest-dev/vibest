@@ -50,7 +50,7 @@ describe.concurrent("vibest run --issue", () => {
       assert.include(prompt, "  - I-2 [blocked] Other work")
 
       const refused = yield* Effect.flip(sessions.run({ ...(yield* runInput(repo)), issue: "I-9" }))
-      assert.strictEqual(refused._tag, "NoSuchIssue")
+      assert.strictEqual(refused._tag, "IssueNotFound")
       assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
     }),
   )

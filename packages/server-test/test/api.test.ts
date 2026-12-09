@@ -79,7 +79,7 @@ describe("vibest.sock", () => {
       )
       assert.strictEqual(
         (yield* Effect.flip(c["server.session"]["session.get"]({ params: { id: "nothing!" } })))._tag,
-        "NoSuchSession",
+        "SessionNotFound",
       )
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({ params: { id: id.slice(0, 20) }, payload: { message: "more" } }),
@@ -133,7 +133,7 @@ describe("vibest.sock", () => {
         c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` } }),
       )
 
-      assert.strictEqual(slashRef._tag, "UnknownMachine")
+      assert.strictEqual(slashRef._tag, "MachineNotFound")
     }),
   )
 
@@ -211,7 +211,7 @@ describe("vibest.sock", () => {
             payload: { message: "more", request: "7a2d3b4f-9c8e-4d6b-8f21-3e4a5b6c7d8e" },
           }),
         ))._tag,
-        "NoSuchSession",
+        "SessionNotFound",
       )
     }),
   )
@@ -338,7 +338,7 @@ describe("vibest.sock", () => {
       yield* sessionStore.endProcess(id, "exited")
       assert.strictEqual(
         failureTag(yield* Effect.exit(c["server.session"]["session.read"]({ params: { id }, query: {} }))),
-        "NoSuchSession",
+        "SessionNotFound",
       )
     }),
   )
@@ -489,7 +489,7 @@ describe("vibest.sock", () => {
             ),
           ),
         ),
-        "NoSuchSession",
+        "SessionNotFound",
       )
       assert.strictEqual(
         failureTag(
@@ -661,7 +661,7 @@ describe("vibest.sock", () => {
             }),
           ),
         ),
-        "NoSuchSession",
+        "SessionNotFound",
       )
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")

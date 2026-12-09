@@ -1,5 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -18,7 +18,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     headers: ProjectHeaders,
     payload: Automation.CreateInput,
     success: Automation.Info,
-    error: [Forbidden, Automation.InvalidError, NoSuchProject],
+    error: [Forbidden, Automation.InvalidError, ProjectNotFound],
   }).pipe(described("Create a scheduled or MCP event automation", "agent")),
   HttpApiEndpoint.get("automation.list", "/api/automation", {
     headers: ProjectHeaders,
@@ -28,7 +28,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       ...PageQuery,
     },
     success: Page("AutomationPage", Automation.Info),
-    error: [Forbidden, NoSuchProject, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List automations", "agent", {
       codemode: "default",
@@ -48,7 +48,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.get("automation.get", "/api/automation/:id", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.NotFoundError],
+    error: [Automation.AutomationNotFound],
   }).pipe(
     described("Get one automation by id", "agent", {
       codemode: "default",
@@ -65,7 +65,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.pause", "/api/automation/:id/pause", {
     params: idParam,
     success: Automation.Info,
-    error: [Forbidden, Automation.NotFoundError],
+    error: [Forbidden, Automation.AutomationNotFound],
   }).pipe(
     described("Pause an automation", "agent", {
       cli: {
@@ -80,7 +80,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.resume", "/api/automation/:id/resume", {
     params: idParam,
     success: Automation.Info,
-    error: [Forbidden, Automation.NotFoundError, Automation.InvalidError],
+    error: [Forbidden, Automation.AutomationNotFound, Automation.InvalidError],
   }).pipe(
     described("Resume a paused automation", "agent", {
       cli: {
@@ -96,7 +96,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     params: idParam,
     payload: Automation.UpdateInput,
     success: Automation.Info,
-    error: [Forbidden, Automation.NotFoundError, Automation.InvalidError],
+    error: [Forbidden, Automation.AutomationNotFound, Automation.InvalidError],
   }).pipe(
     described(
       "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
@@ -106,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.delete("automation.remove", "/api/automation/:id", {
     params: idParam,
     success: Schema.Void,
-    error: [Forbidden, Automation.NotFoundError],
+    error: [Forbidden, Automation.AutomationNotFound],
   }).pipe(
     described("Remove an automation", "agent", {
       cli: {
@@ -125,7 +125,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.runNow", "/api/automation/:id/run-now", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.NotFoundError, Automation.InvalidError],
+    error: [Automation.AutomationNotFound, Automation.InvalidError],
   }).pipe(
     described("Run an automation once immediately", "agent", {
       cli: {

@@ -214,7 +214,7 @@ describe("machine add, ls and rm", () => {
 
       const unknown = yield* Effect.flip(a.on("nosuch", a.raw["server.harness"]["harness.list"]()))
 
-      assert.strictEqual(unknown._tag, "UnknownMachine")
+      assert.strictEqual(unknown._tag, "MachineNotFound")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -769,13 +769,13 @@ describe("another machine's vibestd runs agents here", () => {
         b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
         b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
-        assert.strictEqual(failureTag(yield* Effect.exit(a2(call))), "NoSuchSession")
+        assert.strictEqual(failureTag(yield* Effect.exit(a2(call))), "SessionNotFound")
       const sameProjectOtherPeer = yield* b.as(randomId(), "p1")
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(sameProjectOtherPeer(b.raw["server.session"]["session.get"]({ params: { id: session } }))),
         ),
-        "NoSuchSession",
+        "SessionNotFound",
       )
       assert.strictEqual(
         (yield* a1(b.raw["server.session"]["session.get"]({ params: { id: session.slice(0, 20) } }))).id,
@@ -833,7 +833,7 @@ describe("another machine's vibestd runs agents here", () => {
           b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
           b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
-          assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "NoSuchSession")
+          assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "SessionNotFound")
         yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", remoteId: a })
         const from = { session: A_ENTRY, agent: "coordinator", title: "Plan" }
         yield* x(

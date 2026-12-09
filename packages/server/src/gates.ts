@@ -1,7 +1,7 @@
 import { App } from "@vibest/core/app"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
-import { NoSuchSession } from "@vibest/core/session"
+import { SessionNotFound } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
@@ -236,7 +236,7 @@ export const resolveCaller = (
       const who = yield* identify(sessionStore, read)
 
       if (Predicate.isTagged(who, "NoSession"))
-        return yield* new NoSuchSession({ id: sessionId.value, message: `no session ${sessionId.value}` })
+        return yield* new SessionNotFound({ id: sessionId.value, message: `no session ${sessionId.value}` })
 
       if (Predicate.isTagged(who, "NoProject"))
         return yield* bad(`${method} claims session ${who.row.id} without ${PROJECT_HEADER} (VIBEST_PROJECT_ID)`)

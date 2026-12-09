@@ -1,5 +1,5 @@
 import { SessionPrefix } from "@vibest/schema/id"
-import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
+import { AmbiguousSession, SessionNotFound } from "@vibest/schema/session"
 import { Effect, Match } from "effect"
 import type { SqlClient } from "effect/sql"
 
@@ -40,7 +40,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
     Effect.gen(function* () {
       if (!SessionPrefix.test(input))
-        return yield* new NoSuchSession({
+        return yield* new SessionNotFound({
           id: input,
           message:
             input === "ses" || input === "ses_"
@@ -55,7 +55,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         Effect.orDie,
       )
 
-      if (rows.length === 0) return yield* new NoSuchSession({ id: input, message: `no session ${input}` })
+      if (rows.length === 0) return yield* new SessionNotFound({ id: input, message: `no session ${input}` })
 
       if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
 

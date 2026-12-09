@@ -1,5 +1,5 @@
 import { ProjectId, SessionId } from "@vibest/schema/id"
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   CloneFailed,
   CloneRequest,
@@ -9,7 +9,7 @@ import {
   ProjectInfoResult,
   ProjectKind,
 } from "@vibest/schema/project"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { MoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -30,12 +30,12 @@ const endpoints = HttpApiGroup.make("server.project").add(
       directory: Schema.String,
     }),
     success: ProjectLocation,
-    error: [Forbidden, NotInRepository, UnknownMachine, MachineUnavailable, MachineIncompatible],
+    error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", ["user", "remote"])),
   HttpApiEndpoint.get("project.locate", "/api/project/locate", {
     query: { directory: Schema.String },
     success: ProjectLocation,
-    error: [Forbidden, NotInRepository, NoSuchProject],
+    error: [Forbidden, NotInRepository, ProjectNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
@@ -68,7 +68,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       keptWorktrees: Schema.Array(Schema.String),
       pausedAutomations: Schema.Array(Schema.String),
     }),
-    error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
+    error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
   }).pipe(described("Archive project", ["user", "remote"])),
   HttpApiEndpoint.get("project.list", "/api/project/list", {
     query: Schema.Struct({ all: Schema.optional(BooleanFromQuery), ...PageQuery }),
@@ -83,7 +83,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.get("project.info", "/api/project/info", {
     headers: ProjectHeaders,
     success: ProjectInfoResult,
-    error: [Forbidden, NoSuchProject],
+    error: [Forbidden, ProjectNotFound],
   }).pipe(described("Project info", "agent", { codemode: "default" })),
   HttpApiEndpoint.get("project.search", "/api/project/search", {
     headers: ProjectHeaders,
@@ -92,7 +92,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       kind: Schema.optional(ProjectKind),
     }),
     success: Schema.Array(Schema.String),
-    error: [Forbidden, NoSuchProject],
+    error: [Forbidden, ProjectNotFound],
   }).pipe(described("Search project folder", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {
     payload: Schema.Struct(CloneRequest),

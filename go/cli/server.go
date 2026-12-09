@@ -38,7 +38,7 @@ var stopRefusalTags = []string{
 	"ProtocolRejected",
 	"InvalidCaller",
 	"InvalidRequestError",
-	"NoSuchSession",
+	"SessionNotFound",
 }
 
 func serverCommand() *Command {

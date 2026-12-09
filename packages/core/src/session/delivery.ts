@@ -1,4 +1,4 @@
-import { NoSuchSession, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
@@ -167,7 +167,7 @@ export const make = Effect.gen(function* () {
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
     const session = yield* requireSession(sessionStore, id)
 
-    if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
+    if (archived(session)) return yield* new SessionNotFound({ id, message: `${id} was archived; run a new session` })
 
     const localRoot = isRoot(session) && !(yield* sessionStore.startedByRemote(id))
 

@@ -144,8 +144,8 @@ export class RuntimeIncompatible extends Schema.TaggedError<RuntimeIncompatible>
   { httpApiStatus: 409 },
 ) {}
 
-export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
-  "NoSuchSession",
+export class SessionNotFound extends Schema.TaggedError<SessionNotFound>()(
+  "SessionNotFound",
   {
     id: Schema.String,
     message: Schema.String,
@@ -219,8 +219,8 @@ export class NoCallingSession extends Schema.TaggedError<NoCallingSession>()(
   }
 }
 
-export class UnknownAgent extends Schema.TaggedError<UnknownAgent>()(
-  "UnknownAgent",
+export class AgentNotFound extends Schema.TaggedError<AgentNotFound>()(
+  "AgentNotFound",
   {
     agent: Schema.String,
     known: Schema.Array(Schema.Struct({ id: Schema.String, description: Schema.String })),

@@ -223,8 +223,8 @@ export const UpdateInput = Schema.Struct({
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "AutomationNotFoundError",
+export class AutomationNotFound extends Schema.TaggedError<AutomationNotFound>()(
+  "AutomationNotFound",
   {
     automationId: Schema.String,
     message: Schema.String,
