@@ -11,7 +11,9 @@ import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
-const refParam = { attentionId: Schema.String }
+const refParam = {
+  attentionId: Schema.String.annotate({ description: "An attention item id (att_…), or a unique prefix of one" }),
+}
 
 const LOOKUP_ERRORS = [Forbidden, ProjectNotFound, Attention.AttentionNotFound, Attention.AmbiguousAttention] as const
 
@@ -25,7 +27,9 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
-    payload: Schema.Struct({ message: Schema.String }),
+    payload: Schema.Struct({
+      message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+    }),
     success: Attention.Info,
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
   })
@@ -40,7 +44,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   }).pipe(described("Resolve attention items", "agent")),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
-    query: { all: Schema.optional(BooleanFromQuery), ...PageQuery },
+    query: { all: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }), ...PageQuery },
     success: Page("AttentionPage", Attention.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(described("List attention items", "agent")),

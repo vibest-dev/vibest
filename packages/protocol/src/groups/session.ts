@@ -107,7 +107,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
   HttpApiEndpoint.get("session.get", "/api/session/:sessionId", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
     success: SessionStatusInfo,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
@@ -294,7 +294,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
     payload: HandoffPayload,
     success: HandoffSuccess,
     error: [

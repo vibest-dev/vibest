@@ -812,6 +812,19 @@ const renderOperationField = (
   return `{${parts.join(", ")}}`
 }
 
+const described = (root: Json, schema: Json | undefined): string | undefined =>
+  text(member(schema, "description")) ??
+  items(member(schema, "allOf"))
+    .map((part) => text(member(part, "description")))
+    .find(Predicate.isString) ??
+  text(member(nonNull(root, schema), "description"))
+
+const cliHelp = (operation: Json, name: string): string | undefined => {
+  const entry = member(member(member(operation, "x-cli"), "fields"), name)
+
+  return text(entry) ?? text(member(entry, "help"))
+}
+
 const renderOperation = (root: Json, routePath: string, method: string, operation: Json): string => {
   const id = text(member(operation, "operationId"))!
   const parameters = items(member(operation, "parameters"))
@@ -839,7 +852,9 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       place === "path" ? "Path" : "Query",
       member(parameter, "required") === true,
       member(parameter, "schema"),
-      text(member(parameter, "description")),
+      text(member(parameter, "description")) ??
+        described(root, member(parameter, "schema")) ??
+        cliHelp(operation, text(member(parameter, "name"))!),
     )
   }
 
@@ -848,7 +863,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   const required = texts(member(body, "required"))
 
   for (const [name, schema] of entries(member(body, "properties"))) {
-    add(name, "Body", required.includes(name), schema, text(member(nonNull(root, schema), "description")))
+    add(name, "Body", required.includes(name), schema, described(root, schema) ?? cliHelp(operation, name))
   }
 
   const summary = text(member(operation, "summary")) ?? id

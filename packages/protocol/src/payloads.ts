@@ -46,10 +46,28 @@ export const RunSuccess = Schema.Struct({
 })
 
 export const HandoffPayload = Schema.Struct({
-  harness: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  machine: Schema.optional(MachineName),
+  harness: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+    }),
+  ),
+  provider: Schema.optional(
+    Schema.String.annotate({
+      description: "The provider. With --harness, leave it out for that harness's default",
+    }),
+  ),
+  model: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models",
+    }),
+  ),
+  machine: Schema.optional(
+    MachineName.annotate({
+      description: "The machine the session runs on; a handoff to another machine is refused",
+    }),
+  ),
 })
 
 export const HandoffSuccess = Schema.Struct({

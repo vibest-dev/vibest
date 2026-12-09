@@ -9,7 +9,7 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
-const idParam = { automationId: Schema.String }
+const idParam = { automationId: Schema.String.annotate({ description: "Automation id (aut_…)" }) }
 
 const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.create", "/api/automation", {
@@ -22,7 +22,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     headers: ProjectHeaders,
     query: {
       status: Schema.optional(Automation.Status),
-      sessionId: Schema.optional(Schema.String),
+      sessionId: Schema.optional(Schema.String.annotate({ description: "Only automations this session created" })),
       ...PageQuery,
     },
     success: Page("AutomationPage", Automation.Info),
