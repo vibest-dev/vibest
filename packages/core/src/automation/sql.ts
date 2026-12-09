@@ -10,7 +10,6 @@ export interface AutomationRow {
   readonly id: string
   readonly projectId: string
   readonly sessionId: string | null
-  readonly directory: string
   readonly name: string
   readonly trigger: string
   readonly tz: string
@@ -35,7 +34,6 @@ export interface InsertAutomationRow {
   readonly id: Automation.ID
   readonly projectId: string
   readonly sessionId: string | null
-  readonly directory: string
   readonly name: string
   readonly trigger: Automation.Trigger
   readonly tz: string
@@ -103,7 +101,6 @@ export const toInfo = (row: AutomationRow): Automation.Info => {
     name: row.name,
     projectId: row.projectId,
     ...(row.sessionId !== null && { sessionId: row.sessionId }),
-    directory: row.directory,
     trigger: decodeTrigger(JSON.parse(row.trigger)),
     tz: row.tz,
     action: decodeAction(JSON.parse(row.action)),
