@@ -135,8 +135,8 @@ if (jobs !== undefined && !(Number.isInteger(jobs) && jobs > 0)) {
 
 const tier = valueOf("--tier") ?? "gate"
 
-if (!["gate", "agent", "all"].includes(tier)) {
-  console.error("--tier is gate, agent or all")
+if (!["gate", "agent", "recorded", "all"].includes(tier)) {
+  console.error("--tier is gate, agent, recorded or all")
   process.exit(1)
 }
 
@@ -346,7 +346,7 @@ const keyOf = await cacheKeys({
 })
 
 const keys = new Map(await Promise.all(selected.map(async (c) => [c.id, await keyOf(c.area, c.id)] as const)))
-const cacheable = (c: (typeof checks)[number]) => !noCache && (c.check.tier ?? "gate") !== "agent"
+const cacheable = (c: (typeof checks)[number]) => !noCache && (c.check.tier ?? "gate") === "gate"
 
 for (const c of selected)
   if (cacheable(c) && (await cached(keys.get(c.id)!))) {

@@ -85,7 +85,7 @@ and `integration stop` ends cleanly.
 
 ## 3. Runner
 
-`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|all] [--jobs N] [--no-cache]
+`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|recorded|all] [--jobs N] [--no-cache]
 [--strict]`. Each check runs in a World of its own, so a check passes alone or not at all.
 
 - **Pool.** Checks run in parallel in a pool shared by every worktree and every `pnpm e2e` on the machine: its slots are
@@ -95,8 +95,9 @@ and `integration stop` ends cleanly.
   first, by the duration each last took (`vibest-e2e/timings.json`).
 - **Flaky under load.** A failed check is run again alone. If it then passes it is reported `flaky-under-load`, which
   still fails the run.
-- **Tiers.** `gate` (the default) and `agent` (a real model; an agent
-  runs it and attaches the evidence). An id named on the command line runs whatever its tier. A check that merges
+- **Tiers.** `gate` (the default), `agent` (a real model; an agent
+  runs it and attaches the evidence) and `recorded` (a real-model team run recorded once and replayed from
+  `e2e/recordings/`; CI replays it). An id named on the command line runs whatever its tier. A check that merges
   others names them (`covers`), and naming a covered id runs it: D1 covers D2–D4, H1 covers H2 and H3, I7 covers I4, S15
   covers S11.
 - **Result cache.** A check that passed is not run again while its key is unchanged; it prints `CACHED`. The key hashes

@@ -1,6 +1,6 @@
 import type { World } from "./world.ts"
 
-export type Tier = "gate" | "agent"
+export type Tier = "gate" | "agent" | "recorded"
 
 export interface Check {
   readonly id: string
