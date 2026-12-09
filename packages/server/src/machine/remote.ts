@@ -747,7 +747,7 @@ const make = Effect.gen(function* () {
       ),
 
     agents: Effect.fn("Remote.agents")((machine: string) =>
-      machines.ask(machine, "agent.list", (client) => client["server.agent"]["agent.list"]({ headers: {}, query: {} })),
+      machines.ask(machine, "agent.list", (client) => client["server.agent"]["agent.list"]({ query: {} })),
     ),
     worktrees: Effect.fn("Remote.worktrees")((machine: string, project: string | undefined) =>
       machines.ask(machine, "worktree.list", (client) =>

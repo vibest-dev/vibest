@@ -7,15 +7,7 @@ func harnessLs(m *Matches) int {
 }
 
 func agentLs(m *Matches) int {
-	machine := m.Optional("machine")
-	if machine != nil {
-		return executeGetJSONLine(buildQuery("/api/agent", queryParam{"machine", machine}), transformAgentList)
-	}
-	caller, ok := projectCaller()
-	if !ok {
-		return 1
-	}
-	return executeGetJSONLineAs(caller, "/api/agent", transformAgentList)
+	return executeGetJSONLine(buildQuery("/api/agent", queryParam{"machine", m.Optional("machine")}), transformAgentList)
 }
 
 func harnessData(value any) (any, bool) {

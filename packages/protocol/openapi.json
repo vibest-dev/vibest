@@ -8153,14 +8153,6 @@
           "operationId": "agent.list",
           "parameters": [
             {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
-            {
               "name": "machine",
               "in": "query",
               "schema": {

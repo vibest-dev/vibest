@@ -345,7 +345,6 @@ const checks: ReadonlyArray<Check> = [
           "---\ndescription: leads the work\nharness: pi\nprovider: first\n---\nLEAD-MARK\n",
         )
         await w.freshServer({ env })
-        await w.ok(["project", "add"])
         await listed(w, "lead listed", (l) => l.agents.some((a) => a.id === "lead"))
         await w.startEntry({ extra: ["--agent", "lead"], env, timeoutMs: 90_000 })
         let lead: Entry | undefined

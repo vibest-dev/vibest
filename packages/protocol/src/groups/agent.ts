@@ -7,11 +7,9 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { ProjectHeaders } from "../protocol.ts"
 
 const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.list", "/api/agent", {
-    headers: ProjectHeaders,
     query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: AgentListing,
     error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],

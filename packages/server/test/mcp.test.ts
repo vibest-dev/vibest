@@ -205,47 +205,65 @@ describe("vibestd /api/mcp endpoints", () => {
     30_000,
   )
 
-  it.effect("reads .mcp.json from a session's worktree, from a person's project, and none without either", () =>
-    Effect.gen(function* () {
-      const layout = yield* Layout
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-dir-"))
-      const project = path.join(root, "project")
-      const worktree = path.join(root, "worktree")
+  it.effect(
+    "runs a local server without cwd in a session's worktree, a person's project, or ~ without either",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-dir-")))
+        const project = path.join(root, "project")
+        const worktree = path.join(root, "worktree")
+        const script = path.join(root, "cwd-mcp.mjs")
+        fs.mkdirSync(project)
+        fs.mkdirSync(worktree)
 
-      for (const [directory, server] of [
-        [project, "from-project"],
-        [worktree, "from-worktree"],
-      ] as const) {
-        fs.mkdirSync(directory)
         fs.writeFileSync(
-          path.join(directory, ".mcp.json"),
-          JSON.stringify({ mcpServers: { [server]: { type: "remote", url: "http://127.0.0.1:1/mcp" } } }),
-        )
-      }
-
-      try {
-        const raw = yield* connect(layout.socket)
-        const projectId = yield* projectOf(project)
-
-        const session = yield* (yield* SessionStore.Service).startRoot(
-          projectId,
-          "pi",
-          false,
-          { runtime: "herdr", target: { id: "test/mcp-dir" } },
-          { agent: "coordinator", projectDirectory: worktree },
+          script,
+          fakeMcpScript({
+            capabilities: { tools: {} },
+            serverInfo: { name: "cwd-mcp", version: "1.0.0" },
+            tools: [
+              {
+                name: "cwd",
+                description: "Its working directory",
+                inputSchema: { type: "object" },
+                call: "return process.cwd()",
+              },
+            ],
+          }),
         )
 
-        const names = (client: Effect.Success<ReturnType<typeof asCli>>) =>
-          Effect.map(client["server.mcp"]["mcp.list"]({ headers: {} }), (items) =>
-            items.map((item) => String(item.name)),
+        try {
+          const raw = yield* connect(layout.socket)
+          const projectId = yield* projectOf(project)
+          const person = yield* asCli(raw, project)
+
+          yield* person["server.mcp"]["mcp.add"]({
+            params: { server: "here" },
+            payload: { type: "local", command: [process.execPath, script], protocol: "legacy" },
+          })
+
+          const session = yield* (yield* SessionStore.Service).startRoot(
+            projectId,
+            "pi",
+            false,
+            { runtime: "herdr", target: { id: "test/mcp-dir" } },
+            { agent: "coordinator", projectDirectory: worktree },
           )
 
-        assert.deepStrictEqual(yield* names(yield* asCli(raw, project)), ["from-project"])
-        assert.deepStrictEqual(yield* names(yield* asSession(raw, session.sessionId)), ["from-worktree"])
-        assert.deepStrictEqual(yield* names(authed(raw, cliHeaders())), [])
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true })
-      }
-    }).pipe(Effect.provide(servedOnTestLayer())),
+          const cwd = (client: Effect.Success<ReturnType<typeof asCli>>) =>
+            Effect.map(
+              client["server.mcp"]["mcp.call"]({ headers: {}, params: { server: "here", tool: "cwd" }, payload: {} }),
+              (result) => JSON.stringify(result),
+            )
+
+          assert.include(yield* cwd(person), project)
+          assert.include(yield* cwd(yield* asSession(raw, session.sessionId)), worktree)
+          assert.include(yield* cwd(authed(raw, cliHeaders())), fs.realpathSync(layout.home))
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true })
+        }
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
   )
 })

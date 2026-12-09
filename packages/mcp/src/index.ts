@@ -200,7 +200,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     McpSchema.NotFoundError
   > {
     const dir = directory ?? layout.home
-    const configured = yield* loadConfiguredServers(ctx, directory)
+    const configured = yield* loadConfiguredServers(ctx)
     const config = configured[rawServer]
 
     if (!config) {
@@ -291,7 +291,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   ): Effect.fn.Return<ReadonlyArray<McpSchema.ServerInfo>> {
     yield* awaitStartup()
     const dir = directory ?? layout.home
-    const configured = yield* loadConfiguredServers(ctx, directory)
+    const configured = yield* loadConfiguredServers(ctx)
     const infos: Array<McpSchema.ServerInfo> = []
 
     for (const rawName of Object.keys(configured).toSorted()) {
@@ -436,7 +436,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     }
 
     const dir = directory ?? layout.home
-    const configured = yield* loadConfiguredServers(ctx, directory)
+    const configured = yield* loadConfiguredServers(ctx)
     const all: Array<McpSchema.ToolInfo> = []
 
     for (const rawName of Object.keys(configured).toSorted()) {

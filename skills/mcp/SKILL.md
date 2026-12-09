@@ -5,7 +5,7 @@ description: Inspect and call MCP servers, tools, resources, and remote SEP-2640
 
 # MCP, CodeMode & Automations
 
-Use `vibest mcp` to discover and invoke MCP servers (configured in `mcp.json` / `.mcp.json` or added via `vibest mcp add`), `vibest mcp exec` to run sandboxed JavaScript across multiple tools in one call, and `vibest automation` to schedule recurring or event-driven automations.
+Use `vibest mcp` to discover and invoke MCP servers (configured in `~/.vibest/mcp.json`, added via `vibest mcp add`), `vibest mcp exec` to run sandboxed JavaScript across multiple tools in one call, and `vibest automation` to schedule recurring or event-driven automations.
 
 ## Inspect & Discover
 

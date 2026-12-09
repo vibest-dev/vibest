@@ -843,7 +843,7 @@ const mcp: ReadonlyArray<Check> = [
     id: "MCP1",
     covers: ["MCP2", "MCP3", "MCP6"],
     title:
-      "mcp add, ls, call, search and remove drive a stdio server; one pool serves both calls; idle 0 drops it; its cwd cache is not the unfixed one; a project's .mcp.json is read in that project and not outside any repository",
+      "mcp add, ls, call, search and remove drive a stdio server; one pool serves both calls; idle 0 drops it; its cwd cache is not the unfixed one",
     run: async (w) => {
       const script = path.join(w.root, "stdio-mcp.mjs")
       const pooled = path.join(w.root, "pooled.pid")
@@ -851,23 +851,6 @@ const mcp: ReadonlyArray<Check> = [
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
-      const projectConfig = path.join(w.repository, ".mcp.json")
-
-      await fs.writeFile(
-        projectConfig,
-        JSON.stringify({ mcpServers: { "from-project": { type: "remote", url: "http://127.0.0.1:9/mcp" } } }),
-      )
-
-      const outside = await fs.mkdtemp(path.join(w.root, "mcp1-outside-"))
-      const inProject = (JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>).map((s) => s.name)
-      const global = (JSON.parse(await w.ok(["mcp", "ls"], { cwd: outside })) as Array<ServerInfo>).map((s) => s.name)
-
-      expect(
-        inProject.includes("from-project") && !global.includes("from-project"),
-        `project .mcp.json: in the project ${JSON.stringify(inProject)}, outside ${JSON.stringify(global)}`,
-      )
-
-      await fs.rm(projectConfig)
       await w.ok(["mcp", "add", "demo", "--cwd", w.repository, "--", process.execPath, script, pooled])
       const list = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
       const demo = list.find((s) => s.name === "demo")
