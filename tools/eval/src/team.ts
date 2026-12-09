@@ -22,7 +22,7 @@ export interface TeamMember {
   readonly worktree: string
 }
 
-const TERMINAL_EXECUTION = ["completed", "failed", "interrupted", "lost"]
+const TERMINAL_EXECUTION = ["completed", "failed", "interrupted", "lost", "not_started"]
 
 export const memberSettled = (member: Pick<TeamMember, "status" | "executionState">): boolean =>
   TERMINAL_EXECUTION.includes(member.executionState) && member.status !== "working" && member.status !== "blocked"

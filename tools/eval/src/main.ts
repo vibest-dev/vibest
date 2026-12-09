@@ -78,7 +78,9 @@ const printCalibration = async (): Promise<void> => {
     console.log(run.outcome.evidence)
   }
 
-  if (seed.outcome.kind !== "wrong" || merge.outcome.kind !== "pass") process.exitCode = 1
+  if (seed.outcome.kind !== "wrong" || seed.outcome.intended !== true || merge.outcome.kind !== "pass") {
+    process.exitCode = 1
+  }
 }
 
 const main = async (): Promise<void> => {

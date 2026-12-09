@@ -8,7 +8,7 @@ import path from "node:path"
 import { Predicate, Schema } from "effect"
 
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
-import { GITHUB_GIT_CONFIG, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
+import { GITHUB_GIT_CONFIG, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {
   membersFrom,
@@ -79,8 +79,6 @@ const sqliteText = async (
 }
 
 const isolationPaths = async (env: NodeJS.ProcessEnv): Promise<{ deny: Array<string>; allow: Array<string> }> => {
-  const deny = [path.join(os.homedir(), ".vibest")]
-
   const common = await spawnCmd(
     REPO_ROOT,
     ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -88,18 +86,17 @@ const isolationPaths = async (env: NodeJS.ProcessEnv): Promise<{ deny: Array<str
     5_000,
   )
 
-  if (common.code === 0) {
-    const checkout = path.dirname(common.stdout.trim())
+  const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
 
-    if (checkout !== path.parse(checkout).root) deny.push(checkout)
-  }
-
-  const scratch = process.env.VIBEST_SCRATCHPAD_DIR
-  const project = process.env.VIBEST_PROJECT_DIR
-
-  if (scratch !== undefined && scratch !== "") deny.push(scratch)
-
-  if (project !== undefined && project !== "") deny.push(project)
+  const deny = isolationDeny({
+    homeVibest: path.join(os.homedir(), ".vibest"),
+    ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
+    repoRoot: REPO_ROOT,
+    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
+      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
+    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
+      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
+  })
 
   const canonical = async (dir: string): Promise<string> => fsPromises.realpath(dir).catch(() => path.resolve(dir))
   const denyCanonical: Array<string> = []

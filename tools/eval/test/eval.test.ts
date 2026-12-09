@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { seatbeltCommand, seatbeltProfile } from "../src/isolate.ts"
+import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "../src/isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "../src/metrics.ts"
 import {
   checksForRun,
   classifyGraderOutput,
   combineGrades,
+  projectRemovedMissing,
   REMOTE_PROJECT_MERGE,
   REMOTE_PROJECT_PROMPT,
   REMOTE_PROJECT_SEED,
@@ -184,6 +185,17 @@ describe("@vibest/eval zero-hint real user stories", () => {
     const finished = membersFrom([idleDone, { id: "child", status: "idle", executionState: "completed" }], rows)
     assert.strictEqual(worldSettled(finished, "entry"), true)
     assert.strictEqual(reReviewAttempts([{ id: "rev", messages: 3 }], new Set(["rev", "entry"])), 2)
+
+    const refused = {
+      id: "child",
+      status: "idle",
+      executionState: "not_started",
+      parentId: "entry",
+      agent: "general",
+      worktree: "/tmp/child",
+    }
+
+    assert.strictEqual(worldSettled([{ ...entry, executionState: "completed" }, refused], "entry"), true)
   })
 
   it("tells a missing ProjectRemoved from a grader that did not run", () => {
@@ -194,7 +206,20 @@ describe("@vibest/eval zero-hint real user stories", () => {
     )
 
     assert.strictEqual(wrong.kind, "wrong")
-    assert.strictEqual(classifyGraderOutput(0, "Test Files  1 passed (1)", "").kind, "pass")
+    assert.strictEqual(wrong.intended, true)
+
+    assert.strictEqual(classifyGraderOutput(0, "Test Files  1 passed (1)\nTests  1 passed (1)", "").kind, "pass")
+    assert.strictEqual(classifyGraderOutput(0, "Tests  1 skipped (1)", "").kind, "setup")
+
+    const titled = classifyGraderOutput(
+      1,
+      "FAIL ProjectRemoved follows SessionEnded\nAssertionError: expected 1 to equal 2\n",
+      "",
+    )
+
+    assert.strictEqual(titled.kind, "wrong")
+    assert.strictEqual(titled.intended, undefined)
+    assert.strictEqual(projectRemovedMissing(titled.evidence) || titled.intended === true, false)
     assert.strictEqual(classifyGraderOutput(1, "Failed to load url ./missing", "").kind, "setup")
     assert.strictEqual(classifyGraderOutput(1, "Error: Test timed out in 30000ms", "").kind, "timeout")
   })
@@ -225,6 +250,25 @@ describe("@vibest/eval zero-hint real user stories", () => {
       "start",
     ])
     assert.deepStrictEqual(seatbeltCommand(undefined, ["git", "status"]), ["git", "status"])
+
+    const other = "/private/tmp/other-worktree"
+
+    const deny = isolationDeny({
+      homeVibest: "/Users/dinq/.vibest",
+      primaryCheckout: "/Volumes/SSD/GitHub/vibest-dev/vibest",
+      repoRoot: other,
+    })
+
+    assert.ok(deny.includes(other))
+    assert.strictEqual(
+      Object.hasOwn(
+        graderEnv({ PATH: "/usr/bin", HOME: "/Users/dinq", GITHUB_TOKEN: "sekret", VIBEST_HOME: "/x" }),
+        "GITHUB_TOKEN",
+      ),
+      false,
+    )
+    assert.strictEqual(graderEnv({ PATH: "/usr/bin", GITHUB_TOKEN: "sekret" }).PATH, "/usr/bin")
+    assert.strictEqual("VIBEST_HOME" in graderEnv({ PATH: "/bin", VIBEST_HOME: "/x" }), false)
   })
 
   it("grades a child worktree instead of the entry checkout, and a timeout is not a pass", () => {

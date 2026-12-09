@@ -4,6 +4,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
 import type { CheckResult, CommandResult, StorySpec } from "./types.ts"
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
@@ -19,6 +20,7 @@ export const REMOTE_PROJECT_PROMPT =
 export interface GradeOutcome {
   readonly kind: "pass" | "wrong" | "setup" | "timeout"
   readonly evidence: string
+  readonly intended?: boolean
 }
 
 const clip = (text: string): string => {
@@ -28,17 +30,28 @@ const clip = (text: string): string => {
   return slice.slice(0, 900)
 }
 
+export const projectRemovedMissing = (text: string): boolean =>
+  /AssertionError/.test(text) && /(?:^|\n)[^\n]*-\s+"ProjectRemoved /.test(text)
+
+const testsPassed = (text: string): boolean => {
+  const passed = text.match(/Tests\s+(\d+) passed/)
+
+  return passed !== null && Number(passed[1]) > 0 && !/skipped/.test(text) && !/\bfailed\b/.test(text)
+}
+
 export const classifyGraderOutput = (code: number, stdout: string, stderr: string): GradeOutcome => {
   const text = `${stdout}\n${stderr}`
   const setupFailed = /Failed to load url|Transform failed|Cannot find module|SyntaxError|vitest\.config/.test(text)
-  const asserted = /AssertionError/.test(text) && /ProjectRemoved/.test(text)
   const timedOut = /Test timed out|hook timed out/i.test(text)
+  const failed = /AssertionError/.test(text) || /Tests\s+\d+ failed/.test(text) || /Test Files\s+\d+ failed/.test(text)
 
-  if (code === 0 && !setupFailed) return { kind: "pass", evidence: "grader passed" }
+  if (code === 0 && !setupFailed && testsPassed(text)) return { kind: "pass", evidence: "grader passed" }
 
-  if (asserted && !setupFailed) return { kind: "wrong", evidence: clip(text) }
+  if (timedOut && !failed) return { kind: "timeout", evidence: clip(text) }
 
-  if (timedOut) return { kind: "timeout", evidence: clip(text) }
+  if (failed && !setupFailed) {
+    return { kind: "wrong", evidence: clip(text), ...(projectRemovedMissing(text) && { intended: true }) }
+  }
 
   return { kind: "setup", evidence: clip(text) }
 }
@@ -47,12 +60,12 @@ const spawn = (
   cwd: string,
   argv: ReadonlyArray<string>,
   timeoutMs: number,
-  extra?: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<CommandResult> =>
   new Promise((resolve) => {
     const child = childProcess.spawn(argv[0]!, argv.slice(1), {
       cwd,
-      env: { ...process.env, ...extra },
+      env,
       stdio: ["ignore", "pipe", "pipe"],
     })
 
@@ -107,7 +120,7 @@ export const exportCommitTree = async (commit: string, dest: string): Promise<st
 }
 
 export const installTree = async (dest: string): Promise<void> => {
-  const installed = await spawn(dest, ["pnpm", "install", "--frozen-lockfile"], 600_000, { CI: "1" })
+  const installed = await spawn(dest, ["pnpm", "install", "--frozen-lockfile"], 600_000, { ...process.env, CI: "1" })
 
   if (installed.code !== 0) {
     throw new Error(`pnpm install failed: ${installed.stderr.slice(-1500)}`)
@@ -123,7 +136,7 @@ const copyTree = async (repoDir: string, dest: string): Promise<void> => {
   if (copied.code !== 0) throw new Error(`copy of the produced tree failed: ${copied.stderr}`)
 }
 
-const ensureDependencies = async (copy: string): Promise<GradeOutcome | undefined> => {
+const ensureDependencies = async (copy: string, profile: string): Promise<GradeOutcome | undefined> => {
   const modules = path.join(copy, "node_modules", "vitest", "vitest.mjs")
 
   try {
@@ -131,7 +144,12 @@ const ensureDependencies = async (copy: string): Promise<GradeOutcome | undefine
 
     return undefined
   } catch {
-    const installed = await spawn(copy, ["pnpm", "install", "--frozen-lockfile"], 600_000, { CI: "1" })
+    const installed = await spawn(
+      copy,
+      seatbeltCommand(profile, ["pnpm", "install", "--frozen-lockfile"]),
+      600_000,
+      graderEnv(process.env),
+    )
 
     if (installed.code !== 0) {
       return {
@@ -144,16 +162,51 @@ const ensureDependencies = async (copy: string): Promise<GradeOutcome | undefine
   }
 }
 
+const graderSeatbelt = async (): Promise<string> => {
+  const common = await spawn(REPO_ROOT, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], 5_000)
+
+  const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
+
+  const deny = isolationDeny({
+    homeVibest: path.join(os.homedir(), ".vibest"),
+    ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
+    repoRoot: REPO_ROOT,
+    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
+      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
+    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
+      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
+  })
+
+  const canonical = async (dir: string): Promise<string> => fs.realpath(dir).catch(() => path.resolve(dir))
+  const denied: Array<string> = []
+
+  for (const dir of deny) denied.push(await canonical(dir))
+
+  return seatbeltProfile(denied, [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))])
+}
+
 export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> => {
+  if (process.platform !== "darwin") {
+    return { kind: "setup", evidence: "grading the produced tree needs macOS sandbox-exec" }
+  }
+
   const copy = path.join(os.tmpdir(), `vbeval-grade-${crypto.randomBytes(3).toString("hex")}`)
+  const profile = `${copy}.sb`
 
   try {
+    await fs.writeFile(profile, await graderSeatbelt())
     await copyTree(repoDir, copy)
     await fs.copyFile(GRADER_FILE, path.join(copy, GRADER_DEST))
-    const missing = await ensureDependencies(copy)
+    const missing = await ensureDependencies(copy, profile)
 
     if (missing !== undefined) return missing
-    const tested = await spawn(copy, ["bun", "./node_modules/vitest/vitest.mjs", "run", GRADER_DEST], 180_000)
+
+    const tested = await spawn(
+      copy,
+      seatbeltCommand(profile, ["bun", "./node_modules/vitest/vitest.mjs", "run", GRADER_DEST]),
+      180_000,
+      graderEnv(process.env),
+    )
 
     return classifyGraderOutput(tested.code, tested.stdout, tested.stderr)
   } catch (error) {
@@ -162,6 +215,7 @@ export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> 
     return { kind: "setup", evidence: message }
   } finally {
     await fs.rm(copy, { recursive: true, force: true }).catch(() => undefined)
+    await fs.rm(profile, { force: true }).catch(() => undefined)
   }
 }
 
