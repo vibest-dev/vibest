@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { SessionGroup } from "@vibest/protocol/groups/session"
 import { SchemaAST } from "effect"
 
@@ -19,6 +20,7 @@ import {
   parseSessionRows,
   reReviewAttempts,
   storyPassed,
+  parseAutomationPage,
   parseSessionPage,
   worldSettled,
 } from "../src/team.ts"
@@ -34,6 +36,35 @@ describe("@vibest/eval zero-hint real user stories", () => {
       ["data", "cursor", "machines"],
     )
     assert.throws(() => parseSessionPage(JSON.stringify({ sessions: [] })))
+  })
+
+  it("reads automations in the shape automation ls answers with", () => {
+    const [success] = AutomationGroup.endpoints["automation.list"].success
+
+    assert.ok(success !== undefined && SchemaAST.isObjects(success.ast))
+    assert.deepStrictEqual(
+      success.ast.propertySignatures.map((property) => property.name),
+      ["data", "cursor"],
+    )
+
+    const page = parseAutomationPage(
+      JSON.stringify({
+        data: [
+          {
+            id: "aut_1",
+            action: { type: "code", code: "return 1" },
+            trigger: { type: "every", every: "5 minutes" },
+            status: "active",
+            runCount: 1,
+          },
+        ],
+        cursor: {},
+      }),
+    )
+
+    assert.strictEqual(page.data[0]?.action.type, "code")
+    assert.strictEqual(page.cursor.next, undefined)
+    assert.throws(() => parseAutomationPage("[]"))
   })
 
   it("enforces zero CLI, MCP, CodeMode, or Automation command hints in every user story prompt", () => {

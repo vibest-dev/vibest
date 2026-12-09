@@ -1,5 +1,6 @@
 import { PageCursor } from "@vibest/protocol/page"
 import { SessionInfo } from "@vibest/protocol/schemas"
+import { Automation } from "@vibest/schema/automation"
 import { Schema } from "effect"
 
 const SessionPage = Schema.Struct({
@@ -15,6 +16,21 @@ const SessionPage = Schema.Struct({
 })
 
 export const parseSessionPage = Schema.decodeUnknownSync(Schema.fromJsonString(SessionPage))
+
+const AutomationPage = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: Automation.Info.fields.id,
+      action: Automation.Info.fields.action,
+      trigger: Automation.Info.fields.trigger,
+      status: Automation.Info.fields.status,
+      runCount: Automation.Info.fields.runCount,
+    }),
+  ),
+  cursor: PageCursor,
+})
+
+export const parseAutomationPage = Schema.decodeUnknownSync(Schema.fromJsonString(AutomationPage))
 
 export interface ListedLive {
   readonly id: string
