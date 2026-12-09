@@ -1,4 +1,5 @@
 import { type AgentFrom } from "@vibest/schema/event"
+import { address } from "@vibest/schema/id"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -100,12 +101,12 @@ export const make = Effect.gen(function* () {
 
             const sender = item.kind === "send" ? { type: "agent" as const, ...item.from } : { type: "vibest" as const }
 
-            const noticeSender = item.from.machine ? `${item.sender} (on ${item.from.machine})` : item.sender
+            const shown = (id: string) => (item.from.machine ? address(item.from.machine, id) : id)
 
             const content =
               item.kind === "send"
-                ? sessionEnvelope(item.from.session, item.content, { machine: item.from.machine })
-                : noticeEnvelope(`${noticeSender}: ${item.content}`)
+                ? sessionEnvelope(shown(item.from.session), item.content, { machine: item.from.machine })
+                : noticeEnvelope(`${shown(item.sender)}: ${item.content}`)
 
             const target = heir !== undefined && "local" in heir ? heir.local : undefined
 

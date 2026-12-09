@@ -10,6 +10,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { SessionStore } from "@vibest/core/session/store"
 import { type Runtime } from "@vibest/plugin/effect"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { address } from "@vibest/schema/id"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -268,7 +269,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.session
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender})` : ""}`
+      const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
       const from = { machine: name, ...(item.from ?? { session: item.session }) }
 
       const outcome = yield* remoteStore.receiveRemoteItem({

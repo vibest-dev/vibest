@@ -156,7 +156,7 @@ export const noticesOf =
     row<{ n: number }>(
       w,
       "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
-      `%<session-id>${local(id)}</session-id>%`,
+      `%<session-id>${machine}/${local(id)}</session-id>%`,
       `%<machine>${machine}</machine>%`,
       `%done-${marker}%`,
     )?.n ?? 0
@@ -441,7 +441,7 @@ const checks: ReadonlyArray<Check> = [
           () =>
             s!.main.seen.some(
               (m) =>
-                m.includes(`<session-id>${local(id8)}</session-id>`) &&
+                m.includes(`<session-id>${id8}</session-id>`) &&
                 m.includes("<machine>mb</machine>") &&
                 m.includes("done-mone"),
             ),

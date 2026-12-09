@@ -326,7 +326,7 @@ sessions that did not reach it); an inbox row whose
 `transfer_id` is the outbox id (found: only acknowledged); otherwise a `session.inbox.enqueued` with `transferId` set to that
 id, from the remote agent session with its machine (a `notice` is from `"vibest"`), routed to the recipient while it
 has not ended, else to its nearest living creator on A, else dropped without being handed to an agent. A `notice` has content
-`<id8> (on <name>): <text>`; a `send` is a `send` row whose content is an `<vibest-agent-message>` carrying `<session-id><id8></session-id>` and `<machine><name></machine>` (a pointer to `vibest result <id>` follows the text when the item was cut). Then `Remote.Ack`. A pipe that drops
+`<name>/<id>: <text>`; a `send` is a `send` row whose content is an `<vibest-agent-message>` carrying `<session-id><name>/<id></session-id>` and `<machine><name></machine>` (a pointer to `vibest result <name>/<id>` follows the text when the item was cut), so every id A shows for a session on B is the address `vibest read` and `vibest result` take. Then `Remote.Ack`. A pipe that drops
 between the commit and the ack sends the item again at the next connect, and `peer_item` finds it wherever the first
 copy was routed. The outbox stream failing (the 45 s silence of a held pipe, for one) counts as the connection going
 down.

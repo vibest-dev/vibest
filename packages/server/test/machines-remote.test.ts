@@ -6,7 +6,7 @@ import type { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
-import { PROMPT_MAX } from "@vibest/schema/machine"
+import { OUTBOX_ITEM_MAX, PROMPT_MAX } from "@vibest/schema/machine"
 import {
   callerPlugin,
   FakeGit,
@@ -244,7 +244,7 @@ describe("vibest run --machine and remote sessions", () => {
         yield* finish(b.db, onB(ran.id), "General Agent completed")
         const [notice] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
         assert.strictEqual(notice!.senderType, "vibest")
-        assert.strictEqual(unwrapped(notice!.content), `${onB(ran.id)} (on mb): General Agent completed`)
+        assert.strictEqual(unwrapped(notice!.content), `${ran.id}: General Agent completed`)
         yield* until(b.run(outboxRows), (rows) => rows.length === 0)
         const prefix = ran.id.slice(0, 20)
 
@@ -295,12 +295,15 @@ describe("vibest run --machine and remote sessions", () => {
       assert.deepStrictEqual(sentResult, { sent: entryId })
       const [sent] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
       assert.notStrictEqual(sent!.senderType, "vibest")
-      assert.include(sent!.content, `<session-id>${onB(ran.id)}</session-id>\n<machine>mb</machine>`)
+      assert.include(sent!.content, `<session-id>${ran.id}</session-id>\n<machine>mb</machine>`)
       assert.include(sent!.content, "which branch?")
       const asker = (yield* b.db.session.getSession(onB(ran.id)))!
       assert.deepStrictEqual(yield* a.run(sendersTo(entryId)), [
         { type: "agent", session: onB(ran.id), agent: "general", title: asker.name, machine: "mb" },
       ])
+      yield* b.db.remote.sendToLinkedRemote(onB(ran.id), entryId, "x".repeat(OUTBOX_ITEM_MAX + 1))
+      const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)
+      assert.include(long!.content, `(full text: vibest result ${ran.id})`, "the cut hint names the address")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -549,7 +552,7 @@ describe("vibest run --machine and remote sessions", () => {
       assert.lengthOf(yield* b.run(outboxRows), 1, "it waits on B")
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb2", target: "b-host" } }))
       const rows = yield* until(a.run(inboxOf(entryId)), (r) => r.length === 2)
-      assert.strictEqual(unwrapped(rows[1]!.content), `${onB(second.id)} (on mb2): after rm`)
+      assert.strictEqual(unwrapped(rows[1]!.content), `mb2/${onB(second.id)}: after rm`)
       yield* until(b.run(outboxRows), (r) => r.length === 0)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
