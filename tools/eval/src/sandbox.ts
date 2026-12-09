@@ -8,7 +8,7 @@ import path from "node:path"
 import { Predicate, Schema } from "effect"
 
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
-import { GITHUB_GIT_CONFIG, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
+import { GITHUB_GIT_CONFIG, isolationProfile, seatbeltCommand } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {
   parseReviewCounts,
@@ -45,34 +45,6 @@ const sqliteText = async (
   if (result === undefined || result.code !== 0) return undefined
 
   return result.stdout
-}
-
-const isolationPaths = async (env: NodeJS.ProcessEnv): Promise<{ deny: Array<string>; allow: Array<string> }> => {
-  const common = await spawnCmd(
-    REPO_ROOT,
-    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-    env,
-    5_000,
-  )
-
-  const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
-
-  const deny = isolationDeny({
-    homeVibest: path.join(os.homedir(), ".vibest"),
-    ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
-    repoRoot: REPO_ROOT,
-    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
-      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
-    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
-      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
-  })
-
-  const canonical = async (dir: string): Promise<string> => fsPromises.realpath(dir).catch(() => path.resolve(dir))
-  const denyCanonical: Array<string> = []
-
-  for (const dir of deny) denyCanonical.push(await canonical(dir))
-
-  return { deny: denyCanonical, allow: [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))] }
 }
 
 const spawnCmd = (
@@ -369,8 +341,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       }
 
       const profile = path.join(worldRoot, "seatbelt.sb")
-      const paths = await isolationPaths(env)
-      await fsPromises.writeFile(profile, seatbeltProfile(paths.deny, paths.allow), "utf8")
+      await fsPromises.writeFile(profile, await isolationProfile(env), "utf8")
       seatbelt = profile
 
       for (const [key, value] of Object.entries(GITHUB_GIT_CONFIG)) env[key] = value

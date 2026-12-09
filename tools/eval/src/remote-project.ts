@@ -6,7 +6,7 @@ import path from "node:path"
 
 import { Schema } from "effect"
 
-import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
+import { graderEnv, isolationProfile, seatbeltCommand } from "./isolate.ts"
 import type { CheckResult, CommandResult, StorySpec } from "./types.ts"
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
@@ -189,29 +189,6 @@ const ensureDependencies = async (
   }
 }
 
-const graderSeatbelt = async (): Promise<string> => {
-  const common = await spawn(REPO_ROOT, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], 5_000)
-
-  const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
-
-  const deny = isolationDeny({
-    homeVibest: path.join(os.homedir(), ".vibest"),
-    ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
-    repoRoot: REPO_ROOT,
-    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
-      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
-    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
-      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
-  })
-
-  const canonical = async (dir: string): Promise<string> => fs.realpath(dir).catch(() => path.resolve(dir))
-  const denied: Array<string> = []
-
-  for (const dir of deny) denied.push(await canonical(dir))
-
-  return seatbeltProfile(denied, [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))])
-}
-
 const placeGrader = async (copy: string): Promise<void> => {
   const dest = path.join(copy, GRADER_DEST)
   const parent = await fs.realpath(path.dirname(dest))
@@ -235,7 +212,7 @@ export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> 
   const env = { ...graderEnv(process.env), TMPDIR: temp }
 
   try {
-    await fs.writeFile(profile, await graderSeatbelt())
+    await fs.writeFile(profile, await isolationProfile(process.env))
     await copyTree(repoDir, copy)
     await placeGrader(copy)
     const missing = await ensureDependencies(copy, profile, env)
@@ -385,7 +362,7 @@ const gradeTeam = async (repoDir: string, worktrees: ReadonlyArray<string>): Pro
   const profile = path.join(os.tmpdir(), `vbeval-git-${crypto.randomBytes(3).toString("hex")}.sb`)
 
   try {
-    await fs.writeFile(profile, await graderSeatbelt())
+    await fs.writeFile(profile, await isolationProfile(process.env))
 
     const heads = await spawn(
       repoDir,
