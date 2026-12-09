@@ -21,6 +21,7 @@ import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
 import { FakeGit } from "../../core/fakes/fake-git.ts"
+import { FakeProcesses } from "../../core/fakes/fake-processes.ts"
 import {
   atMostEntryTracked,
   replyOf,
@@ -31,6 +32,14 @@ import {
   writeEnd,
 } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+
+const harnessExited = (id: string) =>
+  Effect.gen(function* () {
+    yield* (yield* FakeRuntime).updateAgent(id, (a) => ({ ...a, alive: false }))
+    const pid = (yield* (yield* SessionStore.Service).getSession(id))?.process?.pid
+
+    if (pid !== undefined && pid !== null) yield* (yield* FakeProcesses).set(pid, "exited")
+  })
 
 describe.concurrent("Session", () => {
   test(
@@ -89,7 +98,7 @@ describe.concurrent("Session", () => {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       const stateHeld = yield* herdr.hold("state", id)
-      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+      yield* harnessExited(id)
       const checking = yield* Effect.forkChild(sessions.check(id))
       yield* stateHeld.reached
       const processHeld = yield* herdr.hold("process", id)
@@ -190,7 +199,7 @@ describe.concurrent("Session", () => {
       const opens = () => Effect.map(herdr.callsTo("open"), (calls) => calls.length)
       const before = yield* opens()
       const stateHeld = yield* herdr.hold("state", id)
-      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+      yield* harnessExited(id)
       const checking = yield* Effect.forkChild(sessions.check(id))
       yield* stateHeld.reached
       const processHeld = yield* herdr.hold("process", id)
