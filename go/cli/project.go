@@ -133,8 +133,15 @@ func projectClone(m *Matches) int {
 		}
 		directory = &resolved
 	}
-	payload := api.ProjectCloneRequest{Url: url, Directory: directory, Machine: machine}
-	return runVibest(func(client *api.Client, ping api.PingResult) (int, error) {
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	headers := caller.apiHeaders()
+	headers.Machine = machine
+	payload := api.ProjectCloneRequest{Url: url, Directory: directory}
+	return runVibestWithHeaders(headers, !caller.isSession(), func(client *api.Client, ping api.PingResult) (int, error) {
 		stream, err := client.PostSSE(api.EndpointProjectClone.Path, payload)
 		if err != nil {
 			return 1, err

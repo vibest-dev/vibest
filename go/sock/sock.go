@@ -97,6 +97,7 @@ type VibestHeaders struct {
 	Runtime   string
 	Process   string
 	Cwd       string
+	Machine   string
 }
 
 func (v VibestHeaders) ToHeaders() Headers {
@@ -109,6 +110,7 @@ func (v VibestHeaders) ToHeaders() Headers {
 		{"vibest-runtime", v.Runtime},
 		{"vibest-process", v.Process},
 		{"vibest-cwd", v.Cwd},
+		{"vibest-machine", v.Machine},
 	} {
 		if pair[1] != "" {
 			headers = append(headers, Header{pair[0], pair[1]})
