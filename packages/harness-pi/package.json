@@ -14,7 +14,8 @@
   },
   "files": [
     "src",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "scripts": {
