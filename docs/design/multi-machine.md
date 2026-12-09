@@ -305,7 +305,10 @@ one is on; `machines` lists every added machine, connected or not, with `state`,
 `why`. Each machine is given 3 s, as herdr-core's `terminal_list` (api.rs:291-333): one that does not answer in time, or
 whose `List` fails, adds no rows of its own, and every machine is listed with its line's state once the answers are in.
 The watch stream keeps a machine's last rows while it is not connected, drawn with its state, as herdr-core keeps its
-mirror. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
+mirror. Its rows name a session on another machine by its address, as `List` does: the row's `id`, its `parentId`, its
+`to` links and `SessionEnded` all carry `<machine>/<id>`, so a client acts on a row with the id it was shown. A client
+that calls for a machine goes to its local vibestd with the `vibest-machine` header or an address; it opens no
+connection of its own to the other machine. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
 merged List), `server/src/machine/inbound.ts` (B's side of the run) and `server/src/machine/machines.ts` (add, dial,
 the connection and outbox receiving).
 

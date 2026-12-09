@@ -4,7 +4,6 @@ export const CONTENT = 4
 export const PANE_INSET = 4
 export const ROW_X = 8
 export const ROW_Y = 4
-export const COMPACT_ROW = 24
 export const PANE_TEXT_X = PANE_INSET + ROW_X
 export const PANE_TEXT_Y = PANE_INSET + ROW_Y
 export const HEADER_X = 8

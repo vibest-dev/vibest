@@ -52,7 +52,7 @@ describe("vibest-context-menu items", () => {
   it("builds project sidebar menu items with macOS Finder, closable extra tabs, and archive action", () => {
     expect(labels(projectContextItems({ group, closableCount: 2, isMac: true }))).toEqual([
       "New session…",
-      "New terminal",
+      "Open a space here",
       "---",
       "Copy path",
       "Open in Finder",
@@ -63,7 +63,7 @@ describe("vibest-context-menu items", () => {
 
     expect(labels(projectContextItems({ group, closableCount: 0, isMac: false }))).toEqual([
       "New session…",
-      "New terminal",
+      "Open a space here",
       "---",
       "Copy path",
       "---",
@@ -82,11 +82,10 @@ describe("vibest-context-menu items", () => {
         closable: false,
       },
       group,
-      otherClosableCount: 0,
       spaceTabCount: 0,
     })
 
-    expect(labels(topLevel)).toEqual(["New terminal", "New session…", "---", "Copy session ID"])
+    expect(labels(topLevel)).toEqual(["New session…", "---", "Copy session ID"])
 
     const subagent = topbarTabContextItems({
       tab: {
@@ -98,50 +97,16 @@ describe("vibest-context-menu items", () => {
         closable: true,
       },
       group,
-      otherClosableCount: 0,
       spaceTabCount: 0,
     })
 
-    expect(labels(subagent)).toEqual(["New terminal", "New session…", "---", "Copy session ID", "Close tab"])
-  })
-
-  it("builds project terminal tab menu items with optional close other terminals", () => {
-    const single = topbarTabContextItems({
-      tab: {
-        kind: "terminal",
-        key: "terminal:t1",
-        projectKey: group.key,
-        machine: "local",
-        tabId: "vibest:term-1",
-      },
-      group,
-      otherClosableCount: 0,
-      spaceTabCount: 0,
-    })
-
-    expect(labels(single)).toEqual(["Rename tab…", "New terminal", "---", "Close tab"])
-
-    const multi = topbarTabContextItems({
-      tab: {
-        kind: "terminal",
-        key: "terminal:t1",
-        projectKey: group.key,
-        machine: "local",
-        tabId: "vibest:term-1",
-      },
-      group,
-      otherClosableCount: 2,
-      spaceTabCount: 0,
-    })
-
-    expect(labels(multi)).toEqual(["Rename tab…", "New terminal", "---", "Close tab", "Close other terminals"])
+    expect(labels(subagent)).toEqual(["New session…", "---", "Copy session ID", "Close tab"])
   })
 
   it("builds space tab and start tab menu items", () => {
     const spaceMulti = topbarTabContextItems({
       tab: { kind: "space-tab", tabId: "tab-1", spaceId: "space-1" },
       group: null,
-      otherClosableCount: 0,
       spaceTabCount: 3,
     })
 
@@ -150,7 +115,6 @@ describe("vibest-context-menu items", () => {
     const spaceSingle = topbarTabContextItems({
       tab: { kind: "space-tab", tabId: "tab-1", spaceId: "space-1" },
       group: null,
-      otherClosableCount: 0,
       spaceTabCount: 1,
     })
 
@@ -159,7 +123,6 @@ describe("vibest-context-menu items", () => {
     const startTab = topbarTabContextItems({
       tab: { kind: "start" },
       group: null,
-      otherClosableCount: 0,
       spaceTabCount: 0,
     })
 

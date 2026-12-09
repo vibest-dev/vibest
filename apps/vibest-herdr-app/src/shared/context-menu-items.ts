@@ -1,6 +1,6 @@
 import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
-import type { MachineMember, ProjectGroup } from "./project-groups.ts"
+import type { ProjectGroup } from "./project-groups.ts"
 import { LOCAL } from "./vibest-model.ts"
 
 export interface ContextPlace {
@@ -11,8 +11,9 @@ export interface ContextPlace {
 
 export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultMachine: string | null }
-  | { readonly kind: "new-terminal"; readonly projectKey: string; readonly label: string; readonly place: ContextPlace }
+  | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
+  | { readonly kind: "quote-reply"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
   | { readonly kind: "show-panel-tab"; readonly tab: PanelTab }
@@ -85,23 +86,9 @@ export const nextContextIndex = (
   return actions[next] ?? null
 }
 
-const memberPlace = (member: MachineMember): ContextPlace => ({
-  machine: member.machine,
-  projectId: member.project.id,
-  directory: member.project.directory,
-})
-
-const preferredMember = (group: ProjectGroup | null | undefined, machine?: string | null): MachineMember | null => {
-  if (!group || group.members.length === 0) return null
-
-  if (machine) {
-    const matched = group.members.find((m) => m.machine === machine)
-
-    if (matched) return matched
-  }
-
-  return group.members[0] ?? null
-}
+export const replySelectionItems = (text: string): ContextMenuItem[] => [
+  { kind: "action", id: "quote-reply", label: "Quote in reply", action: { kind: "quote-reply", text } },
+]
 
 export interface ProjectContextInput {
   readonly group: ProjectGroup
@@ -124,13 +111,13 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     },
   ]
 
-  if (primary !== null) {
+  if (primary?.project.directory) {
     top.push({
       kind: "action",
-      id: "project-new-terminal",
-      label: "New terminal",
+      id: "project-open-space",
+      label: "Open a space here",
       icon: "terminal",
-      action: { kind: "new-terminal", projectKey: group.key, label: group.label, place: memberPlace(primary) },
+      action: { kind: "open-space", directory: primary.project.directory, machine: primary.machine },
     })
   }
 
@@ -189,13 +176,6 @@ export type TopbarContextTab =
       readonly closable: boolean
     }
   | {
-      readonly kind: "terminal"
-      readonly key: string
-      readonly projectKey: string
-      readonly machine: string
-      readonly tabId: string
-    }
-  | {
       readonly kind: "space-tab"
       readonly tabId: string
       readonly spaceId: string
@@ -207,12 +187,11 @@ export type TopbarContextTab =
 export interface TopbarTabContextInput {
   readonly tab: TopbarContextTab
   readonly group: ProjectGroup | null
-  readonly otherClosableCount: number
   readonly spaceTabCount: number
 }
 
 export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenuItem[] => {
-  const { tab, group, otherClosableCount, spaceTabCount } = input
+  const { tab, group, spaceTabCount } = input
 
   if (tab.kind === "start") {
     return [
@@ -265,64 +244,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
     return items
   }
 
-  if (tab.kind === "terminal") {
-    const member = preferredMember(group, tab.machine)
-
-    const top: ContextMenuItem[] = [
-      {
-        kind: "action",
-        id: "term-rename-tab",
-        label: "Rename tab…",
-        icon: "square-pen",
-        action: { kind: "rename-tab", tabId: tab.tabId },
-      },
-    ]
-
-    if (group !== null && member !== null) {
-      top.push({
-        kind: "action",
-        id: "term-new-terminal",
-        label: "New terminal",
-        icon: "terminal",
-        action: { kind: "new-terminal", projectKey: group.key, label: group.label, place: memberPlace(member) },
-      })
-    }
-
-    const bottom: ContextMenuItem[] = [
-      {
-        kind: "action",
-        id: "term-close-tab",
-        label: "Close tab",
-        icon: "x",
-        action: { kind: "close-project-tab", projectKey: tab.projectKey, tabKey: tab.key },
-      },
-    ]
-
-    if (otherClosableCount > 0) {
-      bottom.push({
-        kind: "action",
-        id: "term-close-others",
-        label: "Close other terminals",
-        icon: "x",
-        action: { kind: "close-other-project-tabs", projectKey: tab.projectKey, keepKey: tab.key },
-      })
-    }
-
-    return [...top, { kind: "separator" }, ...bottom]
-  }
-
-  const member = preferredMember(group, tab.machine)
   const top: ContextMenuItem[] = []
-
-  if (group !== null && member !== null) {
-    top.push({
-      kind: "action",
-      id: "ses-new-terminal",
-      label: "New terminal",
-      icon: "terminal",
-      action: { kind: "new-terminal", projectKey: group.key, label: group.label, place: memberPlace(member) },
-    })
-  }
 
   if (group !== null) {
     top.push({

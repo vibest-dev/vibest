@@ -29,11 +29,23 @@ describe("SseResponse", () => {
     expect(frames.map((f) => f.error?._tag)).toEqual(["WatchLagged"])
   })
 
-  it("keeps a refused request's message", () => {
+  it("keeps the kind of a refused request, and never its message", () => {
     const sse = new SseResponse()
+    const refused = '{"_tag":"ProtocolRejected","message":"vibestd is older (0.0.1); run vibest update"}'
 
-    expect(sse.push(bytes('HTTP/1.1 401 Unauthorized\r\n\r\n{"message":"invalid vibest-token"}'))).toEqual([])
-    expect(sse.status).toBe(401)
-    expect(sse.refusal()).toBe("invalid vibest-token")
+    expect(sse.push(bytes(`HTTP/1.1 409 Conflict\r\n\r\n${refused}`))).toEqual([])
+    expect(sse.status).toBe(409)
+    expect(sse.refusalTag()).toBe("ProtocolRejected")
+  })
+
+  it("has no kind for a refusal that is not JSON or names none", () => {
+    const plain = new SseResponse()
+    const untagged = new SseResponse()
+
+    plain.push(bytes("HTTP/1.1 502 Bad Gateway\r\n\r\nbad gateway"))
+    untagged.push(bytes('HTTP/1.1 401 Unauthorized\r\n\r\n{"message":"invalid vibest-token"}'))
+
+    expect(plain.refusalTag()).toBe("")
+    expect(untagged.refusalTag()).toBe("")
   })
 })

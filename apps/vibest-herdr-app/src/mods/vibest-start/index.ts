@@ -2,13 +2,16 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking } from "herdr"
 
-import { icon } from "../../shared/icon-button.ts"
+import { chevron } from "../../shared/card.ts"
+import { harnessProblem, harnessView } from "../../shared/harness-list.ts"
+import { ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseMachine, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
-import { type HarnessChoice, harnesses } from "../../shared/vibest-source.ts"
+import { RADIUS } from "../../shared/tokens.ts"
+import { LOCAL, type VibestHarness } from "../../shared/vibest-model.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
 
 const WIDTH = 320
 const ROW = 32
@@ -16,37 +19,16 @@ const ROW = 32
 const machineName = (machine: string): string => (machine === LOCAL ? "This machine" : machine)
 
 export default class Start extends View {
-  choices: HarnessChoice[]
-  listed: string | null
+  feed: SharedVibestState
   picking: boolean
   starting: string | null
   note: string
-  cx: AsyncContext
 
-  init(_props: Record<string, never>, cx: AsyncContext): void {
-    this.choices = []
-    this.listed = null
+  init(_props: Record<string, never>, _cx: AsyncContext): void {
+    this.feed = new SharedVibestState()
     this.picking = false
     this.starting = null
     this.note = ""
-    this.cx = cx
-  }
-
-  list(machine: string): void {
-    this.listed = machine
-    this.choices = []
-    this.cx.spawn(async (task) => {
-      const choices = await harnesses(machine).catch((error: Error): HarnessChoice[] => {
-        if (this.listed === machine) this.note = error.message
-
-        return []
-      })
-
-      if (this.listed !== machine) return
-
-      this.choices = choices
-      task.notify()
-    })
   }
 
   pick(machine: string, cx: Context): void {
@@ -64,8 +46,8 @@ export default class Start extends View {
     this.starting = harness
     this.note = ""
     cx.spawn(async (task) => {
-      await startTop(request, harness).catch((error: Error) => {
-        this.note = error.message
+      await startTop(request, harness).catch(() => {
+        this.note = `Couldn't start ${harness}`
       })
       this.starting = null
       task.notify()
@@ -80,7 +62,7 @@ export default class Start extends View {
       .px(16)
       .gap(8)
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .text_size(TEXT())
       .text_color(open === null ? t.muted : t.foreground)
       .cursor_pointer()
@@ -93,34 +75,37 @@ export default class Start extends View {
       })
       .child(svg(machineIcon(machine)).size(16).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(machineName(machine)))
-      .when(open !== null, (el) =>
-        el.child(
-          svg(icon(open ? "chevron-down" : "chevron-right"))
-            .size(16)
-            .flex_none(),
-        ),
-      )
+      .when(open !== null, (el) => el.child(chevron(open).size(ICON)))
   }
 
-  row(t: Theme, choice: HarnessChoice): Element {
-    const usable = choice.problem === null && this.starting === null
+  row(t: Theme, harness: VibestHarness): Element {
+    const problem = harnessProblem(harness.availability)
+    const usable = problem === "" && this.starting === null
 
     return div()
-      .id(`harness-${choice.harness}`)
+      .id(`harness-${harness.id}`)
       .h(ROW)
       .px(16)
+      .gap(8)
       .flex()
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .border(1)
       .border_color(t.border)
       .text_size(TEXT())
       .text_color(usable ? t.foreground : t.dim)
       .when(usable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_click((_, cx) => {
-        if (usable) this.start(choice.harness, cx)
+        if (usable) this.start(harness.id, cx)
       })
-      .child(this.starting === choice.harness ? `Starting ${choice.harness}…` : choice.harness)
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .child(this.starting === harness.id ? `Starting ${harness.id}…` : harness.id),
+      )
+      .when(problem !== "", (el) => el.child(div().flex_none().text_size(SMALL()).child(problem)))
   }
 
   render(): Element {
@@ -131,7 +116,8 @@ export default class Start extends View {
     const others =
       request && this.picking ? request.places.flatMap((p) => (p.machine === machine ? [] : [p.machine])) : []
 
-    if (!checking() && machine !== this.listed && machine !== null) this.list(machine)
+    const listed = machine === null || checking() ? null : harnessView(this.feed.state, this.feed.harnesses, machine)
+    const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
 
     return v_flex()
       .size_full()
@@ -163,15 +149,15 @@ export default class Start extends View {
           .when(machine !== null && (request?.places.length ?? 0) > 1, (el) =>
             el.child(
               v_flex()
-                .rounded(8)
+                .rounded(RADIUS)
                 .border(1)
                 .border_color(t.border)
                 .child(this.machineRow(t, machine ?? "", this.picking))
                 .children(others.map((m) => this.machineRow(t, m, null))),
             ),
           )
-          .children(this.choices.map((c) => this.row(t, c)))
-          .when(this.choices.length === 0 && this.note === "" && machine !== null, (el) =>
+          .children((listed?.harnesses ?? []).map((harness) => this.row(t, harness)))
+          .when(listed?.loading === true && note === "", (el) =>
             el.child(
               div()
                 .text_size(SMALL())
@@ -179,7 +165,7 @@ export default class Start extends View {
                 .child(`Loading harnesses on ${machineName(machine ?? "").toLowerCase()}…`),
             ),
           )
-          .when(this.note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.blocked).child(this.note))),
+          .when(note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.blocked).child(note))),
       )
   }
 }

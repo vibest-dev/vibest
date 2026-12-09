@@ -253,7 +253,9 @@ describe("another machine's terminals here", () => {
           const ran = yield* runOnB()
           const watch = yield* a.run(RemoteWatch.Service)
           yield* until(
-            Effect.sync(() => watch.shows("mb", onB(ran.sessionId))),
+            Effect.map(watch.snapshot, ({ sessions }) =>
+              sessions.some((s) => s.sessionId === `mb/${onB(ran.sessionId)}`),
+            ),
             (shown) => shown,
           )
           A.hang = true
