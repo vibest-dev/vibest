@@ -41,6 +41,7 @@ import secrets from "./scenarios/secrets.ts"
 import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
+import teams from "./scenarios/teams.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 import {
@@ -93,6 +94,7 @@ const areas = {
   secrets,
   codemode: [...codemode, ...gaps.codemode],
   automation: [...automation, ...gaps.automation],
+  teams,
 } satisfies Record<string, ReadonlyArray<Check>>
 
 const checks = Object.entries(areas).flatMap(([area, list]) => list.map((check) => ({ area, check, id: check.id })))

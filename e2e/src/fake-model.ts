@@ -1,8 +1,9 @@
+import fs from "node:fs/promises"
 import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
 
-import type { World } from "./world.ts"
+import { checkout, Skip, type World } from "./world.ts"
 import { claudeShadow, FAKE_ANTHROPIC_KEY, piShadow } from "./world/shadow.ts"
 
 export type Message = { role: string; content: Schema.Json }
@@ -514,4 +515,263 @@ export const claudeEnv = async (w: World, name: string, url: string, dir = path.
   await claudeShadow(dir, w.profile)
 
   return { CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY }
+}
+
+type Recorded = {
+  readonly request: { readonly path: string; readonly body: Schema.Json }
+  readonly response: { readonly status: number; readonly contentType: string; readonly body: string }
+}
+
+type Cassette = { readonly version: 1; readonly metadata: Schema.JsonObject; readonly interactions: Array<Recorded> }
+
+export const recordings = path.join(import.meta.dirname, "..", "recordings")
+
+const PLACEHOLDERS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["assets", /(?<=\/cache\/assets\/)[^/"\s\\]+/g],
+  ["worktree", /(?<=worktrees\/[^/\s"]+\/)[0-9a-f]{4}\b/g],
+  ["uuid", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
+  ["id", /\b[a-z]{2,4}_[0-9A-Za-z]{26}\b/g],
+  ["time", /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?\b/g],
+  ["date", /\b\d{4}-\d{2}-\d{2}\b/g],
+  ["port", /127\.0\.0\.1:\d+/g],
+  ["sha", /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g],
+  ["duration", /\b\d+(\.\d+)?m?s\b/g],
+]
+
+const canonical = (value: Schema.Json): Schema.Json =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : Predicate.isObject(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .filter((key) => key !== "metadata")
+            .toSorted()
+            .map((key) => [key, canonical((value as Schema.JsonObject)[key]!)]),
+        )
+      : value
+
+const literalsOf = (literals: Record<string, ReadonlyArray<string>>) =>
+  Object.entries(literals)
+    .flatMap(([name, values]) => values.filter((v) => v.length > 0).map((value) => [name, value] as const))
+    .toSorted(([, a], [, b]) => b.length - a.length)
+
+const normalizer = (literals: Record<string, ReadonlyArray<string>>) => {
+  const known = literalsOf(literals)
+
+  return (body: string) => {
+    const mapping = new Map<string, string>()
+    let out = body
+
+    for (const [name, value] of known) out = out.replaceAll(value, `<${name}>`)
+
+    for (const [kind, pattern] of PLACEHOLDERS) {
+      let n = 0
+      const seen = new Map<string, string>()
+      out = out.replace(pattern, (value) => {
+        const placeholder = seen.get(value) ?? `<${kind}:${++n}>`
+        seen.set(value, placeholder)
+        mapping.set(placeholder, value)
+
+        return placeholder
+      })
+    }
+
+    return { text: out, mapping }
+  }
+}
+
+const diffOf = (expected: Schema.Json | undefined, received: Schema.Json | undefined, at = "$"): Array<string> => {
+  if (JSON.stringify(expected) === JSON.stringify(received)) return []
+
+  if (
+    Predicate.isObject(expected) &&
+    Predicate.isObject(received) &&
+    !Array.isArray(expected) &&
+    !Array.isArray(received)
+  )
+    return [...new Set([...Object.keys(expected), ...Object.keys(received)])]
+      .toSorted()
+      .flatMap((key) =>
+        diffOf((expected as Schema.JsonObject)[key], (received as Schema.JsonObject)[key], `${at}.${key}`),
+      )
+
+  if (Array.isArray(expected) && Array.isArray(received))
+    return Array.from({ length: Math.max(expected.length, received.length) }, (_, i) =>
+      diffOf(expected[i], received[i], `${at}[${i}]`),
+    ).flat()
+
+  if (Predicate.isString(expected) && Predicate.isString(received)) {
+    let from = 0
+
+    while (expected[from] === received[from]) from++
+
+    const around = (s: string) => JSON.stringify(s.slice(Math.max(0, from - 60), from + 120))
+
+    return [`${at} from character ${from}: recorded ${around(expected)}, received ${around(received)}`]
+  }
+
+  const shown = (v: Schema.Json | undefined) => (v === undefined ? "nothing" : JSON.stringify(v).slice(0, 300))
+
+  return [`${at}: recorded ${shown(expected)}, received ${shown(received)}`]
+}
+
+const upstreamUrl = process.env.VIBEST_E2E_GLM_URL
+const upstreamKey = process.env.FX_TCPA_KEY
+
+const isCI = () => !["", "0", "false"].includes(process.env.CI ?? "")
+
+export const recordedModel = async (name: string, literals: Record<string, ReadonlyArray<string>>) => {
+  const file = path.join(recordings, `${name}.json`)
+
+  const stored = (await Bun.file(file)
+    .json()
+    .catch(() => undefined)) as Cassette | undefined
+
+  if (stored === undefined && isCI())
+    throw new Error(`${path.relative(checkout, file)} is missing: record it locally (CI replays only)`)
+
+  if (stored === undefined && (!upstreamUrl || !upstreamKey))
+    throw new Skip(`no recording ${path.relative(checkout, file)}; recording needs VIBEST_E2E_GLM_URL and FX_TCPA_KEY`)
+
+  const normalize = normalizer(literals)
+  const interactions: Array<Recorded> = stored?.interactions ?? []
+  const used = new Set<number>()
+  const misses: Array<string> = []
+  const missed = Promise.withResolvers<never>()
+  missed.promise.catch(() => undefined)
+
+  const unmap = (text: string, mapping: Map<string, string>) =>
+    text.replace(/<[a-z]+:\d+>/g, (placeholder) => mapping.get(placeholder) ?? placeholder)
+
+  const record = async (req: Request, raw: string, request: Recorded["request"], mapping: Map<string, string>) => {
+    const target = new URL(req.url)
+
+    const answer = await fetch(
+      `${upstreamUrl!.replace(/\/v1\/?$/, "").replace(/\/$/, "")}${target.pathname}${target.search}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "anthropic-version": req.headers.get("anthropic-version") ?? "2023-06-01",
+          "x-api-key": upstreamKey!,
+          authorization: `Bearer ${upstreamKey!}`,
+        },
+        body: raw,
+      },
+    )
+
+    const contentType = answer.headers.get("content-type") ?? "application/json"
+    const body = await answer.text()
+    const reverse = new Map([...mapping].map(([placeholder, value]) => [value, placeholder]))
+    let normalized = body
+
+    for (const [value, placeholder] of [...reverse].toSorted(([a], [b]) => b.length - a.length))
+      normalized = normalized.replaceAll(value, placeholder)
+
+    for (const [n, value] of literalsOf(literals)) normalized = normalized.replaceAll(value, `<${n}>`)
+    interactions.push({ request, response: { status: answer.status, contentType, body: normalized } })
+
+    return new Response(body, { status: answer.status, headers: { "content-type": contentType } })
+  }
+
+  const replay = (request: Recorded["request"], mapping: Map<string, string>) => {
+    const key = JSON.stringify(request)
+    const index = interactions.findIndex((r, i) => !used.has(i) && JSON.stringify(r.request) === key)
+
+    if (index < 0) {
+      const open = interactions.flatMap((r, i) =>
+        used.has(i) ? [] : [diffOf(r.request as Schema.Json, request as Schema.Json)],
+      )
+
+      const nearest = open.toSorted((a, b) => a.length - b.length)[0]
+      misses.push(
+        nearest === undefined
+          ? `${request.path}: all ${interactions.length} recorded requests were already served`
+          : `${request.path}: no recorded request matches; nearest unused differs at\n  ${nearest.slice(0, 12).join("\n  ")}`,
+      )
+
+      missed.reject(new Error(`replay of ${path.relative(checkout, file)}: ${misses.at(-1)}`))
+
+      return Response.json(
+        { type: "error", error: { type: "api_error", message: `recording ${name}: ${misses.at(-1)}` } },
+        { status: 500 },
+      )
+    }
+
+    used.add(index)
+    const { status, contentType, body } = interactions[index]!.response
+    const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
+
+    return new Response(
+      unmap(body, mapping).replace(/<[a-z]+>/g, (p) => unknown[p] ?? p),
+      {
+        status,
+        headers: { "content-type": contentType },
+      },
+    )
+  }
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    fetch: async (req) => {
+      const raw = await req.text()
+      const { text: normalized, mapping } = normalize(raw)
+      const url = new URL(req.url)
+      const request = { path: `${url.pathname}${url.search}`, body: canonical(JSON.parse(normalized) as Schema.Json) }
+
+      return stored === undefined ? record(req, raw, request, mapping) : replay(request, mapping)
+    },
+  })
+
+  return {
+    url: `http://127.0.0.1:${server.port}`,
+    mode: stored === undefined ? ("record" as const) : ("replay" as const),
+    missed: missed.promise,
+    stop: () => server.stop(true),
+    finish: async () => {
+      if (stored === undefined) {
+        const cassette: Cassette = {
+          version: 1,
+          metadata: { name, model: "glm-5.4", recordedAt: new Date().toISOString() },
+          interactions,
+        }
+
+        const textOf = JSON.stringify(cassette, null, 2)
+        const secrets = [upstreamKey!, upstreamUrl!, new URL(upstreamUrl!).host]
+
+        if (secrets.some((s) => textOf.includes(s)))
+          throw new Error(`recording ${name} would contain the provider key or address; not written`)
+        await fs.mkdir(recordings, { recursive: true })
+        await fs.writeFile(file, `${textOf}\n`)
+
+        return
+      }
+
+      const unused = interactions.length - used.size
+
+      if (misses.length > 0 || unused > 0)
+        throw new Error(
+          [
+            `replay of ${path.relative(checkout, file)}: ${misses.length} unmatched, ${unused} of ${interactions.length} recorded requests unused`,
+            ...misses,
+            "a change to what a harness sends (vibest's prompts, skills, a harness version) needs a new recording: delete the file and run the check with VIBEST_E2E_GLM_URL and FX_TCPA_KEY set",
+          ].join("\n"),
+        )
+    },
+  }
+}
+
+export const recordedPi = async (dir: string, url: string) => {
+  await piShadow(
+    dir,
+    "first-run",
+    { glm: { baseUrl: url, api: "anthropic-messages", models: ["glm-5.4"], maxTokens: 16_000 } },
+    { provider: "glm", model: "glm-5.4" },
+  )
+  const settings = path.join(dir, "settings.json")
+  await fs.writeFile(settings, JSON.stringify({ ...(await Bun.file(settings).json()), cacheWarming: "off" }))
+
+  return dir
 }

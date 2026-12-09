@@ -11,7 +11,8 @@ permissions:
 
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
-# Agent-tier checks (a real model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
+# Agent-tier checks: the recorded team runs (e2e/recordings) replay in e2e · agent; the live ones (a real model, the agy
+# and grok sign-ins) run locally: pnpm e2e --tier agent.
 
 # The e2e jobs build and check this commit under a release-shaped version (the development version with -dev made
 # -beta.999, newer than any published beta of that line), set as release.yml sets the release version, so what differs
@@ -136,7 +137,7 @@ jobs:
       matrix:
         suite:
           - { name: sessions, areas: start entry sessions }
-          - { name: delivery-inbox, areas: delivery inbox }
+          - { name: delivery-inbox, areas: delivery inbox teams }
           - { name: exits-hc, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
           - { name: agents-plugins, areas: agents plugins }
@@ -248,6 +249,45 @@ jobs:
         if: always()
         with:
           name: e2e-evidence-deferred
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The agent tier replayed: each check is one recorded multi-agent run (e2e/recordings/<id>.json, made on a developer
+  # machine against the real model), replayed by the fake model server with no network and no secret. One check per
+  # runner: a run is several harness processes and terminals. A missing recording, or a request it does not hold, fails.
+  e2e-agent:
+    name: e2e · agent ${{ matrix.check }}
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [S1-team]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
+      - uses: ./.github/actions/e2e-tools
+      - run: >-
+          pnpm run verify --stage e2e --leg curl --jobs 1
+          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
+          ${{ matrix.check }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: e2e-evidence-agent-${{ matrix.check }}
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
