@@ -103,7 +103,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "abort and model_not_found stay failures and a missing hook stays lost while the subscription is limited",
+    "abort and model_not_found stay failures, also when the text after the code names a usage limit, and a missing hook stays lost while the subscription is limited",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
@@ -118,10 +118,9 @@ describe.concurrent("Session", () => {
         sessionStore: typeof aborted.sessionStore,
         inboxStore: typeof aborted.inboxStore,
         error: string,
-        details?: string,
       ) =>
         Effect.gen(function* () {
-          yield* writeEnd(id, "pi", details === undefined ? { error } : { error, error_details: details })
+          yield* writeEnd(id, "pi", { error })
           yield* herdr.endExecution(id)
           yield* sessions.check(id)
           const row = (yield* sessionStore.getSession(id))!
@@ -138,8 +137,7 @@ describe.concurrent("Session", () => {
         missing.sessions,
         missing.sessionStore,
         missing.inboxStore,
-        "model_not_found",
-        "usage limit",
+        "model_not_found: no model on a plan without usage limits",
       )
       yield* herdr.endExecution(lost.id)
       yield* lost.sessions.check(lost.id)

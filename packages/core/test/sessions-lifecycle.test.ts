@@ -40,13 +40,22 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a stop on the condition of idleness leaves a session that got work since then running",
+    "a stop on the condition of idleness leaves a session that did work since then running, also once that work has finished",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const { id, sessions } = yield* idleSession(yield* makeRepository)
       const seen = (yield* sessionStore.getSession(id))!.lastActive
+      yield* TestClock.adjust("1 second")
       yield* sessions.send(id, "more work")
+      const execution = yield* untilVirtual(sessionStore.openExecution(id), (open) => open !== undefined)
+      yield* herdr.endExecution(id)
+      yield* writeEnd(id, "pi", { text: "done", execution: execution! })
+      yield* sessions.check(id)
+      yield* untilVirtual(
+        sessionStore.getSession(id),
+        (row) => row !== undefined && executionStateOf(row) === "completed",
+      )
       const out = yield* sessions.stop(id, { type: "plugin", plugin: "test" }, seen)
       assert.isFalse(out.stopped)
       assert.deepStrictEqual(yield* herdr.callsTo("close"), [])
