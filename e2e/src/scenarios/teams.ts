@@ -63,7 +63,7 @@ const takenAndCompleted = async (w: World, what: string, taken: () => string | u
 const directoryOf = (w: World, id: string) =>
   row<{ directory: string }>(w, `SELECT directory FROM ${SESSIONS} WHERE id = ?`, id)!.directory
 
-const MODEL_WAIT = 1_800_000
+const MODEL_WAIT = process.env.CI ? 300_000 : 1_800_000
 
 const FIXED_GIT = {
   GIT_AUTHOR_NAME: "vibest e2e",
@@ -206,7 +206,7 @@ const team = async (
     const entry = await entryIdInLs(w, repo, 90_000)
     await w.ok(["send", entry, "--", task], { cwd: repo })
     await Promise.race([body(entry), model.missed])
-    await until("every execution of the team ended", () => working(w) === 0, MODEL_WAIT)
+    await Promise.race([until("every execution of the team ended", () => working(w) === 0, MODEL_WAIT), model.missed])
     await model.finish()
   } catch (e) {
     throw new Error(`${e instanceof Error ? e.message : String(e)}\nterminals:\n${await core.screens()}`)
