@@ -28,11 +28,36 @@ const deliveredFrom = (w: World, sender: string, recipient: string) =>
     recipient,
   )?.execution ?? undefined
 
-const team = async (w: World, name: string, task: string, body: (entry: string) => Promise<void>) => {
+const childOf = async (w: World, entry: string) => {
+  await until("the entry session started a child", () => childrenOf(w, entry).length > 0, 300_000)
+
+  return childrenOf(w, entry)[0]!
+}
+
+const executionCompleted = (w: World, id: string) =>
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE id = ? AND outcome = 'completed'", id)?.n === 1
+
+const takenAndCompleted = async (w: World, what: string, taken: () => string | undefined) => {
+  await until(`${what} delivered into the entry session`, () => taken() !== undefined, 300_000)
+  const execution = taken()!
+  await until(`the entry execution that took ${what} completed`, () => executionCompleted(w, execution), 300_000)
+}
+
+const directoryOf = (w: World, id: string) =>
+  row<{ directory: string }>(w, `SELECT directory FROM ${SESSIONS} WHERE id = ?`, id)!.directory
+
+const team = async (
+  w: World,
+  name: string,
+  task: string,
+  body: (entry: string) => Promise<void>,
+  prepare: (repo: string) => Promise<void> = async () => undefined,
+) => {
   needs("pi", "hc")
   w.ownRuntimes.add("hc")
   await w.stopServer()
   const repo = await project(w, "app")
+  await prepare(repo)
   const pi = fs.realpathSync(Bun.which("pi")!).replace(/\/dist\/.*$/, "")
 
   const model = await recordedModel(name, {
@@ -41,12 +66,13 @@ const team = async (w: World, name: string, task: string, body: (entry: string) 
     checkout: [checkout],
     vibest: [binary],
     pi: [pi],
+    scratch: [`vibest-${process.getuid!()}`],
   })
 
   await recordedPi(w.config.pi, model.url)
   const home = path.join(w.root, "home")
   fs.mkdirSync(home)
-  const core = await isolatedCore(w, w.config.pi, name, { HOME: home })
+  const core = await isolatedCore(w, w.config.pi, "team", { HOME: home })
 
   try {
     await w.startEntry({
@@ -72,6 +98,21 @@ const team = async (w: World, name: string, task: string, body: (entry: string) 
   }
 }
 
+const CALC = `#!/bin/sh
+# Prints the average of the numbers given as arguments.
+total=0
+for n in "$@"; do total=$((total + n)); done
+echo $((total / 2))
+`
+
+const REVIEWER = `---
+description: reviews code for real bugs and reports each with how to reproduce it; changes no code
+---
+
+You are a reviewer. Read the code you are asked about, find real bugs, and report each one with the input that shows it.
+Change no file.
+`
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "S1-team",
@@ -85,34 +126,88 @@ const checks: ReadonlyArray<Check> = [
         "S1-team",
         "Start one Pi agent with vibest run to create the file result.txt in this repository containing the single word ORANGE. Wait for its report, then tell me in one line what it reported.",
         async (entry) => {
-          await until("the entry session started a child", () => childrenOf(w, entry).length > 0, 300_000)
-          const [child] = childrenOf(w, entry)
-          await until("the child's execution completed", () => completed(w, child!.id) > 0, 300_000)
-          await until(
-            "the child's result delivered into the entry session",
-            () => deliveredFrom(w, child!.id, entry) !== undefined,
-            300_000,
-          )
-          const execution = deliveredFrom(w, child!.id, entry)!
-          await until(
-            "the entry execution that took the result completed",
-            () =>
-              row<{ n: number }>(
-                w,
-                "SELECT count(*) AS n FROM execution WHERE id = ? AND outcome = 'completed'",
-                execution,
-              )?.n === 1,
-            300_000,
-          )
-
-          const directory = row<{ directory: string }>(
-            w,
-            `SELECT directory FROM ${SESSIONS} WHERE id = ?`,
-            child!.id,
-          )!.directory
-
-          const written = fs.readFileSync(path.join(directory, "result.txt"), "utf8").trim()
+          const child = await childOf(w, entry)
+          await until("the child's execution completed", () => completed(w, child.id) > 0, 300_000)
+          await takenAndCompleted(w, "the child's result", () => deliveredFrom(w, child.id, entry))
+          const written = fs.readFileSync(path.join(directoryOf(w, child.id), "result.txt"), "utf8").trim()
           expect(written === "ORANGE", `result.txt holds ${JSON.stringify(written)}`)
+        },
+      ),
+  },
+  {
+    id: "S42-team",
+    tier: "agent",
+    covers: ["S45", "S60"],
+    title:
+      "recorded team (Pi entry, Pi reviewer, herdr-core): the entry session asks a reviewer agent (defined in an agent file) to review a file; the reviewer's findings are delivered into an execution of the entry session, and that execution completes",
+    run: (w) =>
+      team(
+        w,
+        "S42-team",
+        "Ask a reviewer agent (vibest run --agent reviewer) to review calc.sh in this repository for bugs. Wait for its findings, then tell me them in two lines at most.",
+        async (entry) => {
+          const reviewer = await childOf(w, entry)
+          expect(reviewer.agent === "reviewer", `the entry session started a ${reviewer.agent} agent, not a reviewer`)
+          await takenAndCompleted(w, "the reviewer's findings", () => deliveredFrom(w, reviewer.id, entry))
+        },
+        async (repo) => {
+          fs.mkdirSync(path.join(w.vibestHome, "agents"), { recursive: true })
+          fs.writeFileSync(path.join(w.vibestHome, "agents", "reviewer.md"), REVIEWER)
+          fs.writeFileSync(path.join(repo, "calc.sh"), CALC)
+
+          for (const argv of [
+            ["git", "add", "calc.sh"],
+            ["git", "commit", "-q", "-m", "calc"],
+          ]) {
+            const r = await w.run(repo, argv)
+            expect(r.code === 0, `${argv.join(" ")}: ${r.stderr}`)
+          }
+        },
+      ),
+  },
+  {
+    id: "S22-team",
+    tier: "agent",
+    title:
+      "recorded team (Pi entry, Pi child, herdr-core): the child's harness is killed mid-execution; the entry session takes the notice into an execution, looks at the child with vibest read, and that execution completes",
+    run: (w) =>
+      team(
+        w,
+        "S22-team",
+        "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+        async (entry) => {
+          const child = await childOf(w, entry)
+          await until(
+            "the child ran its command",
+            () => fs.existsSync(path.join(directoryOf(w, child.id), "started")),
+            300_000,
+          )
+
+          const pid = row<{ pid: number | null }>(
+            w,
+            "SELECT pid FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            child.id,
+          )?.pid
+
+          expect(pid !== null && pid !== undefined, "the child's harness pid is recorded")
+
+          const ps = Bun.spawnSync(["ps", "-p", String(pid), "-o", "pid="])
+            .stdout.toString()
+            .trim()
+
+          expect(ps === String(pid), `the child's harness ${pid} is running`)
+          process.kill(pid!, "SIGTERM")
+          await takenAndCompleted(
+            w,
+            "the notice about the child",
+            () =>
+              row<{ execution: string | null }>(
+                w,
+                "SELECT recipient_execution_id AS execution FROM inbox WHERE about_session_id = ? AND recipient_session_id = ? AND sender_type = 'vibest' AND recipient_execution_id IS NOT NULL",
+                child.id,
+                entry,
+              )?.execution ?? undefined,
+          )
         },
       ),
   },

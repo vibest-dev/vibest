@@ -1,4 +1,5 @@
 import fs from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
@@ -527,6 +528,7 @@ type Cassette = { readonly version: 1; readonly metadata: Schema.JsonObject; rea
 export const recordings = path.join(import.meta.dirname, "..", "recordings")
 
 const PLACEHOLDERS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["terminal", /(?<=Its terminal shows:\n)[\s\S]*?(?=\n<\/message>|$)/g],
   ["assets", /(?<=\/cache\/assets\/)[^/"\s\\]+/g],
   ["worktree", /(?<=worktrees\/[^/\s"]+\/)[0-9a-f]{4}\b/g],
   ["uuid", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
@@ -538,18 +540,6 @@ const PLACEHOLDERS: ReadonlyArray<readonly [string, RegExp]> = [
   ["duration", /\b\d+(\.\d+)?m?s\b/g],
 ]
 
-const canonical = (value: Schema.Json): Schema.Json =>
-  Array.isArray(value)
-    ? value.map(canonical)
-    : Predicate.isObject(value)
-      ? Object.fromEntries(
-          Object.keys(value)
-            .filter((key) => key !== "metadata")
-            .toSorted()
-            .map((key) => [key, canonical((value as Schema.JsonObject)[key]!)]),
-        )
-      : value
-
 const literalsOf = (literals: Record<string, ReadonlyArray<string>>) =>
   Object.entries(literals)
     .flatMap(([name, values]) => values.filter((v) => v.length > 0).map((value) => [name, value] as const))
@@ -558,25 +548,48 @@ const literalsOf = (literals: Record<string, ReadonlyArray<string>>) =>
 const normalizer = (literals: Record<string, ReadonlyArray<string>>) => {
   const known = literalsOf(literals)
 
-  return (body: string) => {
+  return (body: Schema.Json) => {
     const mapping = new Map<string, string>()
-    let out = body
+    const counts = new Map<string, number>()
+    const seen = new Map<string, string>()
 
-    for (const [name, value] of known) out = out.replaceAll(value, `<${name}>`)
+    const placeholderOf = (kind: string, value: string) => {
+      const found = seen.get(`${kind}\0${value}`)
 
-    for (const [kind, pattern] of PLACEHOLDERS) {
-      let n = 0
-      const seen = new Map<string, string>()
-      out = out.replace(pattern, (value) => {
-        const placeholder = seen.get(value) ?? `<${kind}:${++n}>`
-        seen.set(value, placeholder)
-        mapping.set(placeholder, value)
+      if (found !== undefined) return found
+      const placeholder = `<${kind}:${(counts.get(kind) ?? 0) + 1}>`
+      counts.set(kind, (counts.get(kind) ?? 0) + 1)
+      seen.set(`${kind}\0${value}`, placeholder)
+      mapping.set(placeholder, value)
 
-        return placeholder
-      })
+      return placeholder
     }
 
-    return { text: out, mapping }
+    const inString = (text: string) => {
+      let out = text
+
+      for (const [name, value] of known) out = out.replaceAll(value, `<${name}>`)
+
+      for (const [kind, pattern] of PLACEHOLDERS) out = out.replace(pattern, (value) => placeholderOf(kind, value))
+
+      return out
+    }
+
+    const walk = (value: Schema.Json): Schema.Json =>
+      Predicate.isString(value)
+        ? inString(value)
+        : Array.isArray(value)
+          ? value.map(walk)
+          : Predicate.isObject(value)
+            ? Object.fromEntries(
+                Object.keys(value)
+                  .filter((key) => key !== "metadata")
+                  .toSorted()
+                  .map((key) => [key, walk((value as Schema.JsonObject)[key]!)]),
+              )
+            : value
+
+    return { body: walk(body), mapping }
   }
 }
 
@@ -717,9 +730,9 @@ export const recordedModel = async (name: string, literals: Record<string, Reado
     idleTimeout: 0,
     fetch: async (req) => {
       const raw = await req.text()
-      const { text: normalized, mapping } = normalize(raw)
+      const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
-      const request = { path: `${url.pathname}${url.search}`, body: canonical(JSON.parse(normalized) as Schema.Json) }
+      const request = { path: `${url.pathname}${url.search}`, body }
 
       return stored === undefined ? record(req, raw, request, mapping) : replay(request, mapping)
     },
@@ -739,10 +752,12 @@ export const recordedModel = async (name: string, literals: Record<string, Reado
         }
 
         const textOf = JSON.stringify(cassette, null, 2)
-        const secrets = [upstreamKey!, upstreamUrl!, new URL(upstreamUrl!).host]
+        const secrets = [upstreamKey!, upstreamUrl!, new URL(upstreamUrl!).host, os.hostname(), os.userInfo().username]
 
         if (secrets.some((s) => textOf.includes(s)))
-          throw new Error(`recording ${name} would contain the provider key or address; not written`)
+          throw new Error(
+            `recording ${name} would contain the provider key or address, or this machine's name or user; not written`,
+          )
         await fs.mkdir(recordings, { recursive: true })
         await fs.writeFile(file, `${textOf}\n`)
 
