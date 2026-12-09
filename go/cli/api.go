@@ -279,13 +279,13 @@ func argumentText(raw, what string) (string, error) {
 	case raw == "-":
 		data, err := readStdinText()
 		if err != nil {
-			return "", errors.New("InputError: cannot read " + what + " from stdin: " + err.Error())
+			return "", errors.New(guidance("InputError", "cannot read "+what+" from stdin: "+err.Error(), "Pipe the "+what+" in, or pass it inline or as @file; nothing was sent.", "caller"))
 		}
 		return data, nil
 	case strings.HasPrefix(raw, "@"):
 		data, err := readTextFile(raw[1:])
 		if err != nil {
-			return "", errors.New("InputError: cannot read " + what + " from " + raw[1:] + ": " + err.Error())
+			return "", errors.New(guidance("InputError", "cannot read "+what+" from "+raw[1:]+": "+err.Error(), "Give a readable file after @, or pass the "+what+" inline; nothing was sent.", "caller"))
 		}
 		return data, nil
 	}
