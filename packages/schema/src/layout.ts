@@ -1,5 +1,7 @@
 import { Config, Context, Effect, Layer, Path } from "effect"
 
+import { ProjectFolder } from "./project-folder.ts"
+
 export const UserUid = Context.Reference<number | undefined>("vibest/UserUid", {
   defaultValue: () => undefined,
 })
@@ -55,14 +57,15 @@ export class Layout extends Context.Service<
         log: path.join(home, "vibestd.log"),
         identity: path.join(home, "identity.json"),
         worktrees: path.join(home, "worktrees"),
-        projects: path.join(home, "projects"),
+        projects: path.join(home, ProjectFolder.projects),
         config: path.join(home, "vibest.json"),
         plugins: path.join(home, "plugins"),
         scratchRoot: resolvedScratch,
         allocationWorktree: (repository, name) => path.join(home, "worktrees", repository, name),
-        project: (projectId) => path.join(home, "projects", projectId),
-        artifacts: (projectId) => path.join(home, "projects", projectId, "artifacts"),
-        sessionFolder: (projectId, sessionId) => path.join(home, "projects", projectId, "sessions", sessionId),
+        project: (projectId) => path.join(home, ProjectFolder.projects, projectId),
+        artifacts: (projectId) => path.join(home, ProjectFolder.projects, projectId, ProjectFolder.artifacts),
+        sessionFolder: (projectId, sessionId) =>
+          path.join(home, ProjectFolder.projects, projectId, ProjectFolder.sessions, sessionId),
         scratchpadDir: (projectId) => path.join(resolvedScratch, projectId, "scratchpad"),
       })
     })

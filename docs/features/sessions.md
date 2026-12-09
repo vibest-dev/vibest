@@ -95,6 +95,14 @@ own; a terminal without that environment then runs it. An agent that changes or 
 a session; no worktree or pane is made. A session started by `vibest run` records the session that ran it as its creator,
 whether the creator is the entry session or another session, and on another machine it records the session there.
 
+## S83. Who acted
+
+An archive, an interrupt and a link or unlink asked for by a session or by the user record who asked as `actor` in the
+event they write (`session.archived`, `session.execution.interrupted`, `session.linked` and `session.unlinked`),
+as a stop does in `process.ended` and a handoff in `session.handoff`:
+an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
+id: `session.harness` and the process that ran at the event's time.
+
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;

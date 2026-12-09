@@ -191,7 +191,7 @@ const make = (callerOf: CallerOf) =>
           return new TextEncoder().encode(
             JSON.stringify({
               ...sent,
-              by: { session: id, ...(row !== undefined && { agent: row.agent, title: row.title }) },
+              actor: { session: id, ...(row !== undefined && { agent: row.agent, title: row.title }) },
             }),
           )
         })

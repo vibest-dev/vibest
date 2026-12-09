@@ -67,7 +67,7 @@ The plugin directory holds exactly:
 - `hooks/hooks.json`: `"modules": ["./register.mjs"]` only. No command-hook map and no shell wrapper.
 - `hooks/register.mjs`, generated: a single ES module with no imports. It bundles `src/plugin.ts` with the header
   helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_PLUGIN_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.
-- `README.md` and `LICENSE`.
+- `README.md`, `LICENSE` and `NOTICE`.
 
 `$.plugin` has no version, so the build inlines it. Bun writes each module's path relative to the working directory
 into the bundle, so the build pins the working directory and the bytes do not vary.

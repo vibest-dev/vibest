@@ -8,12 +8,34 @@ import {
   encodeData,
   PublicEvents,
 } from "../src/durable-event-manifest.ts"
-import { Event } from "../src/event.ts"
+import { Event, Sender } from "../src/event.ts"
 import { Identifier } from "../src/identifier.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
 
 describe("event primitives and manifest", () => {
+  it("who did the action is named actor in every event, never by or a verb ending in By", () => {
+    const fields = AllDurableDefinitions.flatMap((definition) =>
+      Object.entries(definition.data.fields).map(([name, schema]) => ({
+        at: `${definition.type}.${name}`,
+        name,
+        schema,
+      })),
+    )
+
+    const senders = fields.filter(({ schema }) => schema === Sender || ("schema" in schema && schema.schema === Sender))
+
+    assert.isNotEmpty(senders)
+    assert.deepStrictEqual(
+      senders.filter(({ at, name }) => name !== "actor" && at !== "session.inbox.enqueued.sender").map(({ at }) => at),
+      [],
+    )
+    assert.deepStrictEqual(
+      fields.filter(({ name }) => /^by$|By$/.test(name)).map(({ at }) => at),
+      [],
+    )
+  })
+
   for (const ms of [Number.NaN, Number.POSITIVE_INFINITY])
     it.effect(`encoding refuses data whose JSON does not read back (trace ms ${ms})`, () =>
       Effect.gen(function* () {

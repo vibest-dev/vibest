@@ -315,7 +315,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         }
 
         if (localEdges.length > 0)
-          yield* mode === "link" ? sessionStore.linkSessions(localEdges) : sessionStore.unlinkSessions(localEdges)
+          yield* mode === "link"
+            ? sessionStore.linkSessions(localEdges, yield* callerSender)
+            : sessionStore.unlinkSessions(localEdges, yield* callerSender)
 
         for (const [machine, edges] of remoteByMachine)
           yield* mode === "link" ? remoteService.link(machine, edges) : remoteService.unlink(machine, edges)
@@ -665,7 +667,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                     ? Effect.fail(err)
                     : scope.session !== undefined
                       ? linkedMatch(scope, input, err)
-                      : p.by !== undefined
+                      : p.actor !== undefined
                         ? sessionStore.resolveSession(input)
                         : Effect.fail(err),
                 ),
@@ -681,7 +683,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.send",
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
-            const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.by) : undefined
+            const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.actor) : undefined
             const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request, steer)
 
             return { sessionId: target, queued }
@@ -694,7 +696,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               const sent = yield* deliver(steered, running !== undefined)
 
               if (sent.queued === true && sent.sessionId === steered && running !== undefined)
-                yield* sessions.interrupt(steered, running)
+                yield* sessions.interrupt(steered, running, yield* callerSender)
 
               return { sessionId: sent.sessionId }
             })
@@ -703,7 +705,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.interrupt", ({ params: { sessionId: id } }) =>
         managed("session.interrupt", id).pipe(
           Effect.flatMap((resolved) =>
-            sessions.interrupt(resolved).pipe(Effect.map((out) => ({ sessionId: resolved, ...out }))),
+            Effect.flatMap(callerSender, (by) => sessions.interrupt(resolved, undefined, by)).pipe(
+              Effect.map((out) => ({ sessionId: resolved, ...out })),
+            ),
           ),
         ),
       )
@@ -726,15 +730,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree } }) =>
         managed("session.archive", id).pipe(
           Effect.flatMap((resolved) =>
-            sessions
-              .archive(resolved, { keepWorktree })
-              .pipe(
-                Effect.catchTag("RuntimeError", (e) =>
-                  e.code === "unreachable"
-                    ? Effect.fail(new RuntimeUnreachable({ sessionId: resolved, message: e.message }))
-                    : Effect.die(e),
-                ),
+            Effect.flatMap(callerSender, (by) => sessions.archive(resolved, { keepWorktree, actor: by })).pipe(
+              Effect.catchTag("RuntimeError", (e) =>
+                e.code === "unreachable"
+                  ? Effect.fail(new RuntimeUnreachable({ sessionId: resolved, message: e.message }))
+                  : Effect.die(e),
               ),
+            ),
           ),
           Effect.map((out) => out ?? null),
         ),

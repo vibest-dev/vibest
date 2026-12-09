@@ -3,9 +3,10 @@ import { Schema } from "effect"
 import { GuidedError } from "./error.ts"
 import { SessionId } from "./id.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
+import { ProjectFolder } from "./project-folder.ts"
 import { SessionNotFound } from "./session.ts"
 
-export const ProjectKind = Schema.Literals(["memory", "artifacts"])
+export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
 export type ProjectKind = typeof ProjectKind.Type
 
