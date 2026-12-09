@@ -88,7 +88,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
         fields: {
           stopped: {
             name: "all",
@@ -122,7 +122,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("session.peek", "/api/session/:id/peek", {
+  HttpApiEndpoint.get("session.read", "/api/session/:id/read", {
     params: Schema.Struct({ id: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
     success: Schema.Struct({
@@ -132,10 +132,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
     error: [Forbidden, NoSuchSession, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
   }).pipe(
-    described("Peek session terminal", ["owner", "remote"], {
+    described("Read session terminal", ["owner", "remote"], {
       codemode: "default",
       cli: {
-        command: "peek",
+        command: "read",
         brief: "Print the last lines of a session's terminal",
         about:
           "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
@@ -318,7 +318,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Hand a session over to another carrier", "owner", {
+      described("Hand a session over to another carrier", ["owner", "remote"], {
         cli: {
           command: "handoff",
           about:

@@ -4,7 +4,7 @@ import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
-import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
+import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
@@ -125,7 +125,7 @@ export const make = Effect.gen(function* () {
       }
     })
 
-  const startable = sql`s.machine = '' AND s.ended_at IS NULL
+  const startable = sql`s.ended_at IS NULL
     AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL
       OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
@@ -154,7 +154,6 @@ export const make = Effect.gen(function* () {
           request,
           origin,
           links,
-          away,
         }: {
           readonly cwd?: string
           readonly task?: string
@@ -162,9 +161,6 @@ export const make = Effect.gen(function* () {
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: RunLinks | undefined
-          readonly away?:
-            | { readonly machine: string; readonly remote: string; readonly start: SessionStart }
-            | undefined
         } = {},
       ): Effect.Effect<true | RunBefore | "parent-ended"> =>
         tx(
@@ -226,9 +222,7 @@ export const make = Effect.gen(function* () {
                 ...(row.provider && { provider: row.provider }),
                 ...(row.model && { model: row.model }),
                 runtime: row.runtime,
-                machine: away?.machine ?? "",
                 ...(row.routing !== undefined && { routing: row.routing }),
-                ...(away !== undefined && { start: away.start }),
               },
               { at: row.createdAt },
             )
@@ -250,18 +244,18 @@ export const make = Effect.gen(function* () {
             }
 
             if (parentSessionId !== undefined) {
-              yield* link(parentSessionId, row.id, away?.remote)
+              yield* link(parentSessionId, row.id)
               yield* link(row.id, parentSessionId)
             }
 
             if (origin?.reportTo !== undefined) yield* link(row.id, origin.reportTo, origin.remote)
 
-            for (const fromId of links?.from ?? []) yield* link(fromId, row.id, away?.remote)
+            for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
 
             for (const toId of links?.to ?? []) yield* link(row.id, toId)
 
             for (const targetId of links?.with ?? []) {
-              yield* link(targetId, row.id, away?.remote)
+              yield* link(targetId, row.id)
               yield* link(row.id, targetId)
             }
 
@@ -405,7 +399,6 @@ export const make = Effect.gen(function* () {
                     ...(start.provider && { provider: start.provider }),
                     ...(start.model && { model: start.model }),
                     runtime: location.runtime,
-                    machine: "",
                     ...(start.routing && { routing: start.routing }),
                   },
                   { at },

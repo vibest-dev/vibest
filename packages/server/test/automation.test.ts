@@ -275,4 +275,59 @@ describe("vibestd /api/automation endpoints", () => {
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
+
+  it.effect(
+    "AUTO12: only the creating session or the user pauses, resumes, updates or removes an automation",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const repo = yield* makeRepository
+        const rawClient = yield* connect(layout.socket)
+        const cli = yield* asCli(rawClient, repo)
+
+        const creator = yield* cli["server.session"]["session.claim"]({
+          headers: {},
+          payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: "test/auto-owner" } },
+        })
+
+        const as = (sessionId: string) => authed(rawClient, sessionHeaders({ sessionId, projectId: creator.projectId }))
+
+        const other = yield* as(creator.sessionId)["server.session"]["session.run"]({
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "another session" },
+        })
+
+        const created = yield* as(creator.sessionId)["server.automation"]["automation.create"]({
+          headers: {},
+          payload: {
+            name: "owned",
+            trigger: { type: "every", every: "5 minutes" },
+            action: { type: "prompt", prompt: "tick" },
+          },
+        })
+
+        const params = { params: { id: created.id } }
+        const automation = as(other.id)["server.automation"]
+
+        for (const call of [
+          automation["automation.pause"](params),
+          automation["automation.resume"](params),
+          automation["automation.update"]({ ...params, payload: { prompt: "x" } }),
+          automation["automation.remove"](params),
+        ]) {
+          const exit = yield* Effect.exit(call)
+          assert.isTrue(
+            Exit.isFailure(exit) &&
+              String(exit.cause).includes(`only the session that created it (${creator.sessionId})`),
+            String(exit),
+          )
+        }
+
+        assert.strictEqual((yield* cli["server.automation"]["automation.pause"](params)).status, "paused")
+        assert.strictEqual(
+          (yield* as(creator.sessionId)["server.automation"]["automation.resume"](params)).status,
+          "active",
+        )
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
+  )
 })

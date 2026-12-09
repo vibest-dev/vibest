@@ -23,6 +23,7 @@ import { sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
 import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
+import { archived } from "../database/rows.ts"
 import { Mcp } from "../mcp.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
@@ -52,7 +53,7 @@ export * as AutomationService from "./service.ts"
 
 export { followingSlot, nextCron, parseTime }
 
-export type CreateRequest = Automation.CreateInput & { readonly projectId: string; readonly directory: string }
+export type CreateRequest = Automation.CreateInput & { readonly projectId: string }
 
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
@@ -112,7 +113,23 @@ export const make = Effect.gen(function* () {
     entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
   })
 
-  const { pauseWith, executeRow } = createExecutor({ store, notifyPaused, codemode, sessions, resolveMcpScope })
+  const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
+    const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
+
+    const worktree =
+      creator === undefined || archived(creator) ? undefined : yield* sessionStore.sessionDirectory(creator.id)
+
+    return worktree || (yield* projectOfAutomation(info)).directory
+  })
+
+  const { pauseWith, executeRow } = createExecutor({
+    store,
+    notifyPaused,
+    codemode,
+    sessions,
+    resolveMcpScope,
+    folderOf,
+  })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
     store,
@@ -274,10 +291,10 @@ export const make = Effect.gen(function* () {
       })
     }
 
-    const { projectId, directory } = input
+    const { projectId } = input
 
     if (input.trigger.type === "event") {
-      yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger, directory).pipe(
+      yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
         Effect.mapError((error) => new Automation.InvalidError({ message: error.message })),
       )
     }
@@ -295,7 +312,6 @@ export const make = Effect.gen(function* () {
       id: automationId,
       projectId,
       sessionId: input.sessionId ?? null,
-      directory,
       name: input.name,
       trigger: normalizedTrigger,
       tz,

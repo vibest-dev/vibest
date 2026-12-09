@@ -54,6 +54,7 @@ const skippedOnGate = new Set([
 ])
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
+  ["AUTO12", "packages/server/test/automation.test.ts"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
   ["H10", "agent tier"],

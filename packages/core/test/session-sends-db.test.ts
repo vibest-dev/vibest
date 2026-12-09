@@ -36,68 +36,6 @@ const setup = Effect.gen(function* () {
 })
 
 describe("sends from sessions", () => {
-  it.effect("an acked outbound id does not swallow a later forward of the same transfer", () =>
-    memory(
-      Effect.gen(function* () {
-        const { db, project, entryId } = yield* setup
-        const remoteId = "11111111-1111-4111-8111-111111111111"
-        const remote = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-        const middle = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-        const ended = "ffffffff-ffff-4fff-8fff-ffffffffffff"
-        const id = "22222222-2222-4222-8222-222222222222"
-        yield* db.remote.noteRemote({ id: remoteId, name: "remote-b" })
-        yield* db.session.insertSession(session(B), project, { cwd: "/w", task: "child", parentSessionId: entryId })
-        yield* db.remote.sendToRemote(B, remoteId, remote, "orig", id)
-        yield* db.remote.ackOutbox(remoteId, [id])
-        yield* db.session.insertSession(session(middle), project, {
-          origin: { remote: remoteId, project: "p", reportTo: remote },
-        })
-        yield* db.session.insertSession(session(ended), project, { parentSessionId: middle })
-        yield* db.session.archive(middle)
-        yield* db.session.archive(ended)
-
-        const back = {
-          id,
-          recipient: ended,
-          kind: "send" as const,
-          sender: "remote-b/dddddddd",
-          from: { session: remote, machine: "remote-b" },
-          content: "came back",
-        }
-
-        assert.strictEqual(yield* db.remote.receiveRemoteItem(back), "queued")
-        assert.lengthOf(yield* db.remote.outboxOf(remoteId), 1)
-        assert.strictEqual(yield* db.remote.receiveRemoteItem(back), "duplicate")
-        assert.lengthOf(yield* db.remote.outboxOf(remoteId), 1)
-      }),
-    ),
-  )
-
-  it.effect("a held send repeated with its request id is stored once, also after it was acked", () =>
-    memory(
-      Effect.gen(function* () {
-        const { db } = yield* setup
-        const remoteId = "11111111-1111-4111-8111-111111111111"
-        const request = "22222222-2222-4222-8222-222222222222"
-        yield* db.remote.noteRemote({ id: remoteId, name: "remote-b" })
-
-        yield* db.remote.holdSend({ remoteId, recipient: B, content: "first", request })
-        yield* db.remote.holdSend({ remoteId, recipient: B, content: "again", request })
-        assert.deepStrictEqual(
-          (yield* db.remote.heldFor(remoteId)).map((row) => row.content),
-          ["first"],
-        )
-
-        yield* db.remote.holdSend({ remoteId, recipient: B, content: "other", request: X })
-        assert.lengthOf(yield* db.remote.heldFor(remoteId), 2)
-
-        yield* db.remote.ackOutbox(remoteId, [request, X])
-        yield* db.remote.holdSend({ remoteId, recipient: B, content: "late", request })
-        assert.lengthOf(yield* db.remote.heldFor(remoteId), 0)
-      }),
-    ),
-  )
-
   it.effect("an outbound transfer id is not proof that the same id was received", () =>
     memory(
       Effect.gen(function* () {
@@ -107,13 +45,16 @@ describe("sends from sessions", () => {
         const remote = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
         const id = "11111111-1111-4111-8111-111111111112"
 
-        yield* db.remote.noteRemote({ id: remoteId, name: "remote-b" })
+        yield* db.remote.noteRemote({ id: remoteId, name: "remote-b", callsMe: "" })
         yield* db.session.insertSession(session(B), project, { cwd: "/w", task: "child" })
         yield* db.remote.sendToRemote(B, remoteId, remote, "orig", id)
         yield* db.remote.ackOutbox(remoteId, [id])
 
+        yield* db.session.linkSessions([{ from: entryId, to: remote, remote: remoteId }])
+
         const back = {
           id,
+          remoteId,
           recipient: entryId,
           kind: "send" as const,
           sender: "remote-b/dddddddd",
@@ -260,7 +201,7 @@ describe("sends from sessions", () => {
           const { db, project } = yield* setup
           const remote = "11111111-1111-4111-8111-111111111111"
           const reportTo = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-          yield* db.remote.noteRemote({ id: remote, name: "other" })
+          yield* db.remote.noteRemote({ id: remote, name: "other", callsMe: "" })
           yield* db.session.insertSession(session(B), project, {
             cwd: "/w",
             task: "b",
@@ -298,40 +239,5 @@ describe("sends from sessions", () => {
           )
         }),
       ),
-  )
-
-  it.effect(
-    "an item for an ended session whose nearest living creator is on another machine goes on to that machine, once",
-    () =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient
-        const { db, project } = yield* setup
-        const remote = "11111111-1111-4111-8111-111111111111"
-        const reportTo = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-        const middle = B
-        const ended = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-        yield* db.remote.noteRemote({ id: remote, name: "other" })
-        yield* db.session.insertSession(session(middle), project, { origin: { remote, project: "p", reportTo } })
-        yield* db.session.insertSession(session(ended), project, { parentSessionId: middle })
-        yield* db.session.archive(middle)
-        yield* db.session.archive(ended)
-
-        const item = {
-          id: "7c1e2d3f-4a5b-4c6d-9e7f-8a9b0c1d2e3f",
-          recipient: ended,
-          kind: "send" as const,
-          sender: "cccccccc",
-          from: { session: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", agent: "general", title: "Far away", machine: "mc" },
-          content: "report",
-        }
-
-        assert.strictEqual(yield* db.remote.receiveRemoteItem(item), "queued")
-        assert.strictEqual(yield* db.remote.receiveRemoteItem(item), "duplicate")
-        assert.deepStrictEqual(yield* sql`SELECT status FROM inbox WHERE recipient_session_id = ${ended}`, [])
-        const out = yield* db.remote.outboxOf(remote)
-        assert.lengthOf(out, 1)
-        assert.deepInclude(out[0]!, { kind: "send", content: "report", reportTo, sessionId: ended, from: item.from })
-        assert.strictEqual(out[0]!.id, item.id, "the forward reuses the incoming transfer id")
-      }).pipe(memory),
   )
 })

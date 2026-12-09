@@ -224,9 +224,8 @@ func mcpLs(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	directory := queryParam{"directory", &caller.Cwd}
 	if types {
-		route := buildQuery("/api/codemode/declarations", directory, queryParam{"server", server})
+		route := buildQuery("/api/codemode/declarations", queryParam{"server", server})
 		return executeJSON("GET", route, nil, func(value any) bool {
 			response, _ := value.(*sock.Object)
 			declarations, _ := response.Get("declarations")
@@ -238,23 +237,23 @@ func mcpLs(m *Matches) int {
 		})
 	}
 	if server == nil {
-		return executeGetJSONLine(buildQuery("/api/mcp", directory), transformServerList)
+		return executeGetJSONLine("/api/mcp", transformServerList)
 	}
 	encoded := sock.EncodeURIComponent(*server)
 	switch {
 	case tool != nil:
-		return executeGetJSONLine(buildQuery("/api/mcp/"+encoded+"/tools/"+sock.EncodeURIComponent(*tool), directory), transformToolInfo)
+		return executeGetJSONLine("/api/mcp/"+encoded+"/tools/"+sock.EncodeURIComponent(*tool), transformToolInfo)
 	case events:
-		return executeGetJSONLine(buildQuery("/api/mcp/"+encoded+"/events", directory), transformEventList)
+		return executeGetJSONLine("/api/mcp/"+encoded+"/events", transformEventList)
 	case skills:
-		return executeGetJSONLine(buildQuery("/api/mcp/"+encoded+"/skills", directory), transformSkillList)
+		return executeGetJSONLine("/api/mcp/"+encoded+"/skills", transformSkillList)
 	}
-	return mcpInspect(caller, *server, directory)
+	return mcpInspect(caller, *server)
 }
 
-func mcpInspect(caller CallerContext, server string, directory queryParam) int {
+func mcpInspect(caller CallerContext, server string) int {
 	encoded := sock.EncodeURIComponent(server)
-	body, err := requestAt(caller, "GET", buildQuery("/api/mcp/tools", queryParam{"server", &server}, directory))
+	body, err := requestAt(caller, "GET", buildQuery("/api/mcp/tools", queryParam{"server", &server}))
 	if err != nil {
 		WriteStderrLine(err.Error())
 		return 1
@@ -266,7 +265,7 @@ func mcpInspect(caller CallerContext, server string, directory queryParam) int {
 		return 1
 	}
 	optional := func(route string, transform func(any) (any, bool)) (any, bool) {
-		body, err := requestAt(caller, "GET", buildQuery(route, directory))
+		body, err := requestAt(caller, "GET", route)
 		if err != nil {
 			return []any{}, true
 		}
@@ -350,12 +349,7 @@ func mcpRemove(m *Matches) int {
 
 func mcpSearch(m *Matches) int {
 	query, _ := m.Value("query")
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
-	params := api.McpSearchQuery{Q: query, Directory: &directory}
+	params := api.McpSearchQuery{Q: query}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.GetJSONQuery(api.EndpointMcpSearch.Path, params, &raw); err != nil {
@@ -371,13 +365,8 @@ func mcpRead(m *Matches) int {
 	if server == "" {
 		return mcpConfigError("Server name must not be empty")
 	}
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
 	route := "/api/mcp/" + sock.EncodeURIComponent(server) + "/resources/read"
-	payload := api.McpReadRequest{Uri: uri, Directory: &directory}
+	payload := api.McpReadRequest{Uri: uri}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.PostJSON(route, payload, &raw); err != nil {
@@ -436,13 +425,8 @@ func mcpCall(m *Matches) int {
 	if server == "" {
 		return mcpConfigError("Server name must not be empty")
 	}
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
 	route := "/api/mcp/" + sock.EncodeURIComponent(server) + "/tools/" + sock.EncodeURIComponent(tool) + "/call"
-	payload := api.McpCallRequest{Arguments: arguments, Directory: &directory}
+	payload := api.McpCallRequest{Arguments: arguments}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.PostJSON(route, payload, &raw); err != nil {
@@ -492,12 +476,7 @@ func mcpExec(m *Matches) int {
 	if hasTimeout && (timeout < 1 || timeout > maxCodeModeTimeoutMs) {
 		return mcpConfigError(fmt.Sprintf("--timeout must be between 1 and %d", maxCodeModeTimeoutMs))
 	}
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
-	payload := api.CodeModeExecuteRequest{Code: *code, Directory: &directory, Bindings: bindings}
+	payload := api.CodeModeExecuteRequest{Code: *code, Bindings: bindings}
 	if servers := m.Values("servers"); len(servers) > 0 {
 		payload.Servers = servers
 	}

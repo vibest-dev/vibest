@@ -6,6 +6,7 @@ import {
   CWD_HEADER,
   HARNESS_HEADER,
   HARNESS_SESSION_HEADER,
+  MACHINE_HEADER,
   PLUGIN_VERSION_HEADER,
   PROCESS_HEADER,
   PROJECT_HEADER,
@@ -305,6 +306,7 @@ export const HEADER_CONSTANTS: ReadonlyArray<readonly [string, string]> = [
   ["REMOTE_PROJECT", REMOTE_PROJECT_HEADER],
   ["REMOTE_BY", REMOTE_BY_HEADER],
   ["REMOTE_BY_USER", REMOTE_BY_USER],
+  ["MACHINE", MACHINE_HEADER],
 ]
 
 export const decodeOperationRecord = (

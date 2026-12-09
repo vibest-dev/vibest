@@ -22,6 +22,7 @@ type CallerHeaders struct {
 	RemoteBy         *string
 	Token            *string
 	OlderRepository  *string
+	Machine          *string
 }
 
 func ProtocolOnly() CallerHeaders {
@@ -63,6 +64,7 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{HeaderRemoteBy, h.RemoteBy},
 		{HeaderToken, h.Token},
 		{"vibest-repository", h.OlderRepository},
+		{HeaderMachine, h.Machine},
 	}
 	var headers sock.Headers
 	for _, entry := range entries {

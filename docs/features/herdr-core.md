@@ -25,6 +25,14 @@ first on PATH when that configuration puts another vibest first. When it exits b
 is told at once, with the last lines of its terminal, instead of after the ready timeout, and vibest closes that
 terminal (S68).
 
+## S81. A shell that is not the terminal's own is not an exit
+
+On herdr-core, a harness is back at its shell only when the terminal's own root shell is in front again. A shell in front
+that is not the terminal's root (a shell the harness's job runs on its way to the harness, or a job caught between fork
+and exec) is not an exit: the harness starts, runs and finishes a shell command, and answers its next input on the same
+process, with no exit recorded, no restart and no notice to its creator. When the harness really exits back to the root
+shell, the exit is recorded and its creator told.
+
 ## S36. Unwatched execution ends
 
 A session execution that ended while nobody watched shows as done, for the session and its project; once it is seen, it is

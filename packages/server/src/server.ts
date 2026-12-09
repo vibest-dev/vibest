@@ -45,6 +45,7 @@ import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
+import { Forward } from "./machine/forward.ts"
 import { Kind } from "./machine/kind.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
@@ -99,6 +100,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(schemaErrorLayer),
   Layer.merge(defectResponseLayer),
   Layer.merge(redactResponseLayer),
+  Layer.merge(Forward.layer),
 )
 
 export const errorResponseLogger = HttpMiddleware.make((app) =>

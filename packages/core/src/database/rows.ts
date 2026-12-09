@@ -71,7 +71,6 @@ export const SessionChoice = Schema.Struct({
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   runtime: Schema.String,
-  machine: Schema.String,
 })
 
 export const SessionRow = Schema.Struct({

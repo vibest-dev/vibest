@@ -1,15 +1,16 @@
 import { withHeaders } from "@vibest/client/client"
 import { type PipeClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
-import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
 import type { MachineRow } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { SessionStore } from "@vibest/core/session/store"
 import { type Runtime } from "@vibest/plugin/effect"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { address } from "@vibest/schema/id"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -37,6 +38,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Match,
   Option,
   Predicate,
   PubSub,
@@ -69,7 +71,7 @@ export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.m
 export const REPAIR_PAUSE = Duration.seconds(30)
 
 const cannotShow = (name: string, kind: string) =>
-  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> reads them`
+  `${name}'s ${kind} agents cannot be shown here; vibest read <id> reads them`
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
@@ -111,7 +113,7 @@ type Entry = {
 
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
-  const remotePort = yield* RemotePort.Service
+  const sessionStore = yield* SessionStore.Service
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
@@ -267,26 +269,12 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.session
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender})` : ""}`
+      const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
       const from = { machine: name, ...(item.from ?? { session: item.session }) }
-      const sep = item.recipient.indexOf(":")
-
-      if (sep > 0) {
-        const settled = yield* remotePort.relay({
-          id: item.id,
-          remote: item.recipient.slice(0, sep),
-          session: item.recipient.slice(sep + 1),
-          content,
-          from,
-        })
-
-        if (settled) yield* ack(link, item.id)
-
-        return
-      }
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.id,
+        remoteId: row.remoteId,
         recipient: item.recipient,
         kind: item.kind,
         sender,
@@ -298,6 +286,33 @@ const make = Effect.gen(function* () {
         yield* Effect.logWarning(
           `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
         )
+
+      if (outcome === "ungranted") {
+        yield* Effect.logWarning(
+          `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
+        )
+
+        if (item.kind === "send")
+          yield* askLink(
+            link,
+            "session.send",
+            (client) =>
+              client["server.session"]["session.send"]({
+                params: { id: sender },
+                payload: {
+                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                  from: { session: item.recipient },
+                },
+              }),
+            (yield* sessionStore.projectOfSession(item.recipient)) ?? "",
+            REMOTE_BY_USER,
+          ).pipe(
+            Effect.catch((e) =>
+              Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
+            ),
+          )
+      }
+
       yield* ack(link, item.id)
     })
 
@@ -433,6 +448,7 @@ const make = Effect.gen(function* () {
       ? new MachineIncompatible({ machine: name, message: entry.why ?? `${name} runs another vibest generation` })
       : new MachineUnavailable({
           machine: name,
+          state: entry?.state ?? "connecting",
           message:
             entry === undefined || entry.state === "connecting"
               ? `still connecting to ${name}; try again in a moment`
@@ -620,16 +636,6 @@ const make = Effect.gen(function* () {
     options: { readonly project?: string; readonly by?: string } = {},
   ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, options.project, options.by))
 
-  const answer = <A, E>(
-    name: string,
-    op: string,
-    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    options: { readonly project?: string; readonly by?: string } = {},
-  ) =>
-    Effect.flatMap(usable(name, op), (found) =>
-      found.call(withHeaders(f(found.client), remoteHeaders(self.id, options.project, options.by))),
-    )
-
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
       const problem = nameProblem(name) ?? targetProblem(target)
@@ -646,13 +652,19 @@ const make = Effect.gen(function* () {
           orElse: () => Effect.fail(new MachineDown({ message: `${name} did not answer in 30 s` })),
         }),
         Effect.mapError((e) =>
-          e.stop === "mismatch"
-            ? new MachineIncompatible({ machine: name, message: e.message })
-            : failed(
-                e.stop === "login"
-                  ? `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`
-                  : e.message,
-              ),
+          Match.value(e.stop).pipe(
+            Match.when("mismatch", () => new MachineIncompatible({ machine: name, message: e.message })),
+            Match.when(
+              "login",
+              () =>
+                new MachineUnavailable({
+                  machine: name,
+                  state: "needs_login",
+                  message: `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`,
+                }),
+            ),
+            Match.orElse(() => new MachineUnavailable({ machine: name, state: "unreachable", message: e.message })),
+          ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
@@ -747,12 +759,14 @@ const make = Effect.gen(function* () {
           askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
         ),
         Effect.catchTag("NoSuchSession", (e) =>
-          Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
+          Effect.fail(new MachineUnavailable({ machine: name, state: "connected", message: e.message })),
         ),
         Effect.timeoutOrElse({
           duration: LOAD_TIMEOUT,
           orElse: () =>
-            Effect.fail(new MachineUnavailable({ machine: name, message: `${name} did not answer in 3 s` })),
+            Effect.fail(
+              new MachineUnavailable({ machine: name, state: "connected", message: `${name} did not answer in 3 s` }),
+            ),
         }),
       )
     }),
@@ -760,8 +774,6 @@ const make = Effect.gen(function* () {
     link,
     usable,
     ask,
-
-    answer,
   }
 })
 
@@ -776,7 +788,7 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [
     RemoteStore.node,
-    RemotePort.node,
+    SessionStore.node,
     machineTransportNode,
     Plugins.node,
     Runtimes.node,

@@ -496,9 +496,16 @@ func callIgnoringAnswer(caller CallerContext, method, route string, body any) er
 }
 
 func requestAnswer(method, route string, body any) (any, bool, error) {
+	return requestAnswerOn(nil, method, route, body)
+}
+
+func requestAnswerOn(machine *string, method, route string, body any) (any, bool, error) {
 	caller, ok := callerFromEnv()
 	if !ok {
 		return nil, false, errors.New(noCurrentDir)
+	}
+	if machine != nil {
+		caller.Machine = *machine
 	}
 	return callAutostart(caller, method, route, body)
 }
@@ -509,7 +516,11 @@ func requestJSON(method, route string, body any) (any, error) {
 }
 
 func executeJSON(method, route string, body any, handle func(any) bool) int {
-	value, present, err := requestAnswer(method, route, body)
+	return executeJSONOn(nil, method, route, body, handle)
+}
+
+func executeJSONOn(machine *string, method, route string, body any, handle func(any) bool) int {
+	value, present, err := requestAnswerOn(machine, method, route, body)
 	if err == nil && !present {
 		err = errors.New(malformedResponse)
 	}
@@ -525,7 +536,11 @@ func executeJSON(method, route string, body any, handle func(any) bool) int {
 }
 
 func executeGetJSONLine(route string, transform func(any) (any, bool)) int {
-	return executeJSON("GET", route, nil, func(value any) bool {
+	return executeGetJSONLineOn(nil, route, transform)
+}
+
+func executeGetJSONLineOn(machine *string, route string, transform func(any) (any, bool)) int {
+	return executeJSONOn(machine, "GET", route, nil, func(value any) bool {
 		shaped, ok := transform(value)
 		return ok && writeJSONLine(shaped)
 	})

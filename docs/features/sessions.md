@@ -38,7 +38,7 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists the entry session and each session with its latest reply, its agent,
-the issues it is on and its state: `waiting for a slot`, `waiting for machine` (on another machine, until that machine confirms it), `running` (an execution is open), `idle`, `stopped` (by
+the issues it is on and its state: `waiting for a slot`, `running` (an execution is open), `idle`, `stopped` (by
 `vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
 the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
 and the other rows keep their git state. After
@@ -62,17 +62,18 @@ applies without a restart. When the limit is reached, `vibest run` still records
 at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
 `waiting for a slot`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
-and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once; `vibest
+and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
+after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
 stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
 would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit; a rule with
 `harness` or `agent` is reported as not supported yet and is not applied, and a rule with an unknown field or a
 `max` that is not a positive integer is reported as a problem and is not applied.
 
-## S20. Ids and peek
+## S20. Ids and read
 
 `vibest run` answers the session that ran it a session id (`ses_` and 26 characters, newest first when sorted); herdr names the agent `s-` and
-that id; `vibest result` takes the full id and `vibest peek` a unique prefix of it; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
+that id; `vibest result` takes the full id and `vibest read` a unique prefix of it; the session's system prompt is a file of its own. `vibest read` prints the terminal, at
 most N lines with `--lines N`, and refuses an id it does not know.
 
 ## S27. Archiving with a process in the worktree
@@ -102,7 +103,7 @@ machine that starts it: bare `vibest` opens the entry session as `coordinator` a
 `vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
+interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
 
 ## S60. Agents from files
 

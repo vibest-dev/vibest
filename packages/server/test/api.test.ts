@@ -133,7 +133,7 @@ describe("vibest.sock", () => {
         c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` } }),
       )
 
-      assert.strictEqual(slashRef._tag, "NoSuchSession")
+      assert.strictEqual(slashRef._tag, "UnknownMachine")
     }),
   )
 
@@ -313,7 +313,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "Peek returns the runtime's terminal text and asks for at most 500 lines; an exited session has no terminal to read",
+    "Read returns the runtime's terminal text and asks for at most 500 lines; an exited session has no terminal to read",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const herdr = yield* FakeRuntime
@@ -330,14 +330,14 @@ describe("vibest.sock", () => {
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
-      assert.deepStrictEqual(yield* c["server.session"]["session.peek"]({ params: { id }, query: {} }), {
+      assert.deepStrictEqual(yield* c["server.session"]["session.read"]({ params: { id }, query: {} }), {
         text: "pane tail",
       })
-      yield* c["server.session"]["session.peek"]({ params: { id }, query: { lines: 100_000 } })
+      yield* c["server.session"]["session.read"]({ params: { id }, query: { lines: 100_000 } })
       assert.deepInclude((yield* herdr.callsTo("read")).at(-1), { lines: 500 })
       yield* sessionStore.endProcess(id, "exited")
       assert.strictEqual(
-        failureTag(yield* Effect.exit(c["server.session"]["session.peek"]({ params: { id }, query: {} }))),
+        failureTag(yield* Effect.exit(c["server.session"]["session.read"]({ params: { id }, query: {} }))),
         "NoSuchSession",
       )
     }),
@@ -619,7 +619,7 @@ describe("vibest.sock", () => {
       const others: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
         b["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } }),
         b["server.session"]["session.interrupt"]({ params: { id } }),
-        b["server.session"]["session.peek"]({ params: { id }, query: {} }),
+        b["server.session"]["session.read"]({ params: { id }, query: {} }),
         b["server.session"]["session.archive"]({ params: { id }, payload: {} }),
       ]
 

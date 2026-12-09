@@ -1,4 +1,3 @@
-import { MachineName } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
 import {
   HarnessInfo,
@@ -17,9 +16,6 @@ import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middlew
 
 const endpoints = HttpApiGroup.make("server.harness").add(
   HttpApiEndpoint.get("harness.list", "/api/harness", {
-    query: Schema.Struct({
-      machine: Schema.optional(MachineName),
-    }),
     success: Schema.Struct({ data: Schema.Array(HarnessInfo) }),
     error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
   }).pipe(
@@ -29,9 +25,6 @@ const endpoints = HttpApiGroup.make("server.harness").add(
   ),
   HttpApiEndpoint.get("harness.get", "/api/harness/:harnessID", {
     params: Schema.Struct({ harnessID: Schema.String }),
-    query: Schema.Struct({
-      machine: Schema.optional(MachineName),
-    }),
     success: Schema.Struct({ data: HarnessInfo }),
     error: [Forbidden, HarnessNotFound, UnknownMachine, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Get one harness", ["open", "remote"], { codemode: "default" })),
@@ -39,7 +32,6 @@ const endpoints = HttpApiGroup.make("server.harness").add(
     params: Schema.Struct({ harnessID: Schema.String }),
     query: Schema.Struct({
       provider: Schema.optional(Schema.String),
-      machine: Schema.optional(MachineName),
     }),
     success: Schema.Struct({ data: Schema.Array(HarnessModel) }),
     error: [

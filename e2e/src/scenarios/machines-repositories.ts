@@ -71,7 +71,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M11",
     title:
-      "a project of two repositories: B lacking one of them refuses naming it and vibest project add; B lacking A's commit refuses naming the checkout and the commit (each run exits 0 with the id and B's reason, and A's ls shows it refused); once B has both, the session on B runs in one worktree holding A's two folder names, each detached at A's commit",
+      "a project of two repositories: B lacking one of them refuses naming it and vibest project add; B lacking A's commit refuses naming the checkout and the commit (each run fails with B's reason and nothing is written on A or started on B); once B has both, the session on B runs in one worktree holding A's two folder names, each detached at A's commit",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -133,32 +133,29 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
+      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine fails with that note and B starts nothing, and once B runs this release A connects again by itself",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
         const [newerBin, olderBin] = await Promise.all([otherRelease(w, NEWER), otherRelease(w, OLDER)])
-        s = await setup(w)
+        const installed = path.join(w.root, "b-bin", "vibest")
+
+        const install = async (bin: string) => {
+          await fs.writeFile(`${installed}.next`, `#!/bin/sh\nexec ${sh(bin)} "$@"\n`, { mode: 0o755 })
+          await fs.rename(`${installed}.next`, installed)
+        }
+
+        await fs.mkdir(path.dirname(installed), { recursive: true })
+        await install(binary)
+        s = await setup(w, { bBinary: installed })
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
           (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; why?: string }>)[0]
 
-        const bRuns = async (bin: string | undefined) => {
-          const env = bin === undefined ? s!.bEnv : { ...s!.bEnv, PATH: `${path.dirname(bin)}:${s!.bEnv.PATH}` }
-
-          const exports = Object.entries(env)
-            .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
-            .join(" ")
-
-          await fs.writeFile(
-            path.join(w.root, "bin", "ssh"),
-            fakeSsh(w.root, exports, path.join(w.root, "empty-zdotdir")),
-            {
-              mode: 0o755,
-            },
-          )
+        const bRuns = async (bin: string) => {
+          await install(bin)
           await stopVibestd(s!.bEnv.VIBEST_HOME)
         }
 
@@ -180,26 +177,17 @@ const checks: ReadonlyArray<Check> = [
         await shown("run vibest machine update mb")
 
         const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", "mold"], { env: s.aEnv, asIs: true })
-        const printed = JSON.parse(ran.stdout || "{}") as { id?: string; notes?: Array<string> }
         expect(
-          ran.code === 0 && printed.notes?.some((n) => n.includes("run vibest machine update mb")) === true,
+          ran.code !== 0 && ran.stderr.includes("run vibest machine update mb"),
           `run --machine to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
-        )
-        const waiting = await s.listedOnA(printed.id!)
-        expect(
-          waiting.length === 1 && waiting[0]!.state === "waiting for machine",
-          `A's ls with mb on an older release: ${JSON.stringify(waiting)}`,
         )
         const none = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(none === 0, `B has ${none} sessions`)
 
-        await bRuns(undefined)
+        await bRuns(binary)
         await until("mb connected again", async () => (await mb())?.state === "connected", 150_000)
-        await until(
-          "the waiting session started on mb",
-          async () => s!.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n === 1,
-          60_000,
-        )
+        const after = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
+        expect(after === 0, `B started ${after} sessions for the refused run`)
       } finally {
         await s?.stop()
       }
@@ -344,7 +332,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M13",
     title:
-      "B with two projects of A's repository: B refuses run --machine listing both with their ids and folders and saying to pass --project, and A's ls shows it refused; --project with the second's folder name runs there",
+      "B with two projects of A's repository: B refuses run --machine listing both with their ids and folders and saying to pass --project, and the run fails with nothing written on A; --project with the second's folder name runs there",
     run: async (w) => {
       let s: Setup | undefined
 

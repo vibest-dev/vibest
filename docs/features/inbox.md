@@ -48,6 +48,13 @@ Taking a send opens no execution; the send opens one when Claude starts it. A pr
 taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
 reply. A send taken and never started ends in a `not_started` execution and is not delivered again.
 
+## S82. A taken send keeps its own hook grace
+
+A runtime can report a session idle before its harness's execution-end hook arrives; the hook grace (10 seconds) for
+that idle belongs to the execution it was seen for. A send a session takes after an earlier execution and a quiet
+period longer than the grace gets a grace of its own: when its end hook comes a few seconds after the runtime reported
+it idle, it completes with its own reply, with no lost execution and no notice to its creator on the way.
+
 ## S54. A first task is delivered once
 
 A session's original message is the one recorded with the session when it is created. It belongs to one execution, and
@@ -59,9 +66,8 @@ arguments alone never do. A message that arrives while that execution is still o
 A row is delivered only when a handoff report names its id. A take, a claim, launch arguments, a start report, a working
 terminal, or another input on the same execution do not. What those leave behind stays `delivering`: not delivered again,
 and not a failure. Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
-failure, and the two are different. An inbound transfer id is one receipt. An earlier outbound row with the same id is a
-different leg, so a forward that still has to be sent is its own unacked outbox row; a repeat of that inbound id does not
-enqueue another. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
+failure, and the two are different. An inbound transfer id is one receipt: a repeat of that inbound id does not enqueue another, also when an
+outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
 earliest inbox row.
 
 ## S11. Claude entry session inbox
@@ -85,7 +91,7 @@ arrives once the execution it interrupted ends; delivery continues after `vibest
 
 ## S18. A long first execution keeps its terminal
 
-A session whose first execution is still running already has its terminal: no false exit is recorded, `vibest peek`
+A session whose first execution is still running already has its terminal: no false exit is recorded, `vibest read`
 reads it, and its reply can be read.
 
 ## S19. Pi under herdr's own Pi hook

@@ -56,7 +56,6 @@ const seedOldLog = Effect.gen(function* () {
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
         },
         { at: 2100 },
       )
@@ -70,7 +69,6 @@ const seedOldLog = Effect.gen(function* () {
           directory: "/q",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
           parent: LEAD,
         },
         { at: 2200 },
@@ -106,8 +104,8 @@ const seedOldLog = Effect.gen(function* () {
       )
     }),
   )
-  yield* sql`INSERT INTO automation (id, project_id, session_id, directory, name, trigger, tz, action, time_created, time_updated)
-    VALUES (${AUTOMATION}, ${UUID_PROJECT}, ${LEAD}, '/p', 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
+  yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
+    VALUES (${AUTOMATION}, ${UUID_PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
 })
 

@@ -95,7 +95,6 @@ export type ExecutionResult = typeof ExecutionResult.Type
 
 export const ExecuteRequest = Schema.Struct({
   code: Schema.String,
-  directory: Schema.optional(Schema.String),
   servers: Schema.optional(Schema.Array(Schema.String)),
   bindings: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   state: Schema.optional(Schema.Record(Schema.String, Schema.Json)),

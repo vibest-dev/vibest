@@ -131,9 +131,9 @@ export const claudeEntry = async (
 
   await answerFolderTrust(screen, (key) => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: [key] }))
   await until("the entry session's first poll", () => conversation() !== null, 120_000).catch(async (e: Error) => {
-    const peek = await w.vibest(["peek", entryId, "--lines", "40"], { cwd: repo })
+    const read = await w.vibest(["read", entryId, "--lines", "40"], { cwd: repo })
     const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
-    throw new Error(`${e.message}; its screen:\n${peek.stdout}${peek.stderr}\nvibestd.log:\n${log.slice(-3000)}`)
+    throw new Error(`${e.message}; its screen:\n${read.stdout}${read.stderr}\nvibestd.log:\n${log.slice(-3000)}`)
   })
 
   const delivered = (from: string) =>
@@ -304,8 +304,8 @@ const heldSubagent = async (w: World) => {
       expect(exited() === null, `the subagent was recorded as exited at ${exited()}; vibestd.log:\n${await log()}`)
     }
 
-    const peek = await w.vibest(["peek", sub], { cwd: repo })
-    expect(peek.code === 0, `vibest peek ${sub} exited ${peek.code}: ${peek.stderr}${peek.stdout}`)
+    const read = await w.vibest(["read", sub], { cwd: repo })
+    expect(read.code === 0, `vibest read ${sub} exited ${read.code}: ${read.stderr}${read.stdout}`)
     model.release()
     await until("the held execution's reply", async () => (await replyOf(w, sub, repo)).includes("done-held"), 60_000)
   } finally {
@@ -662,13 +662,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S18",
     title:
-      "a Pi subagent whose first execution is still held already has its terminal: vibest peek reads it, no exit is recorded, and its result arrives",
+      "a Pi subagent whose first execution is still held already has its terminal: vibest read shows it, no exit is recorded, and its result arrives",
     run: (w) => heldSubagent(w),
   },
   {
     id: "S20",
     title:
-      "ids: vibest run answers a session id, result takes it and peek a unique prefix (peek prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
+      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -694,14 +694,14 @@ const checks: ReadonlyArray<Check> = [
 
         expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(sub), `run answered ${sub}`)
         await until("the answer by its id", async () => (await replyOf(w, sub, repo)).includes("done-ids"), 60_000)
-        const peek = await w.vibest(["peek", sub.slice(0, 20)], { cwd: repo })
+        const read = await w.vibest(["read", sub.slice(0, 20)], { cwd: repo })
         expect(
-          peek.code === 0 && peek.stdout.includes("done-ids"),
-          `vibest peek ${sub.slice(0, 20)} exited ${peek.code}: ${peek.stderr}${peek.stdout}`,
+          read.code === 0 && read.stdout.includes("done-ids"),
+          `vibest read ${sub.slice(0, 20)} exited ${read.code}: ${read.stderr}${read.stdout}`,
         )
-        const few = await w.ok(["peek", sub, "--lines", "3"], { cwd: repo })
+        const few = await w.ok(["read", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
-        const unknown = await w.vibest(["peek", "nope0000"], { cwd: repo })
+        const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
         expect(unknown.code !== 0 && /NoSuchSession/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
         const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)

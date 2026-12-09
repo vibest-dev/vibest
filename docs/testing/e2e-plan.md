@@ -74,7 +74,7 @@ run (tools/verify/README.md).
 | 6   | `archive` clean                                                                                | pane closed with PID proof, worktree removed, branch kept                                             |
 | 7   | `archive` dirty / unpushed / `--keep-worktree`                                                 | worktree kept, `reasons` names why                                                                    |
 | 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
-| 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest peek <id>` shows the pane          |
+| 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest read <id>` shows the pane          |
 | 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
 | 12  | Entry session                                                                                  | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
 

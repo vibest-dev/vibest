@@ -34,7 +34,6 @@ const seed = Effect.gen(function* () {
           directory: "/w/app",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
         },
         { at: 110 },
       )
@@ -48,7 +47,6 @@ const seed = Effect.gen(function* () {
           directory: "/w/app",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
           parent: MAIN,
         },
         { at: 120 },

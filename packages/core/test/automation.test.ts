@@ -23,6 +23,8 @@ import {
   INBOX_STEER_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
   EVENT_LOG_MIGRATION_ID,
+  AUTOMATION_FOLDER_MIGRATION_ID,
+  ONE_MACHINE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -30,6 +32,7 @@ import { randomId } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Clock, Cron, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Result } from "effect"
 import { SqlClient } from "effect/sql"
@@ -103,7 +106,6 @@ describe("Automation core", () => {
 
           const created = yield* automation.create({
             name: "watcher",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "every", every: "1 minute" },
@@ -168,7 +170,6 @@ describe("Automation core", () => {
 
           const created = yield* automation.create({
             name: "downtime-test",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "every", every: "5 minutes" },
@@ -204,7 +205,6 @@ describe("Automation core", () => {
 
         const created = yield* automation.create({
           name: "flaky-gate",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           sessionId: SESSION_ID,
           trigger: { type: "every", every: "5 minutes" },
@@ -242,7 +242,6 @@ describe("Automation core", () => {
         const pastExit = yield* automation
           .create({
             name: "past-at",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "at", at: "2026-11-25T11:59:00Z" },
@@ -254,7 +253,6 @@ describe("Automation core", () => {
 
         const created = yield* automation.create({
           name: "frozen-at",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           sessionId: SESSION_ID,
           trigger: { type: "at", at: "in 10 minutes", tz: "UTC" },
@@ -304,7 +302,6 @@ describe("Automation core", () => {
 
           const created = yield* automation.create({
             name: "cas-pause-race",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "every", every: "5 minutes" },
@@ -364,7 +361,6 @@ describe("Automation core", () => {
 
         const created = yield* automation.create({
           name: "edit-during-run",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           sessionId: SESSION_ID,
           trigger: { type: "every", every: "1 hour" },
@@ -406,7 +402,6 @@ describe("Automation core", () => {
 
         const created = yield* automation.create({
           name: "unread-coalesce",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           sessionId: SESSION_ID,
           trigger: { type: "every", every: "1 minute" },
@@ -477,7 +472,6 @@ describe("Automation core", () => {
         const emptyExit = yield* automation
           .create({
             name: "empty-code",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "   " },
@@ -488,7 +482,6 @@ describe("Automation core", () => {
 
         const badAuto = yield* automation.create({
           name: "bad",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: "await tools.automation.create({})" },
@@ -559,7 +552,6 @@ describe("Automation core", () => {
           const formatExit = yield* automation
             .create({
               name: "unsupported-format",
-              directory: "/tmp/app",
               projectId: PROJECT_ID,
               sessionId: SESSION_ID,
               trigger: { type: "event", server: "ci", event: "email.sent" },
@@ -571,7 +563,6 @@ describe("Automation core", () => {
 
           const created = yield* automation.create({
             name: "deploy-watch",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "event", server: "ci", event: "deploy.failed" },
@@ -659,8 +650,9 @@ describe("Automation core", () => {
 
           yield* sql`DROP INDEX session_waiting`
 
-          for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
+          for (const column of ["harness", "provider", "model", "runtime"])
             yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+          yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
           yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
 
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
@@ -685,6 +677,8 @@ describe("Automation core", () => {
               INBOX_STEER_MIGRATION_ID,
               SESSION_CHOICE_MIGRATION_ID,
               EVENT_LOG_MIGRATION_ID,
+              AUTOMATION_FOLDER_MIGRATION_ID,
+              ONE_MACHINE_MIGRATION_ID,
             ],
           )
           assert.deepStrictEqual(
@@ -694,10 +688,10 @@ describe("Automation core", () => {
 
           const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)
           yield* sql`INSERT INTO automation (
-            id, project_id, session_id, directory, name, trigger, tz, action,
+            id, project_id, session_id, name, trigger, tz, action,
             status, next_due_at, expires_at, run_count, failures, time_created, time_updated
           ) VALUES (
-            ${automationId}, ${PROJECT_ID}, ${SESSION_ID}, '/tmp/legacy', 'survives-rebuild',
+            ${automationId}, ${PROJECT_ID}, ${SESSION_ID}, 'survives-rebuild',
             '{"type":"every","every":"5 minutes"}', 'UTC', '{"type":"code","code":"return null"}',
             'active', 1700000300000, NULL, 0, 0, 1700000000000, 1700000000000
           )`
@@ -738,7 +732,6 @@ describe("Automation core", () => {
 
           const slowA = yield* automation.create({
             name: "slow-a",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "every", every: "1 minute" },
@@ -751,7 +744,6 @@ describe("Automation core", () => {
 
           yield* automation.create({
             name: "unrelated-b",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             sessionId: SESSION_ID,
             trigger: { type: "every", every: "10 minutes" },
@@ -794,7 +786,6 @@ describe("Automation core", () => {
 
           const created = yield* automation.create({
             name: "gate",
-            directory: "/tmp/app",
             projectId: PROJECT_ID,
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "return { done: true }" },
@@ -819,7 +810,6 @@ describe("Automation core", () => {
 
         const created = yield* automation.create({
           name: "one-shot-done",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           sessionId: SESSION_ID,
           trigger: { type: "at", at: "in 1 minute" },
@@ -860,7 +850,6 @@ describe("Automation core", () => {
 
         const created = yield* automation.create({
           name: "paused-code-failure",
-          directory: "/tmp/app",
           projectId: PROJECT_ID,
           sessionId: SESSION_ID,
           trigger: { type: "every", every: "5 minutes" },
@@ -909,7 +898,6 @@ describe("Automation core", () => {
 
               const created = yield* automation.create({
                 name: "gate",
-                directory: "/tmp/app",
                 projectId: PROJECT_ID,
                 sessionId: SESSION_ID,
                 trigger: { type: "every", every: "1 hour" },
@@ -938,6 +926,56 @@ describe("Automation core", () => {
           [OTHER],
         )
         assert.include(toSession.sent[0]!.message, "its target repairs it")
+      }),
+  )
+  it.effect(
+    "an agent run starts in the creating session's worktree while it lives, otherwise in the project's directory",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeHarness()
+
+        yield* Effect.gen(function* () {
+          const automation = yield* Automation.Service
+          const bus = yield* Bus.Service
+
+          yield* bus.transaction(
+            Effect.andThen(
+              bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
+              bus.publish(SessionEvent.Created, {
+                sessionId: SESSION_ID,
+                project: PROJECT_ID,
+                agent: "lead",
+                name: "lead",
+                directory: "/tmp/worktree",
+                harness: "claude",
+                runtime: "herdr",
+              }),
+            ),
+          )
+
+          const action = { type: "prompt", prompt: "go", to: { agent: "general" } } as const
+          const trigger = { type: "every", every: "1 hour" } as const
+
+          const bySession = yield* automation.create({
+            name: "s",
+            projectId: PROJECT_ID,
+            sessionId: SESSION_ID,
+            trigger,
+            action,
+          })
+
+          const byUser = yield* automation.create({ name: "u", projectId: PROJECT_ID, trigger, action })
+
+          yield* automation.runNow(bySession.id)
+          yield* automation.runNow(byUser.id)
+          yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
+          yield* automation.runNow(bySession.id)
+
+          assert.deepStrictEqual(
+            harness.ran.map((run) => run.root),
+            ["/tmp/worktree", "/tmp/project", "/tmp/project"],
+          )
+        }).pipe(Effect.provide(harness.layer))
       }),
   )
 })

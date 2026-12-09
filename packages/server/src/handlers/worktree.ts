@@ -8,12 +8,8 @@ import { Layout } from "@vibest/schema/layout"
 import { Effect, FileSystem, Path } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { askedHere } from "../gates.ts"
-import { Remote } from "../machine/remote.ts"
-
 export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree", (handlers) =>
   Effect.gen(function* () {
-    const remote = yield* Remote.Service
     const projectStore = yield* ProjectStore.Service
     const sessionStore = yield* SessionStore.Service
     const git = yield* Git.Service
@@ -31,18 +27,6 @@ export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree"
         Effect.provideService(Layout, layout),
       )
 
-    return handlers.handle("worktree.list", ({ query: { machine }, headers }) =>
-      Effect.gen(function* () {
-        const project = headers[PROJECT_HEADER]
-
-        if (machine !== undefined) {
-          yield* askedHere("worktree.list", "worktrees")
-
-          return yield* remote.worktrees(machine, project)
-        }
-
-        return yield* listed(project)
-      }),
-    )
+    return handlers.handle("worktree.list", ({ headers }) => listed(headers[PROJECT_HEADER]))
   }),
 )

@@ -1,4 +1,5 @@
 import { type Sender } from "@vibest/schema/event"
+import { parseAddress } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
@@ -46,6 +47,11 @@ export const make = Effect.gen(function* () {
 
   const sessionOf = (projectId: string, ref: string) =>
     Effect.gen(function* () {
+      if (parseAddress(ref).machine !== undefined)
+        return /^[^/\s]+\/ses_[0-9A-Za-z]{26}$/.test(ref)
+          ? ref
+          : yield* invalid(`${ref}: a session on another machine is named by its whole address, <machine>/<full id>`)
+
       const id = yield* sessionStore.resolveSession(ref).pipe(
         Effect.catchTags({
           NoSuchSession: (e) => Effect.fail(invalid(e.message)),

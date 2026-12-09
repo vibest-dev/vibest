@@ -470,8 +470,12 @@ describe("Db", () => {
         yield* db.session.insertSession(session(ended), project, { parentSessionId: creator })
         yield* db.session.archive(ended)
 
+        const remoteId = "11111111-1111-4111-8111-111111111111"
+        yield* db.session.linkSessions([{ from: ended, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", remote: remoteId }])
+
         const item = (id: string) => ({
           id,
+          remoteId,
           recipient: ended,
           kind: "notice" as const,
           sender: "aaaaaaaa",

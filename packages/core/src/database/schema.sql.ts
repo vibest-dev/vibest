@@ -21,6 +21,8 @@ export const ISSUE_MIGRATION_ID = "20261203000000_issue"
 export const INBOX_STEER_MIGRATION_ID = "20261204000000_inbox_steer"
 export const SESSION_CHOICE_MIGRATION_ID = "20261204000000_session_choice"
 export const EVENT_LOG_MIGRATION_ID = "20261208000000_event_log"
+export const AUTOMATION_FOLDER_MIGRATION_ID = "20261209000000_automation_folder"
+export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -32,6 +34,8 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   INBOX_STEER_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
   EVENT_LOG_MIGRATION_ID,
+  AUTOMATION_FOLDER_MIGRATION_ID,
+  ONE_MACHINE_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -155,7 +159,7 @@ export const PROJECT_TABLE = `CREATE TABLE project (
     archived_at INTEGER
   ) STRICT`
 
-export const SESSION_WAITING_INDEX = `CREATE INDEX session_waiting ON session (machine, created_at) WHERE ended_at IS NULL`
+export const SESSION_WAITING_INDEX = `CREATE INDEX session_waiting ON session (created_at) WHERE ended_at IS NULL`
 
 export const PROCESS_LIVE_INDEX = `CREATE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`
 
@@ -185,9 +189,7 @@ export const CORE_PROJECTION_SCHEMA = [
     harness               TEXT NOT NULL,
     provider              TEXT,
     model                 TEXT,
-    runtime               TEXT NOT NULL,
-    machine               TEXT NOT NULL,
-    start                 TEXT
+    runtime               TEXT NOT NULL
   ) STRICT`,
   `CREATE INDEX session_project ON session (project_id)`,
   `CREATE INDEX session_parent ON session (parent_session_id)`,
@@ -276,7 +278,8 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE TABLE remote (
     id           TEXT PRIMARY KEY CHECK (length(id) = 36),
     name         TEXT NOT NULL,
-    connected_at INTEGER NOT NULL
+    connected_at INTEGER NOT NULL,
+    calls_me     TEXT NOT NULL DEFAULT ''
   ) STRICT`,
   `CREATE TABLE outbox (
     id           TEXT PRIMARY KEY CHECK (length(id) = 36),
@@ -367,7 +370,6 @@ export const AUTOMATION_SCHEMA = [
     id              TEXT PRIMARY KEY,
     project_id      TEXT NOT NULL,
     session_id      TEXT,
-    directory       TEXT NOT NULL,
     name            TEXT NOT NULL,
     trigger         TEXT NOT NULL,
     tz              TEXT NOT NULL,

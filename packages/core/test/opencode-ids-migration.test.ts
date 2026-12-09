@@ -8,6 +8,7 @@ import {
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
+  ONE_MACHINE_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
@@ -45,6 +46,7 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-opencode-ids')`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${SESSION_CHOICE_MIGRATION_ID}, 1)`
+  yield* sql`INSERT INTO migration (id, time_completed) VALUES (${ONE_MACHINE_MIGRATION_ID}, 1)`
 
   const at = { at: 1000 }
 
@@ -61,7 +63,6 @@ const seedOldLog = Effect.gen(function* () {
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
         },
         at,
       )
@@ -75,7 +76,6 @@ const seedOldLog = Effect.gen(function* () {
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
           parent: LEAD,
         },
         at,
@@ -110,8 +110,8 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`DROP TRIGGER event_no_update`
   yield* sql`UPDATE event SET id = 'evt_' || printf('%012x', created) || '0123456789ab' || printf('%04x', position)`
   yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-  yield* sql`INSERT INTO automation (id, project_id, session_id, directory, name, trigger, tz, action, time_created, time_updated)
-    VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, '/p', 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
+  yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
+    VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
 })
 

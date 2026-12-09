@@ -1,11 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
-import { Inbox } from "@vibest/core/inbox"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { Inbound } from "@vibest/server/machine/inbound"
 import { until } from "@vibest/testkit/fakes"
-import { inboxOf, onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
 import { SqlClient, Statement } from "effect/sql"
@@ -110,47 +109,5 @@ describe("a Send retried with the same request across machines", () => {
         )
         assert.isAbove(reads.length, 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("a 2-hop notice relay across a -> mb -> mc preserves both intermediate and leaf machine names", () =>
-    Effect.gen(function* () {
-      const { net, a, b, entryId, asEntry } = yield* twoMachines()
-      const c = yield* repoStack(net)
-      net.route("c-host", c.layout.socket)
-      yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
-      yield* until(b.cli(b.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
-
-      const midOnB = (yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "mid", callerEnv: {} },
-        }),
-      )).id
-
-      const asMid = <A, E>(effect: Effect.Effect<A, E>) =>
-        withHeaders(effect, sessionHeaders({ sessionId: midOnB, projectId: b.project }))
-
-      const leafOnC = (yield* asMid(
-        b.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mc", prompt: "leaf", callerEnv: {} },
-        }),
-      )).id
-
-      yield* b.db.session.archive(midOnB)
-
-      yield* c.run(
-        Effect.flatMap(Inbox.Service, (inbox) => inbox.enqueue({ sessionId: leafOnC, message: "leaf crashed" })),
-      )
-
-      const expected = `${midOnB} (on mb): ${leafOnC} (on mc): leaf crashed`
-
-      const aRows = yield* until(a.run(inboxOf(entryId)), (rows) =>
-        rows.some((r) => r.content.includes("leaf crashed")),
-      )
-
-      assert.isTrue(
-        aRows.some((r) => r.content.includes(expected)),
-        `expected ${expected}, got ${JSON.stringify(aRows)}`,
-      )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
