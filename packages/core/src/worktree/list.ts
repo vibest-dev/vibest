@@ -121,7 +121,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
 
     const session = {
       id: row.id,
-      title: row.name,
+      title: row.title,
       state: row.endedAt === null ? ("live" as const) : ("archived" as const),
       projectId: row.projectId,
     }

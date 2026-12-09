@@ -3172,14 +3172,14 @@ func (v *IssueDetailSessionsItemRouting) UnmarshalJSON(data []byte) error {
 
 type IssueDetailSessionsItemExecutionOutcome string
 
-const IssueDetailSessionsItemExecutionOutcomeCompleted IssueDetailSessionsItemExecutionOutcome = "completed"
+const IssueDetailSessionsItemExecutionOutcomeSucceeded IssueDetailSessionsItemExecutionOutcome = "succeeded"
 const IssueDetailSessionsItemExecutionOutcomeFailed IssueDetailSessionsItemExecutionOutcome = "failed"
 const IssueDetailSessionsItemExecutionOutcomeInterrupted IssueDetailSessionsItemExecutionOutcome = "interrupted"
 const IssueDetailSessionsItemExecutionOutcomeLost IssueDetailSessionsItemExecutionOutcome = "lost"
 const IssueDetailSessionsItemExecutionOutcomeNotStarted IssueDetailSessionsItemExecutionOutcome = "not_started"
 
 func (v IssueDetailSessionsItemExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IssueDetailSessionsItemExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "IssueDetailSessionsItemExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *IssueDetailSessionsItemExecutionOutcome) UnmarshalJSON(data []byte) error {
@@ -4714,14 +4714,14 @@ func (v *SessionPageDataItemRouting) UnmarshalJSON(data []byte) error {
 
 type SessionPageDataItemExecutionOutcome string
 
-const SessionPageDataItemExecutionOutcomeCompleted SessionPageDataItemExecutionOutcome = "completed"
+const SessionPageDataItemExecutionOutcomeSucceeded SessionPageDataItemExecutionOutcome = "succeeded"
 const SessionPageDataItemExecutionOutcomeFailed SessionPageDataItemExecutionOutcome = "failed"
 const SessionPageDataItemExecutionOutcomeInterrupted SessionPageDataItemExecutionOutcome = "interrupted"
 const SessionPageDataItemExecutionOutcomeLost SessionPageDataItemExecutionOutcome = "lost"
 const SessionPageDataItemExecutionOutcomeNotStarted SessionPageDataItemExecutionOutcome = "not_started"
 
 func (v SessionPageDataItemExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPageDataItemExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "SessionPageDataItemExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionPageDataItemExecutionOutcome) UnmarshalJSON(data []byte) error {
@@ -7802,14 +7802,14 @@ func (v *SessionGetResponseRouting) UnmarshalJSON(data []byte) error {
 
 type SessionGetResponseExecutionOutcome string
 
-const SessionGetResponseExecutionOutcomeCompleted SessionGetResponseExecutionOutcome = "completed"
+const SessionGetResponseExecutionOutcomeSucceeded SessionGetResponseExecutionOutcome = "succeeded"
 const SessionGetResponseExecutionOutcomeFailed SessionGetResponseExecutionOutcome = "failed"
 const SessionGetResponseExecutionOutcomeInterrupted SessionGetResponseExecutionOutcome = "interrupted"
 const SessionGetResponseExecutionOutcomeLost SessionGetResponseExecutionOutcome = "lost"
 const SessionGetResponseExecutionOutcomeNotStarted SessionGetResponseExecutionOutcome = "not_started"
 
 func (v SessionGetResponseExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionGetResponseExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "SessionGetResponseExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionGetResponseExecutionOutcome) UnmarshalJSON(data []byte) error {
@@ -7833,14 +7833,14 @@ func (v *SessionGetResponseExecution) UnmarshalJSON(data []byte) error {
 
 type SessionGetResponseReplyOutcome string
 
-const SessionGetResponseReplyOutcomeCompleted SessionGetResponseReplyOutcome = "completed"
+const SessionGetResponseReplyOutcomeSucceeded SessionGetResponseReplyOutcome = "succeeded"
 const SessionGetResponseReplyOutcomeFailed SessionGetResponseReplyOutcome = "failed"
 const SessionGetResponseReplyOutcomeInterrupted SessionGetResponseReplyOutcome = "interrupted"
 const SessionGetResponseReplyOutcomeLost SessionGetResponseReplyOutcome = "lost"
 const SessionGetResponseReplyOutcomeNotStarted SessionGetResponseReplyOutcome = "not_started"
 
 func (v SessionGetResponseReplyOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionGetResponseReplyOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "SessionGetResponseReplyOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionGetResponseReplyOutcome) UnmarshalJSON(data []byte) error {
@@ -8422,14 +8422,14 @@ func (v *WatchSubscribeEventSnapshotSessionsItemRouting) UnmarshalJSON(data []by
 
 type WatchSubscribeEventSnapshotSessionsItemExecutionOutcome string
 
-const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeCompleted WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "completed"
+const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeSucceeded WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "succeeded"
 const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeFailed WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "failed"
 const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeInterrupted WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "interrupted"
 const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeLost WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "lost"
 const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeNotStarted WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "not_started"
 
 func (v WatchSubscribeEventSnapshotSessionsItemExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotSessionsItemExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "WatchSubscribeEventSnapshotSessionsItemExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *WatchSubscribeEventSnapshotSessionsItemExecutionOutcome) UnmarshalJSON(data []byte) error {
@@ -8744,14 +8744,14 @@ func (v *WatchSubscribeEventSessionSessionRouting) UnmarshalJSON(data []byte) er
 
 type WatchSubscribeEventSessionSessionExecutionOutcome string
 
-const WatchSubscribeEventSessionSessionExecutionOutcomeCompleted WatchSubscribeEventSessionSessionExecutionOutcome = "completed"
+const WatchSubscribeEventSessionSessionExecutionOutcomeSucceeded WatchSubscribeEventSessionSessionExecutionOutcome = "succeeded"
 const WatchSubscribeEventSessionSessionExecutionOutcomeFailed WatchSubscribeEventSessionSessionExecutionOutcome = "failed"
 const WatchSubscribeEventSessionSessionExecutionOutcomeInterrupted WatchSubscribeEventSessionSessionExecutionOutcome = "interrupted"
 const WatchSubscribeEventSessionSessionExecutionOutcomeLost WatchSubscribeEventSessionSessionExecutionOutcome = "lost"
 const WatchSubscribeEventSessionSessionExecutionOutcomeNotStarted WatchSubscribeEventSessionSessionExecutionOutcome = "not_started"
 
 func (v WatchSubscribeEventSessionSessionExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+	return serdeEnum{name: "WatchSubscribeEventSessionSessionExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *WatchSubscribeEventSessionSessionExecutionOutcome) UnmarshalJSON(data []byte) error {

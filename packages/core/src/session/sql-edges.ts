@@ -209,9 +209,9 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
       sql<{
         id: string
         remoteId: string
-        name: string | null
+        title: string | null
         machine: string | null
-      }>`SELECT e.to_session_id AS id, e.to_remote_id AS remote_id, s.name,
+      }>`SELECT e.to_session_id AS id, e.to_remote_id AS remote_id, s.title,
           coalesce(
             (SELECT m.name FROM machine m WHERE m.remote_id = e.to_remote_id),
             (SELECT r.name FROM remote r WHERE r.id = e.to_remote_id)
@@ -227,8 +227,8 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
             id: row.id,
             label:
               row.remoteId === ""
-                ? row.name
-                  ? `agent ${row.name}`
+                ? row.title
+                  ? `agent ${row.title}`
                   : row.id
                 : row.machine
                   ? `on ${row.machine}`

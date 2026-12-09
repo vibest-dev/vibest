@@ -269,7 +269,7 @@ describe("vibest run --machine and remote sessions", () => {
             type: "agent",
             session: entryId,
             agent: entry.agent,
-            title: entry.name,
+            title: entry.title,
             machine: (yield* b.db.remote.nameForRemote(a.id))!,
           },
         ])
@@ -300,7 +300,7 @@ describe("vibest run --machine and remote sessions", () => {
       assert.include(sent!.content, "which branch?")
       const asker = (yield* b.db.session.getSession(onB(ran.sessionId)))!
       assert.deepStrictEqual(yield* a.run(sendersTo(entryId)), [
-        { type: "agent", session: onB(ran.sessionId), agent: "general", title: asker.name, machine: "mb" },
+        { type: "agent", session: onB(ran.sessionId), agent: "general", title: asker.title, machine: "mb" },
       ])
       yield* b.db.remote.sendToLinkedRemote(onB(ran.sessionId), entryId, "x".repeat(OUTBOX_ITEM_MAX + 1))
       const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)

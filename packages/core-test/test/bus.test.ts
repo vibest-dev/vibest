@@ -323,7 +323,7 @@ describe("projectors", () => {
 
       const rows = yield* rowsOf<Readonly<Record<string, string | number | null>>>(
         sql,
-        `SELECT id, name, agent, parent_session_id, origin_remote,
+        `SELECT id, title, agent, parent_session_id, origin_remote,
           origin_project, origin_session, created_at, ended_at, process_id, active_at
         FROM session ORDER BY created_at`,
       )
@@ -331,7 +331,7 @@ describe("projectors", () => {
       assert.deepStrictEqual(rows, [
         {
           id: MAIN,
-          name: "main",
+          title: "main",
           agent: "main",
           parentSessionId: null,
           originRemote: null,
@@ -344,7 +344,7 @@ describe("projectors", () => {
         },
         {
           id: SUB,
-          name: "fix-tests",
+          title: "fix-tests",
           agent: "subagent",
           parentSessionId: MAIN,
           originRemote: null,
@@ -357,7 +357,7 @@ describe("projectors", () => {
         },
         {
           id: REMOTE,
-          name: "remote",
+          title: "remote",
           agent: "subagent",
           parentSessionId: null,
           originRemote: PEER,
@@ -556,7 +556,7 @@ describe("projectors", () => {
             processId: subProcess,
             typed: null,
             startedAt: 310,
-            outcome: "completed",
+            outcome: "succeeded",
             failure: null,
             reply: "All tests pass.",
             endedAt: 321,
@@ -695,7 +695,7 @@ describe("projectors", () => {
   it.effect("equalToReplay names the first row that differs from the replay", () =>
     Effect.gen(function* () {
       const { sql } = yield* story
-      yield* sql`UPDATE session SET name = 'tampered' WHERE id = ${SUB}`
+      yield* sql`UPDATE session SET title = 'tampered' WHERE id = ${SUB}`
       const difference = yield* replayDifference(sql)
       assert.include(difference, "session row")
       assert.include(difference, "tampered")

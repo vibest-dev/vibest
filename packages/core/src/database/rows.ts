@@ -51,7 +51,7 @@ export const SessionProcess = Schema.Struct({
 export const OpenExecution = Schema.Struct({
   id: Schema.Number,
   process: Schema.NullOr(Schema.Number),
-  bookedAt: Schema.Number,
+  allocatedAt: Schema.Number,
   startedAt: Schema.NullOr(Schema.Number),
 })
 
@@ -76,7 +76,7 @@ export const SessionRow = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
   agent: Schema.String,
-  name: Schema.String,
+  title: Schema.String,
   status: AgentStatus,
   createdAt: Schema.Number,
   lastActive: Schema.Number,
@@ -134,7 +134,7 @@ export const executionStateOf = (row: Pick<SessionRow, "openExecution" | "lastEx
   row.openExecution !== null ? "open" : (row.lastExecution?.outcome ?? "none")
 
 export const executionStartedAt = (row: Pick<SessionRow, "openExecution" | "lastExecution">) =>
-  row.openExecution?.bookedAt ?? 0
+  row.openExecution?.allocatedAt ?? 0
 
 export type NewInboxRow = {
   readonly sessionId: string

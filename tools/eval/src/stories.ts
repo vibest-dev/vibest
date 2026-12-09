@@ -251,7 +251,7 @@ const s1HonoJwtAuth: StorySpec = {
       {
         id: "S1.completed",
         label: "Session completed cleanly",
-        passed: ctx.finalState === "completed",
+        passed: ctx.finalState === "succeeded",
         required: true,
         evidence: `finalState=${ctx.finalState}`,
       },

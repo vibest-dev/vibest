@@ -13,6 +13,7 @@ import { sessionChoiceMigration } from "./migration/20261204000000-session-choic
 import { eventLogMigration } from "./migration/20261208000000-event-log.ts"
 import { automationFolderMigration } from "./migration/20261209000000-automation-folder.ts"
 import { oneMachineMigration } from "./migration/20261209000001-one-machine.ts"
+import { vocabularyMigration } from "./migration/20261209000002-vocabulary.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -40,6 +41,7 @@ export const migrations: ReadonlyArray<Migration> = [
   eventLogMigration,
   automationFolderMigration,
   oneMachineMigration,
+  vocabularyMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>

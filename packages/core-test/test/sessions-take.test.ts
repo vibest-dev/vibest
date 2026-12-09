@@ -143,7 +143,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
       assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
       assert.strictEqual(yield* acceptedFacts(entryId), 1)
-      yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
       assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
     }),
@@ -180,12 +180,12 @@ describe.concurrent("an idle session takes its next batch", () => {
       })
 
       const first = yield* turn
-      yield* sessionStore.closeExecution(entryId, first, "completed", {})
+      yield* sessionStore.closeExecution(entryId, first, "succeeded", {})
       yield* TestClock.adjust("1 minute")
       yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
       const second = yield* turn
       assert.strictEqual(yield* sessionStore.openExecution(entryId), second)
-      yield* sessionStore.closeExecution(entryId, second, "completed", {})
+      yield* sessionStore.closeExecution(entryId, second, "succeeded", {})
 
       const outcomes = yield* sql<{
         outcome: string | null
@@ -193,7 +193,7 @@ describe.concurrent("an idle session takes its next batch", () => {
 
       assert.deepStrictEqual(
         outcomes.map((row) => row.outcome),
-        ["completed", "completed"],
+        ["succeeded", "succeeded"],
       )
       assert.isFalse(
         (yield* sqlNotices(entryId)).some((notice) => notice.includes("ended its execution with an error")),
@@ -210,7 +210,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const typed = (yield* sessionStore.openExecution(entryId))!
       yield* TestClock.adjust("60 seconds")
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
-      yield* sessionStore.closeExecution(entryId, typed, "completed", {})
+      yield* sessionStore.closeExecution(entryId, typed, "succeeded", {})
       yield* TestClock.adjust("7 seconds")
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       const accepted = (yield* sessionStore.acceptClaim(entryId, ids))!
@@ -230,7 +230,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.lengthOf(yield* inboxStore.claimed(entryId), 1)
       yield* restartSessions
       yield* TestClock.adjust("1 second")
-      yield* sessionStore.closeExecution(entryId, typed, "completed", {})
+      yield* sessionStore.closeExecution(entryId, typed, "succeeded", {})
       yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
@@ -285,7 +285,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const herdr = yield* FakeRuntime
       const { ids } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
-      yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
       yield* sessions.typeTaken(entryId, ids)
       const typed = yield* herdr.callsTo("send")
       assert.lengthOf(
@@ -303,7 +303,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const herdr = yield* FakeRuntime
       const { ids: first } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, first))!
-      yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
       yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
       const { ids: second } = (yield* inbox.take(entryId, undefined))!
 

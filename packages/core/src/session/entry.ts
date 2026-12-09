@@ -353,7 +353,7 @@ const make = Effect.gen(function* () {
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
-              const title = existing?.name || entryLabel(root)
+              const title = existing?.title || entryLabel(root)
 
               const near =
                 at.target === undefined || at.target === ""
@@ -486,7 +486,7 @@ const make = Effect.gen(function* () {
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
-        const title = existing?.name || entryLabel(directory)
+        const title = existing?.title || entryLabel(directory)
 
         let claimed:
           | {

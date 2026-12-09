@@ -319,7 +319,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* herdr.endExecution(worker)
       yield* writeEnd(worker, "pi", { text: "status: completed" })
       yield* sessions.check(worker)
-      yield* until(sessionStore.getSession(worker), (w) => (w ? executionStateOf(w) : undefined) === "completed")
+      yield* until(sessionStore.getSession(worker), (w) => (w ? executionStateOf(w) : undefined) === "succeeded")
       const leave = drain.track("held short operation")
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
       yield* draining

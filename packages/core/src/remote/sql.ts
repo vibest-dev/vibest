@@ -92,8 +92,8 @@ export const queueForRemote = (
   })
 
 export const senderOf = (sql: SqlClient.SqlClient, sessionId: string) =>
-  sql<{ agent: string; name: string }>`SELECT agent, name FROM session WHERE id = ${sessionId}`.pipe(
-    Effect.map(([row]): AgentFrom | undefined => row && { session: sessionId, agent: row.agent, title: row.name }),
+  sql<{ agent: string; title: string }>`SELECT agent, title FROM session WHERE id = ${sessionId}`.pipe(
+    Effect.map(([row]): AgentFrom | undefined => row && { session: sessionId, agent: row.agent, title: row.title }),
   )
 
 export const remoteName = (sql: SqlClient.SqlClient, id: string) =>

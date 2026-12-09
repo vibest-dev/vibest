@@ -63,7 +63,7 @@ export type SessionColumns = {
   readonly id: string
   readonly project: string
   readonly agent: string
-  readonly name: string
+  readonly title: string
   readonly createdAt: number
   readonly endedAt: number | null
   readonly activeAt: number | null
@@ -89,7 +89,7 @@ export type SessionColumns = {
   readonly pEndReason: string | null
   readonly oId: number | null
   readonly oProcess: number | null
-  readonly oBooked: number | null
+  readonly oAllocated: number | null
   readonly oAt: number | null
   readonly lId: number | null
   readonly lProcess: number | null
@@ -144,7 +144,7 @@ const processOf = (row: SessionColumns) =>
       }
 
 const openExecutionOf = (row: SessionColumns) =>
-  row.oId === null ? null : { id: row.oId, process: row.oProcess, bookedAt: row.oBooked ?? 0, startedAt: row.oAt }
+  row.oId === null ? null : { id: row.oId, process: row.oProcess, allocatedAt: row.oAllocated ?? 0, startedAt: row.oAt }
 
 const lastExecutionOf = (row: SessionColumns) =>
   row.lId === null
@@ -166,7 +166,7 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   id: row.id,
   projectId: row.project,
   agent: row.agent,
-  name: row.name,
+  title: row.title,
   status: live.status,
   createdAt: row.createdAt,
   lastActive: row.activeAt ?? row.createdAt,
@@ -309,13 +309,13 @@ export const sessionSql = (
     process?: number,
     page?: PageRequest,
   ) =>
-    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
+    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.title,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
         p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
         p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
         p.ended_at AS p_ended, p.end_reason AS p_end_reason,
-        o.id AS o_id, o.process_id AS o_process, o.booked_at AS o_booked, o.started_at AS o_at,
+        o.id AS o_id, o.process_id AS o_process, o.allocated_at AS o_allocated, o.started_at AS o_at,
         l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
         l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind
       FROM session s LEFT JOIN process p ON p.session_id = s.id
@@ -390,8 +390,8 @@ export const sessionSql = (
     )
 
   const executionOutcome = (sessionId: string, execution: number) =>
-    sql<{ outcome: string | null; started: number | null; booked: number; process: number | null }>`SELECT
-        outcome, started_at AS started, booked_at AS booked, process_id AS process FROM execution
+    sql<{ outcome: string | null; started: number | null; allocated: number; process: number | null }>`SELECT
+        outcome, started_at AS started, allocated_at AS allocated, process_id AS process FROM execution
       WHERE session_id = ${sessionId} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]))
 
   const accept = (id: string, execution: number) =>
@@ -601,17 +601,17 @@ export const sessionSql = (
 
   const rename = (id: string, name: string) =>
     Effect.gen(function* () {
-      const [row] = yield* sql<{ name: string }>`SELECT name FROM session WHERE id = ${id}`
+      const [row] = yield* sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`
 
-      if (row === undefined || row.name === name) return false
+      if (row === undefined || row.title === name) return false
       yield* publish(SessionEvent.Renamed, { sessionId: id, name })
 
       return true
     })
 
   const labelOf = (id: string) =>
-    sql<{ name: string }>`SELECT name FROM session WHERE id = ${id}`.pipe(
-      Effect.map(([row]) => sessionLabel({ id, name: row?.name ?? "" })),
+    sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`.pipe(
+      Effect.map(([row]) => sessionLabel({ id, title: row?.title ?? "" })),
     )
 
   const archive = (id: string) =>
@@ -652,7 +652,7 @@ export const sessionSql = (
       const options = timed(at)
       const reply = end.reply
 
-      if (end.outcome === "completed")
+      if (end.outcome === "succeeded")
         yield* publish(
           SessionEvent.ExecutionSucceeded,
           { sessionId: id, executionId: execution, ...(reply !== undefined && { reply }) },
@@ -698,7 +698,7 @@ export const sessionSql = (
     publish(SessionEvent.ExecutionInput, { sessionId, executionId: execution, typed })
 
   const confirmedOutcome = (outcome: string | null) =>
-    outcome === "completed" || outcome === "failed" || outcome === "interrupted"
+    outcome === "succeeded" || outcome === "failed" || outcome === "interrupted"
 
   const recordObservedEnd = (
     id: string,

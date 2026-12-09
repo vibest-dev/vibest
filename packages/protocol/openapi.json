@@ -2864,7 +2864,7 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "completed",
+                                      "succeeded",
                                       "failed",
                                       "interrupted",
                                       "lost",
@@ -2955,7 +2955,7 @@
                               "outcome": {
                                 "type": "string",
                                 "enum": [
-                                  "completed",
+                                  "succeeded",
                                   "failed",
                                   "interrupted",
                                   "lost",
@@ -18079,7 +18079,7 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
-                                                      "completed",
+                                                      "succeeded",
                                                       "failed",
                                                       "interrupted",
                                                       "lost",
@@ -18903,7 +18903,7 @@
                                                 {
                                                   "type": "string",
                                                   "enum": [
-                                                    "completed",
+                                                    "succeeded",
                                                     "failed",
                                                     "interrupted",
                                                     "lost",
@@ -21237,7 +21237,7 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "completed",
+                                  "succeeded",
                                   "failed",
                                   "interrupted",
                                   "lost",
@@ -26330,7 +26330,7 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "completed",
+                                  "succeeded",
                                   "failed",
                                   "interrupted",
                                   "lost",

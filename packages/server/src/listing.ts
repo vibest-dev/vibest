@@ -56,7 +56,7 @@ export const toInfo = (
   issues: ReadonlyArray<string>,
 ): SessionInfo => ({
   sessionId: session.id,
-  title: session.name,
+  title: session.title,
   agent: session.agent,
   issues,
   harness: session.choice.harness,

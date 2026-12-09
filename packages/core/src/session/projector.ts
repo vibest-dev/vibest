@@ -25,7 +25,7 @@ export const layer = Layer.effectDiscard(
       const { data } = event
       const origin = data.origin
 
-      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, origin_remote,
+      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, title, directory, origin_remote,
           origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime)
         VALUES (${data.sessionId}, ${data.project}, ${data.parent ?? null}, ${data.agent}, ${data.name},
           ${data.directory}, ${origin?.remote ?? null}, ${origin?.project ?? null}, ${origin?.session ?? null},
@@ -42,7 +42,7 @@ export const layer = Layer.effectDiscard(
     })
     yield* bus.project(
       SessionEvent.Renamed,
-      (event) => sql`UPDATE session SET name = ${event.data.name} WHERE id = ${event.data.sessionId}`,
+      (event) => sql`UPDATE session SET title = ${event.data.name} WHERE id = ${event.data.sessionId}`,
     )
     yield* bus.project(
       SessionEvent.DirectoryChanged,
@@ -146,7 +146,7 @@ export const layer = Layer.effectDiscard(
       active((event) =>
         Effect.gen(function* () {
           const session = event.data.sessionId
-          yield* sql`INSERT INTO execution (session_id, id, process_id, typed, booked_at, owner)
+          yield* sql`INSERT INTO execution (session_id, id, process_id, typed, allocated_at, owner)
               VALUES (${session}, ${event.data.executionId}, ${event.data.processId ?? null},
                 ${event.data.typed ?? null}, ${event.created}, 0)`
           yield* sql`UPDATE execution SET owner = 1 WHERE session_id = ${session} AND id = ${event.data.executionId}
@@ -172,7 +172,7 @@ export const layer = Layer.effectDiscard(
       SessionEvent.ExecutionSucceeded,
       active(
         (event) =>
-          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
+          sql`UPDATE execution SET outcome = 'succeeded', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
               failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),

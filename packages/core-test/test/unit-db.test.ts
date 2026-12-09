@@ -33,7 +33,7 @@ const complete = (
   Effect.gen(function* () {
     const open = yield* db.session.openExecution(id)
 
-    if (open !== undefined) yield* db.session.closeExecution(id, open, "completed")
+    if (open !== undefined) yield* db.session.closeExecution(id, open, "succeeded")
   })
 
 describe("Db", () => {
@@ -258,7 +258,7 @@ describe("Db", () => {
           const end = {
             harness: "pi",
             at: 2,
-            status: "completed" as const,
+            status: "succeeded" as const,
             reply: "done",
             failure: undefined,
             limited: false,
@@ -269,7 +269,7 @@ describe("Db", () => {
           const current = (yield* db.session.getSession(id))!.process!.id
           assert.strictEqual(
             yield* db.session.endObserved(id, { ...end, execution, needsReady: true }, current),
-            "completed",
+            "succeeded",
           )
         }),
       ),
@@ -385,21 +385,21 @@ describe("Db", () => {
         const working = (yield* db.session.getSession("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))!
         assert.strictEqual(working.status, "working")
         assert.strictEqual(executionStateOf(working), "open")
-        assert.strictEqual(working.openExecution?.bookedAt, 5)
+        assert.strictEqual(working.openExecution?.allocatedAt, 5)
         yield* db.session.endExecution(
           "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          { outcome: "completed", failure: { message: "late" } },
+          { outcome: "succeeded", failure: { message: "late" } },
           undefined,
         )
         assert.strictEqual(
           executionStateOf((yield* db.session.getSession("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))!),
-          "completed",
+          "succeeded",
         )
         const ended = (yield* db.session.latestReply("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))!.executionId
         assert.isFalse(yield* db.session.closeExecution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ended, "interrupted"))
         assert.strictEqual(
           executionStateOf((yield* db.session.getSession("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))!),
-          "completed",
+          "succeeded",
         )
         assert.notProperty(
           (yield* sql`SELECT * FROM session WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`)[0],
@@ -528,7 +528,7 @@ describe("Db", () => {
           if (end === undefined) return
           const reply = end.reply === undefined ? {} : { reply: end.reply }
 
-          if (end.outcome === "completed") {
+          if (end.outcome === "succeeded") {
             yield* bus.publish(
               SessionEvent.ExecutionSucceeded,
               { sessionId: id, executionId, ...reply },
@@ -574,7 +574,7 @@ describe("Db", () => {
       yield* db.inbox.insertSend("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "later send")
       yield* execution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 1, {
         at: 10,
-        outcome: "completed",
+        outcome: "succeeded",
         reply: "old summary",
       })
       yield* execution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 2, {
@@ -725,7 +725,7 @@ describe("Db", () => {
         yield* db.session.startExecution(id, 1)
         yield* db.inbox.linkTask(id)
         const execution = yield* db.session.openExecution(id)
-        yield* db.session.closeExecution(id, execution!, "completed", {})
+        yield* db.session.closeExecution(id, execution!, "succeeded", {})
         assert.isFalse(yield* db.inbox.waitingOn(id))
         yield* db.inbox.insertSend(id, "queued", { type: "user" })
         assert.isTrue(yield* db.inbox.waitingOn(id))

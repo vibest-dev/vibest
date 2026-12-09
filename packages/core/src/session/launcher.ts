@@ -323,7 +323,7 @@ export const make = Effect.gen(function* () {
       yield* h.present(terminal, {
         agent: session.agent,
         harness: harnessIdOf(session),
-        title: session.name,
+        title: session.title,
         definition: session.agent,
         session: session.id,
         project: yield* projectName(root),
@@ -405,7 +405,7 @@ export const make = Effect.gen(function* () {
       project: input.project,
       cwd: input.cwd,
       launch,
-      label: session.name.slice(0, 60),
+      label: session.title.slice(0, 60),
       ...(creator !== undefined && { parent: creator }),
       ...(near !== undefined && { near }),
       ...(input.split === true && { split: true }),

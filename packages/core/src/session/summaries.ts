@@ -33,7 +33,7 @@ export const make = Effect.gen(function* () {
         sessionId: row.id,
         projectId: row.projectId,
         agent: row.agent,
-        title: row.name,
+        title: row.title,
         parentId: row.parentId,
         to,
         status: row.status,

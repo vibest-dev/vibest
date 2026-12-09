@@ -250,7 +250,7 @@ describe("vibest.sock", () => {
       yield* herdr.endExecution(id)
       yield* until(
         sessions.check(id).pipe(Effect.andThen(sessionStore.getSession(id))),
-        (w) => (w ? executionStateOf(w) : undefined) === "completed",
+        (w) => (w ? executionStateOf(w) : undefined) === "succeeded",
       )
 
       const [execution] = yield* sql<{
@@ -259,7 +259,7 @@ describe("vibest.sock", () => {
 
       assert.strictEqual(execution?.reply, "grok said this")
       const reply = (yield* c["server.session"]["session.get"]({ params: { id } })).reply
-      assert.deepInclude(reply, { outcome: "completed", text: "grok said this", failure: null })
+      assert.deepInclude(reply, { outcome: "succeeded", text: "grok said this", failure: null })
     }),
   )
 
@@ -299,7 +299,7 @@ describe("vibest.sock", () => {
         (w) => w.sessionId === id,
       )!.execution
 
-      assert.strictEqual(after?.outcome, "completed")
+      assert.strictEqual(after?.outcome, "succeeded")
       assert.strictEqual(after?.summary, "fixed it")
       assert.isNumber(after?.endedAt)
       yield* c["server.session"]["session.send"]({ params: { id }, payload: { message: "follow up" } })

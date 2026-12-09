@@ -10,7 +10,7 @@ export type AgentStatus = typeof AgentStatus.Type
 export const ExecutionState = Schema.Literals([
   "none",
   "open",
-  "completed",
+  "succeeded",
   "failed",
   "interrupted",
   "lost",

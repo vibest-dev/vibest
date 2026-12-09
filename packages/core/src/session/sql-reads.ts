@@ -76,9 +76,9 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
       if ("remote" in creator)
         return { id: creator.session, label: "the agent that started you", remote: creator.remote }
 
-      const [row] = yield* sql<{ name: string | null }>`SELECT name FROM session WHERE id = ${creator.local}`
+      const [row] = yield* sql<{ title: string | null }>`SELECT title FROM session WHERE id = ${creator.local}`
 
-      const label = row?.name ? `agent ${row.name}` : "the agent that started you"
+      const label = row?.title ? `agent ${row.title}` : "the agent that started you"
 
       return { id: creator.local, label, remote: undefined }
     }).pipe(Effect.orDie),
@@ -127,10 +127,10 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
     sql<{
       id: string
       projectId: string
-      name: string
+      title: string
       directory: string
       endedAt: number | null
-    }>`SELECT id, project_id, name, directory, ended_at FROM session WHERE directory != ''`.pipe(Effect.orDie),
+    }>`SELECT id, project_id, title, directory, ended_at FROM session WHERE directory != ''`.pipe(Effect.orDie),
   ),
 
   startedByRemote: Effect.fn("SessionStore.startedByRemote")((id: string) =>
