@@ -6,10 +6,19 @@ import type { Agents } from "./registry.ts"
 export interface AgentMcpScope {
   readonly agent: string
   readonly allowed: ReadonlySet<string>
+  readonly elsewhere?: true
 }
 
-export const mcpDisallowedMessage = (agent: string, server: string) =>
-  `agent "${agent}" does not allow MCP server "${server}"`
+export const elsewhereMcpScope = (sessionId: string): AgentMcpScope => ({
+  agent: sessionId,
+  allowed: new Set(),
+  elsewhere: true,
+})
+
+export const mcpDisallowedMessage = (scope: AgentMcpScope, server: string) =>
+  scope.elsewhere
+    ? `session ${scope.agent} runs on another machine: its agent's MCP servers are known only there, so MCP server "${server}" is not used here`
+    : `agent "${scope.agent}" does not allow MCP server "${server}"`
 
 export const sessionMcpScope = (
   sessionStore: SessionStore.Interface,
