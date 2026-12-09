@@ -126,8 +126,8 @@ Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `deskto
 ## M16. One session id on both machines
 
 `vibest run --machine <B>` writes A's session row (on machine B, with the commit and folders to start from), its links
-and its first input in one step, then sends the session to B, which keeps a copy under the same id; `--issue` works as
-it does here. When B created the session but the connection dropped before A heard back, or A's vibestd stopped while
+and its first input in one step, then sends the session to B, which keeps a copy under the same id; `--issue` puts the
+session on A's issue as it does here, and A's `vibest issue get` and `vibest ls --issue` list it with its machine. When B created the session but the connection dropped before A heard back, or A's vibestd stopped while
 sending it, the run (or A's next start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
 it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
 A `vibest run --machine` while B is not connected is accepted the same way: the run answers with the session id and a
