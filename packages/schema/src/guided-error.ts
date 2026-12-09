@@ -47,3 +47,19 @@ export const GuidedError =
       }
     } as never
   }
+
+export const Rendered = Schema.Struct({
+  _tag: Schema.String,
+  message: Schema.optional(Schema.String),
+  action: Schema.optional(Schema.String),
+  actionBy: Schema.optional(ActionBy),
+})
+
+export const renderError = (error: typeof Rendered.Type) => {
+  const message = error.message ?? ""
+  const line = message === "" || message === error._tag ? error._tag : `${error._tag}: ${message}`
+
+  if (!error.action) return line
+
+  return `${line}\n${error.actionBy === "user" ? "Next (the user)" : "Next"}: ${error.action}`
+}

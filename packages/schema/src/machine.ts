@@ -9,7 +9,7 @@ export class MachineFailed extends GuidedError<MachineFailed>()(
   502,
   () => ({
     action:
-      "The call may have run on the other machine: check its effect there before retrying a write; `vibest machine ls` shows the machine's state.",
+      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's state.",
   }),
 ) {}
 
@@ -62,7 +62,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
       case "unreachable":
       case "connected":
         return {
-          action: `Retry once ${e.machine} is reachable (\`vibest machine ls\` shows its state); nothing was sent.`,
+          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's state); nothing was sent.`,
         }
     }
   },

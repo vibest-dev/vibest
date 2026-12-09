@@ -1,7 +1,11 @@
+import fs from "node:fs"
+
 import { assert, describe, it } from "@effect/vitest"
-import { SchemaAST } from "effect"
+import { Rendered, renderError } from "@vibest/schema/guided-error"
+import { Schema, SchemaAST } from "effect"
 import { HttpApi } from "effect/http-api"
 
+import { GO_ERRORS } from "../script/error-samples.ts"
 import { STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 
@@ -42,5 +46,14 @@ describe("errors", () => {
     })
 
     assert.deepStrictEqual(missing, [])
+  })
+
+  it("vibestd's own failures print the same two lines as the Go CLI: Tag: message, then Next or Next (the user)", () => {
+    for (const line of fs.readFileSync(GO_ERRORS, "utf8").trim().split("\n")) {
+      const body = Schema.decodeUnknownSync(Rendered)(JSON.parse(line).body)
+      const next = body.actionBy === "user" ? "Next (the user)" : "Next"
+
+      assert.strictEqual(renderError(body), `${body._tag}: ${body.message}\n${next}: ${body.action}`)
+    }
   })
 })

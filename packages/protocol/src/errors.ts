@@ -43,6 +43,8 @@ export class InvalidCaller extends GuidedError<InvalidCaller>()(
   }),
 ) {}
 
+const userCommand = (method: string) => (method.startsWith("vibest ") ? method : `vibest api ${method}`)
+
 export class Forbidden extends GuidedError<Forbidden>()(
   "Forbidden",
   {
@@ -53,7 +55,7 @@ export class Forbidden extends GuidedError<Forbidden>()(
   (e) =>
     e.actionBy === "user"
       ? {
-          action: `Ask the user to do it; an agent may not call ${e.method}. If you are the user, run it as \`env -u VIBEST_SESSION_ID vibest …\`, or open a terminal that was not started from an agent.`,
+          action: `Ask the user to run \`${userCommand(e.method)}\`. If you are the user, run it as \`env -u VIBEST_SESSION_ID ${userCommand(e.method)}\`, or open a terminal that was not started from an agent.`,
           actionBy: "user",
         }
       : { action: `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.` },

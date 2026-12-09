@@ -105,6 +105,7 @@ export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
         }
       : {
           message: `no project ${e.project} on this machine`,
-          action: "Run `vibest project ls` and use a listed project id; do not create a project for a stale id.",
+          action:
+            "Use the project this session runs in (VIBEST_PROJECT_ID) or ask the user which project is meant; do not create a project for a stale id.",
         },
 ) {}
