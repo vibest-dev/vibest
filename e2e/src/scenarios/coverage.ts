@@ -382,7 +382,6 @@ const codemode: ReadonlyArray<Check> = [
       "mcp exec from the binary confines the script, calls a tool only when the script does, rolls back store on failure, and leaves no wasm asset",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.codemode === true, `codemode capability: ${JSON.stringify(ping.capabilities)}`)
       const declarations = JSON.stringify(await w.api("/api/codemode/declarations"))
@@ -471,7 +470,6 @@ const codemode: ReadonlyArray<Check> = [
       const pidfile = path.join(w.root, "hang.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
       await w.ok(["mcp", "add", "hang", "--idle-timeout", "0", "--", process.execPath, script, pidfile])
       const started = Date.now()
       const ran = await executed(w, "return await tools.hang.sleep({})", ["--timeout", "2000"])
@@ -850,7 +848,6 @@ const mcp: ReadonlyArray<Check> = [
       const evicted = path.join(w.root, "evicted.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
       await w.ok(["mcp", "add", "demo", "--cwd", w.repository, "--", process.execPath, script, pooled])
       const list = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
       const demo = list.find((s) => s.name === "demo")

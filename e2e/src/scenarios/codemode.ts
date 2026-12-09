@@ -66,7 +66,6 @@ const checks: ReadonlyArray<Check> = [
         await writeConfig(w, { providers: localProvider(decisions.url) })
         await start(w, UNREACHABLE)
         await saveKey(w, "local")
-        await w.ok(["project", "add"])
 
         const off = await w.vibest(["mcp", "exec", `return await ${decisionCall}`])
         expect(

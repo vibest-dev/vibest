@@ -58,13 +58,10 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           const headers = extractCallerHeaders(request.headers)
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
-          const result = yield* codemode.execute(
-            { ...payload, directory: yield* checks.mcpDirectory },
-            {
-              ...(headers !== undefined && { headers }),
-              ...(allowedExternalServers !== undefined && { allowedExternalServers }),
-            },
-          )
+          const result = yield* codemode.execute(payload, {
+            ...(headers !== undefined && { headers }),
+            ...(allowedExternalServers !== undefined && { allowedExternalServers }),
+          })
 
           return yield* toolOutput.truncateExecutionResult(result, yield* agentOutput)
         }),
@@ -78,7 +75,6 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
           return yield* codemode.declarations({
-            directory: yield* checks.mcpDirectory,
             ...(servers !== undefined && { servers }),
             ...(allowedExternalServers !== undefined && { allowedExternalServers }),
           })

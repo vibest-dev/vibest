@@ -86,9 +86,7 @@ export const createWatchManager = ({
           }
         }
 
-        const resolved = yield* Effect.result(
-          AutomationEventStream.resolve(mcp, trigger, row.directory, eventPos.cursor),
-        )
+        const resolved = yield* Effect.result(AutomationEventStream.resolve(mcp, trigger, eventPos.cursor))
 
         if (Result.isFailure(resolved)) {
           if (Predicate.isTagged(resolved.failure, "AutomationEventStreamInvalid")) {

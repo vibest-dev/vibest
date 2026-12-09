@@ -124,25 +124,23 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.strictEqual(added.name, "demo")
           assert.strictEqual(added.exposure, "skill")
 
-          const connected = yield* client["server.mcp"]["mcp.connect"]({ headers: {}, params: { server: "demo" } })
+          const connected = yield* client["server.mcp"]["mcp.connect"]({ params: { server: "demo" } })
 
           assert.strictEqual(connected.status.status, "connected")
           assert.strictEqual(connected.toolCount, 2)
 
-          const found = yield* client["server.mcp"]["mcp.search"]({ headers: {}, query: { q: "greet" } })
+          const found = yield* client["server.mcp"]["mcp.search"]({ query: { q: "greet" } })
           assert.strictEqual(found.length, 1)
           assert.strictEqual(found[0]?.name, "greet")
           assert.strictEqual(found[0]?.signature, "{ name: string; }")
 
           const described = yield* client["server.mcp"]["mcp.describe"]({
-            headers: {},
             params: { server: "demo", tool: "greet" },
           })
 
           assert.strictEqual(described.description, "Greet a user by name")
 
           const callResult = yield* client["server.mcp"]["mcp.call"]({
-            headers: {},
             params: { server: "demo", tool: "greet" },
             payload: { arguments: { name: "Vibest" } },
           })
@@ -151,7 +149,6 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.deepStrictEqual(callResult.content, [{ type: "text", text: "Hello, Vibest" }])
 
           const truncated = yield* client["server.mcp"]["mcp.call"]({
-            headers: {},
             params: { server: "demo", tool: "big_blob" },
             payload: {
               arguments: {},
@@ -163,12 +160,12 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.isString(truncated.outputFile)
           assert.strictEqual(fs.readFileSync(truncated.outputFile!, "utf8").length, 4096)
 
-          const events = yield* client["server.mcp"]["mcp.events"]({ headers: {}, params: { server: "demo" } })
+          const events = yield* client["server.mcp"]["mcp.events"]({ params: { server: "demo" } })
 
           assert.strictEqual(events.length, 1)
           assert.strictEqual(events[0]?.name, "ping.event")
 
-          const skills = yield* client["server.mcp"]["mcp.skills"]({ headers: {}, params: { server: "demo" } })
+          const skills = yield* client["server.mcp"]["mcp.skills"]({ params: { server: "demo" } })
 
           assert.strictEqual(skills.length, 1)
           assert.strictEqual(skills[0]?.uri, "skill://pdf-processing/SKILL.md")
@@ -176,7 +173,6 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.strictEqual(skills[0]?.resources.length, 2)
 
           const readOk = yield* client["server.mcp"]["mcp.read"]({
-            headers: {},
             params: { server: "demo" },
             payload: { uri: "skill://pdf-processing/SKILL.md" },
           })
@@ -185,7 +181,6 @@ describe("vibestd /api/mcp endpoints", () => {
 
           const readTampered = yield* client["server.mcp"]
             ["mcp.read"]({
-              headers: {},
               params: { server: "demo" },
               payload: { uri: "skill://pdf-processing/tampered.md" },
             })
@@ -193,10 +188,10 @@ describe("vibestd /api/mcp endpoints", () => {
 
           assert.isTrue(Exit.isFailure(readTampered))
 
-          yield* client["server.mcp"]["mcp.disconnect"]({ headers: {}, params: { server: "demo" } })
+          yield* client["server.mcp"]["mcp.disconnect"]({ params: { server: "demo" } })
           yield* client["server.mcp"]["mcp.remove"]({ params: { server: "demo" } })
 
-          const remaining = yield* client["server.mcp"]["mcp.list"]({ headers: {} })
+          const remaining = yield* client["server.mcp"]["mcp.list"]()
           assert.strictEqual(remaining.length, 0)
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
@@ -206,16 +201,14 @@ describe("vibestd /api/mcp endpoints", () => {
   )
 
   it.effect(
-    "runs a local server without cwd in a session's worktree, a person's project, or ~ without either",
+    "runs a local server without cwd in ~/.vibest, whoever calls it",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
         const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-dir-")))
         const project = path.join(root, "project")
-        const worktree = path.join(root, "worktree")
         const script = path.join(root, "cwd-mcp.mjs")
         fs.mkdirSync(project)
-        fs.mkdirSync(worktree)
 
         fs.writeFileSync(
           script,
@@ -248,18 +241,22 @@ describe("vibestd /api/mcp endpoints", () => {
             "pi",
             false,
             { runtime: "herdr", target: { id: "test/mcp-dir" } },
-            { agent: "coordinator", projectDirectory: worktree },
+            { agent: "coordinator", projectDirectory: project },
           )
 
           const cwd = (client: Effect.Success<ReturnType<typeof asCli>>) =>
             Effect.map(
-              client["server.mcp"]["mcp.call"]({ headers: {}, params: { server: "here", tool: "cwd" }, payload: {} }),
+              client["server.mcp"]["mcp.call"]({ params: { server: "here", tool: "cwd" }, payload: {} }),
               (result) => JSON.stringify(result),
             )
 
-          assert.include(yield* cwd(person), project)
-          assert.include(yield* cwd(yield* asSession(raw, session.sessionId)), worktree)
-          assert.include(yield* cwd(authed(raw, cliHeaders())), fs.realpathSync(layout.home))
+          const home = fs.realpathSync(layout.home)
+
+          for (const caller of [person, yield* asSession(raw, session.sessionId), authed(raw, cliHeaders())]) {
+            const answer = yield* cwd(caller)
+            assert.include(answer, home)
+            assert.notInclude(answer, project)
+          }
         } finally {
           fs.rmSync(root, { recursive: true, force: true })
         }

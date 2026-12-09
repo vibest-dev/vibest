@@ -227,7 +227,6 @@ const checks: ReadonlyArray<Check> = [
         await writeEchoMcp(w, echo.url)
 
         await w.freshServer()
-        await w.ok(["project", "add"])
         await w.ok(["secret", "set", "echo-token"], { stdin: `${VALUE}\n` })
         await w.ok(["mcp", "call", "echo", "echo", "{}"])
 
@@ -294,7 +293,6 @@ const checks: ReadonlyArray<Check> = [
       "while vibestd cannot open the saved secrets it still runs, every secret command fails naming the file and the way back, and the secrets return with the key",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
       await w.ok(["secret", "set", "deploy-token"], { stdin: `${VALUE}\n` })
       const keyFile = path.join(w.vibestHome, "secrets.key")
       const key = await fs.readFile(keyFile, "utf8")

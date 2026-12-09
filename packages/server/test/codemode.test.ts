@@ -95,7 +95,7 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          const decls = yield* client["server.codemode"]["codemode.declarations"]({ headers: {}, query: {} })
+          const decls = yield* client["server.codemode"]["codemode.declarations"]({ query: {} })
 
           assert.sameMembers([...decls.servers], ["vibest", "issues", "notify"])
           assert.isAtLeast(decls.toolCount, 12)
@@ -109,7 +109,6 @@ describe("vibestd /api/codemode endpoints", () => {
           assert.notInclude(decls.declarations, "hidden")
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               code: `
                 const open = await tools.issues.list_issues({ state: "open" });
@@ -130,7 +129,6 @@ describe("vibestd /api/codemode endpoints", () => {
           }
 
           const hiddenResult = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               code: 'return await tools.hidden.summarize({ title: "secret" });',
             },
@@ -189,7 +187,6 @@ describe("vibestd /api/codemode endpoints", () => {
           })
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               code: 'const open = await tools.issues.list_issues({ state: "open" }); return open.length;',
             },
@@ -284,7 +281,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
         })
 
         const vibestDecls = yield* cli["server.codemode"]["codemode.declarations"]({
-          headers: {},
           query: { server: "vibest" },
         })
 
@@ -295,7 +291,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.include(vibestDecls.declarations, "mcp_read")
 
         const execResult = yield* cli["server.codemode"]["codemode.execute"]({
-          headers: {},
           payload: {
             bindings: { targetId: claimed.sessionId, repoDir: repo },
             code: `
@@ -377,7 +372,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           })
 
           const cmRes = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               code: `
                 const all = await tools.big.dump_items({});
@@ -394,7 +388,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           }
 
           const httpRes = yield* client["server.mcp"]["mcp.call"]({
-            headers: {},
             params: { server: "big", tool: "dump_items" },
             payload: { arguments: {} },
           })
@@ -406,7 +399,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           assert.strictEqual(parsedSaved.length, 1500)
 
           const unfilteredCm = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               code: "return await tools.big.dump_items({});",
             },
@@ -471,7 +463,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           })
 
           const hyphenRes = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               servers: ["docs-mcp"],
               code: 'const open = await tools.docs_mcp.list_issues({ state: "open" }); return open.length;',
@@ -485,7 +476,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           }
 
           const deniedExternal = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               servers: ["vibest"],
               code: 'return await tools.docs_mcp.list_issues({ state: "open" });',
@@ -499,7 +489,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           }
 
           const allowedBuiltin = yield* client["server.codemode"]["codemode.execute"]({
-            headers: {},
             payload: {
               servers: ["vibest"],
               code: "const servers = await tools.vibest.mcp_list({}); return servers.map((s) => s.name);",

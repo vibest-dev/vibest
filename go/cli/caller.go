@@ -84,15 +84,6 @@ func (c *CallerContext) locateProject() bool {
 	return true
 }
 
-func projectCaller() (CallerContext, bool) {
-	caller, ok := callerFromEnv()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return caller, false
-	}
-	return caller, caller.locateProject()
-}
-
 func locateProject(directory string) (string, error) {
 	socket := socketPath()
 	user := CallerContext{Cwd: directory}

@@ -509,16 +509,7 @@ func requestJSON(method, route string, body any) (any, error) {
 }
 
 func executeJSON(method, route string, body any, handle func(any) bool) int {
-	caller, ok := callerFromEnv()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
-	return executeJSONAs(caller, method, route, body, handle)
-}
-
-func executeJSONAs(caller CallerContext, method, route string, body any, handle func(any) bool) int {
-	value, present, err := callAutostart(caller, method, route, body)
+	value, present, err := requestAnswer(method, route, body)
 	if err == nil && !present {
 		err = errors.New(malformedResponse)
 	}
@@ -534,16 +525,7 @@ func executeJSONAs(caller CallerContext, method, route string, body any, handle 
 }
 
 func executeGetJSONLine(route string, transform func(any) (any, bool)) int {
-	caller, ok := callerFromEnv()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
-	return executeGetJSONLineAs(caller, route, transform)
-}
-
-func executeGetJSONLineAs(caller CallerContext, route string, transform func(any) (any, bool)) int {
-	return executeJSONAs(caller, "GET", route, nil, func(value any) bool {
+	return executeJSON("GET", route, nil, func(value any) bool {
 		shaped, ok := transform(value)
 		return ok && writeJSONLine(shaped)
 	})

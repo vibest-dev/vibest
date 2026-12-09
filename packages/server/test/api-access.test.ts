@@ -137,7 +137,7 @@ describe("vibest.sock access and endpoint coverage", () => {
             ["project.clone"]({ payload: { url: "git://x/y.git" } })
             .pipe(Effect.flatMap(Stream.runDrain)),
         ],
-        ["mcp.list", c["server.mcp"]["mcp.list"]({ headers: {} })],
+        ["mcp.list", c["server.mcp"]["mcp.list"]()],
         [
           "mcp.add",
           c["server.mcp"]["mcp.add"]({
@@ -146,20 +146,17 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["mcp.remove", c["server.mcp"]["mcp.remove"]({ params: { server: "demo" } })],
-        ["mcp.connect", c["server.mcp"]["mcp.connect"]({ headers: {}, params: { server: "demo" } })],
-        ["mcp.disconnect", c["server.mcp"]["mcp.disconnect"]({ headers: {}, params: { server: "demo" } })],
-        ["mcp.tools", c["server.mcp"]["mcp.tools"]({ headers: {}, query: {} })],
-        ["mcp.search", c["server.mcp"]["mcp.search"]({ headers: {}, query: { q: "x" } })],
-        ["mcp.describe", c["server.mcp"]["mcp.describe"]({ headers: {}, params: { server: "demo", tool: "t" } })],
-        ["mcp.call", c["server.mcp"]["mcp.call"]({ headers: {}, params: { server: "demo", tool: "t" }, payload: {} })],
-        ["mcp.events", c["server.mcp"]["mcp.events"]({ headers: {}, params: { server: "demo" } })],
-        ["mcp.skills", c["server.mcp"]["mcp.skills"]({ headers: {}, params: { server: "demo" } })],
-        [
-          "mcp.read",
-          c["server.mcp"]["mcp.read"]({ headers: {}, params: { server: "demo" }, payload: { uri: "skill://a" } }),
-        ],
-        ["codemode.execute", c["server.codemode"]["codemode.execute"]({ headers: {}, payload: { code: "return 1;" } })],
-        ["codemode.declarations", c["server.codemode"]["codemode.declarations"]({ headers: {}, query: {} })],
+        ["mcp.connect", c["server.mcp"]["mcp.connect"]({ params: { server: "demo" } })],
+        ["mcp.disconnect", c["server.mcp"]["mcp.disconnect"]({ params: { server: "demo" } })],
+        ["mcp.tools", c["server.mcp"]["mcp.tools"]({ query: {} })],
+        ["mcp.search", c["server.mcp"]["mcp.search"]({ query: { q: "x" } })],
+        ["mcp.describe", c["server.mcp"]["mcp.describe"]({ params: { server: "demo", tool: "t" } })],
+        ["mcp.call", c["server.mcp"]["mcp.call"]({ params: { server: "demo", tool: "t" }, payload: {} })],
+        ["mcp.events", c["server.mcp"]["mcp.events"]({ params: { server: "demo" } })],
+        ["mcp.skills", c["server.mcp"]["mcp.skills"]({ params: { server: "demo" } })],
+        ["mcp.read", c["server.mcp"]["mcp.read"]({ params: { server: "demo" }, payload: { uri: "skill://a" } })],
+        ["codemode.execute", c["server.codemode"]["codemode.execute"]({ payload: { code: "return 1;" } })],
+        ["codemode.declarations", c["server.codemode"]["codemode.declarations"]({ query: {} })],
         [
           "automation.create",
           c["server.automation"]["automation.create"]({
@@ -358,8 +355,8 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.pid, 4242)
 
       yield* withHeaders(bare["server.plugin"]["plugin.list"]({}), protocolHeaders())
-      assert.isArray(yield* w["server.mcp"]["mcp.list"]({ headers: {} }))
-      assert.isString((yield* w["server.codemode"]["codemode.declarations"]({ headers: {}, query: {} })).declarations)
+      assert.isArray(yield* w["server.mcp"]["mcp.list"]())
+      assert.isString((yield* w["server.codemode"]["codemode.declarations"]({ query: {} })).declarations)
       assert.isArray((yield* w["server.automation"]["automation.list"]({ headers: {}, query: {} })).data)
       yield* withHeaders(bare["server.server"]["server.concurrency"]({}), protocolHeaders())
       assert.isArray(

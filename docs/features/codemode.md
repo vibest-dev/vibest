@@ -50,7 +50,7 @@ Tool results are unwrapped cleanly (returning `structured` content or parsed JSO
 chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
 serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
 `--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`. A script's MCP servers are those of
-`~/.vibest/mcp.json`, and a local one without `cwd` runs in its caller's folder as in MCP1; no request names a folder.
+`~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots
 

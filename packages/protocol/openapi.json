@@ -9539,16 +9539,7 @@
             "mcp"
           ],
           "operationId": "mcp.list",
-          "parameters": [
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            }
-          ],
+          "parameters": [],
           "security": [],
           "responses": {
             "200": {
@@ -9802,14 +9793,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -9896,14 +9879,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -9976,14 +9951,6 @@
           ],
           "operationId": "mcp.tools",
           "parameters": [
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
             {
               "name": "server",
               "in": "query",
@@ -10073,14 +10040,6 @@
           ],
           "operationId": "mcp.search",
           "parameters": [
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
             {
               "name": "q",
               "in": "query",
@@ -10178,14 +10137,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10283,14 +10234,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10438,14 +10381,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10545,14 +10480,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10652,14 +10579,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10795,16 +10714,7 @@
             "codemode"
           ],
           "operationId": "codemode.execute",
-          "parameters": [
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            }
-          ],
+          "parameters": [],
           "security": [],
           "responses": {
             "200": {
@@ -10885,14 +10795,6 @@
           ],
           "operationId": "codemode.declarations",
           "parameters": [
-            {
-              "name": "vibest-project-id",
-              "in": "header",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
             {
               "name": "server",
               "in": "query",
