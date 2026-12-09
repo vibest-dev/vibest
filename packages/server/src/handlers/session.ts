@@ -171,7 +171,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Ui")) {
+        if (Predicate.isTagged(c, "Tcp")) {
           const refs = Predicate.isTagged(spec, "Directed") ? [...spec.from, ...spec.to] : spec.sessions
 
           if (refs.length === 0)
@@ -575,7 +575,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             harness: input.harness,
             provider: input.provider,
             model: input.model,
-            focus: Predicate.isTagged(caller, "Ui") ? false : (input.focus ?? true),
+            focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
             agent: rootAgent(input.agent, input.agentNamed),
           })

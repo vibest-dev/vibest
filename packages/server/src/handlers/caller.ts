@@ -24,7 +24,7 @@ export type MethodOf<A> = {
   [K in keyof Access]: [Extract<Allowed<K>, A>] extends [never] ? never : K
 }[keyof Access]
 
-export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Ui" | "Session" }>
+export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Tcp" | "Session" }>
 
 export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
   Predicate.isTagged(lookup, "Success")
@@ -56,7 +56,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const c = yield* Caller
 
-      if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui") || Predicate.isTagged(c, "Session")) return c
+      if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || Predicate.isTagged(c, "Session")) return c
 
       return yield* new Forbidden({
         method,
@@ -124,7 +124,7 @@ export const make = Effect.gen(function* () {
 
   const userOnly = (method: MethodOf<"user">) =>
     Effect.flatMap(Caller, (c) =>
-      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui")
+      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp")
         ? Effect.succeed(c)
         : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )

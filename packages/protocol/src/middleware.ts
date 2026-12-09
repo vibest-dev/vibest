@@ -6,7 +6,7 @@ import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, Protocol
 
 export type CallerIdentity =
   | { readonly _tag: "Cli"; readonly projectId?: string }
-  | { readonly _tag: "Ui"; readonly projectId?: string }
+  | { readonly _tag: "Tcp"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
       readonly sessionId: string
@@ -23,7 +23,7 @@ export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Ca
 
 type CallerOf<Tag extends CallerIdentity["_tag"]> = Extract<CallerIdentity, { readonly _tag: Tag }>
 
-export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Ui">>()("vibest/UserCaller") {}
+export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Tcp">>()("vibest/UserCaller") {}
 
 export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
 

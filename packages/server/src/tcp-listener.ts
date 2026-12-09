@@ -36,23 +36,22 @@ import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
 import { WatchFeed } from "./watch-feed.ts"
 
-export const UiEndpoint = Schema.Struct({
+export const Endpoint = Schema.Struct({
   url: Schema.String,
   port: Schema.Number,
   token: Schema.String,
   protocol: Schema.Number,
 })
 
-export type UiEndpoint = typeof UiEndpoint.Type
+export type Endpoint = typeof Endpoint.Type
 
-export class Service extends Context.Service<Service, Option.Option<UiEndpoint>>()("vibest/Ui") {}
+export class Service extends Context.Service<Service, Option.Option<Endpoint>>()("vibest/TcpListener") {}
 
-const UiConfigFile = Schema.Struct({
-  httpUi: Schema.optional(Schema.Boolean),
-  websocket: Schema.optional(Schema.Boolean),
+const ConfigFile = Schema.Struct({
+  tcpListener: Schema.optional(Schema.Boolean),
 })
 
-const decodeUiConfig = Schema.decodeUnknownOption(UiConfigFile)
+const decodeConfig = Schema.decodeUnknownOption(ConfigFile)
 const Callers = Data.taggedEnum<CallerIdentity>()
 
 declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }
@@ -81,16 +80,10 @@ const isDisabledEnv = (value: string) => {
   return normalized === "0" || normalized === "false"
 }
 
-const uiEnabled = Effect.gen(function* () {
-  const httpUiEnv = yield* Config.option(Config.String("VIBEST_HTTP_UI")).pipe(
-    Effect.orElseSucceed(() => Option.none()),
-  )
+const enabled = Effect.gen(function* () {
+  const env = yield* Config.option(Config.String("VIBEST_TCP_LISTENER")).pipe(Effect.orElseSucceed(() => Option.none()))
 
-  if (Option.isSome(httpUiEnv) && isDisabledEnv(httpUiEnv.value)) return false
-
-  const wsEnv = yield* Config.option(Config.String("VIBEST_WEBSOCKET")).pipe(Effect.orElseSucceed(() => Option.none()))
-
-  if (Option.isSome(wsEnv) && isDisabledEnv(wsEnv.value)) return false
+  if (Option.isSome(env) && isDisabledEnv(env.value)) return false
 
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
@@ -104,14 +97,14 @@ const uiEnabled = Effect.gen(function* () {
 
   if (Option.isNone(parsed)) return true
 
-  const decoded = decodeUiConfig(parsed.value)
+  const decoded = decodeConfig(parsed.value)
 
-  if (Option.isSome(decoded) && (decoded.value.httpUi === false || decoded.value.websocket === false)) return false
+  if (Option.isSome(decoded) && decoded.value.tcpListener === false) return false
 
   return true
 })
 
-export const UiProtocolMiddlewareLive = Layer.effect(
+export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
   Effect.gen(function* () {
     const { version } = yield* App.Service
@@ -133,34 +126,34 @@ export const UiProtocolMiddlewareLive = Layer.effect(
   }),
 )
 
-const uiCaller = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+const tcpCaller = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-    Effect.provideService(effect, Caller, Callers.Ui(userProject(reader(request.headers)))),
+    Effect.provideService(effect, Caller, Callers.Tcp(userProject(reader(request.headers)))),
   )
 
-export const UiCallerMiddlewareLive = Layer.mergeAll(
-  Layer.succeed(CallerMiddleware, CallerMiddleware.of(uiCaller)),
-  Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(uiCaller)),
+export const CallerMiddlewareLive = Layer.mergeAll(
+  Layer.succeed(CallerMiddleware, CallerMiddleware.of(tcpCaller)),
+  Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(tcpCaller)),
 )
 
-export class UiServerLayer extends Context.Service<UiServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
-  "vibest/UiServerLayer",
+export class ListenerLayer extends Context.Service<ListenerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
+  "vibest/ListenerLayer",
 ) {}
 
-export const uiServerLayer = LayerNode.unbound(UiServerLayer)
+export const listenerLayer = LayerNode.unbound(ListenerLayer)
 
-const uiLayer = Layer.unwrap(
+const listener = Layer.unwrap(
   Effect.gen(function* () {
-    if (!(yield* uiEnabled)) {
+    if (!(yield* enabled)) {
       return Layer.succeed(Service, Option.none())
     }
 
-    const uiServer = yield* UiServerLayer
+    const listen = yield* ListenerLayer
     const token = randomHex(32)
     const expectedToken = textEncoder.encode(token)
     let closing = false
 
-    const uiAuthLayer = HttpRouter.middleware(
+    const authLayer = HttpRouter.middleware(
       (effect) =>
         Effect.gen(function* () {
           if (closing) return HttpServerResponse.jsonUnsafe({ error: "server shutting down" }, { status: 503 })
@@ -198,14 +191,14 @@ const uiLayer = Layer.unwrap(
     const apiRoutes = HttpApiBuilder.layer(VibestApi).pipe(
       Layer.provide(handlersCore),
       Layer.provide(CallerGuardsLive),
-      Layer.provide(UiCallerMiddlewareLive),
-      Layer.provide(UiProtocolMiddlewareLive),
+      Layer.provide(CallerMiddlewareLive),
+      Layer.provide(ProtocolMiddlewareLive),
       Layer.provide(AdmissionLive),
       Layer.provide(RemoteCallsLive),
       Layer.provide(schemaErrorLayer),
-      Layer.merge(uiAuthLayer),
+      Layer.merge(authLayer),
       Layer.merge(defectResponseLayer),
-      Layer.merge(Forward.uiLayer),
+      Layer.merge(Forward.tcpLayer),
     )
 
     const endpoint = Layer.effect(
@@ -214,7 +207,7 @@ const uiLayer = Layer.unwrap(
         const server = yield* HttpServer.HttpServer
 
         if (!NetAddress.isInetAddress(server.address) || server.address.address.toString() !== "127.0.0.1") {
-          return yield* Effect.die(new Error("local UI HTTP server must bind 127.0.0.1"))
+          return yield* Effect.die(new Error("the TCP listener must bind 127.0.0.1"))
         }
 
         yield* Effect.addFinalizer(() =>
@@ -234,7 +227,7 @@ const uiLayer = Layer.unwrap(
       }),
     )
 
-    const serveUi = Layer.effectDiscard(
+    const serve = Layer.effectDiscard(
       Effect.gen(function* () {
         const memoMap = yield* Layer.makeMemoMap
         const app = yield* HttpRouter.toHttpEffect(apiRoutes).pipe(Effect.provideService(Layer.CurrentMemoMap, memoMap))
@@ -243,19 +236,19 @@ const uiLayer = Layer.unwrap(
     )
 
     return endpoint.pipe(
-      Layer.provideMerge(serveUi),
+      Layer.provideMerge(serve),
       Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-      Layer.provide(uiServer),
+      Layer.provide(listen),
     )
   }),
 )
 
-export const layer = uiLayer.pipe(
+export const layer = listener.pipe(
   Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),
 )
 
 export const node = LayerNode.make({
   service: Service,
-  layer: uiLayer,
-  deps: [...handlerDeps, pluginLoaderNode, uiServerLayer],
+  layer: listener,
+  deps: [...handlerDeps, pluginLoaderNode, listenerLayer],
 })
