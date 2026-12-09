@@ -90,7 +90,6 @@ func isASCIIAlnum(b byte) bool {
 }
 
 type VibestHeaders struct {
-	Caller         string
 	SessionID      string
 	Process        string
 	ProjectID      string
@@ -106,7 +105,6 @@ type VibestHeaders struct {
 func (v VibestHeaders) ToHeaders() Headers {
 	headers := Headers{{HeaderProtocol, Protocol}}
 	for _, pair := range [][2]string{
-		{HeaderCaller, v.Caller},
 		{HeaderSessionId, SessionValue(v.SessionID, v.Process)},
 		{HeaderProjectId, v.ProjectID},
 		{HeaderHarness, ItemValue(v.Harness, v.HarnessSession)},

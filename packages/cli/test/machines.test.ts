@@ -10,7 +10,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders } from "@vibest/protocol/protocol"
-import { CALLER_HEADER, MACHINE_HEADER } from "@vibest/schema/headers"
+import { MACHINE_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
@@ -831,19 +831,15 @@ describe("another machine's vibestd runs agents here", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a forwarded call declares its caller: a call without that is refused", () =>
+  it.effect("a forwarded call with no session id is the user's; a session id that does not parse is refused", () =>
     Effect.gen(function* () {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(call)
       const get = b.raw["server.session"]["session.get"]({ params: { sessionId: session } })
-      const declared = peerHeaders(a, { projectId: "aproj" })
-      const undeclared = Object.fromEntries(Object.entries(declared).filter(([name]) => name !== CALLER_HEADER))
-      const sessionless = { ...declared, [CALLER_HEADER]: "session" }
-
-      for (const headers of [undeclared, sessionless])
-        assert.strictEqual((yield* Effect.flip(withHeaders(get, headers)))._tag, "InvalidCaller")
+      const garbled = { ...peerHeaders(a, { projectId: "aproj" }), [SESSION_HEADER]: "ses_;;" }
+      assert.strictEqual((yield* Effect.flip(withHeaders(get, garbled)))._tag, "InvalidCaller")
 
       for (const headers of [peerHeaders(a, { projectId: "aproj" }), peerHeaders(a)])
         assert.strictEqual((yield* withHeaders(get, headers)).sessionId, session, "the user may reach it")

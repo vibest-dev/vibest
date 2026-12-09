@@ -9,7 +9,7 @@ import (
 )
 
 func TestVibestHeadersSendTheDirectoryAsItIs(t *testing.T) {
-	headers := VibestHeaders{Caller: "session", SessionID: "ses_1", Directory: "/tmp/my repo/100%/中文/a-_.!~*'()"}.ToHeaders()
+	headers := VibestHeaders{SessionID: "ses_1", Directory: "/tmp/my repo/100%/中文/a-_.!~*'()"}.ToHeaders()
 	if value, _ := headers.Get(HeaderProtocol); value != Protocol {
 		t.Fatal(value)
 	}

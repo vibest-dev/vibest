@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Schema } from "effect"
 
-import { CALLER_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
 
 const unixHttp = (
   socketPath: string,
@@ -93,7 +93,7 @@ const vibestdProtocol = async (socketPath: string) => {
 
 const cliHeadersAt = async (socketPath: string, repo: string) => {
   const protocol = await vibestdProtocol(socketPath)
-  const base = { [PROTOCOL_HEADER]: protocol, [CALLER_HEADER]: "user" }
+  const base = { [PROTOCOL_HEADER]: protocol }
   const located = await unixHttp(socketPath, "GET", `/api/project/location?directory=${encodeURIComponent(repo)}`, base)
 
   const parsed = JSON.parse(located.body) as { projectId: string }

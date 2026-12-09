@@ -3,7 +3,6 @@ import path from "node:path"
 import url from "node:url"
 
 import {
-  CALLER_HEADER,
   HARNESS_HEADER,
   PROJECT_HEADER,
   PROTOCOL_HEADER,
@@ -455,7 +454,6 @@ export default Plugin.define({
           "-H",
           `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          `${CALLER_HEADER}: session`,
           "-H",
           `${SESSION_HEADER}: ${entry.sessionId}`,
           "-H",

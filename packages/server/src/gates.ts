@@ -3,7 +3,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { SessionNotFound } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
+import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
@@ -22,7 +22,6 @@ import {
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
 import {
   APP_HEADER,
-  CALLER_HEADER,
   GENERATION_HEADER,
   HARNESS_HEADER,
   integrationVersion,
@@ -30,7 +29,6 @@ import {
   PROJECT_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
-  tokenOf,
   USER_AGENT_HEADER,
   VIA_HEADER,
   viaOrigin,
@@ -90,7 +88,6 @@ const PARSES: ReadonlyArray<readonly [string, (read: Read) => boolean]> = [
   [SESSION_HEADER, (read) => sessionOf(read) !== undefined],
   [HARNESS_HEADER, (read) => harnessOf(read) !== undefined],
   [APP_HEADER, (read) => harnessOf(read, APP_HEADER) !== undefined],
-  [CALLER_HEADER, (read) => tokenOf(read(CALLER_HEADER) ?? "") !== undefined],
 ]
 
 const malformed = (read: Read) => PARSES.find(([name, parses]) => read(name) !== undefined && !parses(read))?.[0]
@@ -228,19 +225,7 @@ export const resolveCaller = (
     const unparsed = malformed(read)
 
     if (unparsed !== undefined) return yield* bad(`${method}: the ${unparsed} header does not parse`)
-    const kind = read(CALLER_HEADER)
     const session = sessionOf(read)
-
-    if (kind === undefined)
-      return yield* bad(`${method} needs a ${CALLER_HEADER} header (user or session); it does not default to user`)
-
-    if (kind !== "user" && kind !== "session" && !(kind === "cli" && STABLE_CALLS.has(method)))
-      return yield* bad(`${method} has caller ${kind}; expected user or session`)
-
-    if (kind === "session" && session === undefined)
-      return yield* bad(`${method} claims session without a ${SESSION_HEADER}`)
-
-    if (kind !== "session" && session !== undefined) return yield* bad(`${method} claims ${kind} and a session id`)
     const via = read(VIA_HEADER)
 
     if (via !== undefined) {

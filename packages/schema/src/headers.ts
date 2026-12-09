@@ -1,6 +1,5 @@
 export const PROTOCOL_HEADER = "vibest-protocol"
 export const GENERATION_HEADER = "vibest-generation"
-export const CALLER_HEADER = "vibest-caller"
 export const SESSION_HEADER = "vibest-session-id"
 export const PROJECT_HEADER = "vibest-project-id"
 export const HARNESS_HEADER = "vibest-harness"
@@ -10,10 +9,6 @@ export const MACHINE_HEADER = "vibest-machine"
 export const AUTHORIZATION_HEADER = "authorization"
 export const USER_AGENT_HEADER = "user-agent"
 export const VIA_HEADER = "via"
-
-export type CallerKind = "user" | "session"
-
-export const CALLER_KINDS: ReadonlyArray<CallerKind> = ["user", "session"]
 
 export type Grammar = "integer" | "token" | "item" | "path" | "machine" | "bearer" | "products" | "via"
 
@@ -27,7 +22,6 @@ export type Header = {
 export const HEADERS: ReadonlyArray<Header> = [
   { name: PROTOCOL_HEADER, grammar: "integer", forwarded: false, tcp: true },
   { name: GENERATION_HEADER, grammar: "integer", forwarded: false, tcp: false },
-  { name: CALLER_HEADER, grammar: "token", forwarded: true, tcp: false },
   { name: SESSION_HEADER, grammar: "item", forwarded: true, tcp: false },
   { name: PROJECT_HEADER, grammar: "token", forwarded: true, tcp: true },
   { name: HARNESS_HEADER, grammar: "item", forwarded: true, tcp: false },
@@ -40,6 +34,7 @@ export const HEADERS: ReadonlyArray<Header> = [
 ]
 
 export const RETIRED_HEADERS: ReadonlyArray<string> = [
+  "vibest-caller",
   "vibest-token",
   "vibest-cwd",
   "vibest-runtime",

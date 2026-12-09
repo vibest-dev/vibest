@@ -383,7 +383,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			t.Fatalf("ping carries %s", name)
 		}
 	}
-	if recorded[1].Headers["vibest-caller"] != "user" || recorded[1].Headers["vibest-project-id"] != "prj_1" {
+	if recorded[1].Headers["vibest-project-id"] != "prj_1" {
 		t.Fatalf("%+v", recorded[1].Headers)
 	}
 

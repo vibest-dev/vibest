@@ -4,7 +4,6 @@ const Protocol = "37"
 
 const HeaderProtocol = "vibest-protocol"
 const HeaderGeneration = "vibest-generation"
-const HeaderCaller = "vibest-caller"
 const HeaderSessionId = "vibest-session-id"
 const HeaderProjectId = "vibest-project-id"
 const HeaderHarness = "vibest-harness"

@@ -15,7 +15,6 @@ import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
-import { CALLER_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
@@ -164,15 +163,14 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           const stop = (instance: string, headers: Record<string, string>) =>
             withHeaders(raw["server.server"]["server.stop"]({ payload: { instance } }), headers)
 
-          assert.strictEqual(yield* tag(stop(old.instance!, {})), "InvalidCaller")
-          assert.strictEqual(yield* tag(stop(old.instance!, protocolHeaders())), "InvalidCaller")
+          assert.strictEqual(yield* tag(stop("another", {})), "WrongInstance", "a call naming no session is the user's")
           assert.strictEqual(
             yield* tag(stop(old.instance!, sessionHeaders({ sessionId: "ses_05c0000005c0405c805c05c000" }))),
             "NoSuchSession",
           )
           assert.strictEqual(yield* tag(stop("another", cliHeaders())), "WrongInstance")
           assert.strictEqual(
-            yield* tag(stop("another", { ...protocolHeaders(), [CALLER_HEADER]: "cli" })),
+            yield* tag(stop("another", { ...protocolHeaders(), "vibest-caller": "cli" })),
             "WrongInstance",
             "an older vibest stops this one with the caller of protocol 29",
           )

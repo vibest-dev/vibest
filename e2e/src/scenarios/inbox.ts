@@ -4,7 +4,6 @@ import path from "node:path"
 import type { Schema } from "effect"
 
 import {
-  CALLER_HEADER,
   HARNESS_HEADER,
   PROJECT_HEADER,
   PROTOCOL_HEADER,
@@ -246,7 +245,6 @@ export const curl = async (
 ) => {
   const headers = {
     [PROTOCOL_HEADER]: who.protocol ?? String(PROTOCOL),
-    [CALLER_HEADER]: "session",
     [SESSION_HEADER]: who.entryId,
     [PROJECT_HEADER]: String(who.projectId),
     [HARNESS_HEADER]: harness,

@@ -1,7 +1,7 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { MISMATCH_ACTION, protocolMismatch, sessionHeaders } from "@vibest/protocol/protocol"
 import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
-import { CALLER_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
@@ -113,7 +113,6 @@ export const protocolHeaders = () => ({ [PROTOCOL_HEADER]: String(PROTOCOL) })
 
 export const cliHeaders = (projectId?: string) => ({
   ...protocolHeaders(),
-  [CALLER_HEADER]: "user",
   ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
 })
 

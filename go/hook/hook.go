@@ -51,7 +51,6 @@ func envFromProcess() hookEnv {
 
 func buildHeaders(env hookEnv, headerLines []string) sock.Headers {
 	headers := append(sock.Headers{{Name: "content-type", Value: "text/plain"}}, sock.VibestHeaders{
-		Caller:    "session",
 		SessionID: env.sessionID,
 		Process:   env.process,
 		ProjectID: env.projectID,

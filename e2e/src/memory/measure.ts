@@ -3,7 +3,7 @@ import http from "node:http"
 import path from "node:path"
 
 import { buildBinaries } from "../../../packages/cli/script/build.ts"
-import { CALLER_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { entryModel, piDir } from "../fake-model.ts"
 import { isolatedCore } from "../scenarios/hc.ts"
 import { project } from "../scenarios/inbox.ts"
@@ -138,7 +138,7 @@ export const watcher = async (w: World, repo: string) => {
       socketPath: path.join(w.vibestHome, "vibest.sock"),
       method: "GET",
       path: "/api/watch",
-      headers: { [CALLER_HEADER]: "user", [PROJECT_HEADER]: projectId, [PROTOCOL_HEADER]: String(ping.protocol) },
+      headers: { [PROJECT_HEADER]: projectId, [PROTOCOL_HEADER]: String(ping.protocol) },
     },
     (res) => res.on("data", () => events++),
   )

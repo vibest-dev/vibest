@@ -38,10 +38,9 @@ func (c CallerContext) isSession() bool {
 
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
-		return sock.VibestHeaders{Caller: "user", ProjectID: c.ProjectID, Machine: c.Machine, UserAgent: userAgent()}.ToHeaders()
+		return sock.VibestHeaders{ProjectID: c.ProjectID, Machine: c.Machine, UserAgent: userAgent()}.ToHeaders()
 	}
 	return sock.VibestHeaders{
-		Caller:    "session",
 		SessionID: c.SessionID,
 		Process:   c.Process,
 		ProjectID: c.ProjectID,

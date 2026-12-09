@@ -1,6 +1,5 @@
 import { encodeHeaderValue } from "@vibest/schema/header"
 import {
-  CALLER_HEADER,
   DIRECTORY_HEADER,
   GENERATION_HEADER,
   HARNESS_HEADER,
@@ -56,7 +55,6 @@ export type PeerCaller = {
 export const peerHeaders = (machineId: string, caller: PeerCaller = {}) => ({
   [GENERATION_HEADER]: String(GENERATION),
   [VIA_HEADER]: viaOf(machineId),
-  [CALLER_HEADER]: caller.sessionId === undefined ? "user" : "session",
   ...(caller.sessionId !== undefined && { [SESSION_HEADER]: caller.sessionId }),
   ...(caller.projectId !== undefined && { [PROJECT_HEADER]: caller.projectId }),
 })
@@ -90,7 +88,6 @@ const presentHeaders = (headers: ReadonlyArray<readonly [string, string | undefi
 
 export const sessionHeaders = (who: SessionIdentity) => ({
   [PROTOCOL_HEADER]: String(PROTOCOL),
-  [CALLER_HEADER]: "session",
   [SESSION_HEADER]: sessionHeaderValue(who.sessionId, who.process),
   ...presentHeaders([
     [PROJECT_HEADER, who.projectId],

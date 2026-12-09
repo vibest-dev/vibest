@@ -5,7 +5,7 @@ import path from "node:path"
 import { Predicate } from "effect"
 
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
-import { CALLER_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
+import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
@@ -174,7 +174,6 @@ const checks: ReadonlyArray<Check> = [
             headers: {
               "content-type": "application/json",
               [PROTOCOL_HEADER]: String(PROTOCOL),
-              [CALLER_HEADER]: "user",
             },
             body: JSON.stringify({ instance: info.instance }),
           })

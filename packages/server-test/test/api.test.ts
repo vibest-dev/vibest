@@ -18,7 +18,7 @@ import { TestClock } from "effect/testing"
 
 describe("vibest.sock", () => {
   test(
-    "a direct request succeeds without Hello; missing or bad caller is refused and does not become cli",
+    "a direct request succeeds without Hello; a call naming no session is the user's, a garbled session id is refused",
     Effect.gen(function* () {
       const raw = yield* client
       const repo = yield* makeRepository
@@ -35,11 +35,7 @@ describe("vibest.sock", () => {
         `vibestd is older (${VERSION}); run ${MISMATCH_ACTION}`,
       )
 
-      for (const headers of [
-        protocolHeaders(),
-        { ...cliHeaders(), "vibest-session-id": "abc" },
-        { ...protocolHeaders(), "vibest-caller": "session" },
-      ])
+      for (const headers of [{ ...cliHeaders(), "vibest-session-id": "ses_;;" }])
         assert.strictEqual(
           failureTag(
             yield* Effect.exit(withHeaders(raw["server.session"]["session.list"]({ headers: {}, query: {} }), headers)),

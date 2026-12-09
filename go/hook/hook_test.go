@@ -103,7 +103,6 @@ func TestBuildsIdentityHeadersAndAppliesOverrides(t *testing.T) {
 	want := map[string]string{
 		"content-type":      "application/json",
 		"vibest-protocol":   sock.Protocol,
-		"vibest-caller":     "session",
 		"vibest-session-id": "ses_123;process=789",
 		"vibest-project-id": "prj_456",
 		"vibest-harness":    "grok",
@@ -184,7 +183,6 @@ func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 	}
 	want := map[string]string{
 		"vibest-protocol":   sock.Protocol,
-		"vibest-caller":     "session",
 		"vibest-session-id": "ses_alpha;process=3",
 		"vibest-project-id": "prj_beta",
 		"vibest-harness":    "grok",

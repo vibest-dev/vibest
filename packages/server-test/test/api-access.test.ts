@@ -258,7 +258,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(bare))
         assert.strictEqual(
           failureTag(yield* Effect.exit(call)),
-          method === "server.stop" ? "InvalidCaller" : "ProtocolRejected",
+          method === "server.stop" ? "WrongInstance" : "ProtocolRejected",
           method,
         )
       const w = yield* asSession(yield* client, id)

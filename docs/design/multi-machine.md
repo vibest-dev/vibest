@@ -44,9 +44,9 @@ the ordinary RPC protocol (`packages/client/src/pipe.ts`: a socket over the chil
 15 s and given up after 45 s without a byte, herdr-core's silence rule; no reconnect of its own).
 
 Every request on the pipe carries `vibest-generation` and `via: 1.1 <A's identity id>` (RFC 9110 `Via`; the first
-hop is the origin machine), with `vibest-caller`, `vibest-session-id` and `vibest-project-id` of the caller it acts for:
-the user (`vibest-caller: user`, also for A's own line calls) or a session on A (`vibest-caller: session` and its id),
-and A's project when it acts for one. A forwarded call keeps the caller's `vibest-harness`, `vibest-app`,
+hop is the origin machine), with `vibest-session-id` and `vibest-project-id` of the caller it acts for:
+the user (no session id, also for A's own line calls) or a session on A (its id), and A's project when it acts for
+one. A forwarded call keeps the caller's `vibest-harness`, `vibest-app`,
 `vibest-directory` and `user-agent` as they came. B refuses every remote request except `Ping` and `Remote.Hello`
 until that id has a `remote` row. Every endpoint is forwarded, with no allow or deny list: the line runs over ssh, so a
 linked machine is already trusted, and what matters is who calls. Two kinds are not, each a property of the endpoint
@@ -302,7 +302,7 @@ machine it was started on.
 Addressing follows herdr-core. A session on another machine is `<machine>/<id>`; any request naming one, in its path
 or query, or carrying the `vibest-machine` header (`--machine` on `harness ls`, `project clone` and the other commands
 that take it), is forwarded whole by one middleware (`server/src/machine/forward.ts`) over that machine's line, with
-the caller's `vibest-caller`, `vibest-session-id` and `vibest-project-id` kept and `via` naming this machine, and
+the caller's `vibest-session-id` and `vibest-project-id` kept and `via` naming this machine, and
 B's answer is returned with B's ids turned into addresses. A call to a machine that is not connected fails (after
 waiting up to 30 s for one being dialed); nothing is kept on A to send later. An id prefix without a machine names only
 this machine's sessions. `vibest session link` and `run --with` resolve a prefix among A's sessions and the live

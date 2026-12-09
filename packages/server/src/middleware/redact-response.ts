@@ -1,5 +1,5 @@
 import { Secret } from "@vibest/core/secret/secret"
-import { CALLER_HEADER, VIA_HEADER } from "@vibest/schema/headers"
+import { SESSION_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { Cause, Effect, Predicate, Stream } from "effect"
 import { HttpBody, HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 
@@ -50,7 +50,7 @@ export const redactResponseLayer = HttpRouter.middleware(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
 
-        if (request.headers[CALLER_HEADER] !== "session" && request.headers[VIA_HEADER] === undefined)
+        if (request.headers[SESSION_HEADER] === undefined && request.headers[VIA_HEADER] === undefined)
           return yield* effect
 
         return yield* effect.pipe(

@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Predicate } from "effect"
 
-import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, SESSION_HEADER } from "../../../packages/schema/src/headers.ts"
+import { MACHINE_HEADER, PROJECT_HEADER, SESSION_HEADER } from "../../../packages/schema/src/headers.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { vibestdAs, vibestdFirstEventAs } from "../world-http.ts"
@@ -344,7 +344,7 @@ const checks: ReadonlyArray<Check> = [
           local(id),
         )!.projectId
 
-        const user = { [CALLER_HEADER]: "user", [PROJECT_HEADER]: project, [MACHINE_HEADER]: "mb" }
+        const user = { [PROJECT_HEADER]: project, [MACHINE_HEADER]: "mb" }
         const shown = (reply: { status: number; body: unknown }) => `${reply.status} ${JSON.stringify(reply.body)}`
         const issues = await vibestdAs(w, user, "GET", "/api/issue")
         expect(issues.status === 200 && shown(issues).includes("fix the login on mb"), `issue.list: ${shown(issues)}`)
@@ -361,7 +361,6 @@ const checks: ReadonlyArray<Check> = [
         const aProject = row<{ p: string }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entry)!.p
 
         const asSession = {
-          [CALLER_HEADER]: "session",
           [SESSION_HEADER]: entry,
           [PROJECT_HEADER]: aProject,
           [MACHINE_HEADER]: "mb",

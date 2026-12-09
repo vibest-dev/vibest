@@ -2,7 +2,6 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import {
-  CALLER_HEADER,
   HARNESS_HEADER,
   PROJECT_HEADER,
   PROTOCOL_HEADER,
@@ -273,7 +272,6 @@ const checks: ReadonlyArray<Check> = [
           method: "POST",
           headers: {
             [PROTOCOL_HEADER]: "2",
-            [CALLER_HEADER]: "session",
             [SESSION_HEADER]: before.id,
             "content-type": "application/json",
           },

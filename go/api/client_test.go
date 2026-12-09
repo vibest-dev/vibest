@@ -208,7 +208,6 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	}
 	want := map[string]string{
 		sock.HeaderProtocol:  sock.Protocol,
-		sock.HeaderCaller:    "session",
 		sock.HeaderSessionId: "ses_123",
 		sock.HeaderProjectId: "prj_456",
 		sock.HeaderDirectory: "/tmp/my repo/中文",

@@ -157,7 +157,7 @@ func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
 			t.Errorf("%s: %+v %s %s", args, out, req.Method, req.Route)
 		}
-		if req.Headers["vibest-protocol"] != pingProtocolText() || req.Headers["vibest-caller"] != "user" || req.Headers["vibest-project-id"] != mockProject {
+		if req.Headers["vibest-protocol"] != pingProtocolText() || req.Headers["vibest-project-id"] != mockProject {
 			t.Errorf("%s: headers %v", args, req.Headers)
 		}
 		if _, ok := req.Headers["vibest-session-id"]; ok {
@@ -185,7 +185,7 @@ func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)
 	}
-	for name, want := range map[string]string{"vibest-caller": "session", "vibest-session-id": "ses_caller;process=7", "vibest-project-id": "prj_caller", "vibest-harness": "claude"} {
+	for name, want := range map[string]string{"vibest-session-id": "ses_caller;process=7", "vibest-project-id": "prj_caller", "vibest-harness": "claude"} {
 		if req.Headers[name] != want {
 			t.Errorf("%s: %q", name, req.Headers[name])
 		}
@@ -473,7 +473,7 @@ func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 	if reqs[0].Method != "GET" || reqs[0].Route != "/api/server/ping" || reqs[1].Method != "POST" || reqs[1].Route != "/api/session/ses_1/send" {
 		t.Errorf("%+v", reqs)
 	}
-	if reqs[1].Headers["content-type"] != "application/json" || reqs[1].Headers["vibest-caller"] != "session" || reqs[1].Headers["vibest-session-id"] != "ses_caller" {
+	if reqs[1].Headers["content-type"] != "application/json" || reqs[1].Headers["vibest-session-id"] != "ses_caller" {
 		t.Errorf("%v", reqs[1].Headers)
 	}
 	body := decoded(t, reqs[1].Body).(map[string]any)

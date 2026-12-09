@@ -8,7 +8,6 @@ import (
 
 type CallerHeaders struct {
 	Protocol        uint32
-	Caller          *string
 	SessionID       *string
 	Process         *string
 	ProjectID       *string
@@ -19,6 +18,7 @@ type CallerHeaders struct {
 	Directory       *string
 	Machine         *string
 	UserAgent       *string
+	OlderCaller     *string
 	OlderRepository *string
 }
 
@@ -28,14 +28,12 @@ func ProtocolOnly() CallerHeaders {
 
 func UserHeaders(projectID *string) CallerHeaders {
 	headers := ProtocolOnly()
-	headers.Caller = new("user")
 	headers.ProjectID = projectID
 	return headers
 }
 
 func SessionHeaders(sessionID string, projectID *string) CallerHeaders {
 	headers := ProtocolOnly()
-	headers.Caller = new("session")
 	headers.SessionID = &sessionID
 	headers.ProjectID = projectID
 	return headers
@@ -43,7 +41,7 @@ func SessionHeaders(sessionID string, projectID *string) CallerHeaders {
 
 func StopHeaders(repository string) CallerHeaders {
 	headers := ProtocolOnly()
-	headers.Caller = new("cli")
+	headers.OlderCaller = new("cli")
 	headers.OlderRepository = &repository
 	return headers
 }
@@ -72,7 +70,6 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		value *string
 	}{
 		{sock.HeaderProtocol, new(strconv.FormatUint(uint64(h.Protocol), 10))},
-		{sock.HeaderCaller, h.Caller},
 		{sock.HeaderSessionId, session},
 		{sock.HeaderProjectId, h.ProjectID},
 		{sock.HeaderHarness, item(h.Harness, h.HarnessSession)},
@@ -80,6 +77,7 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{sock.HeaderDirectory, h.Directory},
 		{sock.HeaderMachine, h.Machine},
 		{sock.HeaderUserAgent, h.UserAgent},
+		{"vibest-caller", h.OlderCaller},
 		{"vibest-repository", h.OlderRepository},
 	}
 	var headers sock.Headers
