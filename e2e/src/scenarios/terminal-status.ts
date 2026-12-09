@@ -328,7 +328,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the Pi subagent's result",
           async () =>
-            (await w.json<{ reply: { text: string } | null }>(["result", pi], { env })).reply?.text.includes(
+            (await w.json<{ reply: { text: string } | null }>(["get", pi], { env })).reply?.text.includes(
               "pi-status-completed",
             ) === true,
           60_000,
@@ -352,7 +352,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const replied = (want: string) => async () =>
-          (await w.json<{ reply: { text: string | null } | null }>(["result", claude], { env })).reply?.text?.includes(
+          (await w.json<{ reply: { text: string | null } | null }>(["get", claude], { env })).reply?.text?.includes(
             want,
           ) === true
 

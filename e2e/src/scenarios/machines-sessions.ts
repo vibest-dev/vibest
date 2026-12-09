@@ -6,7 +6,7 @@ import { ask } from "../fake-model.ts"
 import { alive, expect, row, until } from "../world.ts"
 import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
-type Listed = { sessionId: string; state?: string }
+type Listed = { sessionId: string; waiting: boolean }
 
 type OnIssue = { sessionId: string; machine?: string; issues: Array<string> }
 
@@ -123,7 +123,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-issue",
     title:
-      "vibest run --machine mb --issue 1 puts mb/<id> on A's I-1: A's issue get 1 and ls --issue 1 list it with machine mb, B starts it and its first message arrives once",
+      "vibest run --machine mb --issue 1 puts mb/<id> on A's I-1: A's issue get 1 and list --issue 1 list it with machine mb, B starts it and its first message arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -142,13 +142,13 @@ const checks: ReadonlyArray<Check> = [
         expect(printed.machine === "mb", `run --machine --issue printed ${JSON.stringify(printed)}`)
 
         const got = JSON.parse(await s.okA(["issue", "get", "1"])) as { sessions: Array<OnIssue> }
-        const listed = (JSON.parse(await s.okA(["ls", "--issue", "1"])) as { data: Array<OnIssue> }).data
+        const listed = (JSON.parse(await s.okA(["list", "--issue", "1"])) as { data: Array<OnIssue> }).data
 
         expect(
           [got.sessions, listed].every((rows) =>
             rows.some((r) => r.sessionId === printed.sessionId && r.machine === "mb" && r.issues.includes("I-1")),
           ),
-          `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
+          `issue get 1: ${JSON.stringify(got.sessions)}; list --issue 1: ${JSON.stringify(listed)}`,
         )
         await until("B has the session", () => s!.copiesOnB(printed.sessionId) === 1, 60_000)
         await until("the first notice", () => s!.notices(printed.sessionId, "issuerun") === 1, 120_000)
@@ -209,11 +209,12 @@ const checks: ReadonlyArray<Check> = [
         )
         const second = await s.run("mqueued")
 
-        const stateOnB = async () =>
-          (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.sessionId === local(second))
-            ?.state
+        const waitingOnB = async () =>
+          (JSON.parse(await s!.okB(["list"])) as { data: Array<Listed> }).data.find(
+            (r) => r.sessionId === local(second),
+          )?.waiting
 
-        await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
+        await until("the second waits for a slot on B", async () => (await waitingOnB()) === true, 30_000)
 
         const pidOfB = async () =>
           (
@@ -235,7 +236,7 @@ const checks: ReadonlyArray<Check> = [
           },
           60_000,
         )
-        expect((await stateOnB()) === "waiting for a slot", `the second after B's restart: ${await stateOnB()}`)
+        expect((await waitingOnB()) === true, `the second after B's restart waits: ${await waitingOnB()}`)
         expect(!s.subs.asked("mqueued"), "the second started before a slot was free")
         await s.okA(["archive", first])
         await until("the second's notice", () => s!.notices(second, "mqueued") === 1, 120_000)

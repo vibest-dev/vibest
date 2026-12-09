@@ -31,7 +31,7 @@ const serverLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log
 type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
-  const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { cwd })
+  const listed = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "list"], { cwd })).data
   const problem = whyNot(listed.find((h) => h.id === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
@@ -70,7 +70,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
     (
       await w.json<{
         data: Array<{ sessionId: string; status: string; execution: { outcome: string | null } | null }>
-      }>(["ls"], { cwd: repo })
+      }>(["list"], { cwd: repo })
     ).data.find((e) => e.sessionId === id)
 
   const entryIdle = async () => {
@@ -120,7 +120,7 @@ const untilShown = async (
     await until(what, ok, 300_000)
   } catch (error) {
     const screen = await w.run(w.repository, [compiled, "read", id])
-    const listing = await w.run(w.repository, [compiled, "ls"])
+    const listing = await w.run(w.repository, [compiled, "list"])
     await w.writeEvidence(path.join(evidence, "agy-screen.txt"), `${what}\n${listing.stdout}\n${screen.stdout}`)
     throw error
   }
@@ -141,12 +141,12 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       await w.ok(["server", "start"])
 
-      const list = await w.json<Array<HarnessInfo>>(["harness", "ls"], {
+      const { data: list } = await w.json<{ data: Array<HarnessInfo> }>(["harness", "list"], {
         timeoutMs: 120_000,
       })
 
       const found = list.find((h) => h.id === "agy")
-      expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
+      expect(usable(found) && found?.binary === binary, `harness list: ${JSON.stringify(list)}`)
 
       const models = await w.json<HarnessModels>(["harness", "models"], {
         timeoutMs: 120_000,
@@ -202,7 +202,9 @@ const checks: ReadonlyArray<Check> = [
         expect((await w.ok(["read", id])).includes("PONG-AGY-2"), "agy's screen after the send")
 
         const pane = (
-          await w.json<{ data: Array<{ sessionId: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+          await w.json<{ data: Array<{ sessionId: string; terminal?: { target: { pane?: string } } | null }> }>([
+            "list",
+          ])
         ).data.find((s) => s.sessionId === id)?.terminal?.target.pane
 
         await herdr(socket, "pane.close", { pane_id: pane ?? "" })

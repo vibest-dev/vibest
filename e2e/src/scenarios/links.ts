@@ -31,7 +31,7 @@ const inboxFrom = (w: World, sender: string) =>
 const S67: Check = {
   id: "S67",
   title:
-    "vibest run --with links sessions at run and names the linked target in the system prompt; vibest session link and unlink control directed messaging between siblings; unlinked and archived targets are refused",
+    "vibest run --with links sessions at run and names the linked target in the system prompt; vibest link and unlink control directed messaging between siblings; unlinked and archived targets are refused",
   run: async (w) => {
     needs("pi", "herdr")
     const entryModel = recordingModel(() => reply("ok"))
@@ -44,7 +44,7 @@ const S67: Check = {
       const dir = await piDir(w, `pi-link-${name}`, model.url)
 
       const out = await w.okViaEntry(
-        ["run", ...flags, "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${dir}`, "--", "wait"],
+        ["run", ...flags, "pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${dir}`, "--", "wait"],
         { cwd: repo, timeoutMs: 90_000 },
       )
 
@@ -100,11 +100,11 @@ const S67: Check = {
       expect(unlinked.includes("Forbidden") && unlinked.includes("not linked"), `unlinked c -> a: ${unlinked}`)
       expect(inboxFrom(w, c.id) === 0, "c's refused send was queued")
 
-      await w.okViaEntry(["session", "link", c.id, "--to", a.id], { cwd: repo })
+      await w.okViaEntry(["link", c.id, "--to", a.id], { cwd: repo })
       await tell(c, `${binary} send ${a.id} -- linked-now`)
       await until("a got c's message", () => seen(a.model).includes("linked-now"), 90_000)
 
-      await w.okViaEntry(["session", "unlink", c.id, "--to", a.id], { cwd: repo })
+      await w.okViaEntry(["unlink", c.id, "--to", a.id], { cwd: repo })
       const afterUnlink = await tell(c, `${binary} send ${a.id} -- unlinked-now`)
       expect(
         afterUnlink.includes("Forbidden") && afterUnlink.includes("not linked"),

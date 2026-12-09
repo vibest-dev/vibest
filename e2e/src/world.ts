@@ -292,11 +292,11 @@ export class World {
     if (!launch || (runtimeAt >= 0 && args[runtimeAt + 1] !== "herdr")) return args
 
     const sessioned =
-      args.includes("--session") || args.includes("--split")
+      args.includes("--runtime-session") || args.includes("--split")
         ? args
         : args[0] === "run"
-          ? ["run", "--session", this.herdrSession, ...args.slice(1)]
-          : ["--session", this.herdrSession, ...args]
+          ? ["run", "--runtime-session", this.herdrSession, ...args.slice(1)]
+          : ["--runtime-session", this.herdrSession, ...args]
 
     if (sessioned.includes("--runtime")) return sessioned
 
@@ -850,9 +850,9 @@ const waitForEntryInLs = async <A extends { agent: string }>(
 ) => {
   let entry: A | undefined
   await until(
-    "the entry session in vibest ls",
+    "the entry session in vibest list",
     async () => {
-      entry = (await w.json<{ data: Array<A> }>(["ls"], { cwd })).data.find((e) => e.agent === "coordinator")
+      entry = (await w.json<{ data: Array<A> }>(["list"], { cwd })).data.find((e) => e.agent === "coordinator")
 
       return entry !== undefined && found(entry)
     },
@@ -923,7 +923,7 @@ export const runId = async (w: World, args: ReadonlyArray<string>, options: Para
   (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { sessionId: string }).sessionId
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
-  (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply
+  (await w.json<{ reply?: { text?: string | null } | null }>(["get", sub], cwd === undefined ? {} : { cwd })).reply
     ?.text ?? ""
 
 export const transcript = async (w: World, cwd: string, claudeConfig = path.join(w.home, ".claude")) => {

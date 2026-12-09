@@ -143,7 +143,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S10-resume",
     title:
-      "a Pi entry session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --new` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
+      "a Pi entry session whose execution shows in `vibest list` and `vibest get` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --new` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -173,7 +173,7 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
 
-        const resultOf = await w.json<{ reply?: { text: string | null } | null }>(["result", one.id], {
+        const resultOf = await w.json<{ reply?: { text: string | null } | null }>(["get", one.id], {
           cwd: w.repository,
         })
 
@@ -184,13 +184,13 @@ const checks: ReadonlyArray<Check> = [
 
         const listing = await w.json<{
           data: Array<{ sessionId: string; execution: { outcome: string | null } | null }>
-        }>(["ls"], {
+        }>(["list"], {
           cwd: w.repository,
         })
 
         expect(
           listing.data.find((e) => e.sessionId === one.id)?.execution?.outcome === "succeeded",
-          `vibest ls: ${JSON.stringify(listing.data.map((e) => [e.sessionId, e.execution]))}`,
+          `vibest list: ${JSON.stringify(listing.data.map((e) => [e.sessionId, e.execution]))}`,
         )
         await exitEntry(w, socket, first.pane, one.id)
 
@@ -233,7 +233,7 @@ const checks: ReadonlyArray<Check> = [
         return r.stdout.trim()
       }
 
-      const info = (cwd: string) => w.json<{ directory: string }>(["project", "add"], { cwd }).then((i) => i.directory)
+      const info = (cwd: string) => w.json<{ directory: string }>(["project", "open"], { cwd }).then((i) => i.directory)
       const shop = w.repository
       await fs.writeFile(path.join(shop, ".gitignore"), "vendor/\n")
       await git(shop, "add", ".gitignore")
@@ -298,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
               "shop's worktree holds vendor/sdk",
             )
           const other = task === "shop" ? admin : shop
-          const listed = await w.json<{ data: Array<{ sessionId: string }> }>(["ls", "--all"], { cwd: other })
+          const listed = await w.json<{ data: Array<{ sessionId: string }> }>(["list", "--stopped"], { cwd: other })
           expect(!listed.data.some((e) => e.sessionId === id), `${task}'s run is listed in the other repository`)
         }
       } finally {

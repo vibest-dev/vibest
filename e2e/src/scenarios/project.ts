@@ -82,7 +82,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.freshServer()
-        await w.ok(["project", "add"], { cwd: repo })
+        await w.ok(["project", "open"], { cwd: repo })
         const info = await w.api<Info>("/api/project/current", repo)
         await fs.mkdir(info.memory, { recursive: true })
         await fs.writeFile(
@@ -106,7 +106,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(info.memory, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
         const run = async (args: ReadonlyArray<string>) =>
-          await runId(w, [...args, "--session", session, "--", "Work in the project folder."], {
+          await runId(w, [...args, "--runtime-session", session, "--", "Work in the project folder."], {
             cwd: repo,
             timeoutMs: 60_000,
           })
@@ -131,7 +131,9 @@ const checks: ReadonlyArray<Check> = [
           )
 
         const entryId = (
-          await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["ls"], { cwd: repo }).then((l) => l.data)
+          await w
+            .json<{ data: Array<{ sessionId: string; agent: string }> }>(["list"], { cwd: repo })
+            .then((l) => l.data)
         ).find((e) => e.agent === "coordinator")?.sessionId
 
         const own = path.join(
@@ -202,7 +204,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"], { cwd: old })
+      await w.ok(["project", "open"], { cwd: old })
       const info = await w.api<Info>("/api/project/current", old)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "a.md"), "kept across the move\n")
@@ -218,7 +220,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
-        const id = await runId(w, ["pi", "--session", session, "--env", pi, "--", ask("p7")], {
+        const id = await runId(w, ["pi", "--runtime-session", session, "--env", pi, "--", ask("p7")], {
           cwd: old,
           timeoutMs: 90_000,
         })
@@ -255,7 +257,7 @@ const checks: ReadonlyArray<Check> = [
       )
       const now = await w.api<Info>("/api/project/current", moved)
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
-      const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).data
+      const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["list", "--stopped"], { cwd: moved })).data
       expect(
         listed.some((s) => s.worktree === moved),
         `no session at the new place: ${JSON.stringify(listed)}`,
@@ -269,7 +271,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S37",
     title:
-      "vibest ls outside any repository lists every project's sessions (the global view), and from a git repository that is no project answers ProjectNotFound, without the CLI running git",
+      "vibest list outside any repository lists every project's sessions (the global view), and from a git repository that is no project answers ProjectNotFound, without the CLI running git",
     run: async (w) => {
       needs("pi", "herdr", "git")
       await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: w.config.pi } })
@@ -284,28 +286,29 @@ const checks: ReadonlyArray<Check> = [
       )
       const env = { PATH: `${shim}:${w.env().PATH}` }
 
-      const listed = (JSON.parse(await w.ok(["ls"], { cwd: outside, env })) as { data: Array<{ agent: string }> }).data
+      const listed = (JSON.parse(await w.ok(["list"], { cwd: outside, env })) as { data: Array<{ agent: string }> })
+        .data
 
       expect(
         listed.some((row) => row.agent === "coordinator"),
-        `ls outside a project: ${JSON.stringify(listed)}`,
+        `list outside a project: ${JSON.stringify(listed)}`,
       )
-      expect((await fs.readFile(log, "utf8").catch(() => "")) === "", "ls ran git")
+      expect((await fs.readFile(log, "utf8").catch(() => "")) === "", "list ran git")
       const repo = path.join(w.root, "no-project")
       await fs.mkdir(repo)
       const init = await w.run(repo, ["git", "init", "-q", "-b", "main"])
       expect(init.code === 0, init.stderr)
-      const none = await w.vibest(["ls"], { cwd: repo, env })
+      const none = await w.vibest(["list"], { cwd: repo, env })
       expect(
         none.code !== 0 && none.stderr.includes("ProjectNotFound"),
-        `ls in a repository that is no project: ${none.stderr}${none.stdout}`,
+        `list in a repository that is no project: ${none.stderr}${none.stdout}`,
       )
     },
   },
   {
     id: "P14",
     title:
-      "only opening registers a Project: issue, attention, ls --issue, session link and unlink, automation create and project.locate from a git repository that is no Project answer ProjectNotFound and record nothing; after vibest project add the same issue ls works",
+      "only opening registers a Project: issue, attention, list --issue, link and unlink, automation create and project.locate from a git repository that is no Project answer ProjectNotFound and record nothing; after vibest project open the same issue list works",
     run: async (w) => {
       needs("git")
       await w.ok(["server", "start"])
@@ -317,15 +320,15 @@ const checks: ReadonlyArray<Check> = [
       const calls: ReadonlyArray<ReadonlyArray<string>> = [
         ["issue", "create", "x"],
         ["issue", "update", "1", "--status", "done"],
-        ["issue", "ls"],
+        ["issue", "list"],
         ["issue", "get", "1"],
         ["attention", "open", "x"],
         ["attention", "reply", "att_x", "--", "hi"],
         ["attention", "resolve", "att_x"],
-        ["attention", "ls"],
-        ["ls", "--issue", "1"],
-        ["session", "link", "ses_a", "ses_b"],
-        ["session", "unlink", "ses_a", "ses_b"],
+        ["attention", "list"],
+        ["list", "--issue", "1"],
+        ["link", "ses_a", "ses_b"],
+        ["unlink", "ses_a", "ses_b"],
         ["automation", "create", "p14", "--every", "1 hour", "--code", "return null"],
       ]
 
@@ -349,11 +352,11 @@ const checks: ReadonlyArray<Check> = [
       expect(located.error?._tag === "ProjectNotFound", `project.locate: ${JSON.stringify(located)}`)
 
       expect(projects() === before, `a project was recorded: ${projects()} projects, were ${before}`)
-      await w.ok(["project", "add"], cwd)
-      expect(projects() === before + 1, `vibest project add recorded ${projects() - before} projects`)
+      await w.ok(["project", "open"], cwd)
+      expect(projects() === before + 1, `vibest project open recorded ${projects() - before} projects`)
       expect(
-        (await w.json<{ data: Array<unknown> }>(["issue", "ls"], cwd)).data.length === 0,
-        "issue ls after project add",
+        (await w.json<{ data: Array<unknown> }>(["issue", "list"], cwd)).data.length === 0,
+        "issue list after project open",
       )
     },
   },
@@ -413,7 +416,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P15",
     title:
-      "every call names its project by id: issue ls in each of two projects lists only that project's issues, issue ls outside any repository lists both (the global view), a page at a time with --limit and --cursor, and issue create outside any repository is refused",
+      "every call names its project by id: issue list in each of two projects lists only that project's issues, issue list outside any repository lists both (the global view), a page at a time with --limit and --cursor, and issue create outside any repository is refused",
     run: async (w) => {
       needs("git")
       await w.ok(["server", "start"])
@@ -422,19 +425,19 @@ const checks: ReadonlyArray<Check> = [
 
       for (const name of ["p15-a", "p15-b"]) {
         const repo = await newRepository(w, name)
-        await w.ok(["project", "add"], { cwd: repo })
+        await w.ok(["project", "open"], { cwd: repo })
         const issue = await w.json<{ id: string }>(["issue", "create", name], { cwd: repo })
-        const own = (await w.json<{ data: Array<{ id: string }> }>(["issue", "ls"], { cwd: repo })).data
-        expect(own.map((i) => i.id).join() === issue.id, `issue ls in ${name}: ${JSON.stringify(own)}`)
+        const own = (await w.json<{ data: Array<{ id: string }> }>(["issue", "list"], { cwd: repo })).data
+        expect(own.map((i) => i.id).join() === issue.id, `issue list in ${name}: ${JSON.stringify(own)}`)
         created.push(issue.id)
       }
 
       type Page = { data: Array<{ id: string }>; cursor: { next?: string } }
 
-      const first = await w.json<Page>(["issue", "ls", "--limit", "1"], { cwd: outside })
+      const first = await w.json<Page>(["issue", "list", "--limit", "1"], { cwd: outside })
       expect(first.data.length === 1 && first.cursor.next !== undefined, `the first page: ${JSON.stringify(first)}`)
 
-      const second = await w.json<Page>(["issue", "ls", "--limit", "1", "--cursor", first.cursor.next!], {
+      const second = await w.json<Page>(["issue", "list", "--limit", "1", "--cursor", first.cursor.next!], {
         cwd: outside,
       })
 
@@ -454,7 +457,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P12",
     title:
-      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
+      "vibest project archive hides a project from project list (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
     run: async (w) => {
       needs("pi", "herdr")
 
@@ -462,12 +465,12 @@ const checks: ReadonlyArray<Check> = [
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"], { cwd: repo })
+      await w.ok(["project", "open"], { cwd: repo })
       const info = await w.api<Info>("/api/project/current", repo)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "kept.md"), "kept across the archive\n")
-      const [project] = (await w.json<{ data: Listed }>(["project", "ls"])).data.filter((p) => p.directory === repo)
-      expect(project !== undefined, "project ls does not show the new project")
+      const [project] = (await w.json<{ data: Listed }>(["project", "list"])).data.filter((p) => p.directory === repo)
+      expect(project !== undefined, "project list does not show the new project")
 
       const archived = await w.json<{ id: string; archivedSessions: Array<string> }>(["project", "archive"], {
         cwd: repo,
@@ -475,11 +478,11 @@ const checks: ReadonlyArray<Check> = [
 
       expect(archived.id === project!.id, JSON.stringify(archived))
       expect(
-        !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.id === project!.id),
+        !(await w.json<{ data: Listed }>(["project", "list"])).data.some((p) => p.id === project!.id),
         "archived project listed",
       )
-      const all = (await w.json<{ data: Listed }>(["project", "ls", "--all"])).data.find((p) => p.id === project!.id)
-      expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
+      const all = (await w.json<{ data: Listed }>(["project", "list", "--all"])).data.find((p) => p.id === project!.id)
+      expect(all !== undefined && all.archivedAt !== null, `project list --all: ${JSON.stringify(all)}`)
       expect(
         (await fs.readFile(path.join(info.memory, "kept.md"), "utf8")) === "kept across the archive\n",
         "the project folder changed",
@@ -489,7 +492,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
-        const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find((p) => p.id === project!.id)
+        const back = (await w.json<{ data: Listed }>(["project", "list"])).data.find((p) => p.id === project!.id)
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
         const refused = await w.vibest(["project", "archive", project!.id], { cwd: repo })
@@ -505,7 +508,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(forced.archivedSessions.length === 1, JSON.stringify(forced))
         expect(
-          !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.id === project!.id),
+          !(await w.json<{ data: Listed }>(["project", "list"])).data.some((p) => p.id === project!.id),
           "forced archive listed",
         )
       } finally {
@@ -516,26 +519,26 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P13",
     title:
-      "P13 vibest works in a repository whose path has non-ASCII characters: project add records that path, and an issue created there is listed there",
+      "P13 vibest works in a repository whose path has non-ASCII characters: project open records that path, and an issue created there is listed there",
     run: async (w) => {
       const repo = await newRepository(w, path.join("p13", "项目 café 🙂"))
-      const added = await w.json<{ projectId: string; directory: string }>(["project", "add"], { cwd: repo })
+      const added = await w.json<{ projectId: string; directory: string }>(["project", "open"], { cwd: repo })
       expect(
         added.directory === repo,
-        `project add recorded ${JSON.stringify(added.directory)}, not ${JSON.stringify(repo)}`,
+        `project open recorded ${JSON.stringify(added.directory)}, not ${JSON.stringify(repo)}`,
       )
 
-      const listed = (await w.json<{ data: Array<{ id: string; directory: string }> }>(["project", "ls"])).data.find(
+      const listed = (await w.json<{ data: Array<{ id: string; directory: string }> }>(["project", "list"])).data.find(
         (p) => p.id === added.projectId,
       )
 
-      expect(listed?.directory === repo, `project ls: ${JSON.stringify(listed)}`)
+      expect(listed?.directory === repo, `project list: ${JSON.stringify(listed)}`)
 
       const created = await w.json<{ id: string }>(["issue", "create", "non-ASCII path"], { cwd: repo })
-      const issues = (await w.json<{ data: Array<{ id: string }> }>(["issue", "ls"], { cwd: repo })).data
+      const issues = (await w.json<{ data: Array<{ id: string }> }>(["issue", "list"], { cwd: repo })).data
       expect(
         issues.some((issue) => issue.id === created.id),
-        `issue ls in the same repository: ${JSON.stringify(issues)}`,
+        `issue list in the same repository: ${JSON.stringify(issues)}`,
       )
     },
   },
