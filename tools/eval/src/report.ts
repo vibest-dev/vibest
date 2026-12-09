@@ -81,7 +81,7 @@ export const renderMarkdownReport = (report: SuiteReport): string => {
       lines.push("")
     }
 
-    lines.push("### Final Session Reply (`vibest result`)", "", "```markdown", s.replyText || "(empty)", "```")
+    lines.push("### Final Session Reply (`vibest api session.get`)", "", "```markdown", s.replyText || "(empty)", "```")
   }
 
   return `${lines.join("\n")}\n`
@@ -168,7 +168,7 @@ const renderStoryPanelHtml = (s: StoryRunReport, idx: number): string => {
       </div>
 
       <div class="box">
-        <h3>Final Assistant Reply (<code>vibest result ${esc(s.sessionId.slice(0, 8))}</code>)</h3>
+        <h3>Final Assistant Reply (<code>vibest api session.get --session-id ${esc(s.sessionId.slice(0, 8))}</code>)</h3>
         <pre class="final-reply">${esc(s.replyText || "(empty)")}</pre>
       </div>
 

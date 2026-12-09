@@ -44,7 +44,7 @@ type Listed = {
 }
 
 export const listed = async (w: World, id: string, cwd = w.repository) =>
-  (await w.json<{ data: Array<Listed> }>(["ls"], { cwd }).then((l) => l.data)).find((e) => e.sessionId === id)
+  (await w.json<{ data: Array<Listed> }>(["list"], { cwd }).then((l) => l.data)).find((e) => e.sessionId === id)
 
 export const executionOutcome = async (w: World, id: string, cwd = w.repository) => {
   const session = await listed(w, id, cwd)
@@ -56,7 +56,7 @@ export const latest = async (w: World, id: string, cwd = w.repository) => {
   const reply = (
     await w.json<{
       reply?: { executionId: number; outcome: string; text: string | null; failure: string | null } | null
-    }>(["result", id], { cwd })
+    }>(["api", "session.get", "--session-id", id], { cwd })
   ).reply
 
   return reply
@@ -87,7 +87,7 @@ export const withSession = async (
   let id = ""
 
   try {
-    const run = await w.okViaEntry(["run", harness, ...flags, "--session", session, "--", task], {
+    const run = await w.okViaEntry(["run", harness, ...flags, "--runtime-session", session, "--", task], {
       timeoutMs: 120_000,
       ...options,
     })
@@ -191,7 +191,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ session, processEnv: env })
 
         const run = async (flags: ReadonlyArray<string>) =>
-          await runId(w, [...flags, "--session", session, "--", "Answer once."], {
+          await runId(w, [...flags, "--runtime-session", session, "--", "Answer once."], {
             env,
             timeoutMs: 120_000,
           })
@@ -215,7 +215,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const entry = (
-          await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["ls"]).then((l) => l.data)
+          await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["list"]).then((l) => l.data)
         ).find((e) => e.agent === "coordinator")
 
         expect(entry !== undefined, "no entry session")
@@ -743,7 +743,7 @@ const checks: ReadonlyArray<Check> = [
       type Info = { directory: string; preferences: string; memory: string; artifacts: string }
 
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
+      await w.ok(["api", "project.open", "--directory", w.repository])
       const own = await w.api<Info>("/api/project/current")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
@@ -756,7 +756,7 @@ const checks: ReadonlyArray<Check> = [
 
       const calls = (): ReadonlyArray<{ step: Exclude<Step, string>; reason?: string }> => [
         {
-          step: { tool: "Bash", input: { command: `VIBEST_SESSION_ID=other vibest ls > ${ran}` } },
+          step: { tool: "Bash", input: { command: `VIBEST_SESSION_ID=other vibest list > ${ran}` } },
           reason: identityReason,
         },
         {
@@ -816,7 +816,7 @@ const checks: ReadonlyArray<Check> = [
 
             const pane = (
               await w
-                .json<{ data: Array<{ sessionId: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+                .json<{ data: Array<{ sessionId: string; terminal?: { target: { pane?: string } } | null }> }>(["list"])
                 .then((l) => l.data)
             ).find((e) => e.sessionId === id)?.terminal?.target.pane
 

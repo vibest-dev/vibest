@@ -54,14 +54,14 @@ type Removed = {
 type Project = Awaited<ReturnType<typeof piProject>>
 
 const ls = async (w: World, p: Project, all = false) =>
-  (await w.json<{ data: Array<Listed> }>(all ? ["ls", "--stopped"] : ["ls"], { cwd: p.repo, env: p.env })).data
+  (await w.json<{ data: Array<Listed> }>(all ? ["list", "--stopped"] : ["list"], { cwd: p.repo, env: p.env })).data
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{
     sessionId: string
     status: string
     reply: { executionId: number; outcome: string; text: string | null } | null
-  }>(["result", id], {
+  }>(["api", "session.get", "--session-id", id], {
     cwd: p.repo,
     env: p.env,
   })
@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S1",
     title:
-      "vibest run pi --title --provider --model --env --session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
+      "vibest run pi --title --provider --model --env --runtime-session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
     run: async (w) => {
       const p = await piProject(w, "s1")
       const second = heldModel()
@@ -176,7 +176,18 @@ const checks: ReadonlyArray<Check> = [
             timeoutMs: 90_000,
           })
 
-        const a = await run("s1", "--session", session, "--title", "s1 title", "--provider", "second", "--model", "m2")
+        const a = await run(
+          "s1",
+          "--runtime-session",
+          session,
+          "--title",
+          "s1 title",
+          "--provider",
+          "second",
+          "--model",
+          "m2",
+        )
+
         await answered(w, p, a, "s1")
         expect(second.asked("s1") > 0 && p.model.asked("s1") === 0, "the execution did not run on provider second")
         const entry = (await ls(w, p)).find((e) => e.sessionId === a)
@@ -187,7 +198,7 @@ const checks: ReadonlyArray<Check> = [
             entry.provider === "second" &&
             entry.model === "m2" &&
             entry.terminal?.target.session === session,
-          `ls: ${JSON.stringify(entry)}`,
+          `list: ${JSON.stringify(entry)}`,
         )
         const worktree = await fs.realpath(entry!.worktree)
         expect(worktree !== p.repo && !worktree.startsWith(`${p.repo}/`), `worktree ${worktree}`)
@@ -226,7 +237,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S5",
     title:
-      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest ls --stopped lists it, exited",
+      "vibest api session.get has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest list lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest list --stopped lists it, exited",
     run: async (w) => {
       const p = await piProject(w, "s5")
 
@@ -255,7 +266,7 @@ const checks: ReadonlyArray<Check> = [
             projected.reply === projected.reported &&
             after.reply?.text === projected.reply &&
             after.reply.outcome === "succeeded",
-          `execution.reply: ${JSON.stringify(projected)}, vibest result: ${JSON.stringify(after.reply)}`,
+          `execution.reply: ${JSON.stringify(projected)}, vibest api session.get: ${JSON.stringify(after.reply)}`,
         )
 
         const status = await w.json<{ server: { status: string; pid: number | null } }>(["status"], {
@@ -274,7 +285,7 @@ const checks: ReadonlyArray<Check> = [
           listed.some((e) => e.agent === "coordinator") &&
             sub !== undefined &&
             sub.execution?.summary.includes("done-s5") === true,
-          `ls: ${JSON.stringify(listed)}`,
+          `list: ${JSON.stringify(listed)}`,
         )
         const keptId = await p.runSub("s5kept")
         await answered(w, p, keptId, "s5kept")
@@ -296,12 +307,12 @@ const checks: ReadonlyArray<Check> = [
             kept?.git?.saved === true &&
             kept.git.unknown === undefined &&
             kept.execution?.summary.includes("done-s5kept") === true,
-          `ls after the worktree was removed: ${JSON.stringify(afterGone)}`,
+          `list after the worktree was removed: ${JSON.stringify(afterGone)}`,
         )
         await archive(w, p, a)
         expect(!(await ls(w, p)).some((e) => e.sessionId === a), "ls still lists the archived subagent")
         const gone = (await ls(w, p, true)).find((e) => e.sessionId === a)
-        expect(gone !== undefined && gone.exitedAt !== null, `ls --stopped: ${JSON.stringify(gone)}`)
+        expect(gone !== undefined && gone.exitedAt !== null, `list --stopped: ${JSON.stringify(gone)}`)
       } finally {
         await p.close()
       }
@@ -409,13 +420,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S9",
     title:
-      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows it waiting for a slot with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
+      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest list shows it waiting for a slot with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
     run: async (w) => {
       const p = await piProject(w, "s9")
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 
       const subagent = (task: string) =>
-        ['"$VIBEST_CLI"', "run", "pi", "--session", `${w.herdrSession}-s9`, "--", ask(task)]
+        ['"$VIBEST_CLI"', "run", "pi", "--runtime-session", `${w.herdrSession}-s9`, "--", ask(task)]
           .map((word, i) => (i === 0 ? word : quote(word)))
           .join(" ")
 
@@ -447,34 +458,36 @@ const checks: ReadonlyArray<Check> = [
         const [one, two] = [...started.matchAll(/"sessionId":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
         expect(one !== undefined && two !== undefined, `two runs: ${started}`)
 
-        const listed = async () => (await ls(w, p)) as Array<Listed & { state: string; runtime: string }>
+        const listed = async () =>
+          (await ls(w, p)) as Array<Listed & { waiting: boolean; startedAt: number | null; runtime: string }>
+
         const rowOf = async (id: string) => (await listed()).find((r) => r.sessionId === id)
+
+        const running = async (id: string) => {
+          const r = await rowOf(id)
+
+          return r?.startedAt != null && r.exitedAt === null && r.execution !== null && r.execution.outcome === null
+        }
+
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
-        await until(
-          "the second subagent to wait to start",
-          async () => (await rowOf(two!))?.state === "waiting for a slot",
-          30_000,
-        )
+        await until("the second subagent to wait to start", async () => (await rowOf(two!))?.waiting === true, 30_000)
         const waiting = (await rowOf(two!))!
         expect(waiting.terminal === null, `the waiting subagent already has a terminal: ${JSON.stringify(waiting)}`)
         expect(
           waiting.harness === "pi" && waiting.runtime !== "",
           `the waiting subagent does not show its launch choice: ${JSON.stringify(waiting)}`,
         )
-        expect((await rowOf(one!))?.state === "running", "the working subagent is not listed as running")
+        expect(await running(one!), "the working subagent is not listed as running")
 
         p.model.releaseOne()
         await answered(w, p, one!, "one")
         await Bun.sleep(3_000)
-        expect(
-          (await rowOf(two!))?.state === "waiting for a slot",
-          "the second subagent started while the first still ran",
-        )
+        expect((await rowOf(two!))?.waiting === true, "the second subagent started while the first still ran")
         expect(p.model.asked("two") === 0, "the second subagent's task reached the model while the first still ran")
 
         await w.ok(["archive", one!], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
         await until("the second subagent to work", () => p.model.asked("two") === 1, 90_000)
-        expect((await rowOf(two!))?.state === "running", "the second subagent is not listed as running")
+        expect(await running(two!), "the second subagent is not listed as running")
         p.model.release()
         await answered(w, p, two!, "two")
       } finally {
@@ -501,7 +514,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const sub = (task: string) =>
-          runId(w, ["pi", "--session", `${w.herdrSession}-s9a`, "--", ask(task)], {
+          runId(w, ["pi", "--runtime-session", `${w.herdrSession}-s9a`, "--", ask(task)], {
             cwd: p.repo,
             env: p.env,
             timeoutMs: 90_000,
@@ -513,8 +526,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the second subagent to wait to start",
           async () =>
-            ((await ls(w, p)) as Array<Listed & { state: string }>).find((r) => r.sessionId === two)?.state ===
-            "waiting for a slot",
+            ((await ls(w, p)) as Array<Listed & { waiting: boolean }>).find((r) => r.sessionId === two)?.waiting ===
+            true,
           30_000,
         )
         await w.ok(["archive", two], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
@@ -601,7 +614,7 @@ const checks: ReadonlyArray<Check> = [
           w,
           [
             "pi",
-            "--session",
+            "--runtime-session",
             `${w.herdrSession}-s41`,
             "--env",
             `PI_CODING_AGENT_DIR=${subDir}`,
@@ -631,7 +644,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S57",
     title:
-      "vibest run --file copies the file into the session's files folder in the project folder and names the copy in an <attachment> tag of the task's envelope, outside the task text; a plugin sees that path in session.start.before files and reads the copy during the hook; the Pi subagent reads the copy and answers with a word from it; archive removes the session's folder",
+      "vibest run --files copies the file into the session's files folder in the project folder and names the copy in an <attachment> tag of the task's envelope, outside the task text; a plugin sees that path in session.start.before files and reads the copy during the hook; the Pi subagent reads the copy and answers with a word from it; archive removes the session's folder",
     run: async (w) => {
       const p = await piProject(w, "s57")
       const model = fileReadingModel()
@@ -651,11 +664,11 @@ const checks: ReadonlyArray<Check> = [
           w,
           [
             "pi",
-            "--session",
+            "--runtime-session",
             `${w.herdrSession}-s57`,
             "--env",
             `PI_CODING_AGENT_DIR=${subDir}`,
-            "--file",
+            "--files",
             notes,
             "--",
             "Read the attached file and answer with its word.",

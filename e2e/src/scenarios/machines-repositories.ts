@@ -71,7 +71,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M11",
     title:
-      "a project of two repositories: B lacking one of them refuses naming it and vibest project add; B lacking A's commit refuses naming the checkout and the commit (each run fails with B's reason and nothing is written on A or started on B); once B has both, the session on B runs in one worktree holding A's two folder names, each detached at A's commit",
+      "a project of two repositories: B lacking one of them refuses naming it and vibest api project.open; B lacking A's commit refuses naming the checkout and the commit (each run fails with B's reason and nothing is written on A or started on B); once B has both, the session on B runs in one worktree holding A's two folder names, each detached at A's commit",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -79,7 +79,7 @@ const checks: ReadonlyArray<Check> = [
         const a = await twoRepositories(w)
         s = await setup(w, { aProject: a.combo })
         await s.okA(["machine", "add", "mb", "b-host"])
-        await s.refusedByB("mlack", `has no checkout of ${ADMIN}`, "vibest project add")
+        await s.refusedByB("mlack", `has no checkout of ${ADMIN}`, "vibest api project.open --directory")
 
         const work = path.join(s.b, "work")
         await fs.mkdir(work)
@@ -87,8 +87,8 @@ const checks: ReadonlyArray<Check> = [
         await git(w, path.join(work, "store"), "remote", "set-url", "origin", "https://example.com/o/shop")
         await git(w, w.root, "clone", "-q", a.admin, path.join(work, "backoffice"))
         await git(w, path.join(work, "backoffice"), "remote", "set-url", "origin", ADMIN)
-        const added = await s.onB(["project", "add"], work)
-        expect(added.code === 0, `B: vibest project add in ${work}: ${added.stderr}${added.stdout}`)
+        const added = await s.onB(["api", "project.open", "--directory", work], work)
+        expect(added.code === 0, `B: vibest api project.open in ${work}: ${added.stderr}${added.stdout}`)
 
         await fs.writeFile(path.join(a.admin, "local.txt"), "only on A\n")
         await git(w, a.admin, "add", ".")
@@ -107,7 +107,7 @@ const checks: ReadonlyArray<Check> = [
           return r.stdout
         }
 
-        const got = JSON.parse(await inCombo(["result", id8])) as { worktree: string }
+        const got = JSON.parse(await inCombo(["api", "session.get", "--session-id", id8])) as { worktree: string }
         const folders = (await fs.readdir(got.worktree)).filter((name) => !name.startsWith(".")).sort()
         expect(folders.join() === "admin,shop", `B's worktree ${got.worktree} holds ${folders.join()}`)
 
@@ -151,8 +151,7 @@ const checks: ReadonlyArray<Check> = [
         s = await setup(w, { bBinary: installed })
         await s.okA(["machine", "add", "mb", "b-host"])
 
-        const mb = async () =>
-          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; why?: string }>)[0]
+        const mb = async () => (await s!.machines())[0]
 
         const bRuns = async (bin: string) => {
           await install(bin)
@@ -196,7 +195,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M21",
     title:
-      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine update mb brings B back to this version with machine ls showing it connected when the command returns; machine update refuses and changes nothing when B runs a newer vibest or its version cannot be read",
+      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine update mb brings B back to this version with vibest api machine.list showing it connected when the command returns; machine update refuses and changes nothing when B runs a newer vibest or its version cannot be read",
     run: async (w) => {
       let s: Setup | undefined
       let release: ReturnType<typeof serve> | undefined
@@ -244,7 +243,11 @@ const checks: ReadonlyArray<Check> = [
           })
 
         const listed = async () =>
-          JSON.parse((await onA(["machine", "ls"])).stdout) as Array<{ name: string; state: string; version?: string }>
+          (
+            JSON.parse((await onA(["api", "machine.list"])).stdout) as {
+              data: Array<{ name: string; state: string; version?: string }>
+            }
+          ).data
 
         const thisOnB = path.join(share, "versions", buildVersion, "bin", "vibest")
 
@@ -341,8 +344,8 @@ const checks: ReadonlyArray<Check> = [
         const second = path.join(s.b, "shop-two")
         await git(w, w.root, "clone", "-q", w.origin, second)
         await git(w, second, "remote", "set-url", "origin", "https://example.com/o/shop")
-        const added = await s.onB(["project", "add"], second)
-        expect(added.code === 0, `B: vibest project add in ${second}: ${added.stderr}${added.stdout}`)
+        const added = await s.onB(["api", "project.open", "--directory", second], second)
+        expect(added.code === 0, `B: vibest api project.open in ${second}: ${added.stderr}${added.stdout}`)
         const secondId = (JSON.parse(added.stdout) as { projectId: string }).projectId
         await s.okA(["machine", "add", "mb", "b-host"])
         await s.refusedByB("mtwo", "has several projects for", `${secondId} (`, "shop-two)", "pass --project")
@@ -358,7 +361,7 @@ const checks: ReadonlyArray<Check> = [
         const id8 = chosen.sessionId
 
         await until("the message on A", () => s!.notices(id8, "mchosen") === 1, 120_000)
-        const got = JSON.parse(await s.okA(["result", id8])) as { worktree: string }
+        const got = JSON.parse(await s.okA(["api", "session.get", "--session-id", id8])) as { worktree: string }
         const common = await git(w, got.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
         expect(
           common === path.join(await fs.realpath(second), ".git"),
@@ -373,7 +376,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M14",
     title:
-      "vibest project clone --machine clones a repository served over git:// into B's cloneDirectory, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --machine it clones here into --dir",
+      "vibest project clone --machine clones a repository served over git:// into B's cloneDirectory, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; vibest api project.clone clones here into --directory",
     run: async (w) => {
       let s: Setup | undefined
       let daemon: ReturnType<typeof Bun.spawn> | undefined
@@ -431,10 +434,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const here = path.join(w.root, "here-tools")
-        const local = await s.onA(["project", "clone", url, "--dir", here])
-        expect(local.code === 0, `project clone --dir: ${local.stderr}${local.stdout}`)
+        const local = await s.onA(["api", "project.clone", "--url", url, "--directory", here])
+        expect(local.code === 0, `project.clone --directory: ${local.stderr}${local.stdout}`)
         expect(
-          (JSON.parse(local.stdout) as { directory: string }).directory === (await fs.realpath(here)),
+          (JSON.parse(local.stdout.trim().split("\n").at(-1)!) as { directory: string }).directory ===
+            (await fs.realpath(here)),
           `local clone: ${local.stdout}`,
         )
       } finally {

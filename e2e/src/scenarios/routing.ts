@@ -55,7 +55,7 @@ const withDefaultHarness = async (w: World) => {
 }
 
 const sessions = (w: World, cwd = w.repository) =>
-  w.json<{ data: Array<Entry> }>(["ls", "--stopped"], { cwd }).then((l) => l.data)
+  w.json<{ data: Array<Entry> }>(["list", "--stopped"], { cwd }).then((l) => l.data)
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 
@@ -75,7 +75,7 @@ const resultOf = (w: World, id: string, marker: string) =>
 const entrySession = async (w: World) => {
   let entry: Entry | undefined
   await until(
-    "the entry session in vibest ls",
+    "the entry session in vibest list",
     async () => {
       entry = (await sessions(w)).find((e) => e.agent === "coordinator")
 
@@ -128,7 +128,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G5",
     title:
-      "a routing plugin's session.start.before changes the start: the run starts Pi, ls names the plugin as the decider of the field it changed, and its answer arrives",
+      "a routing plugin's session.start.before changes the start: the run starts Pi, vibest list names the plugin as the decider of the field it changed, and its answer arrives",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "route")
@@ -156,7 +156,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G6",
     title:
-      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
+      "a user plugin's harness.transform points Pi at another binary: `vibest api harness.list` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "wrap")
@@ -173,7 +173,9 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.id === "pi")
+          (await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], { timeoutMs: 60_000 })).data.find(
+            (h) => h.id === "pi",
+          )
 
         const file = await writePlugin(
           w,
@@ -181,13 +183,13 @@ const checks: ReadonlyArray<Check> = [
           `ctx.harness.transform((editor) => editor.update("pi", (d) => { d.binary = "pi-wrapped" }))`,
         )
 
-        await until("harness ls shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
+        await until("harness.list shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
         expect(usable(await piBinary()), `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
         const id = await runId(w, ["pi", "--", ask("wrapped")])
         await resultOf(w, id, "wrapped")
         expect(await Bun.file(marker).exists(), "the run did not start pi-wrapped")
         await fs.rm(file)
-        await until("harness ls shows pi again", async () => (await piBinary())?.binary === "pi", 30_000)
+        await until("harness.list shows pi again", async () => (await piBinary())?.binary === "pi", 30_000)
       } finally {
         model.stop()
       }
@@ -318,7 +320,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
+            (await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], { timeoutMs: 60_000 })).data.some(
               (h) => h.id === "claude" && !usable(h),
             ),
           30_000,
@@ -465,7 +467,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
   {
     id: "G13",
     title:
-      "a plugin written as { id, setup } with Promises routes `vibest run -- <task>` to a real Pi, ls names it as the decider, its event.subscribe iterator gets the agent's session.execution.succeeded, and deleting the file runs its cleanup",
+      "a plugin written as { id, setup } with Promises routes `vibest run -- <task>` to a real Pi, vibest list names it as the decider, its event.subscribe iterator gets the agent's session.execution.succeeded, and deleting the file runs its cleanup",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "promised")
@@ -504,7 +506,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
   {
     id: "H23",
     title:
-      "a harness whose model listing hangs holds up nothing else: right after vibestd starts `vibest harness ls` answers while grok's listing is pending, `vibest run pi` is admitted before that listing ends, and `vibest harness models grok` then names the failure",
+      "a harness whose model listing hangs holds up nothing else: right after vibestd starts `vibest api harness.list` answers while grok's listing is pending, `vibest run pi` is admitted before that listing ends, and `vibest api harness.models --harness grok` then names the failure",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "hang")
@@ -521,21 +523,24 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
         await w.freshServer({ env: serverEnv })
-        const listing = async () => (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
+
+        const listing = async () =>
+          (await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"])).data.find((h) => h.id === "grok")
+
         const grok = await listing()
-        expect(usable(grok) && grok?.listing.type === "pending", `harness ls: ${JSON.stringify(grok)}`)
+        expect(usable(grok) && grok?.listing.type === "pending", `harness.list: ${JSON.stringify(grok)}`)
 
         await w.entry({ processEnv: serverEnv })
         const id = await runId(w, ["pi", "--", ask("unheld")])
         await resultOf(w, id, "unheld")
 
-        const refused = await w.vibest(["harness", "models", "grok"], { timeoutMs: 60_000 })
+        const refused = await w.vibest(["api", "harness.models", "--harness", "grok"], { timeoutMs: 60_000 })
         expect(
           refused.code !== 0 &&
             refused.stdout.trim() === "" &&
             refused.stderr.includes("HarnessListingFailed: ") &&
             refused.stderr.includes("did not list its models within 15 seconds"),
-          `harness models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
+          `harness.models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
         const failed = await listing()
         const admitted = (await sessions(w)).find((s) => s.sessionId === id)?.createdAt

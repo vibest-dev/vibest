@@ -26,7 +26,7 @@ const checks: ReadonlyArray<Check> = [
         const repository = await fs.realpath(w.repository)
 
         const projects = (
-          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ id: string; directory: string }> }
+          JSON.parse(await w.ok(["api", "project.list"])) as { data: ReadonlyArray<{ id: string; directory: string }> }
         ).data
 
         const project = projects.find((p) => p.directory === repository || p.directory === w.repository)
@@ -34,8 +34,8 @@ const checks: ReadonlyArray<Check> = [
         const scratchpad = `/${project!.id}/scratchpad`
 
         for (const args of [
-          ["mcp", "call", "echo", "big", "{}"],
-          ["mcp", "exec", "return await tools.echo.big({})"],
+          ["api", "mcp.call", "--server", "echo", "--tool", "big"],
+          ["api", "codemode.execute", "--code", "return await tools.echo.big({})"],
         ]) {
           const out = await w.okViaEntry(args)
           const file = outputFile(out)
@@ -46,10 +46,10 @@ const checks: ReadonlyArray<Check> = [
           expect((await fs.readFile(file!, "utf8")).includes("spill me"), `${file} holds the full output`)
         }
 
-        const direct = outputFile(await w.ok(["mcp", "call", "echo", "big", "{}"]))
+        const direct = outputFile(await w.ok(["api", "mcp.call", "--server", "echo", "--tool", "big"]))
         expect(
           direct !== undefined && path.dirname(direct) === path.join(w.vibestHome, "tool-output"),
-          `vibest mcp call from a terminal: ${direct}`,
+          `vibest api mcp.call from a terminal: ${direct}`,
         )
       } finally {
         echo.stop()
@@ -67,7 +67,7 @@ const checks: ReadonlyArray<Check> = [
         await start(w, UNREACHABLE)
         await saveKey(w, "local")
 
-        const off = await w.vibest(["mcp", "exec", `return await ${decisionCall}`])
+        const off = await w.vibest(["api", "codemode.execute", "--code", `return await ${decisionCall}`])
         expect(
           off.code !== 0 || !off.stdout.includes("0.875"),
           `experimental_generate_decisions without opt-in: ${off.stdout}`,
@@ -79,7 +79,14 @@ const checks: ReadonlyArray<Check> = [
 
         await w.stopServer()
         await start(w, UNREACHABLE)
-        const on = await w.ok(["mcp", "exec", `const r = await ${decisionCall}; return r.answers[0].probability`])
+
+        const on = await w.ok([
+          "api",
+          "codemode.execute",
+          "--code",
+          `const r = await ${decisionCall}; return r.answers[0].probability`,
+        ])
+
         expect(on.includes("0.875"), `experimental_generate_decisions with opt-in: ${on}`)
       } finally {
         decisions.stop()

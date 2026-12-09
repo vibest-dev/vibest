@@ -3,6 +3,7 @@ import path from "node:path"
 import util from "node:util"
 
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
+import { type HarnessInfo, usable } from "../harness-info.ts"
 import { World } from "../world.ts"
 import { capture } from "../world/user-env.ts"
 import { buildProbed, growth, mb, Meter, settle, treePeak, watcher, workload } from "./measure.ts"
@@ -43,24 +44,61 @@ try {
   await settle(w, work.repo)
   await meter.sample("entry session")
 
-  await w.ok(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 })
-  await meter.sample("harness ls (model cache)")
+  await w.ok(["api", "harness.list"], { cwd: work.repo, timeoutMs: 120_000 })
+  await meter.sample("harness.list (model cache)")
 
   const script = path.join(w.root, "stdio-mcp.mjs")
   await fs.writeFile(script, stdioMcpSource)
-  await w.ok(["mcp", "add", "demo", "--cwd", work.repo, "--", process.execPath, script, path.join(w.root, "mcp.pid")])
+  await w.ok([
+    "api",
+    "mcp.add",
+    "--server",
+    "demo",
+    "--data",
+    JSON.stringify({
+      type: "local",
+      command: [process.execPath, script, path.join(w.root, "mcp.pid")],
+      cwd: work.repo,
+    }),
+  ])
 
   for (let i = 0; i < calls; i++)
-    await w.ok(["mcp", "call", "demo", "echo", JSON.stringify({ text: "x".repeat(4096) })], { cwd: work.repo })
+    await w.ok(
+      [
+        "api",
+        "mcp.call",
+        "--server",
+        "demo",
+        "--tool",
+        "echo",
+        "--data",
+        JSON.stringify({ arguments: { text: "x".repeat(4096) } }),
+      ],
+      { cwd: work.repo },
+    )
   await meter.sample(`${calls} MCP calls`)
 
   const automation = JSON.parse(
-    await w.ok(["automation", "create", "memory", "--every", "1 hour", "--code", "return { state: { n: 1 } }"], {
-      cwd: work.repo,
-    }),
+    await w.ok(
+      [
+        "api",
+        "automation.create",
+        "--name",
+        "memory",
+        "--data",
+        JSON.stringify({
+          trigger: { type: "every", every: "1 hour" },
+          action: { type: "code", code: "return { state: { n: 1 } }" },
+        }),
+      ],
+      {
+        cwd: work.repo,
+      },
+    ),
   ) as { id: string }
 
-  for (let i = 0; i < calls; i++) await w.ok(["automation", "run-now", automation.id], { cwd: work.repo })
+  for (let i = 0; i < calls; i++)
+    await w.ok(["api", "automation.runNow", "--automation-id", automation.id], { cwd: work.repo })
   await meter.sample(`${calls} automation runs`)
 
   const watchers = await Promise.all(Array.from({ length: Number(values.watchers) }, () => watcher(w, work.repo)))
@@ -78,13 +116,20 @@ try {
 
     const listing = await treePeak(
       (await w.serverPid())!,
-      Promise.all([
-        w.ok(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 }),
-        w.ok(["harness", "models"], { cwd: work.repo, timeoutMs: 120_000 }),
-      ]),
+      w
+        .json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], { cwd: work.repo, timeoutMs: 120_000 })
+        .then((listed) =>
+          Promise.all(
+            listed.data
+              .filter(usable)
+              .map((h) =>
+                w.vibest(["api", "harness.models", "--harness", h.id], { cwd: work.repo, timeoutMs: 120_000 }),
+              ),
+          ),
+        ),
     )
 
-    console.log(`cycle ${c}: harness ls and models, vibestd and its children peak at ${mb(listing.peak)} MB`)
+    console.log(`cycle ${c}: harness.list and harness.models, vibestd and its children peak at ${mb(listing.peak)} MB`)
 
     if (!values.hold) await work.archive(ids)
     await settle(w, work.repo)

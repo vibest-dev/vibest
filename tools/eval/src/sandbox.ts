@@ -291,7 +291,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     let cursor: string | undefined
 
     do {
-      const res = await runVibest(["ls", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])], worldRoot)
+      const res = await runVibest(
+        ["list", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])],
+        worldRoot,
+      )
 
       if (res.code !== 0) return undefined
       const page = parseSessionPage(res.stdout)
@@ -450,7 +453,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const reviewCount = reviewText === undefined ? 0 : reReviewAttempts(parseReviewCounts(reviewText), associated)
     const attentionRequests = attentionText === undefined ? 0 : Number(attentionText.trim()) || 0
 
-    const resOut = await runVibest(["result", sessionId])
+    const resOut = await runVibest(["api", "session.get", "--session-id", sessionId])
     let replyText = ""
 
     try {

@@ -118,7 +118,7 @@ export const settle = async (w: World, cwd: string, ms = 2_000) => {
   await until(
     "every session idle",
     async () =>
-      (await w.json<{ data: Array<Listed> }>(["ls"], { cwd })).data.every(
+      (await w.json<{ data: Array<Listed> }>(["list"], { cwd })).data.every(
         (s) => s.status !== "working" && (s.execution === null || s.execution.outcome !== null),
       ),
     180_000,

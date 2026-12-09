@@ -88,6 +88,22 @@ export const localProvider = (decisionURL: string) => ({
 export const start = (w: World, modelsURL: string) =>
   w.ok(["server", "start"], { env: { VIBEST_MODELS_URL: modelsURL, TYPESAFE_API_KEY: "" } })
 
+export type Integration = {
+  readonly id: string
+  readonly name: string
+  readonly methods: ReadonlyArray<{ readonly type: string }>
+  readonly connections: ReadonlyArray<{ readonly type: string; readonly label?: string; readonly name?: string }>
+}
+
+export const integrations = async (w: World) =>
+  (await w.json<{ data: ReadonlyArray<Integration> }>(["api", "integration.list"])).data
+
+export const connectionsOf = (listed: ReadonlyArray<Integration>, name: string) =>
+  listed
+    .find((i) => i.name === name)
+    ?.connections.map((c) => c.label ?? c.name)
+    .join(",")
+
 export const saveKey = async (w: World, integrationID: string) => {
   const login = await w.tty(["auth", "login", integrationID], `${FAKE_KEY}\n`)
   expect(login.code === 0, `auth login ${integrationID}: ${login.stdout}`)
@@ -208,8 +224,11 @@ const checks: ReadonlyArray<Check> = [
         await start(w, UNREACHABLE)
         await saveKey(w, "local")
 
-        const listed = await w.ok(["auth", "list"])
-        expect(/^Local judge\s+Local judge\s+stored$/m.test(listed), `auth list offline: ${listed}`)
+        const listed = await integrations(w)
+        expect(
+          connectionsOf(listed, "Local judge") === "Local judge",
+          `integration.list offline: ${JSON.stringify(listed)}`,
+        )
         const reply = await decide(w, "local", "judge", [question])
         expect("result" in reply, `experimental.generate.decisions offline: ${JSON.stringify(reply)}`)
         expect(

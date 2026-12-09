@@ -7,6 +7,25 @@ import { expect, row, until } from "../world.ts"
 import { piProject } from "./exits.ts"
 import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
+type Target = { sessionId: string } | { agent: string }
+
+type Trigger = { type: "at"; at: string } | { type: "every"; every: string }
+
+type Action = { type: "code"; code: string; to?: Target } | { type: "prompt"; prompt: string; to?: Target }
+
+const creating = (name: string, trigger: Trigger, action: Action) => [
+  "api",
+  "automation.create",
+  "--name",
+  name,
+  "--data",
+  JSON.stringify({ trigger, action }),
+]
+
+const codeIn = async (file: string): Promise<Action> => ({ type: "code", code: await fs.readFile(file, "utf8") })
+
+const every = (interval: string): Trigger => ({ type: "every", every: interval })
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO8",
@@ -33,12 +52,12 @@ const checks: ReadonlyArray<Check> = [
         await w.entry()
 
         const created = JSON.parse(
-          await w.okViaEntry(["automation", "create", "decision-gate", "--at", "in 1 hour", "--code-file", gate]),
+          await w.okViaEntry(creating("decision-gate", { type: "at", at: "in 1 hour" }, await codeIn(gate))),
         ) as { id: string }
 
-        await w.ok(["automation", "run-now", created.id])
+        await w.ok(["api", "automation.runNow", "--automation-id", created.id])
 
-        const got = JSON.parse(await w.ok(["automation", "get", created.id])) as {
+        const got = JSON.parse(await w.ok(["api", "automation.get", "--automation-id", created.id])) as {
           state?: { probability?: number }
           lastOutput?: string
         }
@@ -56,11 +75,11 @@ const checks: ReadonlyArray<Check> = [
       "a script that does not fit the current CodeMode API is refused at create, and a saved one pauses when vibestd restarts",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
+      await w.ok(["api", "project.open", "--directory", w.repository])
 
       const missing = path.join(w.root, "missing.js")
       await fs.writeFile(missing, "return await tools.vibest.no_such_tool({})")
-      const refused = await w.vibest(["automation", "create", "missing", "--every", "1 hour", "--code-file", missing])
+      const refused = await w.vibest(creating("missing", every("1 hour"), await codeIn(missing)))
 
       expect(
         refused.code !== 0 && `${refused.stdout}${refused.stderr}`.includes("tools.vibest.no_such_tool does not exist"),
@@ -73,16 +92,19 @@ const checks: ReadonlyArray<Check> = [
         "const listed = await tools.vibest.session_list()\nreturn { state: { listed: true } }",
       )
 
-      const created = JSON.parse(
-        await w.ok(["automation", "create", "sessions", "--every", "1 hour", "--code-file", sessions]),
-      ) as { id: string }
+      const created = JSON.parse(await w.ok(creating("sessions", every("1 hour"), await codeIn(sessions)))) as {
+        id: string
+      }
 
       await writeConfig(w, { codemode: { vibest: ["project.info"] } })
       await w.stopServer()
       await w.ok(["server", "start"])
 
       const read = async () =>
-        JSON.parse(await w.ok(["automation", "get", created.id])) as { status?: string; lastOutput?: string }
+        JSON.parse(await w.ok(["api", "automation.get", "--automation-id", created.id])) as {
+          status?: string
+          lastOutput?: string
+        }
 
       await until("the automation to pause after the restart", async () => (await read()).status === "paused")
       const got = await read()
@@ -93,7 +115,9 @@ const checks: ReadonlyArray<Check> = [
       )
 
       const listed = (
-        JSON.parse(await w.ok(["automation", "ls", "--status", "paused"])) as { data: ReadonlyArray<{ id: string }> }
+        JSON.parse(await w.ok(["api", "automation.list", "--status", "paused"])) as {
+          data: ReadonlyArray<{ id: string }>
+        }
       ).data
 
       expect(
@@ -101,14 +125,14 @@ const checks: ReadonlyArray<Check> = [
         `paused automations: ${JSON.stringify(listed)}`,
       )
 
-      const attention = await w.ok(["attention", "ls"])
+      const attention = await w.ok(["api", "attention.list"])
 
       expect(
-        attention.includes(created.id) && attention.includes("vibest automation update"),
+        attention.includes(created.id) && attention.includes("vibest api automation.update"),
         `attention after pausing an automation no session created: ${attention}`,
       )
 
-      const resumed = await w.vibest(["automation", "resume", created.id])
+      const resumed = await w.vibest(["api", "automation.resume", "--automation-id", created.id])
       expect(
         resumed.code !== 0 && `${resumed.stdout}${resumed.stderr}`.includes("tools.vibest.session_list does not exist"),
         `resume of a script that still does not fit: ${resumed.code} ${resumed.stdout}${resumed.stderr}`,
@@ -118,7 +142,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO10",
     title:
-      "a script that fails at run is paused, its creating session is told how to repair it, and automation update resumes it",
+      "a script that fails at run is paused, its creating session is told how to repair it, and vibest api automation.update resumes it",
     run: async (w) => {
       await w.entry()
       const entry = (await w.entryOf(w.repository))!
@@ -128,13 +152,15 @@ const checks: ReadonlyArray<Check> = [
       await fs.writeFile(broken, "return 42")
       await fs.writeFile(fixed, "return { state: { repaired: true } }")
 
-      const created = JSON.parse(
-        await w.okViaEntry(["automation", "create", "repairable", "--every", "1 hour", "--code-file", broken]),
-      ) as { id: string }
+      const created = JSON.parse(await w.okViaEntry(creating("repairable", every("1 hour"), await codeIn(broken)))) as {
+        id: string
+      }
 
-      await w.ok(["automation", "run-now", created.id])
+      await w.ok(["api", "automation.runNow", "--automation-id", created.id])
 
-      const paused = JSON.parse(await w.ok(["automation", "get", created.id])) as { status?: string }
+      const paused = JSON.parse(await w.ok(["api", "automation.get", "--automation-id", created.id])) as {
+        status?: string
+      }
 
       expect(paused.status === "paused", `automation after a failing run: ${JSON.stringify(paused)}`)
 
@@ -150,20 +176,23 @@ const checks: ReadonlyArray<Check> = [
       const text = notice()!.content
 
       expect(
-        text.includes(`vibest automation update ${created.id}`) && text.includes("vibest mcp ls --types"),
+        text.includes(`vibest api automation.update --automation-id ${created.id}`) &&
+          text.includes("vibest api codemode.declarations"),
         `paused notice: ${text}`,
       )
 
-      const updated = JSON.parse(await w.ok(["automation", "update", created.id, "--code-file", fixed])) as {
+      const updated = JSON.parse(
+        await w.ok(["api", "automation.update", "--automation-id", created.id, "--code", `@${fixed}`]),
+      ) as {
         status?: string
         failures?: number
       }
 
       expect(updated.status === "active", `automation after update: ${JSON.stringify(updated)}`)
 
-      await w.ok(["automation", "run-now", created.id])
+      await w.ok(["api", "automation.runNow", "--automation-id", created.id])
 
-      const ran = JSON.parse(await w.ok(["automation", "get", created.id])) as {
+      const ran = JSON.parse(await w.ok(["api", "automation.get", "--automation-id", created.id])) as {
         status?: string
         lastOutcome?: string
         state?: { repaired?: boolean }
@@ -178,22 +207,32 @@ const checks: ReadonlyArray<Check> = [
 
       await fs.writeFile(failing, 'throw new Error("not yet")')
 
-      const retried = JSON.parse(
-        await w.ok(["automation", "create", "retried", "--every", "1 second", "--code-file", failing]),
-      ) as { id: string }
+      const retried = JSON.parse(await w.ok(creating("retried", every("1 second"), await codeIn(failing)))) as {
+        id: string
+      }
 
       const read = async () =>
-        JSON.parse(await w.ok(["automation", "get", retried.id])) as { failures?: number; runCount?: number }
+        JSON.parse(await w.ok(["api", "automation.get", "--automation-id", retried.id])) as {
+          failures?: number
+          runCount?: number
+        }
 
       await until("the automation to fail once and back off", async () => (await read()).failures === 1)
-      await w.ok(["automation", "update", retried.id, "--code-file", fixed])
+      await w.ok(["api", "automation.update", "--automation-id", retried.id, "--code", `@${fixed}`])
       await until("the updated automation to run on its schedule", async () => ((await read()).runCount ?? 0) >= 1)
 
-      const hourly = JSON.parse(
-        await w.ok(["automation", "create", "hourly", "--every", "1 hour", "--code-file", fixed]),
-      ) as { id: string }
+      const hourly = JSON.parse(await w.ok(creating("hourly", every("1 hour"), await codeIn(fixed)))) as { id: string }
 
-      const rescheduled = JSON.parse(await w.ok(["automation", "update", hourly.id, "--every", "1 second"])) as {
+      const rescheduled = JSON.parse(
+        await w.ok([
+          "api",
+          "automation.update",
+          "--automation-id",
+          hourly.id,
+          "--data",
+          JSON.stringify({ trigger: every("1 second") }),
+        ]),
+      ) as {
         id?: string
         trigger?: { every?: string }
       }
@@ -204,7 +243,9 @@ const checks: ReadonlyArray<Check> = [
       )
 
       await until("the automation to fire on its new interval", async () => {
-        const got = JSON.parse(await w.ok(["automation", "get", hourly.id])) as { runCount?: number }
+        const got = JSON.parse(await w.ok(["api", "automation.get", "--automation-id", hourly.id])) as {
+          runCount?: number
+        }
 
         return (got.runCount ?? 0) >= 1
       })
@@ -218,12 +259,12 @@ const checks: ReadonlyArray<Check> = [
       const p = await piProject(w, "auto9")
       const opts = { cwd: p.repo, env: p.env }
 
-      type Row = { sessionId: string; agent: string; state: string }
+      type Row = { sessionId: string; agent: string; waiting?: boolean }
 
       type Got = { status: string; runCount: number; lastOutput?: string }
 
       const others = async (entry: string) =>
-        (await w.json<{ data: Array<Row> }>(["ls"], opts)).data.filter((s) => s.sessionId !== entry)
+        (await w.json<{ data: Array<Row> }>(["list"], opts)).data.filter((s) => s.sessionId !== entry)
 
       try {
         await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
@@ -239,21 +280,25 @@ const checks: ReadonlyArray<Check> = [
           (
             JSON.parse(
               await w.okViaEntry(
-                ["automation", "create", name, "--at", "in 1 hour", "--prompt", "auto9 task", "--agent", agent],
+                creating(
+                  name,
+                  { type: "at", at: "in 1 hour" },
+                  { type: "prompt", prompt: "auto9 task", to: { agent } },
+                ),
                 opts,
               ),
             ) as { id: string }
           ).id
 
         const queued = await create("auto9-run", "general")
-        await w.ok(["automation", "run-now", queued], opts)
+        await w.ok(["api", "automation.runNow", "--automation-id", queued], opts)
 
         const waiting = await others(entry)
         expect(
-          waiting.length === 1 && waiting[0]!.state === "waiting for a slot",
+          waiting.length === 1 && waiting[0]!.waiting === true,
           `sessions after the run: ${JSON.stringify(waiting)}`,
         )
-        const got = await w.json<Got>(["automation", "get", queued], opts)
+        const got = await w.json<Got>(["api", "automation.get", "--automation-id", queued], opts)
         expect(
           got.runCount === 1 && (got.lastOutput ?? "").includes(waiting[0]!.sessionId),
           `automation after the run: ${JSON.stringify(got)}`,
@@ -265,19 +310,17 @@ const checks: ReadonlyArray<Check> = [
         await Bun.sleep(3_000)
         const after = await others(entry)
         expect(
-          after.length === 1 &&
-            after[0]!.sessionId === waiting[0]!.sessionId &&
-            after[0]!.state === "waiting for a slot",
+          after.length === 1 && after[0]!.sessionId === waiting[0]!.sessionId && after[0]!.waiting === true,
           `sessions after the restart: ${JSON.stringify(after)}`,
         )
         expect(
-          (await w.json<Got>(["automation", "get", queued], opts)).runCount === 1,
+          (await w.json<Got>(["api", "automation.get", "--automation-id", queued], opts)).runCount === 1,
           "the automation ran again after the restart",
         )
 
         const refused = await create("auto9-refused", "no-such-agent")
-        await w.vibest(["automation", "run-now", refused], opts)
-        const paused = await w.json<Got>(["automation", "get", refused], opts)
+        await w.vibest(["api", "automation.runNow", "--automation-id", refused], opts)
+        const paused = await w.json<Got>(["api", "automation.get", "--automation-id", refused], opts)
         expect(
           paused.status === "paused" && (paused.lastOutput ?? "").includes("no-such-agent"),
           `the refused automation: ${JSON.stringify(paused)}`,
@@ -307,15 +350,17 @@ const checks: ReadonlyArray<Check> = [
         const creator = await p.runSub("creator")
         const out = path.join(w.root, `creator-run-${nextEntryRun()}`)
 
-        const create = (name: string, ...target: Array<string>) =>
-          ['"$VIBEST_CLI"', "automation", "create", name, "--every", "1 hour", "--code-file", broken, ...target]
+        const action = await codeIn(broken)
+
+        const create = (name: string, to: Target) =>
+          ['"$VIBEST_CLI"', ...creating(name, every("1 hour"), { ...action, to })]
             .map((word, i) => (i === 0 ? word : quote(word)))
             .join(" ")
 
         const commands = [
-          create("to-session", "--session", entry),
-          create("to-agent", "--agent", "general"),
-          create("to-archived", "--session", creator),
+          create("to-session", { sessionId: entry }),
+          create("to-agent", { agent: "general" }),
+          create("to-archived", { sessionId: creator }),
         ].join(" && ")
 
         const command = `{ ${commands}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`
@@ -342,20 +387,20 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
 
-        for (const id of created) await w.ok(["automation", "run-now", id], opts)
+        for (const id of created) await w.ok(["api", "automation.runNow", "--automation-id", id], opts)
 
         const inbox = (id: string) =>
           row<{ recipient: string; content: string }>(
             w,
             "SELECT recipient_session_id AS recipient, content FROM inbox WHERE content LIKE ?",
-            `%automation update ${id}%`,
+            `%automation.update --automation-id ${id}%`,
           )
 
         await until("the target session to receive the notice", () => inbox(toSession) !== undefined, 30_000)
         expect(inbox(toSession)!.recipient === entry, `notice of ${toSession}: ${JSON.stringify(inbox(toSession))}`)
 
         const started = async () =>
-          (await w.json<{ data: Array<{ sessionId: string; title?: string }> }>(["ls"], opts)).data.filter(
+          (await w.json<{ data: Array<{ sessionId: string; title?: string }> }>(["list"], opts)).data.filter(
             (s) => s.sessionId !== entry && s.sessionId !== creator,
           )
 
@@ -367,7 +412,7 @@ const checks: ReadonlyArray<Check> = [
           `task of ${toAgent}: ${JSON.stringify(inbox(toAgent))}, started ${JSON.stringify(agent)}`,
         )
 
-        const attention = await w.ok(["attention", "ls"], opts)
+        const attention = await w.ok(["api", "attention.list"], opts)
         expect(
           attention.includes(toArchived) && !attention.includes(toSession) && !attention.includes(toAgent),
           `attention items: ${attention}`,
@@ -375,26 +420,29 @@ const checks: ReadonlyArray<Check> = [
 
         for (const id of created)
           expect(
-            (await w.json<{ status: string }>(["automation", "get", id], opts)).status === "paused",
+            (await w.json<{ status: string }>(["api", "automation.get", "--automation-id", id], opts)).status ===
+              "paused",
             `${id} is not paused`,
           )
 
         const told = () =>
-          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation update aut_%'")!
-            .n
+          row<{ n: number }>(
+            w,
+            "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest api automation.update --automation-id aut_%'",
+          )!.n
 
         const before = {
           told: told(),
           sessions: (await started()).length,
-          attention: await w.ok(["attention", "ls"], opts),
+          attention: await w.ok(["api", "attention.list"], opts),
         }
 
-        for (const id of created) await w.ok(["automation", "run-now", id], opts)
+        for (const id of created) await w.ok(["api", "automation.runNow", "--automation-id", id], opts)
 
         const after = {
           told: told(),
           sessions: (await started()).length,
-          attention: await w.ok(["attention", "ls"], opts),
+          attention: await w.ok(["api", "attention.list"], opts),
         }
 
         expect(

@@ -315,12 +315,17 @@ const listed: Check = {
     if (!Bun.which("opencode", { PATH: w.env().PATH ?? "" })) throw new Skip("opencode is not on PATH")
     await w.ok(["server", "start"])
 
-    const entries = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+    const { data: entries } = await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], {
+      timeoutMs: 120_000,
+    })
 
     const entry = entries.find((h) => h.id === "opencode")
-    expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
+    expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness.list: ${JSON.stringify(entry)}`)
 
-    const models = await w.json<Array<HarnessModel>>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
+    const { data: models } = await w.json<{ data: Array<HarnessModel> }>(
+      ["api", "harness.models", "--harness", "opencode"],
+      { timeoutMs: 120_000 },
+    )
 
     expect(
       models.some((m) => !!m.provider && m.id !== ""),

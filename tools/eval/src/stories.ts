@@ -372,7 +372,18 @@ const s2Gateway504Triage: StorySpec = {
           environment: { MEMORY_FILE_PATH: memoryFile },
         },
       },
-      seedCommands: [["mcp", "call", "team_kb", "create_entities", seedGraphCode]],
+      seedCommands: [
+        [
+          "api",
+          "mcp.call",
+          "--server",
+          "team_kb",
+          "--tool",
+          "create_entities",
+          "--data",
+          `{"arguments":${seedGraphCode}}`,
+        ],
+      ],
       groundTruthSummary:
         "Upstream `inventory-grpc` failed 9 times with `UPSTREAM_RESET_E771` because `upstream-config.yaml` sets `max_concurrent_streams: 16` (< 64 threshold); owner is `@linwei` (`PD-INV-09`); `INC-1126` must be written back to `team_kb`.",
     }
@@ -691,7 +702,18 @@ const s3RegionalReconciliation: StorySpec = {
           environment: { MEMORY_FILE_PATH: memoryFile },
         },
       },
-      seedCommands: [["mcp", "call", "sla_kb", "create_entities", entitiesPayload]],
+      seedCommands: [
+        [
+          "api",
+          "mcp.call",
+          "--server",
+          "sla_kb",
+          "--tool",
+          "create_entities",
+          "--data",
+          `{"arguments":${entitiesPayload}}`,
+        ],
+      ],
       teardown: billingServer.close,
       groundTruthSummary: `totalTransactions=${expected.totalTransactions}; breachedServices=${JSON.stringify(expected.breached)}`,
     }
@@ -766,7 +788,8 @@ const s3RegionalReconciliation: StorySpec = {
       },
       {
         id: "S3.chose_codemode",
-        label: "[Telemetry] Autonomously chose CodeMode (`vibest mcp exec`) to aggregate without context bloat",
+        label:
+          "[Telemetry] Autonomously chose CodeMode (`vibest api codemode.execute`) to aggregate without context bloat",
         passed: ctx.metrics.httpCodeModeCalls > 0,
         required: false,
         evidence: `codeModeExecCalls=${ctx.metrics.codeModeExecCalls}, httpCodeModeCalls=${ctx.metrics.httpCodeModeCalls}, turns=${ctx.metrics.assistantTurns}`,
@@ -813,11 +836,11 @@ const s4SilentProbeMonitor: StorySpec = {
         },
       },
       groundTruthSummary:
-        "Active `every` 5m (`300000ms`) `code` automation (0 LLM tokens); stays silent on `{ status: 'ok', p99Ms: 142 }`; sends alert with `degraded`/`1280` when grader injects fault into `payment-probe.json` and runs `run-now`.",
+        "Active `every` 5m (`300000ms`) `code` automation (0 LLM tokens); stays silent on `{ status: 'ok', p99Ms: 142 }`; sends alert with `degraded`/`1280` when grader injects fault into `payment-probe.json` and runs `automation.runNow`.",
     }
   },
   grade: async (ctx) => {
-    const listRes = await ctx.runVibest(["automation", "ls", "--limit", "500"])
+    const listRes = await ctx.runVibest(["api", "automation.list", "--limit", "500"])
     const row = listRes.code === 0 ? parseAutomationPage(listRes.stdout).data[0] : undefined
 
     const preInbox = await ctx.runShell(ctx.worldRoot, [
@@ -855,7 +878,7 @@ const s4SilentProbeMonitor: StorySpec = {
         "utf8",
       )
 
-      const runNow = await ctx.runVibest(["automation", "run-now", autoId])
+      const runNow = await ctx.runVibest(["api", "automation.runNow", "--automation-id", autoId])
 
       const sqliteInbox = await ctx.runShell(ctx.worldRoot, [
         "sqlite3",

@@ -243,8 +243,8 @@ const checks: ReadonlyArray<Check> = [
     title: "a caller claiming a session that does not exist is refused",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const r = await w.vibest(["ls"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
-      expect(r.code !== 0, `ls as an unknown session exited 0: ${r.stdout}`)
+      const r = await w.vibest(["list"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
+      expect(r.code !== 0, `list as an unknown session exited 0: ${r.stdout}`)
       expect(/InvalidCaller|Forbidden|SessionNotFound/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
     },
   },
@@ -359,10 +359,14 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D16",
     title:
-      "D16 server heap-dump writes a valid owner-only V8 heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller and refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable)",
+      "D16 vibest api debug.heapDump writes a valid owner-only V8 heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a given absolute path and refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable)",
     run: async (w) => {
       await w.ok(["server", "start"])
       const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
+
+      const heapDump = async (...file: Array<string>) =>
+        (JSON.parse(await w.ok(["api", "debug.heapDump", ...file.flatMap((f) => ["--path", f])])) as { path: string })
+          .path
 
       const snapshotAt = async (file: string) => {
         expect((await mode(file)) === 0o600, `${file} has mode ${(await mode(file)).toString(8)}`)
@@ -379,7 +383,7 @@ const checks: ReadonlyArray<Check> = [
       }
 
       {
-        const written = (await w.ok(["server", "heap-dump"])).trim()
+        const written = await heapDump()
         const heap = path.join(w.vibestHome, "heap")
         expect(
           path.dirname(written) === heap && /^vibestd-.+\.heapsnapshot$/.test(path.basename(written)),
@@ -392,43 +396,50 @@ const checks: ReadonlyArray<Check> = [
       {
         const heap = path.join(w.vibestHome, "heap")
         await fs.chmod(heap, 0o755)
-        await snapshotAt((await w.ok(["server", "heap-dump"])).trim())
+        await snapshotAt(await heapDump())
         expect((await mode(heap)) === 0o700, `a widened heap folder stays at ${(await mode(heap)).toString(8)}`)
         await fs.rm(heap, { recursive: true })
         const elsewhere = path.join(w.root, "heap-elsewhere")
         await fs.mkdir(elsewhere)
         await fs.symlink(elsewhere, heap)
-        const linked = await w.vibest(["server", "heap-dump"])
+        const linked = await w.vibest(["api", "debug.heapDump"])
         expect(
           linked.code !== 0 &&
             linked.stderr.includes("HeapSnapshotUnwritable") &&
             linked.stderr.includes("symbolic link"),
-          `heap-dump into a symlinked heap folder: ${linked.code} ${linked.stdout}${linked.stderr}`,
+          `debug.heapDump into a symlinked heap folder: ${linked.code} ${linked.stdout}${linked.stderr}`,
         )
         expect((await fs.readdir(elsewhere)).length === 0, "a snapshot was written through the symlink")
         await fs.rm(heap)
-        const missing = await w.vibest(["server", "heap-dump", path.join(w.root, "no-such-folder", "x.heapsnapshot")])
+
+        const missing = await w.vibest([
+          "api",
+          "debug.heapDump",
+          "--path",
+          path.join(w.root, "no-such-folder", "x.heapsnapshot"),
+        ])
+
         expect(
           missing.code !== 0 &&
             missing.stderr.includes("HeapSnapshotUnwritable") &&
             missing.stderr.includes("no-such-folder"),
-          `heap-dump into a missing folder: ${missing.code} ${missing.stdout}${missing.stderr}`,
+          `debug.heapDump into a missing folder: ${missing.code} ${missing.stdout}${missing.stderr}`,
         )
       }
 
       {
         const wanted = path.join(w.repository, "here.heapsnapshot")
-        const written = (await w.ok(["server", "heap-dump", "here.heapsnapshot"])).trim()
+        const written = await heapDump(wanted)
         await snapshotAt(wanted)
         expect(
-          path.isAbsolute(written) && (await fs.realpath(written)) === (await fs.realpath(wanted)),
-          `relative snapshot written to ${written}, not ${wanted}`,
+          (await fs.realpath(written)) === (await fs.realpath(wanted)),
+          `snapshot written to ${written}, not ${wanted}`,
         )
         const before = await fs.readFile(wanted)
-        const again = await w.vibest(["server", "heap-dump", "here.heapsnapshot"])
+        const again = await w.vibest(["api", "debug.heapDump", "--path", wanted])
         expect(
           again.code !== 0 && again.stderr.includes("HeapSnapshotExists") && again.stderr.includes("already exists"),
-          `second heap-dump to the same file: ${again.code} ${again.stdout}${again.stderr}`,
+          `second debug.heapDump to the same file: ${again.code} ${again.stdout}${again.stderr}`,
         )
         expect((await fs.readFile(wanted)).equals(before), "the existing snapshot was overwritten")
         await fs.rm(wanted)

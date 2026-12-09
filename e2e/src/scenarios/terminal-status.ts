@@ -328,9 +328,9 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the Pi subagent's result",
           async () =>
-            (await w.json<{ reply: { text: string } | null }>(["result", pi], { env })).reply?.text.includes(
-              "pi-status-completed",
-            ) === true,
+            (
+              await w.json<{ reply: { text: string } | null }>(["api", "session.get", "--session-id", pi], { env })
+            ).reply?.text.includes("pi-status-completed") === true,
           60_000,
         )
         await hc("kill", terminal())
@@ -352,9 +352,11 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const replied = (want: string) => async () =>
-          (await w.json<{ reply: { text: string | null } | null }>(["result", claude], { env })).reply?.text?.includes(
-            want,
-          ) === true
+          (
+            await w.json<{ reply: { text: string | null } | null }>(["api", "session.get", "--session-id", claude], {
+              env,
+            })
+          ).reply?.text?.includes(want) === true
 
         await until("the first execution at the model", () => model.waiting.length > 0, 60_000)
         await idle()

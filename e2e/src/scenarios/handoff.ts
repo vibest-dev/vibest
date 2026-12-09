@@ -71,10 +71,10 @@ const world = async (w: World, name: string, claudeUrl: string, piUrl: string) =
   await w.entry({ cwd: repo, session, processEnv: env })
 
   const run = async (task: string) =>
-    await runId(w, ["claude", "--session", session, "--", task], { cwd: repo, timeoutMs: 120_000 })
+    await runId(w, ["claude", "--runtime-session", session, "--", task], { cwd: repo, timeoutMs: 120_000 })
 
   const handoff = (id: string, ...flags: Array<string>) =>
-    w.vibest(["handoff", id, ...flags], { cwd: repo, timeoutMs: 180_000 })
+    w.vibest(["api", "session.handoff", "--session-id", id, ...flags], { cwd: repo, timeoutMs: 180_000 })
 
   return { session, repo, run, handoff }
 }
@@ -83,7 +83,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S72",
     title:
-      "vibest handoff: a Claude subagent mid-execution handed to a Pi model Pi does not list is refused with a non-zero exit, and the same Claude process keeps and completes its execution with its id, links and inbox unchanged; handed to Pi it switches, Pi gets a handoff input from vibest's records, the existing links still deliver, and a second handoff while one runs is refused",
+      "vibest api session.handoff: a Claude subagent mid-execution handed to a Pi model Pi does not list is refused with a non-zero exit, and the same Claude process keeps and completes its execution with its id, links and inbox unchanged; handed to Pi it switches, Pi gets a handoff input from vibest's records, the existing links still deliver, and a second handoff while one runs is refused",
     run: async (w) => {
       let release: () => void = () => undefined
       const gate = new Promise<void>((resolve) => (release = resolve))
@@ -234,7 +234,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S73",
     title:
-      "vibest handoff from Claude to Pi with one message waiting delivers it once, to Pi, after the handoff input; handing back to Claude resumes Claude's own conversation",
+      "vibest api session.handoff from Claude to Pi with one message waiting delivers it once, to Pi, after the handoff input; handing back to Claude resumes Claude's own conversation",
     run: async (w) => {
       const claude = claudeModel((r) =>
         userTexts(r).some((t) => t.includes("handed back to you"))

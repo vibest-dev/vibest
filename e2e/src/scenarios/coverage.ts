@@ -19,7 +19,7 @@ type Auto = {
   id: string
   name: string
   status: string
-  trigger: { type: string; at?: string; every?: string; cron?: string }
+  trigger: { type: string; at?: string; every?: string; cron?: string; tz?: string; server?: string; event?: string }
   action: { type: string; prompt?: string; code?: string }
   nextDueAt?: number
   runCount: number
@@ -36,12 +36,28 @@ type ExecBody = {
   storeWrites?: { set?: { k?: number } }
 }
 
+type ExecInput = {
+  servers?: ReadonlyArray<string>
+  bindings?: { input: unknown }
+  limits?: { timeoutMs: number }
+}
+
 type ServerInfo = { name: string; type: string; toolCount?: number; command?: ReadonlyArray<string> }
 
-const auto = async (w: World, id: string) => JSON.parse(await w.ok(["automation", "get", id])) as Auto
+const auto = async (w: World, id: string) =>
+  JSON.parse(await w.ok(["api", "automation.get", "--automation-id", id])) as Auto
 
-const created = async (w: World, args: ReadonlyArray<string>) =>
-  JSON.parse(await w.ok(["automation", "create", ...args])) as Auto
+const created = async (w: World, name: string, trigger: Auto["trigger"], code: string) =>
+  JSON.parse(
+    await w.ok([
+      "api",
+      "automation.create",
+      "--name",
+      name,
+      "--data",
+      JSON.stringify({ trigger, action: { type: "code", code } }),
+    ]),
+  ) as Auto
 
 const runCount = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT run_count AS n FROM automation WHERE id = ?", id)?.n
@@ -56,8 +72,12 @@ const dead = (pid: number) => {
   }
 }
 
-const executed = async (w: World, code: string, args: ReadonlyArray<string> = []) => {
-  const ran = await w.vibest(["mcp", "exec", ...args, code], { timeoutMs: 45_000 })
+const executed = async (w: World, code: string, data?: ExecInput) => {
+  const ran = await w.vibest(
+    ["api", "codemode.execute", "--code", code, ...(data === undefined ? [] : ["--data", JSON.stringify(data)])],
+    { timeoutMs: 45_000 },
+  )
+
   let parsed: ExecBody | undefined
 
   try {
@@ -124,25 +144,28 @@ const automation: ReadonlyArray<Check> = [
     id: "AUTO1",
     covers: ["AUTO4", "AUTO7"],
     title:
-      "automation create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event log, and the CLI pauses, resumes, updates and removes it",
+      "automation.create arms at, every and cron; a missed every fires once after restart; the row survives restart, is absent from the event log, and the CLI pauses, resumes, updates and removes it",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
+      await w.ok(["api", "project.open", "--directory", w.repository])
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.automation === true, `server.ping capabilities: ${JSON.stringify(ping.capabilities)}`)
 
-      const at = await created(w, ["later", "--at", "in 2 hours", "--code", "return null"])
-      const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--tz", "UTC", "--code", "return null"])
-      const every = await created(w, ["often", "--every", "10 seconds", "--code", "return null"])
+      const at = await created(w, "later", { type: "at", at: "in 2 hours" }, "return null")
+
+      const cron = await created(w, "yearly", { type: "cron", cron: "0 0 1 1 *", tz: "UTC" }, "return null")
+
+      const every = await created(w, "often", { type: "every", every: "10 seconds" }, "return null")
+
       expect(at.trigger.type === "at" && (at.nextDueAt ?? 0) > Date.now(), `at: ${JSON.stringify(at)}`)
       expect(cron.trigger.type === "cron" && Number.isFinite(cron.nextDueAt), `cron: ${JSON.stringify(cron)}`)
       expect(every.trigger.type === "every" && Number.isFinite(every.nextDueAt), `every: ${JSON.stringify(every)}`)
 
-      await w.ok(["automation", "pause", at.id])
+      await w.ok(["api", "automation.pause", "--automation-id", at.id])
       expect((await auto(w, at.id)).status === "paused", "pause")
-      await w.ok(["automation", "resume", at.id])
+      await w.ok(["api", "automation.resume", "--automation-id", at.id])
       expect((await auto(w, at.id)).status === "active", "resume")
-      await w.ok(["automation", "update", at.id, "--code", "return { state: { n: 1 } }"])
+      await w.ok(["api", "automation.update", "--automation-id", at.id, "--code", "return { state: { n: 1 } }"])
       expect(
         (await auto(w, at.id)).action.code?.includes("n: 1") === true,
         `updated code: ${JSON.stringify(await auto(w, at.id))}`,
@@ -168,9 +191,7 @@ const automation: ReadonlyArray<Check> = [
       )
       expect(runCount(w, cron.id) === 0, "restart dropped the cron automation")
 
-      await w.ok(["automation", "remove", at.id])
-      await w.ok(["automation", "rm", every.id])
-      await w.ok(["automation", "remove", cron.id])
+      for (const id of [at.id, every.id, cron.id]) await w.ok(["api", "automation.remove", "--automation-id", id])
       expect(runCount(w, cron.id) === undefined, "remove left the cron row")
     },
   },
@@ -181,9 +202,9 @@ const automation: ReadonlyArray<Check> = [
       "a code automation that returns nothing spends no session; a bad return pauses at once; a thrown error pauses after three runs",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
-      const quiet = await created(w, ["quiet", "--every", "1 hour", "--code", "return null"])
-      await w.ok(["automation", "run-now", quiet.id])
+      await w.ok(["api", "project.open", "--directory", w.repository])
+      const quiet = await created(w, "quiet", { type: "every", every: "1 hour" }, "return null")
+      await w.ok(["api", "automation.runNow", "--automation-id", quiet.id])
       const after = await auto(w, quiet.id)
       expect(
         after.status === "active" && after.runCount === 1 && after.lastOutcome !== "failed",
@@ -191,34 +212,37 @@ const automation: ReadonlyArray<Check> = [
       )
 
       const denied = await w.vibest([
-        "automation",
-        "create",
+        "api",
+        "automation.create",
+        "--name",
         "denied",
-        "--every",
-        "1 hour",
-        "--code",
-        "return await tools.vibest.automation_remove({})",
+        "--data",
+        JSON.stringify({
+          trigger: { type: "every", every: "1 hour" },
+          action: { type: "code", code: "return await tools.vibest.automation_remove({})" },
+        }),
       ])
 
       expect(denied.code !== 0, `forbidden tool was created: ${denied.stdout}${denied.stderr}`)
 
-      const bad = await created(w, ["bad", "--every", "1 hour", "--code", "return { nope: true }"])
-      await w.ok(["automation", "run-now", bad.id])
+      const bad = await created(w, "bad", { type: "every", every: "1 hour" }, "return { nope: true }")
+
+      await w.ok(["api", "automation.runNow", "--automation-id", bad.id])
       const paused = await auto(w, bad.id)
       expect(
         paused.status === "paused" && paused.lastOutput?.includes("Paused:") === true,
         `bad return: ${JSON.stringify(paused)}`,
       )
 
-      const failing = await created(w, ["failing", "--every", "1 hour", "--code", "throw new Error('boom')"])
+      const failing = await created(w, "failing", { type: "every", every: "1 hour" }, "throw new Error('boom')")
 
       for (let n = 1; n <= 2; n++) {
-        await w.ok(["automation", "run-now", failing.id])
+        await w.ok(["api", "automation.runNow", "--automation-id", failing.id])
         const mid = await auto(w, failing.id)
         expect(mid.status === "active" && mid.failures === n, `after ${n} failures: ${JSON.stringify(mid)}`)
       }
 
-      await w.ok(["automation", "run-now", failing.id])
+      await w.ok(["api", "automation.runNow", "--automation-id", failing.id])
       const stopped = await auto(w, failing.id)
       expect(
         stopped.status === "paused" &&
@@ -270,7 +294,17 @@ const automation: ReadonlyArray<Check> = [
 
         const prompt = JSON.parse(
           await w.ok(
-            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--session", entryId],
+            [
+              "api",
+              "automation.create",
+              "--name",
+              "ping",
+              "--data",
+              JSON.stringify({
+                trigger: { type: "every", every: "1 second" },
+                action: { type: "prompt", prompt: "auto-three", to: { sessionId: entryId } },
+              }),
+            ],
             {
               cwd: m.repo,
             },
@@ -318,21 +352,32 @@ const automation: ReadonlyArray<Check> = [
       const truncated = path.join(w.root, "event-trunc.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["project", "add"])
-      await w.ok(["mcp", "add", "events", "--", process.execPath, script, pidfile])
-      await w.ok(["mcp", "add", "gap", "--", process.execPath, script, truncated, "truncate"])
-      const listed = await w.ok(["mcp", "ls", "events", "--events"])
-      expect(listed.includes("issue.created"), `mcp ls --events: ${listed}`)
-
-      const watch = await created(w, [
-        "watch",
-        "--event-server",
+      await w.ok(["api", "project.open", "--directory", w.repository])
+      await w.ok([
+        "api",
+        "mcp.add",
+        "--server",
         "events",
-        "--event",
-        "issue.created",
-        "--code",
-        "return { state: { id: event.id } }",
+        "--data",
+        JSON.stringify({ type: "local", command: [process.execPath, script, pidfile] }),
       ])
+      await w.ok([
+        "api",
+        "mcp.add",
+        "--server",
+        "gap",
+        "--data",
+        JSON.stringify({ type: "local", command: [process.execPath, script, truncated, "truncate"] }),
+      ])
+      const listed = await w.ok(["api", "mcp.events", "--server", "events"])
+      expect(listed.includes("issue.created"), `mcp.events: ${listed}`)
+
+      const watch = await created(
+        w,
+        "watch",
+        { type: "event", server: "events", event: "issue.created" },
+        "return { state: { id: event.id } }",
+      )
 
       await until(
         "the duplicate event's cursor to land",
@@ -353,15 +398,7 @@ const automation: ReadonlyArray<Check> = [
         `event run: ${JSON.stringify(seen)}`,
       )
 
-      const broken = await created(w, [
-        "broken",
-        "--event-server",
-        "gap",
-        "--event",
-        "issue.created",
-        "--code",
-        "return null",
-      ])
+      const broken = await created(w, "broken", { type: "event", server: "gap", event: "issue.created" }, "return null")
 
       await until(
         "the truncated stream pauses the automation",
@@ -379,7 +416,7 @@ const codemode: ReadonlyArray<Check> = [
     id: "CM1",
     covers: ["CM2", "CM4", "CM5", "CM6"],
     title:
-      "mcp exec from the binary confines the script, calls a tool only when the script does, rolls back store on failure, and leaves no wasm asset",
+      "codemode.execute from the binary confines the script, calls a tool only when the script does, rolls back store on failure, and leaves no wasm asset",
     run: async (w) => {
       await w.ok(["server", "start"])
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
@@ -401,13 +438,20 @@ const codemode: ReadonlyArray<Check> = [
       )
       const syntax = await executed(w, "return {")
       expect(syntax.parsed?.ok === false && syntax.parsed.error?.kind === "ParseError", `parse: ${syntax.text}`)
-      const timed = await executed(w, "while (true) {}", ["--timeout", "1000"])
+      const timed = await executed(w, "while (true) {}", { limits: { timeoutMs: 1000 } })
       expect(timed.parsed?.ok === false && timed.parsed.error?.kind === "Timeout", `while true: ${timed.text}`)
 
       const script = path.join(w.root, "echo-stdio.mjs")
       const pidfile = path.join(w.root, "echo.pid")
       await fs.writeFile(script, stdioMcpSource)
-      await w.ok(["mcp", "add", "box", "--", process.execPath, script, pidfile])
+      await w.ok([
+        "api",
+        "mcp.add",
+        "--server",
+        "box",
+        "--data",
+        JSON.stringify({ type: "local", command: [process.execPath, script, pidfile] }),
+      ])
       const quiet = await executed(w, "return 1")
       expect(quiet.parsed?.ok === true && quiet.parsed.value === 1, `no tool call: ${quiet.text}`)
       expect(!(await fs.stat(pidfile).catch(() => undefined)), "a tool server started before any call")
@@ -429,18 +473,21 @@ const codemode: ReadonlyArray<Check> = [
 
       const file = path.join(w.root, "seven.js")
       await fs.writeFile(file, "return 7\n")
-      const fromFile = await w.vibest(["mcp", "exec", "--file", file])
+      const fromFile = await w.vibest(["api", "codemode.execute", "--code", `@${file}`])
       expect(
         fromFile.code === 0 && fromFile.stdout.includes('"value":7'),
-        `exec --file: ${fromFile.stdout}${fromFile.stderr}`,
+        `codemode.execute --code @file: ${fromFile.stdout}${fromFile.stderr}`,
       )
-      const fromInput = await executed(w, "return input.n", ["--input", '{"n":3}'])
-      expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
-      const listedTypes = await w.ok(["mcp", "ls", "--types"])
-      expect(listedTypes.includes("harness_list"), `mcp ls --types: ${listedTypes.slice(0, 300)}`)
+      const fromInput = await executed(w, "return input.n", { bindings: { input: { n: 3 } } })
+      expect(
+        fromInput.parsed?.ok === true && fromInput.parsed.value === 3,
+        `codemode.execute bindings.input: ${fromInput.text}`,
+      )
+      const listedTypes = await w.ok(["api", "codemode.declarations"])
+      expect(listedTypes.includes("harness_list"), `codemode.declarations: ${listedTypes.slice(0, 300)}`)
       const own = await executed(w, "return (await tools.vibest.harness_list()).data.length")
       expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
-      const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
+      const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', { servers: ["box"] })
       expect(
         onlyBox.parsed?.ok === true && (onlyBox.parsed.value as { text?: string } | undefined)?.text === "hi",
         `json unwrap: ${onlyBox.text}`,
@@ -470,9 +517,16 @@ const codemode: ReadonlyArray<Check> = [
       const pidfile = path.join(w.root, "hang.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["mcp", "add", "hang", "--idle-timeout", "0", "--", process.execPath, script, pidfile])
+      await w.ok([
+        "api",
+        "mcp.add",
+        "--server",
+        "hang",
+        "--data",
+        JSON.stringify({ type: "local", command: [process.execPath, script, pidfile], idleTimeoutMs: 0 }),
+      ])
       const started = Date.now()
-      const ran = await executed(w, "return await tools.hang.sleep({})", ["--timeout", "2000"])
+      const ran = await executed(w, "return await tools.hang.sleep({})", { limits: { timeoutMs: 2000 } })
       expect(Date.now() - started < 20_000, `sleep tool took ${Date.now() - started}ms: ${ran.text}`)
       expect(ran.parsed?.ok !== true, `sleep tool finished: ${ran.text}`)
       await until(
@@ -504,7 +558,9 @@ const harness: ReadonlyArray<Check> = [
       const pathEnv = `${bin}:${w.env().PATH}`
       await w.ok(["server", "start"], { env: { PATH: pathEnv } })
 
-      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })
+      const { data: listed } = await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], {
+        timeoutMs: 60_000,
+      })
 
       const oldie = listed.find((h) => h.id === "oldie")
       const unread = listed.find((h) => h.id === "unread")
@@ -548,12 +604,19 @@ const harness: ReadonlyArray<Check> = [
       if (!Bun.which("grok", { PATH: w.env().PATH ?? "" })) throw new Skip("grok is not on PATH")
       await w.ok(["server", "start"])
 
-      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+      const { data: listed } = await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], {
+        timeoutMs: 120_000,
+      })
 
       const grok = listed.find((h) => h.id === "grok")
-      expect(grok?.binary === "grok" && usable(grok), `harness ls: ${JSON.stringify(grok)}`)
+      expect(grok?.binary === "grok" && usable(grok), `harness.list: ${JSON.stringify(grok)}`)
 
-      const models = await w.json<Array<HarnessModel>>(["harness", "models", "grok"], { timeoutMs: 120_000 })
+      const { data: models } = await w.json<{ data: Array<HarnessModel> }>(
+        ["api", "harness.models", "--harness", "grok"],
+        {
+          timeoutMs: 120_000,
+        },
+      )
 
       expect(
         models.some((m) => m.id !== ""),
@@ -812,7 +875,7 @@ const delivery: ReadonlyArray<Check> = [
 const exits: ReadonlyArray<Check> = [
   {
     id: "S13",
-    title: "a subagent's status change reaches vibest ls without a multi-second wait",
+    title: "a subagent's status change reaches vibest list without a multi-second wait",
     run: async (w) => {
       const p = await piProject(w, "s13")
 
@@ -821,7 +884,7 @@ const exits: ReadonlyArray<Check> = [
         await until("the subagent is held", () => p.model.held() > 0, 60_000)
 
         const statusOf = async () =>
-          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
+          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["list"], { cwd: p.repo })).data.find(
             (s) => s.sessionId === sub,
           )?.status
 
@@ -841,24 +904,31 @@ const mcp: ReadonlyArray<Check> = [
     id: "MCP1",
     covers: ["MCP2", "MCP3", "MCP6"],
     title:
-      "mcp add, ls, call, search and remove drive a stdio server; one pool serves both calls; idle 0 drops it; its cwd cache is not the unfixed one",
+      "mcp.add, mcp.list, mcp.tools, mcp.call, mcp.search and mcp.remove drive a stdio server; one pool serves both calls; idle 0 drops it; its cwd cache is not the unfixed one",
     run: async (w) => {
       const script = path.join(w.root, "stdio-mcp.mjs")
       const pooled = path.join(w.root, "pooled.pid")
       const evicted = path.join(w.root, "evicted.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["mcp", "add", "demo", "--cwd", w.repository, "--", process.execPath, script, pooled])
-      const list = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
+      await w.ok([
+        "api",
+        "mcp.add",
+        "--server",
+        "demo",
+        "--data",
+        JSON.stringify({ type: "local", command: [process.execPath, script, pooled], cwd: w.repository }),
+      ])
+      const { data: list } = JSON.parse(await w.ok(["api", "mcp.list"])) as { data: Array<ServerInfo> }
       const demo = list.find((s) => s.name === "demo")
-      expect(demo?.type === "local", `mcp ls: ${JSON.stringify(list)}`)
-      const tools = await w.ok(["mcp", "ls", "demo"])
-      expect(tools.includes("pid"), `mcp ls demo: ${tools}`)
-      const first = await w.ok(["mcp", "call", "demo", "pid", "{}"])
-      const second = await w.ok(["mcp", "call", "demo", "pid", "{}"])
+      expect(demo?.type === "local", `mcp.list: ${JSON.stringify(list)}`)
+      const tools = await w.ok(["api", "mcp.tools", "--server", "demo"])
+      expect(tools.includes("pid"), `mcp.tools demo: ${tools}`)
+      const first = await w.ok(["api", "mcp.call", "--server", "demo", "--tool", "pid"])
+      const second = await w.ok(["api", "mcp.call", "--server", "demo", "--tool", "pid"])
       const pid = Number(await fs.readFile(pooled, "utf8"))
       expect(first.includes(String(pid)) && second.includes(String(pid)), `calls: ${first} ${second}`)
-      const found = await w.ok(["mcp", "search", "pid"])
+      const found = await w.ok(["api", "mcp.search", "--q", "pid"])
       expect(found.includes("pid") && found.includes("demo"), `search: ${found}`)
 
       const cache = await fs
@@ -866,14 +936,21 @@ const mcp: ReadonlyArray<Check> = [
         .catch(() => "")
 
       expect(cache.includes("demo"), `cwd server not cached: ${cache.slice(0, 200)}`)
-      await w.ok(["mcp", "remove", "demo"])
-      const left = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
+      await w.ok(["api", "mcp.remove", "--server", "demo"])
+      const { data: left } = JSON.parse(await w.ok(["api", "mcp.list"])) as { data: Array<ServerInfo> }
       expect(!left.some((s) => s.name === "demo"), `removed server still listed: ${JSON.stringify(left)}`)
-      const gone = await w.vibest(["mcp", "call", "demo", "pid", "{}"])
+      const gone = await w.vibest(["api", "mcp.call", "--server", "demo", "--tool", "pid"])
       expect(gone.code !== 0, `call after remove: ${gone.stdout}`)
 
-      await w.ok(["mcp", "add", "brief", "--idle-timeout", "0", "--", process.execPath, script, evicted])
-      await w.ok(["mcp", "call", "brief", "pid", "{}"])
+      await w.ok([
+        "api",
+        "mcp.add",
+        "--server",
+        "brief",
+        "--data",
+        JSON.stringify({ type: "local", command: [process.execPath, script, evicted], idleTimeoutMs: 0 }),
+      ])
+      await w.ok(["api", "mcp.call", "--server", "brief", "--tool", "pid"])
       const brief = Number(await fs.readFile(evicted, "utf8"))
       await until("the idle-0 server to exit", () => dead(brief), 15_000)
 
@@ -886,16 +963,15 @@ const mcp: ReadonlyArray<Check> = [
       const token = "vbe-bearer-token-not-on-disk"
 
       const remote = await w.vibest([
-        "mcp",
-        "add",
+        "api",
+        "mcp.add",
+        "--server",
         "sealed",
-        "--url",
-        "http://127.0.0.1:9/mcp",
-        "--bearer-token",
-        token,
+        "--data",
+        JSON.stringify({ type: "remote", url: "http://127.0.0.1:9/mcp", bearerToken: token }),
       ])
 
-      expect(remote.code === 0, `mcp add bearer: ${remote.stdout}${remote.stderr}`)
+      expect(remote.code === 0, `mcp.add bearer: ${remote.stdout}${remote.stderr}`)
 
       const disk = await fs
         .readFile(path.join(w.vibestHome, "cache", "mcp-metadata-cache.json"), "utf8")

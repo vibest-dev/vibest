@@ -6,8 +6,6 @@ import { binary, expect, until } from "../world.ts"
 import { sh } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
-type Machine = { state: string; why?: string }
-
 const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
@@ -28,7 +26,7 @@ const checks: ReadonlyArray<Check> = [
         await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
         await failed(["machine", "add", "m", "refused-host"], "Connection refused")
         await failed(["machine", "add", "m", "self-host"], "m is this vibestd")
-        expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
+        expect((await s.machines()).length === 0, "a failed add was recorded")
 
         await s.okA(["machine", "add", "mb", "b-host"])
 
@@ -57,7 +55,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb needs_login",
           async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
+            const m = (await s!.machines())[0]
 
             return (
               m?.state === "needs_login" && m.why === "b-host wants a login typed by a person (a password or a code)"
@@ -83,7 +81,7 @@ const checks: ReadonlyArray<Check> = [
           loggedIn.code === 0 && loggedIn.stdout.includes("logged in to mb: connected"),
           `machine login: ${loggedIn.code} ${loggedIn.stderr}${loggedIn.stdout}`,
         )
-        expect((await s.machineState()) === "connected", "machine ls after machine login")
+        expect((await s.machineState()) === "connected", "machine.list after machine login")
 
         await fs.writeFile(path.join(w.root, "down"), "")
         await stopVibestd(s.bEnv.VIBEST_HOME)
@@ -93,7 +91,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb unreachable: a different vibestd",
           async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
+            const m = (await s!.machines())[0]
 
             return m?.state === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
           },

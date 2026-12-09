@@ -340,13 +340,13 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
       expect(pane !== undefined && paneOf(w, row.id) !== pane, `the ${name} is still in its old pane ${pane}`)
     }
 
-    const listed = await run(["ls"])
+    const listed = await run(["list"])
     const ids = (JSON.parse(listed.stdout) as { data: Array<{ sessionId: string }> }).data.map((s) => s.sessionId)
-    expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
-    const issues = await run(["issue", "ls"])
+    expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest list after the update: ${out(listed)}`)
+    const issues = await run(["api", "issue.list"])
     expect(
       (JSON.parse(issues.stdout) as { data: Array<{ id: string }> }).data.some((t) => t.id === issue),
-      `vibest issue ls after the update: ${out(issues)}`,
+      `vibest api issue.list after the update: ${out(issues)}`,
     )
   }
 

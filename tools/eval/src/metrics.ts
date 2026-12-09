@@ -167,17 +167,17 @@ export const parsePiTranscript = (
         if (toolName === "bash" && cmd !== undefined) {
           bashCalls += 1
 
-          if (/\bvibest\s+mcp\s+ls\b/.test(cmd)) mcpListCalls += 1
+          if (/\bvibest\s+api\s+mcp\.(?:list|tools|describe)\b/.test(cmd)) mcpListCalls += 1
 
-          if (/\bvibest\s+mcp\s+search\b/.test(cmd)) mcpSearchCalls += 1
+          if (/\bvibest\s+api\s+mcp\.search\b/.test(cmd)) mcpSearchCalls += 1
 
-          if (/\bvibest\s+mcp\s+read\b/.test(cmd)) mcpReadCalls += 1
+          if (/\bvibest\s+api\s+mcp\.read\b/.test(cmd)) mcpReadCalls += 1
 
-          if (/\bvibest\s+mcp\s+call\b/.test(cmd)) mcpCallInvocations += 1
+          if (/\bvibest\s+api\s+mcp\.call\b/.test(cmd)) mcpCallInvocations += 1
 
-          if (/\bvibest\s+mcp\s+exec\b/.test(cmd)) codeModeExecCalls += 1
+          if (/\bvibest\s+api\s+codemode\.execute\b/.test(cmd)) codeModeExecCalls += 1
 
-          if (/\bvibest\s+automation\b/.test(cmd)) automationCliCalls += 1
+          if (/\bvibest\s+api\s+automation\./.test(cmd)) automationCliCalls += 1
 
           if (/skills\/mcp\/SKILL\.md/.test(cmd)) mcpSkillRead = true
         }

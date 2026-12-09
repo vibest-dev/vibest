@@ -7,13 +7,14 @@ import { expect, type World } from "../world.ts"
 
 const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
-const listed = (w: World) => w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+const listed = async (w: World) =>
+  (await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], { timeoutMs: 120_000 })).data
 
 const checks: ReadonlyArray<Check> = [
   {
     id: "H8",
     title:
-      "agy, grok and opencode are loaded by default: with no plugin configured, `harness ls` lists agy, grok and opencode; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
+      "agy, grok and opencode are loaded by default: with no plugin configured, `vibest api harness.list` lists agy, grok and opencode; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
     run: async (w) => {
       const all = await listed(w)
       expect(
@@ -34,7 +35,11 @@ const checks: ReadonlyArray<Check> = [
           ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
-        const missing = await w.json<Array<HarnessInfo>>(["harness", "ls"], { env, timeoutMs: 120_000 })
+
+        const { data: missing } = await w.json<{ data: Array<HarnessInfo> }>(["api", "harness.list"], {
+          env,
+          timeoutMs: 120_000,
+        })
 
         for (const id of ["agy", "grok", "opencode"]) {
           const entry = missing.find((e) => e.id === id)
@@ -52,7 +57,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H1",
     covers: ["H2", "H3"],
     title:
-      "H1 harness ls (from vibestd): one entry per harness, a missing CLI says so; H2 harness models: a non-empty list for each installed harness; harness setup pi answers (pi needs none); H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
+      "H1 harness.list (from vibestd): one entry per harness, a missing CLI says so; H2 harness.models: a non-empty list for each installed harness; harness setup pi answers (pi needs none); H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
     run: async (w) => {
       const all = await listed(w)
       expect(
@@ -75,7 +80,11 @@ const checks: ReadonlyArray<Check> = [
       expect(installed.length > 0, "H2: no harness CLI on PATH")
 
       for (const h of installed) {
-        const r = await w.json<Array<HarnessModel>>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
+        const { data: r } = await w.json<{ data: Array<HarnessModel> }>(["api", "harness.models", "--harness", h], {
+          timeoutMs: 120_000,
+          unlogged: true,
+        })
+
         const info = (await listed(w)).find((e) => e.id === h)
         expect(
           r.length > 0 && r.every((m) => m.id !== "" && !("harness" in m)),

@@ -181,7 +181,7 @@ const move = (harness: "claude" | "pi"): Check => ({
 
       const entryRows = (
         await w
-          .json<{ data: Array<{ agent: string; terminal: { target: { pane?: string } } | null }> }>(["ls"])
+          .json<{ data: Array<{ agent: string; terminal: { target: { pane?: string } } | null }> }>(["list"])
           .then((l) => l.data)
       ).filter((e) => e.agent === "coordinator")
 
