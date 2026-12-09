@@ -62,7 +62,8 @@ applies without a restart. When the limit is reached, `vibest run` still records
 at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
 `waiting for a slot`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
-and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once; `vibest
+and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
+after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
 stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
 would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit; a rule with
