@@ -2,7 +2,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Caller } from "@vibest/protocol/middleware"
 import type { WatchEvent, WatchSession } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
-import { Effect, Predicate, Stream } from "effect"
+import { Deferred, Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
@@ -11,6 +11,7 @@ import { RemoteWatch } from "../machine/remote-watch.ts"
 import { ListScope } from "../machine/remote.ts"
 import { WatchFeed } from "../watch-feed.ts"
 import * as CallerChecks from "./caller.ts"
+import { ServerHandlers } from "./server.ts"
 
 const addressed = (session: WatchSession): WatchSession => ({
   ...session,
@@ -26,6 +27,13 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
     const watchFeed = yield* WatchFeed.Service
     const remoteWatch = yield* RemoteWatch.Service
     const { kind: machineKind } = yield* Kind.HostKind
+    const shutdown = yield* ServerHandlers.Shutdown
+
+    const untilStop = <E>(events: Stream.Stream<WatchEvent, E>) =>
+      Stream.concat(
+        Stream.interruptWhen(events, Deferred.await(shutdown)),
+        Stream.make(Listing.WatchEvents.ServerStopping()),
+      )
 
     return handlers.handle("watch.subscribe", () =>
       Effect.gen(function* () {
@@ -47,7 +55,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
                 machineKind,
               })
 
-              return Stream.concat(Stream.make(snapshot), localChanges)
+              return untilStop(Stream.concat(Stream.make(snapshot), localChanges))
             }
 
             const remoteChanges = yield* remoteWatch.subscribe
@@ -68,7 +76,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
               ),
             )
 
-            return Stream.concat(Stream.make(snapshot), Stream.merge(ownChanges, remoteChanges))
+            return untilStop(Stream.concat(Stream.make(snapshot), Stream.merge(ownChanges, remoteChanges)))
           }),
         )
       }),

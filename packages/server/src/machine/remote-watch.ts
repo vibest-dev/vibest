@@ -160,6 +160,7 @@ const make = Effect.gen(function* () {
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,
         Harness: ({ harness }) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })),
+        ServerStopping: () => Effect.void,
       }),
     )
 

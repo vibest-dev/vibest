@@ -75,7 +75,8 @@ The lock is taken first and released last, after the socket server has closed an
 socket is never unlinked. The PID line is written into the locked file, and releasing the lock empties it; it is for
 people to read, since a stale file's PID may belong to another process by now, and nothing signals it. An accepted
 `server.stop` keeps a 200 ms grace (`STOP_REPLY_GRACE` in `packages/server/src/serve.ts`) before the server closes so its reply is written; a lost reply is still handled by
-the client, which watches Ping. Each vibestd has its own plugin registry (a service, never a global), and one event bus that
+the client, which watches Ping. In that grace every open Watch stream ends with a last `ServerStopping` event, so a
+client waits and reconnects (the TCP listener comes back on the same port) instead of seeing a dropped connection. Each vibestd has its own plugin registry (a service, never a global), and one event bus that
 Db and Runtimes depend on, so a commit is visible to whoever subscribed first. The services form one graph
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
 every node in its `deps`, and the nodes the host supplies are replacements, so vibestd and the tests compile the

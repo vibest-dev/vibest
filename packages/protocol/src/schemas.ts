@@ -203,6 +203,7 @@ export const WatchEvent = Schema.Union([
   Schema.TaggedStruct("Machine", { machine: ListedMachine }),
   Schema.TaggedStruct("MachineRemoved", { name: MachineName }),
   Schema.TaggedStruct("Harness", { harness: HarnessInfo, machine: Schema.optional(MachineName) }),
+  Schema.TaggedStruct("ServerStopping", {}),
 ])
 
 export type WatchEvent = typeof WatchEvent.Type
