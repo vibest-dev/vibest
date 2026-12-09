@@ -5,7 +5,7 @@ import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Issue = { id: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
 
-type Listed = { id: string; issues: Array<string>; state: string }
+type Listed = { sessionId: string; issues: Array<string>; state: string }
 
 type IssueDetail = Omit<Issue, "sessions"> & { sessions: Array<Listed> }
 
@@ -119,16 +119,16 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           onIssue
-            .map((s) => s.id)
+            .map((s) => s.sessionId)
             .sort()
             .join() === [worker, entry].sort().join() &&
             onIssue.every((s) => s.issues.join() === "I-1" && s.state !== "") &&
             lsIssue
-              .map((s) => s.id)
+              .map((s) => s.sessionId)
               .sort()
               .join() ===
               onIssue
-                .map((s) => s.id)
+                .map((s) => s.sessionId)
                 .sort()
                 .join(),
           `issue get 1: ${JSON.stringify(onIssue)}; ls --issue I-1: ${JSON.stringify(lsIssue)}`,

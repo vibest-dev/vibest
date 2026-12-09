@@ -27,7 +27,7 @@ const checks: ReadonlyArray<Check> = [
 
         await fs.writeFile(
           gate,
-          `const r = await ${decisionCall}; return { state: { probability: r.data.answers[0].probability } }`,
+          `const r = await ${decisionCall}; return { state: { probability: r.answers[0].probability } }`,
         )
 
         await w.entry()
@@ -218,12 +218,12 @@ const checks: ReadonlyArray<Check> = [
       const p = await piProject(w, "auto9")
       const opts = { cwd: p.repo, env: p.env }
 
-      type Row = { id: string; agent: string; state: string }
+      type Row = { sessionId: string; agent: string; state: string }
 
       type Got = { status: string; runCount: number; lastOutput?: string }
 
       const others = async (entry: string) =>
-        (await w.json<{ data: Array<Row> }>(["ls"], opts)).data.filter((s) => s.id !== entry)
+        (await w.json<{ data: Array<Row> }>(["ls"], opts)).data.filter((s) => s.sessionId !== entry)
 
       try {
         await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
@@ -255,7 +255,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const got = await w.json<Got>(["automation", "get", queued], opts)
         expect(
-          got.runCount === 1 && (got.lastOutput ?? "").includes(waiting[0]!.id),
+          got.runCount === 1 && (got.lastOutput ?? "").includes(waiting[0]!.sessionId),
           `automation after the run: ${JSON.stringify(got)}`,
         )
 
@@ -265,7 +265,9 @@ const checks: ReadonlyArray<Check> = [
         await Bun.sleep(3_000)
         const after = await others(entry)
         expect(
-          after.length === 1 && after[0]!.id === waiting[0]!.id && after[0]!.state === "waiting for a slot",
+          after.length === 1 &&
+            after[0]!.sessionId === waiting[0]!.sessionId &&
+            after[0]!.state === "waiting for a slot",
           `sessions after the restart: ${JSON.stringify(after)}`,
         )
         expect(
@@ -353,15 +355,15 @@ const checks: ReadonlyArray<Check> = [
         expect(inbox(toSession)!.recipient === entry, `notice of ${toSession}: ${JSON.stringify(inbox(toSession))}`)
 
         const started = async () =>
-          (await w.json<{ data: Array<{ id: string; name?: string }> }>(["ls"], opts)).data.filter(
-            (s) => s.id !== entry && s.id !== creator,
+          (await w.json<{ data: Array<{ sessionId: string; title?: string }> }>(["ls"], opts)).data.filter(
+            (s) => s.sessionId !== entry && s.sessionId !== creator,
           )
 
         await until("the target agent to be started", async () => (await started()).length === 1, 30_000)
         const agent = (await started())[0]!
         await until("the started agent's task to be the notice", () => inbox(toAgent) !== undefined, 30_000)
         expect(
-          inbox(toAgent)!.recipient === agent.id,
+          inbox(toAgent)!.recipient === agent.sessionId,
           `task of ${toAgent}: ${JSON.stringify(inbox(toAgent))}, started ${JSON.stringify(agent)}`,
         )
 

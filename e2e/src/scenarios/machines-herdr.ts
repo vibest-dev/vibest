@@ -9,7 +9,7 @@ import { fakeSsh, sh } from "./fake-ssh.ts"
 import { cloneB, local, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
 type Listed = {
-  id: string
+  sessionId: string
   state?: string
   agent?: string
   machine?: string
@@ -232,13 +232,15 @@ const checks: ReadonlyArray<Check> = [
         const id8 = printed
 
         const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find(
-          (r) => r.id === local(printed),
+          (r) => r.sessionId === local(printed),
         )
 
         expect(bRow?.runtime === "herdr", `B's row: ${JSON.stringify(bRow)}`)
         expect(bRow?.agent === "general", `B's row ran as ${bRow?.agent}, not the default general`)
 
-        const aRow = (JSON.parse(await s.okA(["ls"])) as { data: Array<Listed> }).data.find((r) => r.id === printed)
+        const aRow = (JSON.parse(await s.okA(["ls"])) as { data: Array<Listed> }).data.find(
+          (r) => r.sessionId === printed,
+        )
 
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
@@ -259,8 +261,8 @@ const checks: ReadonlyArray<Check> = [
 
         const onB = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
-          onB.find((r) => r.id === local(coordinator))?.agent === "coordinator",
-          `B's rows: ${JSON.stringify(onB.map((r) => [r.id, r.agent]))}`,
+          onB.find((r) => r.sessionId === local(coordinator))?.agent === "coordinator",
+          `B's rows: ${JSON.stringify(onB.map((r) => [r.sessionId, r.agent]))}`,
         )
         expect(onB.length === 2, `the refused run left a session on B: ${onB.length}`)
 
@@ -268,7 +270,7 @@ const checks: ReadonlyArray<Check> = [
           herdrPane(
             s!.bDb<{ terminal: string | null }>(
               "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-              bRow!.id,
+              bRow!.sessionId,
             )?.terminal,
           )
 
@@ -277,7 +279,7 @@ const checks: ReadonlyArray<Check> = [
 
         const shown = async () =>
           (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
-            (r) => r.machine === "mb" && r.id === printed,
+            (r) => r.machine === "mb" && r.sessionId === printed,
           )
 
         let first: Listed | undefined
@@ -307,7 +309,7 @@ const checks: ReadonlyArray<Check> = [
           () =>
             (s!.bDb<{ n: number }>(
               "SELECT count(*) AS n FROM execution WHERE session_id = ? AND typed IS NOT NULL",
-              bRow!.id,
+              bRow!.sessionId,
             )?.n ?? 0) === 1,
           60_000,
         )
@@ -331,7 +333,7 @@ const checks: ReadonlyArray<Check> = [
           "A's row of the agent after B's herdr session restarted has its terminal",
           async () => {
             const row = (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
-              (r) => r.machine === "mb" && r.id === again,
+              (r) => r.machine === "mb" && r.sessionId === again,
             )
 
             return (

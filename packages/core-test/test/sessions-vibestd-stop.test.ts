@@ -59,7 +59,7 @@ describe.concurrent("after a vibestd stop", () => {
         Effect.flatMap(Session.Service, (sessions) =>
           runInput(repo).pipe(
             Effect.flatMap(sessions.run),
-            Effect.flatMap(({ id }) => Deferred.succeed(ran, id)),
+            Effect.flatMap(({ sessionId }) => Deferred.succeed(ran, sessionId)),
             Effect.orDie,
           ),
         ),
@@ -111,7 +111,7 @@ describe.concurrent("after a vibestd stop", () => {
       const sql = yield* SqlClient.SqlClient
       yield* (yield* FakeRuntime).seedAgent("test/coord")
       yield* (yield* Admission.Service).configure([{ max: 1 }])
-      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
       yield* until(sessionStore.waitQueue(id), (ids) => ids.length === 1)
       const { harness, runtime } = (yield* sessionStore.getSession(id))!.choice
       yield* sessionStore.admitProcess(id, { harness, runtime }, undefined)

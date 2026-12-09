@@ -9,6 +9,7 @@ import {
   inspectSchema,
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
+  VOCABULARY_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
@@ -47,6 +48,7 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${SESSION_CHOICE_MIGRATION_ID}, 1)`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${ONE_MACHINE_MIGRATION_ID}, 1)`
+  yield* sql`INSERT INTO migration (id, time_completed) VALUES (${VOCABULARY_MIGRATION_ID}, 1)`
 
   const at = { at: 1000 }
 
@@ -139,11 +141,11 @@ describe("20261129000000_opencode_ids", () => {
           assert.notInclude(event.data, WORKER)
         }
 
-        const named = yield* sql<{ id: string; name: string; parent: string | null }>`SELECT id, name,
+        const named = yield* sql<{ id: string; title: string; parent: string | null }>`SELECT id, title,
         parent_session_id AS parent FROM session`
 
-        const lead = named.find((row) => row.name === "lead")!.id
-        const worker = named.find((row) => row.name === "worker")!
+        const lead = named.find((row) => row.title === "lead")!.id
+        const worker = named.find((row) => row.title === "worker")!
         assert.match(lead, NEW_ID("ses"))
         assert.match(worker.id, NEW_ID("ses"))
         assert.strictEqual(worker.parent, lead)

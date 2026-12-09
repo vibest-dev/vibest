@@ -53,7 +53,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 		case "/api/server/ping":
 			return "200 OK", "application/json", pingWith("0.0.1", `"events":true,"load":true`)
 		case "/api/machine":
-			return "200 OK", "application/json", machines
+			return "200 OK", "application/json", `{"data":` + machines + `,"cursor":{}}`
 		case "/api/machine/load?machine=mini":
 			return "200 OK", "application/json", `{"sampledAt":9,"cpu":{"count":8,"utilization":0.25},"memory":{"total":16,"available":8},"executions":{"working":1}}`
 		case "/api/machine/load?machine=studio":

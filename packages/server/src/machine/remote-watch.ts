@@ -50,7 +50,11 @@ const make = Effect.gen(function* () {
 
         for (const session of ended)
           yield* fanout.publish(
-            Listing.WatchEvents.SessionEnded({ id: session.id, projectId: session.projectId, machine: name }),
+            Listing.WatchEvents.SessionEnded({
+              sessionId: session.sessionId,
+              projectId: session.projectId,
+              machine: name,
+            }),
           )
 
         for (const id of removed) yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
@@ -83,7 +87,7 @@ const make = Effect.gen(function* () {
 
                 for (const project of projects) nextProjects.set(project.id, { ...project, machine: name })
 
-                for (const session of mappedSessions) nextSessions.set(session.id, session)
+                for (const session of mappedSessions) nextSessions.set(session.sessionId, session)
 
                 const ended: Array<WatchSession> = []
 
@@ -94,7 +98,11 @@ const make = Effect.gen(function* () {
 
                 for (const prev of ended)
                   yield* fanout.publish(
-                    Listing.WatchEvents.SessionEnded({ id: prev.id, projectId: prev.projectId, machine: name }),
+                    Listing.WatchEvents.SessionEnded({
+                      sessionId: prev.sessionId,
+                      projectId: prev.projectId,
+                      machine: name,
+                    }),
                   )
 
                 for (const id of removed)
@@ -124,14 +132,14 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const [mapped] = yield* machines.viewSessions(name, [session])
             const tagged: WatchSession = mapped!
-            mirror.sessions.set(tagged.id, tagged)
+            mirror.sessions.set(tagged.sessionId, tagged)
 
             return yield* fanout.publish(Listing.WatchEvents.Session({ session: tagged }))
           }),
-        SessionEnded: ({ id, projectId }) => {
-          mirror.sessions.delete(id)
+        SessionEnded: ({ sessionId, projectId }) => {
+          mirror.sessions.delete(sessionId)
 
-          return fanout.publish(Listing.WatchEvents.SessionEnded({ id, projectId, machine: name }))
+          return fanout.publish(Listing.WatchEvents.SessionEnded({ sessionId, projectId, machine: name }))
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,

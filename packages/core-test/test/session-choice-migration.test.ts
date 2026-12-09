@@ -10,6 +10,7 @@ import {
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
+  VOCABULARY_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
@@ -62,10 +63,13 @@ const seedBeforeChoice = Effect.gen(function* () {
     yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
   yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
   yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
+  yield* sql`ALTER TABLE session RENAME COLUMN title TO name`
+  yield* sql`ALTER TABLE execution RENAME COLUMN allocated_at TO booked_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
 
   for (const migration of migrations.filter(
-    (m) => m.id !== SESSION_CHOICE_MIGRATION_ID && m.id !== ONE_MACHINE_MIGRATION_ID,
+    (m) =>
+      m.id !== SESSION_CHOICE_MIGRATION_ID && m.id !== ONE_MACHINE_MIGRATION_ID && m.id !== VOCABULARY_MIGRATION_ID,
   ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
@@ -237,10 +241,15 @@ describe("20261204000000_session_choice", () => {
           [{ name: "enqueued_at" }, { name: "steer" }],
         )
         assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-3),
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-4),
           fromMain
-            ? [INBOX_STEER_MIGRATION_ID, SESSION_CHOICE_MIGRATION_ID, ONE_MACHINE_MIGRATION_ID]
-            : [SESSION_CHOICE_MIGRATION_ID, ONE_MACHINE_MIGRATION_ID, INBOX_STEER_MIGRATION_ID],
+            ? [INBOX_STEER_MIGRATION_ID, SESSION_CHOICE_MIGRATION_ID, ONE_MACHINE_MIGRATION_ID, VOCABULARY_MIGRATION_ID]
+            : [
+                SESSION_CHOICE_MIGRATION_ID,
+                ONE_MACHINE_MIGRATION_ID,
+                VOCABULARY_MIGRATION_ID,
+                INBOX_STEER_MIGRATION_ID,
+              ],
         )
 
         if (fromMain) assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))

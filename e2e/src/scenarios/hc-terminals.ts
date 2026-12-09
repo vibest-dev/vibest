@@ -116,7 +116,7 @@ const checks: ReadonlyArray<Check> = [
         const run = (marker: string) =>
           w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)], { cwd: repo, timeoutMs: 90_000 })
 
-        const a = (JSON.parse(await run("held")) as { id: string }).id
+        const a = (JSON.parse(await run("held")) as { sessionId: string }).sessionId
         await until(
           "the subagent ready and working",
           () => (current(a)?.ready ?? null) !== null && model.held() > 0,
@@ -301,9 +301,9 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             entry = await w.entryOf(repo)
 
-            const listed = await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })
+            const listed = await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: repo })
 
-            return entry !== undefined && listed.data.some((s) => s.id === entry && s.status === "idle")
+            return entry !== undefined && listed.data.some((s) => s.sessionId === entry && s.status === "idle")
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

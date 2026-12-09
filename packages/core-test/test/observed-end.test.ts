@@ -88,7 +88,7 @@ describe("observed execution end", () => {
       yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
       const accepted = yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids }))
-      assert.deepStrictEqual(accepted, { execution: first + 1 })
+      assert.deepStrictEqual(accepted, { executionId: first + 1 })
       yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", first + 1))
       assert.strictEqual(yield* replyOf(id), "Real Turn 2 answer")
 
@@ -115,12 +115,12 @@ describe("observed execution end", () => {
       const typed = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("TYPED-ANSWER"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
-      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.execution
+      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.executionId
       assert.isAbove(batch, typed)
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
-        { id: typed, outcome: "completed", reply: "TYPED-ANSWER" },
-        { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
+        { id: typed, outcome: "succeeded", reply: "TYPED-ANSWER" },
+        { id: batch, outcome: "succeeded", reply: "BATCH-ANSWER" },
       ])
       assert.strictEqual((yield* sessionStore.latestReply(id))?.text, "BATCH-ANSWER")
     }),
@@ -141,11 +141,11 @@ describe("observed execution end", () => {
       yield* integration.prompt(who, promptSubmit({ origin: "composer", text: "an unrelated question" }))
       const typed = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("UNRELATED-ANSWER"))
-      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.execution
+      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.executionId
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
-        { id: typed, outcome: "completed", reply: "UNRELATED-ANSWER" },
-        { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
+        { id: typed, outcome: "succeeded", reply: "UNRELATED-ANSWER" },
+        { id: batch, outcome: "succeeded", reply: "BATCH-ANSWER" },
       ])
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
@@ -211,7 +211,7 @@ describe("observed execution end", () => {
       )
       assert.deepStrictEqual(yield* sessionStore.openExecution(id), b)
       yield* integration.executionEnd(who, report(b, "reply A"))
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
       assert.strictEqual(yield* replyOf(id), "reply A")
     }),
     { hooked: ["claude"] },
@@ -230,7 +230,7 @@ describe("observed execution end", () => {
         { id, harness: "pi" },
         JSON.stringify({ type: "agent_settled", text: "done while locked", execution }),
       )
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
       assert.strictEqual(yield* replyOf(id), "done while locked")
       yield* held.release()
       yield* Fiber.join(checking)
@@ -299,7 +299,7 @@ describe("observed execution end", () => {
       yield* held.release()
       const result = yield* Fiber.join(interrupting)
       assert.include(result.message, "finished its execution before the interrupt took effect")
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
       assert.strictEqual(yield* replyOf(id), "finished first")
     }),
     { hooked: ["pi"] },

@@ -25,6 +25,7 @@ import {
   EVENT_LOG_MIGRATION_ID,
   AUTOMATION_FOLDER_MIGRATION_ID,
   ONE_MACHINE_MIGRATION_ID,
+  VOCABULARY_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -654,6 +655,8 @@ describe("Automation core", () => {
             yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
           yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
           yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
+          yield* sql`ALTER TABLE session RENAME COLUMN title TO name`
+          yield* sql`ALTER TABLE execution RENAME COLUMN allocated_at TO booked_at`
 
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
           yield* bus.transaction(
@@ -679,6 +682,7 @@ describe("Automation core", () => {
               EVENT_LOG_MIGRATION_ID,
               AUTOMATION_FOLDER_MIGRATION_ID,
               ONE_MACHINE_MIGRATION_ID,
+              VOCABULARY_MIGRATION_ID,
             ],
           )
           assert.deepStrictEqual(

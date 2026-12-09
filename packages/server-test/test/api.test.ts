@@ -69,7 +69,7 @@ describe("vibest.sock", () => {
       const c = yield* asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -78,12 +78,15 @@ describe("vibest.sock", () => {
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
       assert.strictEqual(
-        (yield* Effect.flip(c["server.session"]["session.get"]({ params: { id: "nothing!" } })))._tag,
-        "NoSuchSession",
+        (yield* Effect.flip(c["server.session"]["session.get"]({ params: { sessionId: "nothing!" } })))._tag,
+        "SessionNotFound",
       )
       assert.deepStrictEqual(
-        yield* c["server.session"]["session.send"]({ params: { id: id.slice(0, 20) }, payload: { message: "more" } }),
-        { id },
+        yield* c["server.session"]["session.send"]({
+          params: { sessionId: id.slice(0, 20) },
+          payload: { message: "more" },
+        }),
+        { sessionId: id },
       )
 
       const joined = yield* spawner["server.session"]["session.run"]({
@@ -97,7 +100,7 @@ describe("vibest.sock", () => {
       })
 
       assert.strictEqual(
-        yield* sessionStore.sessionDirectory(joined.id),
+        yield* sessionStore.sessionDirectory(joined.sessionId),
         yield* sessionStore.sessionDirectory(id),
         "--worktree takes a prefix",
       )
@@ -121,19 +124,24 @@ describe("vibest.sock", () => {
       const row = (yield* sessionStore.getSession(id))!
       yield* sessionStore.insertSession(draftSession(twinWithSameFirst20), row.projectId)
 
-      const ambiguous = yield* Effect.flip(c["server.session"]["session.get"]({ params: { id: id.slice(0, 20) } }))
+      const ambiguous = yield* Effect.flip(
+        c["server.session"]["session.get"]({ params: { sessionId: id.slice(0, 20) } }),
+      )
 
       assert.strictEqual(ambiguous._tag, "AmbiguousSession")
       assert.include(ambiguous.message, id)
       assert.include(ambiguous.message, twinWithSameFirst20)
       assert.include(ambiguous.message, "retry with more characters of the session id")
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id: id.slice(0, 21) } })).id, id)
-
-      const slashRef = yield* Effect.flip(
-        c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` } }),
+      assert.strictEqual(
+        (yield* c["server.session"]["session.get"]({ params: { sessionId: id.slice(0, 21) } })).sessionId,
+        id,
       )
 
-      assert.strictEqual(slashRef._tag, "UnknownMachine")
+      const slashRef = yield* Effect.flip(
+        c["server.session"]["session.get"]({ params: { sessionId: `mb/${id.slice(0, 20)}` } }),
+      )
+
+      assert.strictEqual(slashRef._tag, "MachineNotFound")
     }),
   )
 
@@ -166,16 +174,16 @@ describe("vibest.sock", () => {
       )
       assert.deepStrictEqual(
         (yield* sessionStore.listSessions()).filter((w) => w.parentId !== null).map((w) => w.id),
-        [first.id],
+        [first.sessionId],
       )
-      const worktree = (yield* sessionStore.sessionDirectory(first.id))!
+      const worktree = (yield* sessionStore.sessionDirectory(first.sessionId))!
       assert.deepStrictEqual(
         yield* fs.readDirectory(path.dirname(worktree)),
         [path.basename(worktree)],
         "the repeat's reserved worktree directory went again",
       )
       yield* until(
-        sessionStore.getSession(first.id),
+        sessionStore.getSession(first.sessionId),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
 
@@ -191,14 +199,14 @@ describe("vibest.sock", () => {
       assert.strictEqual(yield* queued("run-1"), 1)
 
       const sent = yield* c["server.session"]["session.send"]({
-        params: { id: first.id },
+        params: { sessionId: first.sessionId },
         payload: { message: "more", request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
       })
 
-      yield* c["server.session"]["session.archive"]({ params: { id: first.id }, payload: {} })
+      yield* c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: {} })
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({
-          params: { id: first.id },
+          params: { sessionId: first.sessionId },
           payload: { message: "more", request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
         }),
         sent,
@@ -207,11 +215,11 @@ describe("vibest.sock", () => {
       assert.strictEqual(
         (yield* Effect.flip(
           c["server.session"]["session.send"]({
-            params: { id: first.id },
+            params: { sessionId: first.sessionId },
             payload: { message: "more", request: "7a2d3b4f-9c8e-4d6b-8f21-3e4a5b6c7d8e" },
           }),
         ))._tag,
-        "NoSuchSession",
+        "SessionNotFound",
       )
     }),
   )
@@ -227,7 +235,7 @@ describe("vibest.sock", () => {
       const c = yield* asCli(raw, yield* makeRepository)
       const spawner = yield* asEntry(raw, yield* makeRepository)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "grok", prompt: "work" },
       })
 
@@ -250,7 +258,7 @@ describe("vibest.sock", () => {
       yield* herdr.endExecution(id)
       yield* until(
         sessions.check(id).pipe(Effect.andThen(sessionStore.getSession(id))),
-        (w) => (w ? executionStateOf(w) : undefined) === "completed",
+        (w) => (w ? executionStateOf(w) : undefined) === "succeeded",
       )
 
       const [execution] = yield* sql<{
@@ -258,13 +266,13 @@ describe("vibest.sock", () => {
       }>`SELECT reply FROM execution WHERE session_id = ${id}`
 
       assert.strictEqual(execution?.reply, "grok said this")
-      const reply = (yield* c["server.session"]["session.get"]({ params: { id } })).reply
-      assert.deepInclude(reply, { status: "completed", text: "grok said this", failure: null })
+      const reply = (yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).reply
+      assert.deepInclude(reply, { outcome: "succeeded", text: "grok said this", failure: null })
     }),
   )
 
   test(
-    "List shows a long task cut and Get keeps it whole; latest is the newest message",
+    "List shows a long task cut and Get keeps it whole; execution is the newest one",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -274,7 +282,7 @@ describe("vibest.sock", () => {
       const spawner = yield* asEntry(yield* client, repo)
       const prompt = "p".repeat(501)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt },
       })
 
@@ -284,31 +292,32 @@ describe("vibest.sock", () => {
       )
 
       const listed = new Map(
-        (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data.map((w) => [w.id, w]),
+        (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data.map((w) => [w.sessionId, w]),
       )
 
       const cut = `${"p".repeat(499)}…`
       assert.strictEqual(listed.get(id)!.task, cut)
-      assert.deepStrictEqual(listed.get(id)!.latest, { status: "working", summary: "", endedAt: null })
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id } })).task, prompt)
+      assert.deepInclude(listed.get(id)!.execution, { outcome: null, summary: "", endedAt: null })
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).task, prompt)
       yield* writeEnd(id, "pi", { text: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
 
       const after = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data.find(
-        (w) => w.id === id,
-      )!.latest
+        (w) => w.sessionId === id,
+      )!.execution
 
-      assert.strictEqual(after?.status, "completed")
+      assert.strictEqual(after?.outcome, "succeeded")
       assert.strictEqual(after?.summary, "fixed it")
       assert.isNumber(after?.endedAt)
-      yield* c["server.session"]["session.send"]({ params: { id }, payload: { message: "follow up" } })
+      yield* c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { message: "follow up" } })
       assert.strictEqual(
-        (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data.find((w) => w.id === id)!.task,
+        (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data.find((w) => w.sessionId === id)!
+          .task,
         cut,
         "a follow-up is not the task",
       )
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id } })).task, prompt)
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).task, prompt)
     }),
   )
 
@@ -322,7 +331,7 @@ describe("vibest.sock", () => {
       const c = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -330,15 +339,15 @@ describe("vibest.sock", () => {
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
-      assert.deepStrictEqual(yield* c["server.session"]["session.read"]({ params: { id }, query: {} }), {
+      assert.deepStrictEqual(yield* c["server.session"]["session.read"]({ params: { sessionId: id }, query: {} }), {
         text: "pane tail",
       })
-      yield* c["server.session"]["session.read"]({ params: { id }, query: { lines: 100_000 } })
+      yield* c["server.session"]["session.read"]({ params: { sessionId: id }, query: { lines: 100_000 } })
       assert.deepInclude((yield* herdr.callsTo("read")).at(-1), { lines: 500 })
       yield* sessionStore.endProcess(id, "exited")
       assert.strictEqual(
-        failureTag(yield* Effect.exit(c["server.session"]["session.read"]({ params: { id }, query: {} }))),
-        "NoSuchSession",
+        failureTag(yield* Effect.exit(c["server.session"]["session.read"]({ params: { sessionId: id }, query: {} }))),
+        "SessionNotFound",
       )
     }),
   )
@@ -425,7 +434,7 @@ describe("vibest.sock", () => {
       const c = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -447,7 +456,7 @@ describe("vibest.sock", () => {
 
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { conversation: { harness: "claude", id: "s1" } },
+          payload: { harness: "claude", harnessSessionId: "s1" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -484,18 +493,24 @@ describe("vibest.sock", () => {
         failureTag(
           yield* Effect.exit(
             withHeaders(
-              bare["server.session"]["session.send"]({ params: { id: launch.sessionId }, payload: { message: "x" } }),
+              bare["server.session"]["session.send"]({
+                params: { sessionId: launch.sessionId },
+                payload: { message: "x" },
+              }),
               sessionHeaders({ sessionId: "nope" }),
             ),
           ),
         ),
-        "NoSuchSession",
+        "SessionNotFound",
       )
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(
             withHeaders(
-              bare["server.session"]["session.send"]({ params: { id: launch.sessionId }, payload: { message: "x" } }),
+              bare["server.session"]["session.send"]({
+                params: { sessionId: launch.sessionId },
+                payload: { message: "x" },
+              }),
               sessionHeaders({ sessionId: id }),
             ),
           ),
@@ -510,12 +525,12 @@ describe("vibest.sock", () => {
         authed(raw, sessionHeaders({ sessionId: id, projectId, harness, harnessSessionId }))
 
       yield* as("pi", "pi-1")["server.session"]["session.send"]({
-        params: { id: launch.sessionId },
+        params: { sessionId: launch.sessionId },
         payload: { message: "one" },
       })
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "pi-1")
       yield* as("claude", "other")["server.session"]["session.send"]({
-        params: { id: launch.sessionId },
+        params: { sessionId: launch.sessionId },
         payload: { message: "two" },
       })
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "pi-1")
@@ -525,7 +540,10 @@ describe("vibest.sock", () => {
       )
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "pi-2")
       const w = yield* asSession(yield* client, id)
-      yield* w["server.session"]["session.send"]({ params: { id: launch.sessionId }, payload: { message: "half way" } })
+      yield* w["server.session"]["session.send"]({
+        params: { sessionId: launch.sessionId },
+        payload: { message: "half way" },
+      })
       const sent = yield* inboxStore.latestInbox(launch.sessionId, "send")
       assert.match(
         sent!.message,
@@ -534,16 +552,16 @@ describe("vibest.sock", () => {
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({
-          params: { id: launch.sessionId },
+          params: { sessionId: launch.sessionId },
           payload: { message: "from the user" },
         }),
-        { id: launch.sessionId },
+        { sessionId: launch.sessionId },
       )
       const fromUser = yield* inboxStore.latestInbox(launch.sessionId, "send")
       assert.deepInclude(fromUser, { message: "from the user", sender: { type: "user" } })
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { conversation: { harness: "claude", id: "stale" } },
+          payload: { harness: "claude", harnessSessionId: "stale" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -553,7 +571,7 @@ describe("vibest.sock", () => {
       )
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { conversation: { harness: "claude", id: "s2" } },
+          payload: { harness: "claude", harnessSessionId: "s2" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -563,7 +581,7 @@ describe("vibest.sock", () => {
       )
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { conversation: { harness: "pi", id: "late-pi-report" } },
+          payload: { harness: "pi", harnessSessionId: "late-pi-report" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -586,7 +604,7 @@ describe("vibest.sock", () => {
       )
       const worker = (yield* sessionStore.getSession(id))!
       yield* withHeaders(
-        raw["server.hook"]["hook.ready"]({ payload: { conversation: { harness: "pi", id: "worker-report" } } }),
+        raw["server.hook"]["hook.ready"]({ payload: { harness: "pi", harnessSessionId: "worker-report" } }),
         sessionHeaders({ sessionId: id, projectId: worker.projectId, pluginVersion: "1.2.3" }),
       )
       assert.notStrictEqual(
@@ -607,7 +625,7 @@ describe("vibest.sock", () => {
       const a = yield* asClaimedEntry(repo, "p1")
       const b = yield* asClaimedEntry(yield* makeRepository, "p2")
 
-      const { id } = yield* a["server.session"]["session.run"]({
+      const { sessionId: id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -617,10 +635,10 @@ describe("vibest.sock", () => {
       )
 
       const others: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
-        b["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } }),
-        b["server.session"]["session.interrupt"]({ params: { id } }),
-        b["server.session"]["session.read"]({ params: { id }, query: {} }),
-        b["server.session"]["session.archive"]({ params: { id }, payload: {} }),
+        b["server.session"]["session.send"]({ params: { sessionId: id }, payload: { message: "x" } }),
+        b["server.session"]["session.interrupt"]({ params: { sessionId: id } }),
+        b["server.session"]["session.read"]({ params: { sessionId: id }, query: {} }),
+        b["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} }),
       ]
 
       for (const call of others) {
@@ -632,8 +650,8 @@ describe("vibest.sock", () => {
         )
       }
 
-      assert.deepInclude(yield* b["server.session"]["session.get"]({ params: { id } }), {
-        id,
+      assert.deepInclude(yield* b["server.session"]["session.get"]({ params: { sessionId: id } }), {
+        sessionId: id,
         agent: "general",
       })
       assert.strictEqual(
@@ -656,24 +674,32 @@ describe("vibest.sock", () => {
         failureTag(
           yield* Effect.exit(
             b["server.session"]["session.send"]({
-              params: { id: "0e0e0000-0e0e-40e0-80e0-0e0e00000e0e" },
+              params: { sessionId: "0e0e0000-0e0e-40e0-80e0-0e0e00000e0e" },
               payload: { message: "x" },
             }),
           ),
         ),
-        "NoSuchSession",
+        "SessionNotFound",
       )
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
-      yield* a["server.session"]["session.send"]({ params: { id }, payload: { message: "from its own entry session" } })
+      yield* a["server.session"]["session.send"]({
+        params: { sessionId: id },
+        payload: { message: "from its own entry session" },
+      })
       const user = yield* asCli(yield* client, repo)
-      yield* user["server.session"]["session.send"]({ params: { id }, payload: { message: "from the user" } })
+      yield* user["server.session"]["session.send"]({
+        params: { sessionId: id },
+        payload: { message: "from the user" },
+      })
       assert.deepStrictEqual(
         (yield* inboxStore.pendingInbox(id)).map((r) => unwrapped(r.message)),
         ["from its own entry session", "from the user"],
       )
       assert.strictEqual(
-        failureTag(yield* Effect.exit(user["server.session"]["session.archive"]({ params: { id }, payload: {} }))),
+        failureTag(
+          yield* Effect.exit(user["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })),
+        ),
         "success",
         "the user's command line archives it even while it works",
       )

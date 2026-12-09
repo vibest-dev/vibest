@@ -54,7 +54,7 @@ export const make = Effect.gen(function* () {
 
       const id = yield* sessionStore.resolveSession(ref).pipe(
         Effect.catchTags({
-          NoSuchSession: (e) => Effect.fail(invalid(e.message)),
+          SessionNotFound: (e) => Effect.fail(invalid(e.message)),
           AmbiguousSession: (e) => Effect.fail(invalid(e.message)),
         }),
       )

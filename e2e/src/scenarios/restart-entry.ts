@@ -42,9 +42,12 @@ const checks: ReadonlyArray<Check> = [
         const address = async () =>
           (
             await w
-              .json<{ data: Array<{ id: string; terminal: unknown }> }>(["ls"], { cwd: c!.repo, env: install.env })
+              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["ls"], {
+                cwd: c!.repo,
+                env: install.env,
+              })
               .then((l) => l.data)
-          ).find((e) => e.id === before.id)?.terminal
+          ).find((e) => e.sessionId === before.id)?.terminal
 
         const addressBefore = await address()
         expect(addressBefore != null, "the entry session has no terminal address before the restart")

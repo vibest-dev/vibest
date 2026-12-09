@@ -22,7 +22,7 @@ describe.concurrent("Session", () => {
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service
       const opening = yield* herdr.hold("open")
-      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
       yield* opening.reached
       yield* opening.release("rate_limit: usage limit reached")
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
@@ -48,7 +48,7 @@ describe.concurrent("Session", () => {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const opening = yield* herdr.hold("open")
-      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
       yield* opening.reached
       yield* opening.release("failed")
       const row = yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)

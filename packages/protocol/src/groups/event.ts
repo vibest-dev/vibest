@@ -1,4 +1,4 @@
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -10,12 +10,12 @@ import { BooleanFromQuery, NonNegativeIntFromQuery, StoredEvent } from "../schem
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: Schema.Struct({
-      session: Schema.optional(Schema.String),
+      sessionId: Schema.optional(Schema.String),
       after: Schema.optional(NonNegativeIntFromQuery),
       follow: Schema.optional(BooleanFromQuery),
     }),
     success: HttpApiSchema.StreamSse({ data: StoredEvent, keepAlive: "15 seconds" }),
-    error: [Forbidden, NoSuchSession],
+    error: [Forbidden, SessionNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Subscribe to event log", "user")),

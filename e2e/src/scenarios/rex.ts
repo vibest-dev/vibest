@@ -176,7 +176,7 @@ export const entryInRex = async (w: World, rex: Rex, repo: string, flags: Readon
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
   0
 
 const windowOf = (view: View, blockId: string) =>
@@ -241,7 +241,7 @@ const PING = "Run no command and use no tool. Reply with exactly: REX-PONG-3"
 const replyOf = (w: World, id: string) =>
   row<{ reply: string | null }>(
     w,
-    "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'completed' ORDER BY id DESC LIMIT 1",
+    "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'succeeded' ORDER BY id DESC LIMIT 1",
     id,
   )?.reply ?? ""
 
@@ -308,8 +308,8 @@ const lifecycle = async (
             `${e.message}; the entry's processes: ${JSON.stringify(processesOf(w, entryId))}; Rex shows:\n${await rex.screens()}`,
           )
         }),
-    ) as { id: string }
-  ).id
+    ) as { sessionId: string }
+  ).sessionId
 
   const shown = async (e: Error) => {
     throw new Error(`${e.message}; its block:\n${await rex.screen(processesOf(w, id).at(-1)?.terminal ?? "")}`)
@@ -409,7 +409,7 @@ const checks: ReadonlyArray<Check> = [
             asIs: true,
             timeoutMs: 90_000,
           }),
-        ) as { id: string }
+        ) as { sessionId: string }
 
         await until(
           "the entry session got the multiline report",
@@ -426,10 +426,10 @@ const checks: ReadonlyArray<Check> = [
               model.requests.map((m) => text(m.at(-1))),
               null,
               1,
-            )}\nchild block:\n${await rex.screen(runtimeOf(w, first.id).id ?? "")}`,
+            )}\nchild block:\n${await rex.screen(runtimeOf(w, first.sessionId).id ?? "")}`,
           )
         })
-        const childAt = runtimeOf(w, first.id)
+        const childAt = runtimeOf(w, first.sessionId)
         expect(
           childAt.kind === "rex" && childAt.id?.startsWith(`${entry.sessionId}/`) === true,
           `the session runs at ${JSON.stringify(childAt)}, not in the entry's Rex session ${entry.sessionId}`,
@@ -440,20 +440,20 @@ const checks: ReadonlyArray<Check> = [
             windowOf(view, blockOf(childAt.id)) !== windowOf(view, blockOf(entry.terminal)),
           `the session is not in a window of its own: ${JSON.stringify(view)}`,
         )
-        await until("the first execution completed", () => completed(w, first.id) === 1, 60_000)
+        await until("the first execution completed", () => completed(w, first.sessionId) === 1, 60_000)
 
-        await w.ok(["send", first.id, "--", "rex-again"], { env: rex.env })
-        await until("the sent message's execution completed", () => completed(w, first.id) === 2, 90_000)
+        await w.ok(["send", first.sessionId, "--", "rex-again"], { env: rex.env })
+        await until("the sent message's execution completed", () => completed(w, first.sessionId) === 2, 90_000)
 
         const shared = JSON.parse(
           await w.okViaEntry(
-            ["run", "pi", "--split", first.id, "--title", "Verify in split block", "--", "rex-split"],
+            ["run", "pi", "--split", first.sessionId, "--title", "Verify in split block", "--", "rex-split"],
             { cwd: repo, asIs: true, timeoutMs: 90_000 },
           ),
-        ) as { id: string }
+        ) as { sessionId: string }
 
-        await until("the shared session's execution completed", () => completed(w, shared.id) === 1, 90_000)
-        const sharedAt = runtimeOf(w, shared.id)
+        await until("the shared session's execution completed", () => completed(w, shared.sessionId) === 1, 90_000)
+        const sharedAt = runtimeOf(w, shared.sessionId)
         const after = await rex.view(entry.sessionId)
         expect(
           sharedAt.kind === "rex" &&
@@ -462,7 +462,7 @@ const checks: ReadonlyArray<Check> = [
           `the --split session at ${JSON.stringify(sharedAt)} is not beside ${childAt.id}: ${JSON.stringify(after)}`,
         )
 
-        const blockText = await w.ok(["read", first.id], { env: rex.env })
+        const blockText = await w.ok(["read", first.sessionId], { env: rex.env })
         expect(
           blockText.includes("rex-again") && blockText.includes("followup-noted"),
           `vibest read did not show the session's block: ${blockText.slice(-800)}`,
@@ -477,7 +477,7 @@ const checks: ReadonlyArray<Check> = [
           `vibest doctor does not report the Rex server: ${doctor.stdout}${doctor.stderr}`,
         )
 
-        for (const id of [shared.id, first.id]) await w.ok(["archive", id], { env: rex.env })
+        for (const id of [shared.sessionId, first.sessionId]) await w.ok(["archive", id], { env: rex.env })
         await until(
           "archive closed both blocks",
           async () => (await rex.blockGone(childAt.id!)) && (await rex.blockGone(sharedAt.id!)),
@@ -568,7 +568,7 @@ const checks: ReadonlyArray<Check> = [
             ? undefined
             : row<{ reply: string | null; outcome: string | null }>(
                 w,
-                "SELECT reply, outcome FROM execution WHERE session_id = ? AND id >= ? AND outcome = 'completed' AND reply LIKE '%SUMMARY-REX%' ORDER BY id LIMIT 1",
+                "SELECT reply, outcome FROM execution WHERE session_id = ? AND id >= ? AND outcome = 'succeeded' AND reply LIKE '%SUMMARY-REX%' ORDER BY id LIMIT 1",
                 entry.id,
                 delivered.execution!,
               )
@@ -717,8 +717,8 @@ const checks: ReadonlyArray<Check> = [
                 asIs: true,
                 timeoutMs: 90_000,
               }),
-            ) as { id: string }
-          ).id
+            ) as { sessionId: string }
+          ).sessionId
 
         const first = await run("neither")
         const a = await placed(first)

@@ -229,8 +229,8 @@ describe.concurrent("Launcher project near-terminal", () => {
       const first = yield* entry.launch(launchInput)
 
       const entryRow = (yield* sessionStore.latestRoot(projectId))!
-      assert.strictEqual(entryRow.name, `Vibest/${path.basename(repo)}`)
-      assert.strictEqual((yield* fake.callsTo("open")).at(-1)?.label, entryRow.name)
+      assert.strictEqual(entryRow.title, `Vibest/${path.basename(repo)}`)
+      assert.strictEqual((yield* fake.callsTo("open")).at(-1)?.label, entryRow.title)
       yield* sessionStore.endProcess(entryRow.id, "exited")
 
       yield* entry.launch(launchInput)

@@ -245,7 +245,7 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       const r = await w.vibest(["ls"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
       expect(r.code !== 0, `ls as an unknown session exited 0: ${r.stdout}`)
-      expect(/InvalidCaller|Forbidden|NoSuchSession/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
+      expect(/InvalidCaller|Forbidden|SessionNotFound/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
     },
   },
   {

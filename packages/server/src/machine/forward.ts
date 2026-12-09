@@ -10,8 +10,8 @@ import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import { SessionInfo } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
-import { HandoffRefused, NoSuchSession } from "@vibest/schema/session"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { HandoffRefused, SessionNotFound } from "@vibest/schema/session"
 import { Data, Effect, Option, Predicate, Schema, Stream } from "effect"
 import {
   HttpBody,
@@ -39,8 +39,8 @@ const Refusal = Schema.Union([
   Forbidden,
   InvalidCaller,
   ProtocolRejected,
-  NoSuchSession,
-  UnknownMachine,
+  SessionNotFound,
+  MachineNotFound,
   MachineUnavailable,
   MachineIncompatible,
   HandoffRefused,
@@ -52,8 +52,8 @@ const STATUS: Record<Refusal["_tag"], number> = {
   Forbidden: 403,
   InvalidCaller: 403,
   ProtocolRejected: 426,
-  NoSuchSession: 404,
-  UnknownMachine: 404,
+  SessionNotFound: 404,
+  MachineNotFound: 404,
   MachineUnavailable: 503,
   MachineIncompatible: 409,
   HandoffRefused: 422,
@@ -112,7 +112,7 @@ type CallerOf = (
   remoteStore: RemoteStore.Interface,
   request: HttpServerRequest.HttpServerRequest,
   method: string,
-) => Effect.Effect<CallerIdentity, InvalidCaller | NoSuchSession>
+) => Effect.Effect<CallerIdentity, InvalidCaller | SessionNotFound>
 
 const make = (callerOf: CallerOf) =>
   HttpRouter.middleware(
@@ -182,7 +182,7 @@ const make = (callerOf: CallerOf) =>
         Effect.gen(function* () {
           const raw = JSON.parse(text)
           const shown = yield* viewed(name, yield* decodeInfo(raw).pipe(Effect.orDie))
-          const at = address(name, shown.id)
+          const at = address(name, shown.sessionId)
 
           return JSON.stringify({ ...raw, ...shown, issues: (yield* issueStore.refsOf([at])).get(at) ?? [] })
         })
@@ -195,7 +195,7 @@ const make = (callerOf: CallerOf) =>
           return new TextEncoder().encode(
             JSON.stringify({
               ...sent,
-              from: { session: id, ...(row !== undefined && { agent: row.agent, title: row.name }) },
+              by: { session: id, ...(row !== undefined && { agent: row.agent, title: row.title }) },
             }),
           )
         })
@@ -206,7 +206,7 @@ const make = (callerOf: CallerOf) =>
 
           if (to !== undefined && to !== machine)
             return yield* new HandoffRefused({
-              id: address(machine, id),
+              sessionId: address(machine, id),
               message: `${address(machine, id)} runs on ${machine}; a handoff to another machine is not supported yet`,
             })
 

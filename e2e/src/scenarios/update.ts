@@ -341,7 +341,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     }
 
     const listed = await run(["ls"])
-    const ids = (JSON.parse(listed.stdout) as { data: Array<{ id: string }> }).data.map((s) => s.id)
+    const ids = (JSON.parse(listed.stdout) as { data: Array<{ sessionId: string }> }).data.map((s) => s.sessionId)
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
     const issues = await run(["issue", "ls"])
     expect(
@@ -542,14 +542,14 @@ const checks: ReadonlyArray<Check> = [
         model.release()
         await until(
           "the subagent's held execution completed with its reply",
-          () => executions().some((e) => e.outcome === "completed" && (e.reply ?? "").includes("done-zero")),
+          () => executions().some((e) => e.outcome === "succeeded" && (e.reply ?? "").includes("done-zero")),
           60_000,
         ).catch(async (e: Error) => {
           const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
           throw new Error(`${e.message}; executions ${JSON.stringify(executions())}\nvibestd.log:\n${log.slice(-4000)}`)
         })
         expect(
-          executions().every((e) => e.outcome === "completed"),
+          executions().every((e) => e.outcome === "succeeded"),
           `an execution of the subagent did not complete: ${JSON.stringify(executions())}`,
         )
 
@@ -558,9 +558,9 @@ const checks: ReadonlyArray<Check> = [
             unix: path.join(w.vibestHome, "vibest.sock"),
             headers: { "vibest-protocol": String(PROTOCOL) },
           } as RequestInit)
-        ).json()) as Array<{ route: string; status: number; count: number }>
+        ).json()) as { data: Array<{ route: string; status: number; count: number }> }
 
-        const ends = answered.filter((r) => r.route === "/api/hook/:harness/execution-end")
+        const ends = answered.data.filter((r) => r.route === "/api/hook/:harness/execution-end")
         expect(
           ends.some((r) => r.status === 204) && ends.every((r) => r.status === 204),
           `the execution ends were answered: ${JSON.stringify(ends)}`,

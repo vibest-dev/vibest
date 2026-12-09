@@ -141,7 +141,7 @@ export const delegatingModel = (sub: string, options: { readonly heldMs?: number
     }
 
     if (last?.role === "tool" && !isEntryRunResult(last)) {
-      const id = /"id":\s*\\?"([\w-]+)\\?"/.exec(body)?.[1]
+      const id = /"sessionId":\s*\\?"([\w-]+)\\?"/.exec(body)?.[1]
 
       if (id && !sessionId) sessionId = id
 

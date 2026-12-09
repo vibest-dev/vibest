@@ -10,7 +10,7 @@ import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { PROJECT_HEADER } from "@vibest/protocol/protocol"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
@@ -95,7 +95,7 @@ export const make = Effect.gen(function* () {
         })
       const directory = yield* projectStore.projectDirectory(c.projectId)
 
-      if (directory === undefined) return yield* new NoSuchProject({ project: c.projectId })
+      if (directory === undefined) return yield* new ProjectNotFound({ project: c.projectId })
 
       return { id: c.projectId, directory }
     })

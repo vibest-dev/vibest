@@ -28,8 +28,8 @@ export const parseAddress = (ref: string): { readonly machine?: string; readonly
 
 export const ProjectPrefix = /^prj_[0-9A-Za-z]{8,26}$/
 
-export const sessionLabel = (session: { readonly id: string; readonly name: string }) =>
-  session.name === "" ? session.id : `${session.id} (${session.name})`
+export const sessionLabel = (session: { readonly id: string; readonly title: string }) =>
+  session.title === "" ? session.id : `${session.id} (${session.title})`
 
 export const entryLabel = (directory: string) => {
   const name = directory

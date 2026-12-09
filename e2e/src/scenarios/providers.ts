@@ -163,9 +163,9 @@ const checks: ReadonlyArray<Check> = [
 
         const data = (
           reply as {
-            result: { data: { answers: Array<{ name: string; probability: number }>; tokens?: { input?: number } } }
+            result: { answers: Array<{ name: string; probability: number }>; tokens?: { input?: number } }
           }
-        ).result.data
+        ).result
 
         expect(
           data.answers[0]?.name === "is_ready" && data.answers[0].probability === 0.875 && data.tokens?.input === 12,

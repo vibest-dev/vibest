@@ -8,8 +8,8 @@ export class MachineFailed extends Schema.TaggedError<MachineFailed>()(
   { httpApiStatus: 502 },
 ) {}
 
-export class UnknownMachine extends Schema.TaggedError<UnknownMachine>()(
-  "UnknownMachine",
+export class MachineNotFound extends Schema.TaggedError<MachineNotFound>()(
+  "MachineNotFound",
   {
     machine: Schema.String,
     machines: Schema.Array(Schema.String),
@@ -20,7 +20,7 @@ export class UnknownMachine extends Schema.TaggedError<UnknownMachine>()(
   static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
     const known = machines.length === 0 ? "none is added (vibest machine add)" : `machines: ${machines.join(", ")}`
 
-    return new UnknownMachine({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
+    return new MachineNotFound({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
   }
 }
 
@@ -155,11 +155,11 @@ export class PromptTooLarge extends Schema.TaggedError<PromptTooLarge>()(
 
 export const OutboxItem = Schema.Struct({
   id: Schema.String,
-  session: Schema.String,
+  sessionId: Schema.String,
   recipient: Schema.String,
   kind: Schema.Literals(["send", "notice"]),
   content: Schema.String,
-  from: Schema.optional(AgentFrom),
+  by: Schema.optional(AgentFrom),
   cut: Schema.optional(Schema.Boolean),
 })
 

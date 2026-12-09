@@ -102,7 +102,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
           const ran = yield* inbound.run(scope.remote, scope.project, scope.session, payload)
 
           return {
-            id: ran.id,
+            sessionId: ran.sessionId,
             harness: ran.harness,
             ...(ran.provider !== undefined && { provider: ran.provider }),
             ...(ran.model !== undefined && { model: ran.model }),

@@ -198,7 +198,7 @@ describe.concurrent("Session", () => {
         },
         { agent: "coordinator" },
       )
-      const { id } = yield* sessions.run(yield* runInput(repo))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
       yield* untilVirtual(
         sessionStore.getSession(id),
         (w) => (w ? executionStateOf(w) : undefined) === "not_started",
@@ -208,7 +208,7 @@ describe.concurrent("Session", () => {
       yield* until(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "open")
       yield* sessions.userPrompt(id, "next")
       yield* writeEnd(id, "pi", { text: "status: completed\nsummary: landed" }, 120_000)
-      yield* untilVirtual(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "completed")
+      yield* untilVirtual(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "succeeded")
       yield* untilVirtual(
         sql<{
           status: string
@@ -217,7 +217,7 @@ describe.concurrent("Session", () => {
         ),
         (rows) => rows[0]?.status === "delivering",
       )
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
       assert.include(yield* replyOf(id), "landed")
       const notStarted = (yield* sqlNotices(id)).filter((message) => message.includes("did not start"))
       assert.strictEqual(notStarted.length, 1)
@@ -250,14 +250,14 @@ describe.concurrent("Session", () => {
         },
         { agent: "coordinator" },
       )
-      const { id } = yield* sessions.run(yield* runInput(repo))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
       yield* untilVirtual(
         sessionStore.getSession(id),
         (w) => (w ? executionStateOf(w) : undefined) === "not_started",
         "1 second",
       )
       const reply = (yield* sessionStore.latestReply(id))!
-      assert.strictEqual(reply.status, "not_started")
+      assert.strictEqual(reply.outcome, "not_started")
       assert.include(reply.failure, "did not start working on its first message")
       assert.include(reply.failure, `Its terminal shows:\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
@@ -272,7 +272,7 @@ describe.concurrent("Session", () => {
       const runtime = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const sessions = yield* Session.Service
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       const terminal = terminalOf((yield* sessionStore.getSession(id))!)!.target["id"]!
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: false }))
@@ -297,7 +297,7 @@ describe.concurrent("Session", () => {
       yield* Ref.set(runtime.onStarted, (session) =>
         runtime.updateAgent(session, (agent) => ({ ...agent, alive: false })),
       )
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       yield* yieldToIo
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: true, status: "working" }))
@@ -325,10 +325,10 @@ describe.concurrent("Session", () => {
 
       const done = yield* until(
         sessionStore.getSession(id),
-        (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "completed",
+        (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "succeeded",
       )
 
-      assert.strictEqual(executionStateOf(done), "completed")
+      assert.strictEqual(executionStateOf(done), "succeeded")
       yield* settled
       assert.deepStrictEqual(
         yield* sql<{
@@ -617,8 +617,8 @@ describe.concurrent("Session", () => {
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
       )
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
-      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
+      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "succeeded")
       yield* settled
       const sql = yield* SqlClient.SqlClient
 
@@ -629,7 +629,7 @@ describe.concurrent("Session", () => {
 
       assert.deepStrictEqual(
         executions.map((e) => [e.status, e.input.includes("do it")]),
-        [["completed", true]],
+        [["succeeded", true]],
       )
       const [open] = yield* herdr.callsTo("open")
       assert.strictEqual(open!.env.VIBEST_EXECUTION, "1")
@@ -654,8 +654,8 @@ describe.concurrent("Session", () => {
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
       )
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
-      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
+      yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "succeeded")
       yield* sessionStore.noteConversation(id, "conversation-1")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
@@ -683,7 +683,7 @@ describe.concurrent("Session", () => {
       yield* Ref.set(herdr.onStarted, (session) =>
         herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false })),
       )
-      const { id } = yield* sessions.run(yield* runInput(repo, "agy"))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo, "agy"))
       yield* until(sessionStore.getSession(id), (w) => !!w && (w.process?.placedAt ?? null) !== null)
 
       for (let i = 0; i < 20; i++) yield* untilVirtual(Effect.succeed(0), () => true)
@@ -715,7 +715,7 @@ describe.concurrent("Session", () => {
       assert.deepStrictEqual(after, before)
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
       const finished = (yield* sessionStore.getSession(id))!
-      assert.strictEqual(executionStateOf(finished), "completed")
+      assert.strictEqual(executionStateOf(finished), "succeeded")
       assert.strictEqual(finished.status, "idle")
       assert.isFalse(yield* sessionStore.executionAccepted(id))
 

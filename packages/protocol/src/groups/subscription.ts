@@ -1,13 +1,13 @@
 import { Subscription } from "@vibest/schema/subscription"
-import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.subscription").add(
   HttpApiEndpoint.get("subscription.list", "/api/subscription", {
-    success: Schema.Array(Subscription),
+    success: Page("SubscriptionPage", Subscription),
   }).pipe(described("List harness subscriptions", "open", { codemode: "offered" })),
 )
 

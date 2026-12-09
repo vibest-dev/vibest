@@ -22,7 +22,7 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   systemPromptFile: "/tmp/vibest/abcd1234-abcd-4abc-8abc-abcd1234abcd/system-prompt.md",
   provider: null,
   model: null,
-  sessionId: "uuid-1",
+  harnessSessionId: "uuid-1",
   resume: false,
   pluginDir: "/opt/vibest/harnesses/x",
   vibest: ["/usr/bin/bun", "/src/main.ts"],
@@ -172,18 +172,18 @@ describe("HarnessAdapter", () => {
     }
 
     try {
-      assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "stop-marker", conversation: "c1" })
+      assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "stop-marker", harnessSessionId: "c1" })
       assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: "transcript.jsonl" }), {
         reply: "",
-        conversation: "c1",
+        harnessSessionId: "c1",
       })
       assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: path.join(dir, "missing.jsonl") }), {
         reply: "",
-        conversation: "c1",
+        harnessSessionId: "c1",
       })
       assert.deepStrictEqual(agy.executionEnd!({ ...stop, error: "quota" }), {
         reply: "stop-marker",
-        conversation: "c1",
+        harnessSessionId: "c1",
         failure: "quota",
       })
       assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
@@ -243,7 +243,7 @@ describe("HarnessAdapter", () => {
     assert.deepStrictEqual(resumed.slice(0, 3), ["--no-leader", "-r", "uuid-1"])
     assert.notInclude(resumed, "-s")
     assert.deepStrictEqual(resumed.slice(-2), ["--model", "grok-4.7-build-fast"])
-    assert.notInclude(grok.launchArgs({ ...input, sessionId: null }), "-s")
+    assert.notInclude(grok.launchArgs({ ...input, harnessSessionId: null }), "-s")
 
     for (const resume of [false, true])
       assert.deepStrictEqual(Harness.harnessArgv(grok, { ...input, model: "m", resume }, message).slice(-2), [
@@ -255,17 +255,17 @@ describe("HarnessAdapter", () => {
   it("grok's execution ends at its own Stop, StopFailure or StopCancelled; a subagent's or a session-end Stop is none", () => {
     const end = grok.executionEnd!
     const stop = { hook_event_name: "Stop", sessionId: "s1", reason: "end_turn", lastAssistantMessage: "done" }
-    assert.deepStrictEqual(end(stop), { reply: "done", conversation: "s1" })
+    assert.deepStrictEqual(end(stop), { reply: "done", harnessSessionId: "s1" })
     assert.deepStrictEqual(end({ hook_event_name: "Stop", reason: "end_turn" }), { reply: "" })
 
     for (const reason of ["channel_closed", "shutdown"]) assert.isUndefined(end({ ...stop, reason }), reason)
 
     const failure = { hook_event_name: "StopFailure", sessionId: "s1", error: "rate_limit", lastAssistantMessage: "x" }
-    assert.deepStrictEqual(end(failure), { reply: "", failure: "rate_limit", conversation: "s1" })
+    assert.deepStrictEqual(end(failure), { reply: "", failure: "rate_limit", harnessSessionId: "s1" })
     assert.deepStrictEqual(end({ ...failure, errorDetails: "slow down" }), {
       reply: "",
       failure: "rate_limit: slow down",
-      conversation: "s1",
+      harnessSessionId: "s1",
     })
 
     const cancelled = {
@@ -278,12 +278,12 @@ describe("HarnessAdapter", () => {
     assert.deepStrictEqual(end({ ...cancelled, lastAssistantMessage: "half" }), {
       reply: "half",
       interrupted: true,
-      conversation: "s1",
+      harnessSessionId: "s1",
     })
     assert.deepStrictEqual(end({ ...cancelled, reason: "max_turns", cancelledBy: "runtime", reasonDetails: "50" }), {
       reply: "",
       failure: "max_turns: 50",
-      conversation: "s1",
+      harnessSessionId: "s1",
     })
 
     for (const event of [stop, failure, cancelled])
@@ -298,8 +298,8 @@ describe("HarnessAdapter", () => {
     })
     assert.isUndefined(grok.userPrompt!({ hook_event_name: "UserPromptSubmit", prompt: "  " }))
     assert.isUndefined(grok.userPrompt!({ hook_event_name: "Stop", prompt: "look here" }))
-    assert.strictEqual(grok.conversationOf!({ sessionId: "s1" }), "s1")
-    assert.isUndefined(grok.conversationOf!({ sessionId: "" }))
+    assert.strictEqual(grok.harnessSessionIdOf!({ sessionId: "s1" }), "s1")
+    assert.isUndefined(grok.harnessSessionIdOf!({ sessionId: "" }))
   })
 
   it("grok's tool calls reach the guard in the shape it reads; a tool it has no rule for is not asked", () => {
@@ -372,16 +372,16 @@ describe("HarnessAdapter", () => {
   it("claude and pi read the report of a taken batch as the execution it started, not as a typed prompt", () => {
     assert.deepStrictEqual(
       ADAPTERS.claude.userPrompt!({ hook_event_name: "PromptSubmit", origin: "vibest", execution: 7 }),
-      { execution: 7 },
+      { executionId: 7 },
     )
     assert.isUndefined(ADAPTERS.claude.userPrompt!({ hook_event_name: "PromptSubmit", origin: "vibest" }))
-    assert.deepStrictEqual(ADAPTERS.pi.userPrompt!({ type: "accepted", execution: 7 }), { execution: 7 })
+    assert.deepStrictEqual(ADAPTERS.pi.userPrompt!({ type: "accepted", execution: 7 }), { executionId: 7 })
     assert.isUndefined(ADAPTERS.pi.userPrompt!({ type: "accepted" }))
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {
     for (const id of ["claude", "pi"] as const)
-      assert.notInclude(ADAPTERS[id].launchArgs({ ...input, sessionId: null }).join(" "), "session")
+      assert.notInclude(ADAPTERS[id].launchArgs({ ...input, harnessSessionId: null }).join(" "), "session")
   })
 })
 

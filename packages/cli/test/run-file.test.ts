@@ -80,7 +80,7 @@ describe("vibest run --file", () => {
         ])
 
         assert.strictEqual(ran.code, 0, ran.stderr)
-        const { id } = JSON.parse(ran.stdout) as { id: string }
+        const { sessionId: id } = JSON.parse(ran.stdout) as { sessionId: string }
         const folder = path.join(layout.sessionFolder(String(entry.projectId), id), "files")
         const copies = ["task.md", "task-2.md", "data.bin"].map((name) => path.join(folder, name))
         assert.deepStrictEqual(seen.files, copies)

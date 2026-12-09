@@ -23,7 +23,7 @@ import {
   type OutboxItem,
   type RuntimeThere,
   type RuntimeView,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -258,9 +258,9 @@ const make = Effect.gen(function* () {
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
-      const sender = item.session
+      const sender = item.sessionId
       const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
-      const from = { machine: name, ...(item.from ?? { session: item.session }) }
+      const from = { machine: name, ...(item.by ?? { session: item.sessionId }) }
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.id,
@@ -288,10 +288,10 @@ const make = Effect.gen(function* () {
             "session.send",
             (client) =>
               client["server.session"]["session.send"]({
-                params: { id: sender },
+                params: { sessionId: sender },
                 payload: {
                   message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
-                  from: { session: item.recipient },
+                  by: { session: item.recipient },
                 },
               }),
             (yield* sessionStore.projectOfSession(item.recipient)) ?? "",
@@ -495,7 +495,7 @@ const make = Effect.gen(function* () {
   )
 
   const viewSessions = <
-    R extends { readonly id: string; readonly runtime: string; readonly terminal: Terminal | null },
+    R extends { readonly sessionId: string; readonly runtime: string; readonly terminal: Terminal | null },
   >(
     name: string,
     rows: ReadonlyArray<R>,
@@ -514,7 +514,7 @@ const make = Effect.gen(function* () {
               new Map(
                 shown.flatMap((row) =>
                   row.terminal !== null && row.terminal.runtime === kind
-                    ? [[row.id, row.terminal.target] as const]
+                    ? [[row.sessionId, row.terminal.target] as const]
                     : [],
                 ),
               ),
@@ -525,7 +525,7 @@ const make = Effect.gen(function* () {
 
       return rows.map((row): R => {
         const found = row.terminal === null ? undefined : views.get(row.terminal.runtime)
-        const target = found?.terminals.get(row.id)
+        const target = found?.terminals.get(row.sessionId)
 
         return {
           ...row,
@@ -566,7 +566,7 @@ const make = Effect.gen(function* () {
     const row = yield* remoteStore.machineNamed(name)
 
     if (row === undefined)
-      return yield* UnknownMachine.of({
+      return yield* MachineNotFound.of({
         machine: name,
         machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
@@ -687,7 +687,7 @@ const make = Effect.gen(function* () {
       const rows = yield* remoteStore.machines
 
       if (!rows.some((row) => row.name === name))
-        return yield* UnknownMachine.of({ machine: name, machines: rows.map((row) => row.name) })
+        return yield* MachineNotFound.of({ machine: name, machines: rows.map((row) => row.name) })
 
       if (entries.get(name)?.state !== "connected") {
         const changed = yield* PubSub.subscribe(changes)
@@ -715,7 +715,7 @@ const make = Effect.gen(function* () {
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))
-        return yield* UnknownMachine.of({
+        return yield* MachineNotFound.of({
           machine: name,
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })
@@ -734,7 +734,7 @@ const make = Effect.gen(function* () {
         Effect.flatMap((found) =>
           askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
         ),
-        Effect.catchTag("NoSuchSession", (e) =>
+        Effect.catchTag("SessionNotFound", (e) =>
           Effect.fail(new MachineUnavailable({ machine: name, state: "connected", message: e.message })),
         ),
         Effect.timeoutOrElse({

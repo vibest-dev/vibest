@@ -10,7 +10,7 @@ export type AgentStatus = typeof AgentStatus.Type
 export const ExecutionState = Schema.Literals([
   "none",
   "open",
-  "completed",
+  "succeeded",
   "failed",
   "interrupted",
   "lost",
@@ -104,11 +104,11 @@ export const Taken = Schema.Struct({
 
 export type Taken = typeof Taken.Type
 
-export const Accepted = Schema.Struct({ execution: Schema.Number })
+export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
   Schema.Struct({ type: Schema.tag("wake") }),
-  Schema.Struct({ type: Schema.tag("interrupt"), execution: Schema.Number }),
+  Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
 export type InboxSignal = typeof InboxSignal.Type
@@ -123,7 +123,7 @@ export const addPluginHint =
 export class RuntimeUnreachable extends Schema.TaggedError<RuntimeUnreachable>()(
   "RuntimeUnreachable",
   {
-    session: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 503 },
@@ -138,16 +138,16 @@ export class NoRuntime extends Schema.TaggedError<NoRuntime>()(
 export class RuntimeIncompatible extends Schema.TaggedError<RuntimeIncompatible>()(
   "RuntimeIncompatible",
   {
-    session: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 409 },
 ) {}
 
-export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
-  "NoSuchSession",
+export class SessionNotFound extends Schema.TaggedError<SessionNotFound>()(
+  "SessionNotFound",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 404 },
@@ -185,7 +185,7 @@ export class AllocationFailed extends Schema.TaggedError<AllocationFailed>()(
 export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
   "SessionBusy",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 409 },
@@ -194,7 +194,7 @@ export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
 export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
   "HandoffRefused",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 422 },
@@ -203,7 +203,7 @@ export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
 export class NotReady extends Schema.TaggedError<NotReady>()(
   "NotReady",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 503 },
@@ -219,8 +219,8 @@ export class NoCallingSession extends Schema.TaggedError<NoCallingSession>()(
   }
 }
 
-export class UnknownAgent extends Schema.TaggedError<UnknownAgent>()(
-  "UnknownAgent",
+export class AgentNotFound extends Schema.TaggedError<AgentNotFound>()(
+  "AgentNotFound",
   {
     agent: Schema.String,
     known: Schema.Array(Schema.Struct({ id: Schema.String, description: Schema.String })),
@@ -379,31 +379,28 @@ export const HarnessSetup = Schema.Struct({
 
 export type HarnessSetup = typeof HarnessSetup.Type
 
-export const AgentListing = Schema.Struct({
-  agents: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      description: Schema.String,
-      plugin: Schema.String,
-      harness: Schema.optional(Schema.String),
-      provider: Schema.optional(Schema.String),
-      model: Schema.optional(Schema.String),
-      mcpServers: Schema.optional(Schema.Array(Schema.String)),
-      warnings: Schema.optional(Schema.Array(Schema.String)),
-      system: Schema.String,
-    }),
-  ),
-  invalid: Schema.Array(
-    Schema.Struct({
-      id: Schema.optional(Schema.String),
-      source: Schema.String,
-      error: Schema.String,
-      plugin: Schema.String,
-    }),
-  ),
+export const AgentEntry = Schema.Struct({
+  id: Schema.String,
+  description: Schema.String,
+  plugin: Schema.String,
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  mcpServers: Schema.optional(Schema.Array(Schema.String)),
+  warnings: Schema.optional(Schema.Array(Schema.String)),
+  system: Schema.String,
 })
 
-export type AgentListing = typeof AgentListing.Type
+export type AgentEntry = typeof AgentEntry.Type
+
+export const InvalidAgent = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  source: Schema.String,
+  error: Schema.String,
+  plugin: Schema.String,
+})
+
+export type InvalidAgent = typeof InvalidAgent.Type
 
 export const parseExecution = (raw: string | undefined) => {
   if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined

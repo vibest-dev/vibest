@@ -29,7 +29,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       .handle("attention.reply", ({ params, payload }) =>
         Effect.gen(function* () {
           const project = yield* scope("attention.reply")
-          const item = yield* attention.get(project.id, params.ref)
+          const item = yield* attention.get(project.id, params.attentionId)
 
           if (item.resolvedAt !== null)
             return yield* new Attention.InvalidAttention({ message: `${item.id} is already resolved` })

@@ -98,7 +98,7 @@ export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail>
 export type ObservedEnd = {
   readonly harness: HarnessId
   readonly at: number
-  readonly status: "completed" | "failed" | "interrupted"
+  readonly status: "succeeded" | "failed" | "interrupted"
   readonly reply: string
   readonly failure: string | undefined
   readonly limited: boolean
@@ -125,23 +125,23 @@ export const executionEndFrom = (
     readonly reply: string
     readonly failure?: string
     readonly interrupted?: boolean
-    readonly conversation?: string
-    readonly execution?: number
+    readonly harnessSessionId?: string
+    readonly executionId?: number
   },
   at: number,
 ): ObservedEnd => {
   const failure = observed.interrupted ? undefined : observed.failure
-  const conversation = observed.conversation
+  const conversation = observed.harnessSessionId
 
   return {
     harness: adapter.id,
     at,
-    status: observed.interrupted ? "interrupted" : failure ? "failed" : "completed",
+    status: observed.interrupted ? "interrupted" : failure ? "failed" : "succeeded",
     reply: observed.reply,
     failure,
     limited: isUsageLimitError(failure),
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: adapter.ready === "integration",
-    ...(observed.execution !== undefined && { execution: observed.execution }),
+    ...(observed.executionId !== undefined && { execution: observed.executionId }),
   }
 }

@@ -73,7 +73,7 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	if stopped.Code != 1 || !strings.HasPrefix(stopped.Stderr, "ServerUnavailable: vibestd is unreachable on ") || h.sentinelRan() {
 		t.Errorf("%+v", stopped)
 	}
-	list := `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}]}`
+	list := `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(list))
 	guard := h.run(t, []string{"run", "claude"}, "VIBEST_SESSION_ID=ses_parent")
 	reqs := server.wait(t)
@@ -86,11 +86,11 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	h := newHarness(t, false)
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
-	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"id":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}`))
+	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}`))
 	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1", " ")
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "VIBEST_PROJECT_ID=prj_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"id\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
 	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" {
@@ -103,7 +103,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	if !isUUIDv4(id) || second["request"] != id {
 		t.Errorf("%v %v", first["request"], second["request"])
 	}
-	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "name": "Fix", "provider": "anthropic", "model": "opus", "worktree": "ses_dir", "split": "ses_pane", "runtime": "hc", "machine": "mini", "project": "prj_remote", "agent": "reviewer", "issue": "I-43", "runtimeSession": "rt_1"} {
+	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktree": "ses_dir", "split": "ses_pane", "runtime": "hc", "machine": "mini", "project": "prj_remote", "agent": "reviewer", "issue": "I-43", "runtimeSession": "rt_1"} {
 		if first[key] != want {
 			t.Errorf("%s: %v", key, first[key])
 		}
@@ -111,9 +111,9 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	for key, want := range map[string]string{
 		"env":   `{"BAZ":"a=b","K":"V"}`,
 		"files": `[{"name":"spec.bin","content":"` + base64.StdEncoding.EncodeToString([]byte("\x00abc\xff")) + `"},{"name":"b.txt","content":"` + base64.StdEncoding.EncodeToString([]byte("second")) + `"}]`,
-		"from":  `[{"id":"ses_a"}]`,
-		"to":    `[{"id":"ses_b"}]`,
-		"with":  `[{"id":"ses_c"}]`,
+		"from":  `[{"sessionId":"ses_a"}]`,
+		"to":    `[{"sessionId":"ses_b"}]`,
+		"with":  `[{"sessionId":"ses_c"}]`,
 	} {
 		if got, _ := json.Marshal(first[key]); !sameJSON(t, string(got), want) {
 			t.Errorf("%s: %s", key, got)
@@ -174,7 +174,7 @@ try:
         first = raw.splitlines()[0] if raw else ""
         if "/api/server/ping" in first:
             respond(conn, ping_body)
-        elif "/api/project/locate" in first:
+        elif "/api/project/location" in first:
             respond(conn, locate_body)
         elif "/api/session" in first:
             respond(conn, ls_body)
@@ -340,7 +340,7 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 
 func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":35,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":36,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || out.Stderr != "" || h.sentinelRan() {
@@ -358,7 +358,7 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 
 func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":35,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":36,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_NO_UPDATE_CHECK=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); update with: vibest update\n" {

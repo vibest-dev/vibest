@@ -28,12 +28,12 @@ describe.concurrent("interrupt by the integration", () => {
       const told = yield* Fiber.join(signal)
       assert.deepStrictEqual(Option.getOrUndefined(told), {
         type: "interrupt",
-        execution: (yield* sessionStore.openExecution(id))!,
+        executionId: (yield* sessionStore.openExecution(id))!,
       })
       yield* writeEnd(id, "pi", { text: "", aborted: true })
       yield* herdr.endExecution(id)
       yield* Fiber.join(stop)
-      assert.strictEqual((yield* sessionStore.latestReply(id))?.status, "interrupted")
+      assert.strictEqual((yield* sessionStore.latestReply(id))?.outcome, "interrupted")
       const keys = (yield* herdr.callsTo("send")).filter((c) => c.terminal === terminal && c.keys !== undefined)
       assert.deepStrictEqual(keys, [])
     }),

@@ -184,7 +184,9 @@ const ownSubmit = { kind: "plugin", name: "vibest" }
 const accepted = (r: Request) => {
   const body = r.body as { ids?: ReadonlyArray<number>; refused?: boolean }
 
-  return body.ids !== undefined && body.refused !== true ? { status: 200, body: { execution: body.ids[0] } } : undefined
+  return body.ids !== undefined && body.refused !== true
+    ? { status: 200, body: { executionId: body.ids[0] } }
+    : undefined
 }
 
 const inbox = (r: Request, takes: Array<Answer>): Answer =>
@@ -207,7 +209,7 @@ describe("Claude plugin interrupt", () => {
             body: state.interrupt === undefined ? { ready: false } : { ready: false, interrupt: state.interrupt },
           }
         : r.url.endsWith("/hook/claude/prompt") && typed.length > 0
-          ? { status: 200, body: { execution: typed.shift()! } }
+          ? { status: 200, body: { executionId: typed.shift()! } }
           : { status: 204 })
 
     return state
