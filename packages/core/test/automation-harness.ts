@@ -30,6 +30,7 @@ interface FakeSentMessage {
 
 interface FakeRunCall {
   readonly agent: string | undefined
+  readonly root: string
   readonly prompt: string
   readonly request?: string | undefined
 }
@@ -100,7 +101,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
   const fakeSession: Session.Interface = {
     run: (input) =>
       Effect.sync(() => {
-        ran.push({ agent: input.agent, prompt: input.prompt, request: input.request })
+        ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
         return {
           id: `child-${ran.length}`,

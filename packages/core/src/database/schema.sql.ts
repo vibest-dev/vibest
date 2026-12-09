@@ -21,6 +21,7 @@ export const ISSUE_MIGRATION_ID = "20261203000000_issue"
 export const INBOX_STEER_MIGRATION_ID = "20261204000000_inbox_steer"
 export const SESSION_CHOICE_MIGRATION_ID = "20261204000000_session_choice"
 export const EVENT_LOG_MIGRATION_ID = "20261208000000_event_log"
+export const AUTOMATION_FOLDER_MIGRATION_ID = "20261209000000_automation_folder"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -32,6 +33,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   INBOX_STEER_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
   EVENT_LOG_MIGRATION_ID,
+  AUTOMATION_FOLDER_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -367,7 +369,6 @@ export const AUTOMATION_SCHEMA = [
     id              TEXT PRIMARY KEY,
     project_id      TEXT NOT NULL,
     session_id      TEXT,
-    directory       TEXT NOT NULL,
     name            TEXT NOT NULL,
     trigger         TEXT NOT NULL,
     tz              TEXT NOT NULL,

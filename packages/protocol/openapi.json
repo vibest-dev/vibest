@@ -23257,9 +23257,6 @@
               "type": "string",
               "pattern": "^ses_"
             },
-            "directory": {
-              "type": "string"
-            },
             "trigger": {
               "$ref": "#/components/schemas/AutomationTrigger"
             },
@@ -23387,7 +23384,6 @@
             "id",
             "name",
             "projectId",
-            "directory",
             "trigger",
             "tz",
             "action",
