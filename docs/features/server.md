@@ -79,8 +79,9 @@ vibest; `vibest server restart` and `vibest update` replace it the same way.
 ## D15. Memory does not grow with use
 
 vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
-messages and archived cycle after cycle, from the second cycle on its live objects and JavaScript heap stay level. Its
-footprint after a full collection and as read without one is measured and reported, not held to a fixed figure. The footprint is the memory vibestd itself dirtied: on macOS the physical
+messages and archived cycle after cycle, from the second cycle on its live objects and JavaScript heap stay level, and its footprint after a full collection does
+not grow by more than its usual swing between cycles. Its footprint after a full collection and as read without one is
+measured and reported, not held to a fixed figure. The footprint is the memory vibestd itself dirtied: on macOS the physical
 footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
 Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
 calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.

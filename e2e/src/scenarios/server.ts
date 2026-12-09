@@ -305,7 +305,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
+      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects, JavaScript heap and footprint do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")
@@ -331,6 +331,7 @@ const checks: ReadonlyArray<Check> = [
         const steady = ends.slice(1)
         const objects = growth(steady.map((s) => s.objects))
         const heap = growth(steady.map((s) => s.heap))
+        const footprint = growth(steady.map((s) => s.footprint))
 
         const shown = meter.samples.map(
           (s) =>
@@ -339,6 +340,10 @@ const checks: ReadonlyArray<Check> = [
 
         expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
         expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
+        expect(
+          footprint <= 16 * 1_048_576,
+          `vibestd's footprint grows by ${mb(footprint)} MB per cycle: ${shown.join("; ")}`,
+        )
       } finally {
         await work.stop()
       }
