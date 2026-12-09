@@ -8,6 +8,8 @@ import { setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Listed = { id: string; state?: string }
 
+type OnIssue = { id: string; machine?: string; issues: Array<string> }
+
 const exists = (file: string) =>
   fs.access(file).then(
     () => true,
@@ -125,6 +127,43 @@ const checks: ReadonlyArray<Check> = [
             s.notices(printed.id, "awaysend") === 1,
           "a second session or a repeated notice",
         )
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M16-issue",
+    title:
+      "vibest run --machine mb --issue 1 puts the session on A's I-1: A's issue get 1 and ls --issue 1 list it with machine mb, B starts it under the same id and its first message arrives once",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        await s.okA(["issue", "create", "work on mb"])
+
+        const printed = JSON.parse(
+          await w.okViaEntry(["run", "--machine", "mb", "--issue", "1", "pi", "--", ask("issuerun")], {
+            env: s.aEnv,
+            asIs: true,
+          }),
+        ) as { id: string; machine?: string }
+
+        expect(printed.machine === "mb", `run --machine --issue printed ${JSON.stringify(printed)}`)
+
+        const got = JSON.parse(await s.okA(["issue", "get", "1"])) as { sessions: Array<OnIssue> }
+        const listed = (JSON.parse(await s.okA(["ls", "--issue", "1"])) as { data: Array<OnIssue> }).data
+
+        expect(
+          [got.sessions, listed].every((rows) =>
+            rows.some((r) => r.id === printed.id && r.machine === "mb" && r.issues.includes("I-1")),
+          ),
+          `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
+        )
+        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
+        await until("the first notice", () => s!.notices(printed.id, "issuerun") === 1, 120_000)
       } finally {
         await s?.stop()
       }

@@ -904,12 +904,11 @@ func (v *CodeModeErrorKind) UnmarshalJSON(data []byte) error {
 }
 
 type CodeModeExecuteRequest struct {
-	Code      string                     `json:"code"`
-	Directory *string                    `json:"directory,omitzero"`
-	Servers   []string                   `json:"servers,omitzero"`
-	Bindings  map[string]json.RawMessage `json:"bindings,omitzero"`
-	State     map[string]json.RawMessage `json:"state,omitzero"`
-	Limits    *CodeModeExecutionLimits   `json:"limits,omitzero"`
+	Code     string                     `json:"code"`
+	Servers  []string                   `json:"servers,omitzero"`
+	Bindings map[string]json.RawMessage `json:"bindings,omitzero"`
+	State    map[string]json.RawMessage `json:"state,omitzero"`
+	Limits   *CodeModeExecutionLimits   `json:"limits,omitzero"`
 }
 
 func (v CodeModeExecuteRequest) MarshalJSON() ([]byte, error) {
@@ -3330,10 +3329,27 @@ func (v *MachineIncompatibleEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type MachineUnavailableEncodedState string
+
+const MachineUnavailableEncodedStateConnecting MachineUnavailableEncodedState = "connecting"
+const MachineUnavailableEncodedStateConnected MachineUnavailableEncodedState = "connected"
+const MachineUnavailableEncodedStateNeedsLogin MachineUnavailableEncodedState = "needs_login"
+const MachineUnavailableEncodedStateNeedsUpdate MachineUnavailableEncodedState = "needs_update"
+const MachineUnavailableEncodedStateUnreachable MachineUnavailableEncodedState = "unreachable"
+
+func (v MachineUnavailableEncodedState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineUnavailableEncodedState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+}
+
+func (v *MachineUnavailableEncodedState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type MachineUnavailableEncoded struct {
-	Tag     string `json:"_tag"`
-	Machine string `json:"machine"`
-	Message string `json:"message"`
+	Tag     string                         `json:"_tag"`
+	Machine string                         `json:"machine"`
+	State   MachineUnavailableEncodedState `json:"state"`
+	Message string                         `json:"message"`
 }
 
 func (v MachineUnavailableEncoded) MarshalJSON() ([]byte, error) {
@@ -4727,12 +4743,12 @@ type SessionPageMachinesItemState string
 
 const SessionPageMachinesItemStateConnecting SessionPageMachinesItemState = "connecting"
 const SessionPageMachinesItemStateConnected SessionPageMachinesItemState = "connected"
+const SessionPageMachinesItemStateNeedsLogin SessionPageMachinesItemState = "needs_login"
+const SessionPageMachinesItemStateNeedsUpdate SessionPageMachinesItemState = "needs_update"
 const SessionPageMachinesItemStateUnreachable SessionPageMachinesItemState = "unreachable"
-const SessionPageMachinesItemStateIncompatible SessionPageMachinesItemState = "incompatible"
-const SessionPageMachinesItemStateDifferent SessionPageMachinesItemState = "different"
 
 func (v SessionPageMachinesItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPageMachinesItemState", variants: []string{"connecting", "connected", "unreachable", "incompatible", "different"}}
+	return serdeEnum{name: "SessionPageMachinesItemState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
 }
 
 func (v *SessionPageMachinesItemState) UnmarshalJSON(data []byte) error {
@@ -4758,11 +4774,11 @@ func (v *SessionPageMachinesItemKind) UnmarshalJSON(data []byte) error {
 }
 
 type SessionPageMachinesItem struct {
-	Name   string                       `json:"name"`
-	State  SessionPageMachinesItemState `json:"state"`
-	Since  Float                        `json:"since"`
-	Reason *string                      `json:"reason,omitzero"`
-	Kind   *SessionPageMachinesItemKind `json:"kind,omitzero"`
+	Name  string                       `json:"name"`
+	State SessionPageMachinesItemState `json:"state"`
+	Since Float                        `json:"since"`
+	Why   *string                      `json:"why,omitzero"`
+	Kind  *SessionPageMachinesItemKind `json:"kind,omitzero"`
 }
 
 func (v SessionPageMachinesItem) MarshalJSON() ([]byte, error) {
@@ -5082,8 +5098,7 @@ type AutomationResumeResponse = AutomationInfo
 type AutomationRunNowResponse = AutomationInfo
 
 type CodemodeDeclarationsQuery struct {
-	Directory *string `json:"directory,omitzero"`
-	Server    *string `json:"server,omitzero"`
+	Server *string `json:"server,omitzero"`
 }
 
 func (v CodemodeDeclarationsQuery) MarshalJSON() ([]byte, error) {
@@ -5552,12 +5567,12 @@ type MachineListResponseItemState string
 
 const MachineListResponseItemStateConnecting MachineListResponseItemState = "connecting"
 const MachineListResponseItemStateConnected MachineListResponseItemState = "connected"
+const MachineListResponseItemStateNeedsLogin MachineListResponseItemState = "needs_login"
+const MachineListResponseItemStateNeedsUpdate MachineListResponseItemState = "needs_update"
 const MachineListResponseItemStateUnreachable MachineListResponseItemState = "unreachable"
-const MachineListResponseItemStateIncompatible MachineListResponseItemState = "incompatible"
-const MachineListResponseItemStateDifferent MachineListResponseItemState = "different"
 
 func (v MachineListResponseItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineListResponseItemState", variants: []string{"connecting", "connected", "unreachable", "incompatible", "different"}}
+	return serdeEnum{name: "MachineListResponseItemState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
 }
 
 func (v *MachineListResponseItemState) UnmarshalJSON(data []byte) error {
@@ -5646,7 +5661,7 @@ type MachineListResponseItem struct {
 	Id          string                                `json:"id"`
 	State       MachineListResponseItemState          `json:"state"`
 	Since       Float                                 `json:"since"`
-	Reason      *string                               `json:"reason,omitzero"`
+	Why         *string                               `json:"why,omitzero"`
 	ConnectedAt Float                                 `json:"connectedAt"`
 	Vibestd     *string                               `json:"vibestd,omitzero"`
 	Version     *string                               `json:"version,omitzero"`
@@ -5823,12 +5838,12 @@ type MachineConnectResponseState string
 
 const MachineConnectResponseStateConnecting MachineConnectResponseState = "connecting"
 const MachineConnectResponseStateConnected MachineConnectResponseState = "connected"
+const MachineConnectResponseStateNeedsLogin MachineConnectResponseState = "needs_login"
+const MachineConnectResponseStateNeedsUpdate MachineConnectResponseState = "needs_update"
 const MachineConnectResponseStateUnreachable MachineConnectResponseState = "unreachable"
-const MachineConnectResponseStateIncompatible MachineConnectResponseState = "incompatible"
-const MachineConnectResponseStateDifferent MachineConnectResponseState = "different"
 
 func (v MachineConnectResponseState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineConnectResponseState", variants: []string{"connecting", "connected", "unreachable", "incompatible", "different"}}
+	return serdeEnum{name: "MachineConnectResponseState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
 }
 
 func (v *MachineConnectResponseState) UnmarshalJSON(data []byte) error {
@@ -5917,7 +5932,7 @@ type MachineConnectResponse struct {
 	Id          string                               `json:"id"`
 	State       MachineConnectResponseState          `json:"state"`
 	Since       Float                                `json:"since"`
-	Reason      *string                              `json:"reason,omitzero"`
+	Why         *string                              `json:"why,omitzero"`
 	ConnectedAt Float                                `json:"connectedAt"`
 	Vibestd     *string                              `json:"vibestd,omitzero"`
 	Version     *string                              `json:"version,omitzero"`
@@ -5935,23 +5950,10 @@ func (v *MachineConnectResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpListQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpListQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpListResponse = []McpServerInfo
 
 type McpSearchQuery struct {
-	Q         string  `json:"q"`
-	Directory *string `json:"directory,omitzero"`
+	Q string `json:"q"`
 }
 
 func (v McpSearchQuery) MarshalJSON() ([]byte, error) {
@@ -5965,8 +5967,7 @@ func (v *McpSearchQuery) UnmarshalJSON(data []byte) error {
 type McpSearchResponse = []McpToolInfo
 
 type McpToolsQuery struct {
-	Server    *string `json:"server,omitzero"`
-	Directory *string `json:"directory,omitzero"`
+	Server *string `json:"server,omitzero"`
 }
 
 func (v McpToolsQuery) MarshalJSON() ([]byte, error) {
@@ -5983,40 +5984,13 @@ type McpAddRequest = McpServerConfig
 
 type McpAddResponse = McpServerInfo
 
-type McpConnectRequestValue struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpConnectRequestValue) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpConnectRequestValue) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type McpConnectRequest = *McpConnectRequestValue
-
 type McpConnectResponse = McpServerInfo
-
-type McpEventsQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpEventsQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpEventsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
 
 type McpEventsResponse = []McpEventType
 
 type McpReadRequest struct {
-	Uri       string  `json:"uri"`
-	Directory *string `json:"directory,omitzero"`
-	MaxBytes  *Float  `json:"maxBytes,omitzero"`
+	Uri      string `json:"uri"`
+	MaxBytes *Float `json:"maxBytes,omitzero"`
 }
 
 func (v McpReadRequest) MarshalJSON() ([]byte, error) {
@@ -6029,37 +6003,12 @@ func (v *McpReadRequest) UnmarshalJSON(data []byte) error {
 
 type McpReadResponse = McpReadResourceResult
 
-type McpSkillsQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpSkillsQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpSkillsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpSkillsResponse = []McpSkillEntry
-
-type McpDescribeQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpDescribeQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpDescribeQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
 
 type McpDescribeResponse = McpToolInfo
 
 type McpCallRequest struct {
 	Arguments map[string]json.RawMessage `json:"arguments,omitzero"`
-	Directory *string                    `json:"directory,omitzero"`
 	MaxBytes  *Float                     `json:"maxBytes,omitzero"`
 }
 
@@ -8667,12 +8616,12 @@ type WatchSubscribeEventSnapshotMachinesItemState string
 
 const WatchSubscribeEventSnapshotMachinesItemStateConnecting WatchSubscribeEventSnapshotMachinesItemState = "connecting"
 const WatchSubscribeEventSnapshotMachinesItemStateConnected WatchSubscribeEventSnapshotMachinesItemState = "connected"
+const WatchSubscribeEventSnapshotMachinesItemStateNeedsLogin WatchSubscribeEventSnapshotMachinesItemState = "needs_login"
+const WatchSubscribeEventSnapshotMachinesItemStateNeedsUpdate WatchSubscribeEventSnapshotMachinesItemState = "needs_update"
 const WatchSubscribeEventSnapshotMachinesItemStateUnreachable WatchSubscribeEventSnapshotMachinesItemState = "unreachable"
-const WatchSubscribeEventSnapshotMachinesItemStateIncompatible WatchSubscribeEventSnapshotMachinesItemState = "incompatible"
-const WatchSubscribeEventSnapshotMachinesItemStateDifferent WatchSubscribeEventSnapshotMachinesItemState = "different"
 
 func (v WatchSubscribeEventSnapshotMachinesItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotMachinesItemState", variants: []string{"connecting", "connected", "unreachable", "incompatible", "different"}}
+	return serdeEnum{name: "WatchSubscribeEventSnapshotMachinesItemState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
 }
 
 func (v *WatchSubscribeEventSnapshotMachinesItemState) UnmarshalJSON(data []byte) error {
@@ -8698,11 +8647,11 @@ func (v *WatchSubscribeEventSnapshotMachinesItemKind) UnmarshalJSON(data []byte)
 }
 
 type WatchSubscribeEventSnapshotMachinesItem struct {
-	Name   string                                       `json:"name"`
-	State  WatchSubscribeEventSnapshotMachinesItemState `json:"state"`
-	Since  Float                                        `json:"since"`
-	Reason *string                                      `json:"reason,omitzero"`
-	Kind   *WatchSubscribeEventSnapshotMachinesItemKind `json:"kind,omitzero"`
+	Name  string                                       `json:"name"`
+	State WatchSubscribeEventSnapshotMachinesItemState `json:"state"`
+	Since Float                                        `json:"since"`
+	Why   *string                                      `json:"why,omitzero"`
+	Kind  *WatchSubscribeEventSnapshotMachinesItemKind `json:"kind,omitzero"`
 }
 
 func (v WatchSubscribeEventSnapshotMachinesItem) MarshalJSON() ([]byte, error) {
@@ -8989,12 +8938,12 @@ type WatchSubscribeEventMachineMachineState string
 
 const WatchSubscribeEventMachineMachineStateConnecting WatchSubscribeEventMachineMachineState = "connecting"
 const WatchSubscribeEventMachineMachineStateConnected WatchSubscribeEventMachineMachineState = "connected"
+const WatchSubscribeEventMachineMachineStateNeedsLogin WatchSubscribeEventMachineMachineState = "needs_login"
+const WatchSubscribeEventMachineMachineStateNeedsUpdate WatchSubscribeEventMachineMachineState = "needs_update"
 const WatchSubscribeEventMachineMachineStateUnreachable WatchSubscribeEventMachineMachineState = "unreachable"
-const WatchSubscribeEventMachineMachineStateIncompatible WatchSubscribeEventMachineMachineState = "incompatible"
-const WatchSubscribeEventMachineMachineStateDifferent WatchSubscribeEventMachineMachineState = "different"
 
 func (v WatchSubscribeEventMachineMachineState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventMachineMachineState", variants: []string{"connecting", "connected", "unreachable", "incompatible", "different"}}
+	return serdeEnum{name: "WatchSubscribeEventMachineMachineState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
 }
 
 func (v *WatchSubscribeEventMachineMachineState) UnmarshalJSON(data []byte) error {
@@ -9020,11 +8969,11 @@ func (v *WatchSubscribeEventMachineMachineKind) UnmarshalJSON(data []byte) error
 }
 
 type WatchSubscribeEventMachineMachine struct {
-	Name   string                                 `json:"name"`
-	State  WatchSubscribeEventMachineMachineState `json:"state"`
-	Since  Float                                  `json:"since"`
-	Reason *string                                `json:"reason,omitzero"`
-	Kind   *WatchSubscribeEventMachineMachineKind `json:"kind,omitzero"`
+	Name  string                                 `json:"name"`
+	State WatchSubscribeEventMachineMachineState `json:"state"`
+	Since Float                                  `json:"since"`
+	Why   *string                                `json:"why,omitzero"`
+	Kind  *WatchSubscribeEventMachineMachineKind `json:"kind,omitzero"`
 }
 
 func (v WatchSubscribeEventMachineMachine) MarshalJSON() ([]byte, error) {

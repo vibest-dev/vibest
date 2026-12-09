@@ -308,7 +308,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
       const different = yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (rows) => rows.find((row) => row.name === "racknerd")?.state === "different",
+        (rows) => rows.find((row) => row.name === "racknerd")?.why?.startsWith("a different vibestd") === true,
       )
 
       assert.isUndefined(different.find((row) => row.name === "racknerd")?.kind)

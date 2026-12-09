@@ -1,15 +1,12 @@
 import { Agents } from "@vibest/core/agent/registry"
 import { Mcp } from "@vibest/core/mcp"
-import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { UserCaller } from "@vibest/protocol/middleware"
-import { CWD_HEADER, PROJECT_HEADER } from "@vibest/protocol/protocol"
 import { Effect } from "effect"
-import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { askedHere, reader } from "../gates.ts"
+import { askedHere } from "../gates.ts"
 import { Remote } from "../machine/remote.ts"
 
 export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (handlers) =>
@@ -18,27 +15,17 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
     const mcp = yield* Mcp.Service
     const sessions = yield* Session.Service
     const remote = yield* Remote.Service
-    const projectStore = yield* ProjectStore.Service
 
     return handlers
       .handle("agent.list", ({ query: { machine } }) =>
         Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest
-          const header = reader(request.headers)
-
           if (machine !== undefined) {
             yield* askedHere("agent.list", "agents")
 
             return yield* remote.agents(machine)
           }
 
-          const projectId = header(PROJECT_HEADER)
-
-          const directory =
-            header(CWD_HEADER) ??
-            (projectId === undefined ? undefined : yield* projectStore.projectDirectory(projectId))
-
-          const configured = yield* mcp.list(directory)
+          const configured = yield* mcp.list()
           const configuredByName = new Map(configured.map((server) => [String(server.name), server]))
 
           return {

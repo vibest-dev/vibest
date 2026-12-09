@@ -73,7 +73,6 @@ export type Outcome =
 
 export const run = Effect.fn("AutomationCode.run")(function* (
   codemode: CodeMode.Interface,
-  directory: string,
   action: Automation.CodeAction,
   input: RunInput,
 ): Effect.fn.Return<Outcome> {
@@ -104,7 +103,6 @@ export const run = Effect.fn("AutomationCode.run")(function* (
     .execute(
       {
         code: action.code,
-        directory,
         bindings: { ...payload, input: payload },
         limits: CODE_LIMITS,
       },

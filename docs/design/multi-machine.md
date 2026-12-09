@@ -41,7 +41,7 @@ changes what this vibestd presents to others.
 Machine A's vibestd reaches machine B's vibestd through one long-lived pipe: `ssh <target> … vibest connect` on B
 joins its stdin and stdout to B's vibestd socket, starting B's vibestd when it is not running. Over the pipe A speaks
 the ordinary RPC protocol (`packages/client/src/pipe.ts`: a socket over the child's stdin and stdout, pinged every
-5 s, dead after 10 s without a frame, no reconnect of its own).
+15 s and given up after 45 s without a byte, herdr-core's silence rule; no reconnect of its own).
 
 Every request on the pipe carries `vibest-caller: remote`, `vibest-remote: <A's identity id>` and, when it acts for a
 project, `vibest-remote-project: <A's project id>`. B refuses every remote request except `Ping` and `Remote.Hello` until
@@ -73,7 +73,7 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 Exposure:
 
 - **Local machine**: `server.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
-- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a `different` vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
+- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
 
 ## Machines: A dials B
 
@@ -88,15 +88,55 @@ added as <name> (<id8>); use that name"), decided from the result of the `INSERT
 `vibest machine ls` shows each row with its connection state and its load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
 machine rm` stops the connection and deletes the row (`UnknownMachine` when there is none), with no checks: agents and undelivered messages stay on B.
 
-The ssh command is `ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 [-p <port>] <target>
-<line>` (`sshArgv`, `packages/server/src/machine/machines.ts`), found on vibestd's `PATH`; ssh resolves the target, so
-`~/.ssh/config` applies, and a login that needs a password or a new host key fails with ssh's message. ssh runs the
-line without a login shell, so its `PATH` lacks the user's directories: the line first asks B's login shell for its
-`PATH` (`$SHELL -lc env`, whose banners and rc output stay in the capture and never reach the RPC stdout), puts
-`$HOME/.local/bin` and that `PATH` in front of its own, and exports it, so `vibest connect`, the `vibestd` it starts and
-that vibestd's harnesses and runtimes find what a login terminal finds. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is reported as
-"vibest is not installed on <name>". A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
+The ssh command is `ssh -S <vibest home>/ssh-<12 hex> -o ControlMaster=no -o BatchMode=yes -o ServerAliveInterval=15
+-o ServerAliveCountMax=3 [-p <port>] <target> <line>` (`sshArgv`, `packages/server/src/machine/ssh.ts`), found on
+vibestd's `PATH`; ssh resolves the target, so `~/.ssh/config` applies, and a login that needs a password or a new host
+key fails with ssh's message. `-S` names the shared login `vibest machine login` opens (below); while there is none,
+ssh connects on its own. The 12 hex digits are FNV-1a 64 of the target, the same in vibestd and the Go CLI, whose
+ssh calls (install, update, probe) use the same shared login. ssh runs the
+line without a login shell, so its `PATH` lacks the user's directories: the line first asks B's interactive login shell
+for its `PATH` (`$SHELL -lic env`), the `PATH` the person has when they type `vibest` there, which is where bun and
+npm put their folder (in the shell's rc file, which a non-interactive login shell does not read). Its output goes to a
+temporary file, so banners and rc output never reach the RPC stdout; a shell that has not finished after 8 s is killed
+(an rc file waiting on something), and then the non-interactive login shell (`$SHELL -lc env`) is asked the same way.
+The line puts `$HOME/.local/bin` and that `PATH` in front of its own and exports it, so `vibest connect`, the `vibestd`
+it starts and that vibestd's harnesses and runtimes find what a terminal finds. The Go CLI's ssh calls (probe, install,
+update) read `PATH` the same way. herdr-core finds `hc` with `command -v` in a login shell plus `~/.local/bin`
+(machines.rs), because its only installer writes there; vibest is also installed with bun and npm, whose folders only
+the interactive shell has. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is
+"vibest is not installed on <name>" with the advice to install (`vibest machine update <name>`, or `vibest machine add
+--install` when adding), a `needs_update` machine and `MachineIncompatible` at add, since installing is the same remedy
+as updating. A failed add answers the other states the machine would have as `MachineUnavailable` with `state`
+(`needs_login`, `unreachable`), and every `MachineUnavailable` carries the line's state when the call failed. A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
+
+### The line's states
+
+A machine's line follows herdr-core's (`crates/herdr-core/src/remote.rs` at 23bae62). One supervisor per saved machine
+(`supervise`, `packages/server/src/machine/machines.ts`) keeps it up. The state is one of `connecting`, `connected`,
+`needs_login`, `needs_update` and `unreachable`, each with `since` and, when not connected, `why` (`LineState` and
+`view`, remote.rs:212-257); `since` stays the moment the machine first went down while it moves between down states
+(`down`). A machine is `connecting` when its supervisor starts and after a line that was up drops; it is dialed again
+at once then (most drops are a restart there). A failed dial is `needs_update` when B speaks another generation or lacks
+a line call, `needs_login` when ssh's words say it refused the key ("Permission denied" with `publickey`,
+`keyboard-interactive` or `password`, or "Too many authentication failures": `wants_login`, machines.rs:303-308), and
+`unreachable` otherwise, a different vibestd behind the target included ("a different vibestd answers there
+(<id8>)"). Nothing stops the supervisor: a failure waits 250 ms doubling to 30 s, a `needs_login` 2 minutes, then 5,
+then every 10, and a line that was up resets both (remote.rs:302-387). A line given up by the pipe's silence rule
+(45 s, remote.rs:434-455) counts as a drop.
+
+A call (`Machines.link`) to a machine that is `connecting` waits until it leaves that state, at most 30 s
+(herdr-core's `machine_timeout`; `dialed` and `line`, remote/route.rs:297-339); otherwise it fails at once with `MachineUnavailable`
+(`still connecting to <m>; try again in a moment`, `<m> needs a login typed by a person; in a terminal: vibest machine
+login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes back`) or `MachineIncompatible`
+(`needs_update`, its `why`).
+
+`vibest machine login <name>` (user only, `go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
+ControlMaster=auto -o ControlPersist=600 -o BatchMode=no [-p <port>] -- <target> exit` in the person's terminal with
+`SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints `logged in to <m>: <state>` (herdr-core's
+`login`, machines.rs:221-235, and cli/machine.rs:111-136). vibestd's own ssh calls then ride that login for the next
+10 minutes of disuse. `machine add` to a target that wants a login fails saying to set up a key or an agent; the line
+of a saved machine that wants one is `needs_login`.
 
 ### Updating B from A
 
@@ -281,15 +321,16 @@ refused: a session stays on the machine it was started on.
 Every command on a session id goes where A's row says the session runs. `vibest result|send|interrupt|stop|peek <id>`
 on a session on another machine forward `Get`, `Send`, `Interrupt`, `Stop` and `Peek` to that machine with the same
 id, `vibest-remote-project` set to the caller's project and `vibest-remote-by` set to the calling session, or `user`.
-None takes `--machine`. A forwarded call to a machine that is not connected fails at once; nothing is queued.
+None takes `--machine`. A forwarded call to a machine that is not connected fails (after waiting up to 30 s for one being dialed); nothing is queued.
 `vibest send --steer` to a session on another machine is refused. `vibest session link` takes ids alone: A resolves
 them among its own sessions, those on other machines included, and the live sessions of connected machines.
 `List` (and `vibest ls`) answers `{ sessions, machines }`, as `hc ls` does: `sessions` has the local rows and
 each connected machine's rows (plain `id`, `machine` set), asked of all machines at once; a row a machine answers
 replaces A's row of the same id, so a session on a machine that is not connected shows A's own state (waiting for the
 machine, or refused); `machines` lists every
-added machine, connected or not, with `state`, `since` and, when it is not connected, `reason`; a connected
-machine whose `List` fails is shown `unreachable` with that failure as its `reason`. The code is
+added machine, connected or not, with `state`, `since` and, when it is not connected, `why`. Each machine is given 3 s, as
+herdr-core's `terminal_list` (api.rs:291-333): one that does not answer in time, or whose `List` fails, adds no rows of
+its own, and every machine is listed with its line's state once the answers are in. The code is
 `server/src/machine/remote.ts` (forwarding, the merged List, the pushes and the reconcile), `server/src/machine/inbound.ts`
 (B's side of the sync) and `server/src/machine/machines.ts` (add, dial, the
 connection and outbox receiving).
@@ -297,9 +338,10 @@ connection and outbox receiving).
 Errors follow hc. An error from B reaches A's caller unchanged, with B's type and message and no machine prefix
 (`NoSuchSession`, `AmbiguousSession` and the rest the method declares).
 A adds only its own line errors: `UnknownMachine` (`unknown machine "x"; machines: mb`), `MachineUnavailable` (`mb
-is unreachable: <why>`, `still connecting to mb`, or `lost the line to mb during the call (…); it may have happened
+is unreachable: <why>`, `still connecting to mb`, `mb needs a login typed by a person; in a terminal: vibest machine
+login mb`, or `lost the line to mb during the call (…); it may have happened
 there; check, then retry`) and `MachineIncompatible` (B is of another generation, or its release lacks the operation; the reason names the side to update). A call to
-a machine that is not connected fails at once; nothing is queued. Only `remote.sessionSync` is sent again: A pushes
+a machine being dialed waits up to 30 s, and to one in another state that is not connected fails at once; nothing is queued. Only `remote.sessionSync` is sent again: A pushes
 its sessions at the next connect.
 
 After `Remote.Hello`, A opens `Remote.Outbox`. For each item it runs one transaction (`Db.receiveRemoteItem`): the
@@ -310,7 +352,7 @@ has not ended, else to the project's entry session, pending when that one is pre
 handed to an agent. A forward to another machine reuses the same id on the outbox and writes no local delivery. A `notice` has content
 `<id8> (on <name>): <text>`; a `send` is a `send` row whose content is an `<vibest-agent-message>` carrying `<session-id><id8></session-id>` and `<machine><name></machine>` (a pointer to `vibest result <id>` follows the text when the item was cut). Then `Remote.Ack`. A pipe that drops
 between the commit and the ack sends the item again at the next connect, and `peer_item` finds it wherever the first
-copy was routed. The outbox stream failing (the 10 s ping timeout of a held pipe, for one) counts as the connection going
+copy was routed. The outbox stream failing (the 45 s silence of a held pipe, for one) counts as the connection going
 down.
 
 ## Terminals on other machines

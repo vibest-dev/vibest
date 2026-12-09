@@ -88,15 +88,13 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     )
   })
 
-  it.effect("configuredMcpServers merges global mcp.json with project .mcp.json and skips disabled servers", () =>
+  it.effect("configuredMcpServers lists ~/.vibest/mcp.json and skips disabled servers", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const root = yield* tempDirectory("vibest-prompt-mcp-")
       const home = path.join(root, "home")
-      const repo = path.join(root, "repo")
       yield* fs.makeDirectory(home, { recursive: true })
-      yield* fs.makeDirectory(repo, { recursive: true })
 
       yield* fs.writeFileString(
         path.join(home, "mcp.json"),
@@ -104,32 +102,21 @@ describe("systemPrompt: the definition body first, then facts that name the chan
           mcpServers: {
             context7: { type: "remote", url: "https://mcp.context7.com/mcp" },
             legacy_off: { type: "local", command: ["echo"], disabled: true },
-            overridden: { type: "local", command: ["echo"] },
+            team_db: { type: "local", command: ["npx", "db-mcp"] },
           },
         }),
       )
 
-      yield* fs.writeFileString(
-        path.join(repo, ".mcp.json"),
-        JSON.stringify({
-          mcpServers: {
-            overridden: { type: "remote", url: "https://override.example.com/mcp" },
-            project_db: { type: "local", command: ["npx", "db-mcp"] },
-          },
-        }),
-      )
-
-      const servers = yield* configuredMcpServers(home, repo)
+      const servers = yield* configuredMcpServers(home)
       assert.deepStrictEqual(servers, [
         { name: "context7", type: "remote" },
-        { name: "overridden", type: "remote" },
-        { name: "project_db", type: "local" },
+        { name: "team_db", type: "local" },
       ])
 
-      const scoped = yield* configuredMcpServers(home, repo, ["project_db", "missing"])
-      assert.deepStrictEqual(scoped, [{ name: "project_db", type: "local" }])
+      const scoped = yield* configuredMcpServers(home, ["team_db", "missing"])
+      assert.deepStrictEqual(scoped, [{ name: "team_db", type: "local" }])
 
-      const none = yield* configuredMcpServers(home, repo, [])
+      const none = yield* configuredMcpServers(home, [])
       assert.deepStrictEqual(none, [])
     }).pipe(Effect.provide(Platform.services)),
   )

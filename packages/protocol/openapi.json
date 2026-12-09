@@ -1,6 +1,6 @@
 {
-  "protocol": 30,
-  "generation": 3,
+  "protocol": 32,
+  "generation": 4,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -184,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "30"
+      "version": "32"
     },
     "paths": {
       "/api/server/ping": {
@@ -1994,6 +1994,16 @@
                                       "machine": {
                                         "type": "string"
                                       },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "connecting",
+                                          "connected",
+                                          "needs_login",
+                                          "needs_update",
+                                          "unreachable"
+                                        ]
+                                      },
                                       "message": {
                                         "type": "string"
                                       }
@@ -2001,6 +2011,7 @@
                                     "required": [
                                       "_tag",
                                       "machine",
+                                      "state",
                                       "message"
                                     ],
                                     "additionalProperties": false
@@ -9539,16 +9550,7 @@
             "mcp"
           ],
           "operationId": "mcp.list",
-          "parameters": [
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            }
-          ],
+          "parameters": [],
           "security": [],
           "responses": {
             "200": {
@@ -9871,37 +9873,7 @@
               }
             }
           },
-          "summary": "Connect an MCP server",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "directory": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            },
-            "required": true
-          }
+          "summary": "Connect an MCP server"
         }
       },
       "/api/mcp/{server}/disconnect": {
@@ -9997,14 +9969,6 @@
                 "type": "string"
               },
               "required": false
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10094,14 +10058,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10192,14 +10148,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10403,16 +10351,6 @@
                         }
                       ]
                     },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "maxBytes": {
                       "anyOf": [
                         {
@@ -10454,14 +10392,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10561,14 +10491,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10767,16 +10689,6 @@
                     "uri": {
                       "type": "string"
                     },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "maxBytes": {
                       "anyOf": [
                         {
@@ -10894,14 +10806,6 @@
           ],
           "operationId": "codemode.declarations",
           "parameters": [
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
             {
               "name": "server",
               "in": "query",
@@ -11361,16 +11265,16 @@
               }
             },
             "403": {
-              "description": "InvalidCaller | Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
                       }
                     ]
                   }
@@ -11448,16 +11352,16 @@
               }
             },
             "403": {
-              "description": "InvalidCaller | Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
                       }
                     ]
                   }
@@ -11548,16 +11452,16 @@
               }
             },
             "403": {
-              "description": "InvalidCaller | Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
                       }
                     ]
                   }
@@ -11652,16 +11556,16 @@
               }
             },
             "403": {
-              "description": "InvalidCaller | Forbidden",
+              "description": "Forbidden | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
                       }
                     ]
                   }
@@ -14813,9 +14717,9 @@
                           "enum": [
                             "connecting",
                             "connected",
-                            "unreachable",
-                            "incompatible",
-                            "different"
+                            "needs_login",
+                            "needs_update",
+                            "unreachable"
                           ]
                         },
                         "since": {
@@ -14833,7 +14737,7 @@
                             }
                           ]
                         },
-                        "reason": {
+                        "why": {
                           "anyOf": [
                             {
                               "type": "string"
@@ -15273,6 +15177,16 @@
                   }
                 }
               }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Add machine",
@@ -15577,9 +15491,9 @@
                         "enum": [
                           "connecting",
                           "connected",
-                          "unreachable",
-                          "incompatible",
-                          "different"
+                          "needs_login",
+                          "needs_update",
+                          "unreachable"
                         ]
                       },
                       "since": {
@@ -15597,7 +15511,7 @@
                           }
                         ]
                       },
-                      "reason": {
+                      "why": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -18403,9 +18317,9 @@
                                         "enum": [
                                           "connecting",
                                           "connected",
-                                          "unreachable",
-                                          "incompatible",
-                                          "different"
+                                          "needs_login",
+                                          "needs_update",
+                                          "unreachable"
                                         ]
                                       },
                                       "since": {
@@ -18423,7 +18337,7 @@
                                           }
                                         ]
                                       },
-                                      "reason": {
+                                      "why": {
                                         "anyOf": [
                                           {
                                             "type": "string"
@@ -19247,9 +19161,9 @@
                                       "enum": [
                                         "connecting",
                                         "connected",
-                                        "unreachable",
-                                        "incompatible",
-                                        "different"
+                                        "needs_login",
+                                        "needs_update",
+                                        "unreachable"
                                       ]
                                     },
                                     "since": {
@@ -19267,7 +19181,7 @@
                                         }
                                       ]
                                     },
-                                    "reason": {
+                                    "why": {
                                       "anyOf": [
                                         {
                                           "type": "string"
@@ -20222,6 +20136,16 @@
             "machine": {
               "type": "string"
             },
+            "state": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "connected",
+                "needs_login",
+                "needs_update",
+                "unreachable"
+              ]
+            },
             "message": {
               "type": "string"
             }
@@ -20229,6 +20153,7 @@
           "required": [
             "_tag",
             "machine",
+            "state",
             "message"
           ],
           "additionalProperties": false
@@ -24055,16 +23980,6 @@
             "code": {
               "type": "string"
             },
-            "directory": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
             "servers": {
               "anyOf": [
                 {
@@ -26533,9 +26448,9 @@
                     "enum": [
                       "connecting",
                       "connected",
-                      "unreachable",
-                      "incompatible",
-                      "different"
+                      "needs_login",
+                      "needs_update",
+                      "unreachable"
                     ]
                   },
                   "since": {
@@ -26553,7 +26468,7 @@
                       }
                     ]
                   },
-                  "reason": {
+                  "why": {
                     "anyOf": [
                       {
                         "type": "string"

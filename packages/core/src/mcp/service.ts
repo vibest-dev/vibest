@@ -9,27 +9,24 @@ export * as McpService from "./service.ts"
 
 export interface Interface {
   readonly awaitStartup: () => Effect.Effect<void>
-  readonly list: (directory?: string) => Effect.Effect<ReadonlyArray<Mcp.ServerInfo>>
+  readonly list: () => Effect.Effect<ReadonlyArray<Mcp.ServerInfo>>
   readonly add: (server: string, config: Mcp.ServerConfig) => Effect.Effect<Mcp.ServerInfo, Mcp.ConfigError>
   readonly remove: (server: string) => Effect.Effect<void, Mcp.NotFoundError>
-  readonly connect: (server: string, directory?: string) => Effect.Effect<Mcp.ServerInfo, Mcp.NotFoundError>
+  readonly connect: (server: string) => Effect.Effect<Mcp.ServerInfo, Mcp.NotFoundError>
   readonly disconnect: (server: string) => Effect.Effect<void, Mcp.NotFoundError>
-  readonly tools: (server?: string, directory?: string) => Effect.Effect<ReadonlyArray<Mcp.ToolInfo>, Mcp.NotFoundError>
-  readonly search: (query: string, directory?: string) => Effect.Effect<ReadonlyArray<Mcp.ToolInfo>>
+  readonly tools: (server?: string) => Effect.Effect<ReadonlyArray<Mcp.ToolInfo>, Mcp.NotFoundError>
+  readonly search: (query: string) => Effect.Effect<ReadonlyArray<Mcp.ToolInfo>>
   readonly describe: (
     server: string,
     tool: string,
-    directory?: string,
   ) => Effect.Effect<Mcp.ToolInfo, Mcp.NotFoundError | Mcp.ToolNotFoundError>
   readonly call: (input: {
     readonly server: string
     readonly tool: string
     readonly args?: Schema.JsonObject | undefined
-    readonly directory?: string | undefined
   }) => Effect.Effect<Mcp.CallResult, Mcp.NotFoundError | Mcp.ToolCallError | Mcp.AuthError>
   readonly events: (
     server: string,
-    directory?: string,
   ) => Effect.Effect<ReadonlyArray<Mcp.EventType>, Mcp.NotFoundError | Mcp.ToolCallError>
   readonly eventStream: (input: {
     readonly server: string
@@ -37,16 +34,13 @@ export interface Interface {
     readonly arguments?: Schema.JsonObject | undefined
     readonly cursor?: string | null | undefined
     readonly maxAgeMs?: number | undefined
-    readonly directory?: string | undefined
   }) => Stream.Stream<Mcp.EventMessage, Mcp.NotFoundError | Mcp.ToolCallError>
   readonly skills: (
     server: string,
-    directory?: string,
   ) => Effect.Effect<ReadonlyArray<Mcp.SkillEntry>, Mcp.NotFoundError | Mcp.ToolCallError>
   readonly read: (input: {
     readonly server: string
     readonly uri: string
-    readonly directory?: string | undefined
   }) => Effect.Effect<Mcp.ReadResourceResult, Mcp.NotFoundError | Mcp.ToolCallError | Mcp.AuthError>
 }
 

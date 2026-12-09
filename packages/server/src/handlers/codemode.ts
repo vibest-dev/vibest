@@ -75,7 +75,6 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
           return yield* codemode.declarations({
-            directory: query.directory,
             ...(servers !== undefined && { servers }),
             ...(allowedExternalServers !== undefined && { allowedExternalServers }),
           })
