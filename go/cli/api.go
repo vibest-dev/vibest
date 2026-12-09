@@ -368,7 +368,9 @@ func apiRun(op *Operation, m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	caller.Machine, _ = m.Value("machine")
+	if op.Machine {
+		caller.Machine, _ = m.Value("machine")
+	}
 	input, err := operationInput(op, m, caller)
 	var target string
 	var body any
