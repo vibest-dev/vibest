@@ -18,6 +18,11 @@ permissions:
 # between a development and a release build fails here and not first in a release.
 env:
   VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
+  # Turborepo's Remote Cache (Vercel), shared by every Linux job across runs, branches and pull requests. Turbo reads both
+  # on its own; with no token (a run without the secret, such as a fork's pull request) it says "Remote caching disabled"
+  # and uses its local cache only.
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -265,6 +270,10 @@ jobs:
       )
     runs-on: macos-latest
     timeout-minutes: 40
+    # Off the Remote Cache: a task's hash does not include the OS, so this job would replay the Linux jobs' host binary
+    # (same commit, same version) and store its own for them.
+    env:
+      TURBO_TOKEN: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
