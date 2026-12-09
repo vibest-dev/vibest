@@ -1,5 +1,5 @@
 {
-  "protocol": 33,
+  "protocol": 34,
   "generation": 4,
   "capabilities": {
     "http": true,
@@ -184,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "33"
+      "version": "34"
     },
     "paths": {
       "/api/server/ping": {
