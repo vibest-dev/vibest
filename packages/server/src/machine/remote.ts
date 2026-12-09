@@ -32,10 +32,24 @@ import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
+import {
+  Cause,
+  Context,
+  Data,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Predicate,
+  Result,
+  Stream,
+} from "effect"
 import { Digest } from "effect/crypto"
 
-import { MachineRejected, Machines, unrejected } from "./machines.ts"
+import { MachineRejected, unrejected } from "./line.ts"
+import { Machines } from "./machines.ts"
 
 export * as Remote from "./remote.ts"
 
@@ -74,6 +88,8 @@ const refusedOnAnotherMachine = (input: RunPayload) =>
     input.split !== undefined ? "--split does not go with --machine: its pane is on this machine" : undefined,
     input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
   ].filter((line) => line !== undefined)
+
+const LIST_BOUND = Duration.seconds(3)
 
 type Away = {
   readonly machine: ListedMachine
@@ -751,16 +767,16 @@ const make = Effect.gen(function* () {
 
       const each = yield* Effect.forEach(
         yield* machines.states,
-        ({ info, link }): Effect.Effect<Away> =>
-          link === undefined || !Predicate.isTagged(scope, "Project")
+        (info): Effect.Effect<Away> =>
+          !Predicate.isTagged(scope, "Project")
             ? Effect.succeed({ machine: info, sessions: [] })
             : Effect.gen(function* () {
                 const rows: Array<SessionInfo> = []
                 let cursor = page?.cursor
 
                 while (true) {
-                  const got = yield* machines.askLink(
-                    link,
+                  const got = yield* machines.ask(
+                    info.name,
                     "session.list",
                     (client) =>
                       client["server.session"]["session.list"]({
@@ -771,8 +787,7 @@ const make = Effect.gen(function* () {
                           ...(cursor !== undefined && { cursor }),
                         },
                       }),
-                    scope.id,
-                    REMOTE_BY_USER,
+                    { project: scope.id, by: REMOTE_BY_USER },
                   )
 
                   rows.push(...got.data)
@@ -781,26 +796,24 @@ const make = Effect.gen(function* () {
                   if (cursor === undefined || page !== undefined) return { rows, more: cursor !== undefined }
                 }
               }).pipe(
-                Effect.matchEffect({
-                  onSuccess: ({ rows, more }) =>
-                    Effect.map(view(info.name, rows), (sessions) => ({
-                      machine: info,
-                      sessions,
-                      end: more ? sessions.at(-1) : undefined,
-                    })),
-                  onFailure: (e) =>
-                    Effect.succeed({
-                      machine: { ...info, state: "unreachable" as const, reason: e.message },
-                      sessions: [],
-                    }),
-                }),
+                Effect.timeoutOption(LIST_BOUND),
+                Effect.orElseSucceed(() => Option.none<{ rows: Array<SessionInfo>; more: boolean }>()),
+                Effect.flatMap((got): Effect.Effect<Away> =>
+                  Option.isNone(got)
+                    ? Effect.succeed({ machine: info, sessions: [] })
+                    : Effect.map(view(info.name, got.value.rows), (sessions) => ({
+                        machine: info,
+                        sessions,
+                        end: got.value.more ? sessions.at(-1) : undefined,
+                      })),
+                ),
               ),
         { concurrency: "unbounded" },
       )
 
       return {
         sessions: each.flatMap((e) => e.sessions),
-        machines: each.map((e) => e.machine),
+        machines: yield* machines.states,
         ends: each.flatMap((e) => (e.end === undefined ? [] : [e.end])),
       }
     }),

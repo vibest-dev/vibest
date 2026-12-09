@@ -25,11 +25,32 @@ export const targetProblem = (target: string) => {
   return undefined
 }
 
-export const sshArgv = (target: string) => {
+const fnv1a = (text: string) => {
+  let hash = 0xcbf29ce484222325n
+
+  for (const byte of new TextEncoder().encode(text))
+    hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn
+
+  return hash
+}
+
+export const controlPath = (home: string, target: string) =>
+  `${home}/ssh-${(fnv1a(target) & 0xffffffffffffn).toString(16).padStart(12, "0")}`
+
+export const wantsLogin = (stderr: string) =>
+  stderr.includes("Too many authentication failures") ||
+  (stderr.includes("Permission denied") &&
+    ["publickey", "keyboard-interactive", "password"].some((method) => stderr.includes(method)))
+
+export const sshArgv = (target: string, control: string) => {
   const port = /^(.+):(\d+)$/.exec(target)
 
   return [
     "ssh",
+    "-S",
+    control,
+    "-o",
+    "ControlMaster=no",
     "-o",
     "BatchMode=yes",
     "-o",

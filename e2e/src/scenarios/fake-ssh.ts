@@ -39,6 +39,7 @@ export const fakeSsh = (root: string, exports: string, empty: string) =>
     "  esac",
     "done",
     'command="$*"',
+    `[ -e ${sh(path.join(root, "login"))} ] && { [ "$command" = exit ] && { rm -f ${sh(path.join(root, "login"))}; exit 0; }; echo "user@$host: Permission denied (publickey,password)." >&2; exit 255; }`,
     'case "$host" in',
     `  *refused-host*) echo "ssh: connect to host refused-host port 22: Connection refused" >&2; exit 255;;`,
     `  *bare-host*) exec env -i HOME=${sh(empty)} PATH=/usr/bin:/bin sh -c "$command";;`,

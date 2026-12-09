@@ -34,8 +34,8 @@ const INVISIBLE = /[\u{7f}-\u{9f}\u{61c}\u{200e}\u{200f}\u{202a}-\u{202e}\u{2066
 const visible = (text: string) =>
   JSON.stringify(text).replace(INVISIBLE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
 
-const PING_INTERVAL = Duration.seconds(5)
-const PING_TIMEOUT = Duration.seconds(10)
+const PING_INTERVAL = Duration.seconds(15)
+const SILENCE = Duration.seconds(45)
 
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
@@ -207,8 +207,8 @@ export const pipeHttpClient = (socket: Socket.Socket) =>
 
           const now = yield* Clock.currentTimeMillis
 
-          if (now - lastActivity >= Duration.toMillis(PING_INTERVAL) + Duration.toMillis(PING_TIMEOUT)) {
-            failAll(new Error("stopped answering"))
+          if (now - lastActivity >= Duration.toMillis(SILENCE)) {
+            failAll(new Error(`sent nothing for ${Duration.toSeconds(SILENCE)} s; the line was given up`))
 
             return
           }

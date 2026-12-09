@@ -1,6 +1,6 @@
 {
-  "protocol": 31,
-  "generation": 3,
+  "protocol": 32,
+  "generation": 4,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -184,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "31"
+      "version": "32"
     },
     "paths": {
       "/api/server/ping": {
@@ -14812,9 +14812,9 @@
                           "enum": [
                             "connecting",
                             "connected",
-                            "unreachable",
-                            "incompatible",
-                            "different"
+                            "needs_login",
+                            "needs_update",
+                            "unreachable"
                           ]
                         },
                         "since": {
@@ -14832,7 +14832,7 @@
                             }
                           ]
                         },
-                        "reason": {
+                        "why": {
                           "anyOf": [
                             {
                               "type": "string"
@@ -15576,9 +15576,9 @@
                         "enum": [
                           "connecting",
                           "connected",
-                          "unreachable",
-                          "incompatible",
-                          "different"
+                          "needs_login",
+                          "needs_update",
+                          "unreachable"
                         ]
                       },
                       "since": {
@@ -15596,7 +15596,7 @@
                           }
                         ]
                       },
-                      "reason": {
+                      "why": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -18402,9 +18402,9 @@
                                         "enum": [
                                           "connecting",
                                           "connected",
-                                          "unreachable",
-                                          "incompatible",
-                                          "different"
+                                          "needs_login",
+                                          "needs_update",
+                                          "unreachable"
                                         ]
                                       },
                                       "since": {
@@ -18422,7 +18422,7 @@
                                           }
                                         ]
                                       },
-                                      "reason": {
+                                      "why": {
                                         "anyOf": [
                                           {
                                             "type": "string"
@@ -19246,9 +19246,9 @@
                                       "enum": [
                                         "connecting",
                                         "connected",
-                                        "unreachable",
-                                        "incompatible",
-                                        "different"
+                                        "needs_login",
+                                        "needs_update",
+                                        "unreachable"
                                       ]
                                     },
                                     "since": {
@@ -19266,7 +19266,7 @@
                                         }
                                       ]
                                     },
-                                    "reason": {
+                                    "why": {
                                       "anyOf": [
                                         {
                                           "type": "string"
@@ -26522,9 +26522,9 @@
                     "enum": [
                       "connecting",
                       "connected",
-                      "unreachable",
-                      "incompatible",
-                      "different"
+                      "needs_login",
+                      "needs_update",
+                      "unreachable"
                     ]
                   },
                   "since": {
@@ -26542,7 +26542,7 @@
                       }
                     ]
                   },
-                  "reason": {
+                  "why": {
                     "anyOf": [
                       {
                         "type": "string"

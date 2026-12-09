@@ -133,7 +133,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B on another release: A shows it incompatible naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
+      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -143,10 +143,9 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
-          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; reason?: string }>)[0]
+          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; why?: string }>)[0]
 
         const bRuns = async (bin: string | undefined) => {
-          await stopVibestd(s!.bEnv.VIBEST_HOME)
           const env = bin === undefined ? s!.bEnv : { ...s!.bEnv, PATH: `${path.dirname(bin)}:${s!.bEnv.PATH}` }
 
           const exports = Object.entries(env)
@@ -160,15 +159,16 @@ const checks: ReadonlyArray<Check> = [
               mode: 0o755,
             },
           )
+          await stopVibestd(s!.bEnv.VIBEST_HOME)
         }
 
         const shown = (advice: string) =>
           until(
-            `mb incompatible advising ${advice}`,
+            `mb needs_update advising ${advice}`,
             async () => {
               const now = await mb()
 
-              return now?.state === "incompatible" && now.reason?.includes(advice) === true
+              return now?.state === "needs_update" && now.why?.includes(advice) === true
             },
             60_000,
           )
@@ -286,7 +286,7 @@ const checks: ReadonlyArray<Check> = [
         expect(first?.state === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
         await runsOlder()
-        await until("mb incompatible", async () => (await listed())[0]?.state === "incompatible", 60_000)
+        await until("mb needs_update", async () => (await listed())[0]?.state === "needs_update", 60_000)
 
         const none = serve(new Map())
 
