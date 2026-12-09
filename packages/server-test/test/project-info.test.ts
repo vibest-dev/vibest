@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { peerHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
@@ -14,7 +14,7 @@ describe("project info from the machine that owns the project", () => {
       const cli = yield* asCli(yield* client, repo)
       const { projectId } = yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })
       const remoteId = randomId()
-      const named = authed(yield* client, remoteHeaders(remoteId, projectId, REMOTE_BY_USER))
+      const named = authed(yield* client, peerHeaders(remoteId, { projectId }))
 
       yield* named["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "b", callsMe: "a" } })
 
@@ -25,7 +25,7 @@ describe("project info from the machine that owns the project", () => {
       assert.strictEqual(info.memory, `${info.directory}/${ProjectFolder.memory}`)
       assert.strictEqual(info.artifacts, `${info.directory}/${ProjectFolder.artifacts}`)
 
-      const unnamed = authed(yield* client, remoteHeaders(remoteId, undefined, REMOTE_BY_USER))
+      const unnamed = authed(yield* client, peerHeaders(remoteId))
       const refused = yield* Effect.exit(unnamed["server.project"]["project.info"]({ headers: {} }))
 
       assert.strictEqual(failureTag(refused), "Forbidden")
