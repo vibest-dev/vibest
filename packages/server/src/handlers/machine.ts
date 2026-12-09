@@ -25,7 +25,7 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
           const caller = yield* Caller
 
           if (Predicate.isTagged(caller, "Remote")) {
-            if (caller.session !== undefined)
+            if (caller.sessionId !== undefined)
               return yield* new Forbidden({ method: "machine.load", message: "only the user reads the load" })
 
             if (machine !== undefined)

@@ -15,7 +15,7 @@ import { Forbidden, type UnknownError } from "@vibest/protocol/errors"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
-import type { AgentFrom, AgentSender } from "@vibest/schema/event"
+import type { UntaggedSessionActor, SessionActor } from "@vibest/schema/event"
 import { parseAddress, SessionPrefix } from "@vibest/schema/id"
 import {
   MachineFailed,
@@ -30,7 +30,7 @@ import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { userSender } from "../gates.ts"
+import { userActor } from "../gates.ts"
 import * as Listing from "../listing.ts"
 import { Machines } from "../machine/machines.ts"
 import { Remote } from "../machine/remote.ts"
@@ -67,14 +67,21 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const runtimes = yield* Runtimes.Service
     const remoteService = yield* Remote.Service
 
-    const remoteSender = (caller: Extract<CallerIdentity, { readonly _tag: "Remote" }>, from: AgentFrom | undefined) =>
+    const remoteSender = (
+      caller: Extract<CallerIdentity, { readonly _tag: "Remote" }>,
+      from: UntaggedSessionActor | undefined,
+    ) =>
       Effect.gen(function* () {
-        if (caller.session === undefined && from === undefined) return undefined
+        if (caller.sessionId === undefined && from === undefined) return undefined
 
         const machine = yield* remoteStore.nameForRemote(caller.remoteId)
 
-        const record: AgentFrom =
-          caller.session !== undefined ? (from?.session === caller.session ? from : { session: caller.session }) : from!
+        const record: UntaggedSessionActor =
+          caller.sessionId !== undefined
+            ? from?.session === caller.sessionId
+              ? from
+              : { session: caller.sessionId }
+            : from!
 
         const senderMachine = record.machine ?? machine
 
@@ -82,20 +89,20 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           type: "agent",
           ...(senderMachine !== undefined && { machine: senderMachine }),
           ...record,
-        } satisfies AgentSender
+        } satisfies SessionActor
       })
 
     const callerSender = Effect.gen(function* () {
       const caller = yield* Caller
 
       const fromSession = Predicate.isTagged(caller, "Session")
-        ? yield* remoteStore.senderOf(caller.sessionId)
+        ? yield* remoteStore.sessionActorOf(caller.sessionId)
         : undefined
 
       return Predicate.isTagged(caller, "Remote")
-        ? ((yield* remoteSender(caller, undefined)) ?? userSender(caller))
+        ? ((yield* remoteSender(caller, undefined)) ?? userActor(caller))
         : fromSession === undefined
-          ? userSender(caller)
+          ? userActor(caller)
           : { type: "agent" as const, ...fromSession }
     })
 
@@ -685,7 +692,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.actor) : undefined
-            const queued = yield* sessions.send(target, p.message, from ?? userSender(caller), p.request, steer)
+            const queued = yield* sessions.send(target, p.message, from ?? userActor(caller), p.request, steer)
 
             return { sessionId: target, queued }
           })

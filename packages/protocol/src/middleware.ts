@@ -25,7 +25,7 @@ export type CallerIdentity =
       readonly _tag: "Remote"
       readonly remoteId: string
       readonly projectId?: string
-      readonly session?: string
+      readonly sessionId?: string
       readonly declared?: Declared
     }
 

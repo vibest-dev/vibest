@@ -1,4 +1,4 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { InboxRow, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Schema } from "effect"
@@ -6,15 +6,9 @@ import type { SqlClient, Statement } from "effect/sql"
 
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
-import {
-  type InboxSql as InboxColumns,
-  localSessionOf,
-  type NewInboxRow,
-  senderKey,
-  toInbox,
-} from "../database/rows.ts"
-import { queueForRemote, senderOf } from "../remote/sql.ts"
-import { envelopeFrom, noticeEnvelope } from "../session/replies.ts"
+import { type InboxSql as InboxColumns, localSessionOf, type NewInboxRow, actorKey, toInbox } from "../database/rows.ts"
+import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
+import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
@@ -120,7 +114,7 @@ export const queueInbox = (
   publish: Bus.Interface["publish"],
   row: {
     readonly recipient: string
-    readonly sender: Sender
+    readonly sender: Actor
     readonly about?: string | undefined
     readonly content: string
     readonly request?: string | undefined
@@ -167,24 +161,24 @@ export const linkTask = (
       yield* publish(SessionEvent.InboxDelivering, { sessionId, messageId: task.id, execution }, { at })
   })
 
-const recorded = (sql: SqlClient.SqlClient, sender: Sender) =>
+const recorded = (sql: SqlClient.SqlClient, sender: Actor) =>
   Effect.gen(function* () {
     const local = localSessionOf(sender)
-    const found = local === undefined ? undefined : yield* senderOf(sql, local)
+    const found = local === undefined ? undefined : yield* sessionActorOf(sql, local)
 
     return found === undefined ? sender : { ...found, type: "agent" as const }
   })
 
-export const queuedFrom = (sql: SqlClient.SqlClient, sender: Sender, request: string) =>
+export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>
   recorded(sql, sender).pipe(
     Effect.flatMap(
       (as) => sql<{ session: string; id: number }>`SELECT recipient_session_id AS session, id FROM inbox
-        WHERE sender_key = ${senderKey(as)} AND request_id = ${request}`,
+        WHERE sender_key = ${actorKey(as)} AND request_id = ${request}`,
     ),
     Effect.map((rows) => rows[0]),
   )
 
-const executionOf = (sql: SqlClient.SqlClient, sender: Sender) => {
+const executionOf = (sql: SqlClient.SqlClient, sender: Actor) => {
   const local = localSessionOf(sender)
 
   return local === undefined ? Effect.succeed(undefined) : openExecution(sql, local)
@@ -194,7 +188,7 @@ export const queueSend = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
   recipient: string,
-  sender: Sender,
+  sender: Actor,
   message: string,
   request?: string,
   steer?: boolean,
@@ -204,7 +198,7 @@ export const queueSend = (
       senderExecution: yield* executionOf(sql, sender),
       recipient,
       sender: yield* recorded(sql, sender),
-      content: envelopeFrom(sender, message),
+      content: envelopeOf(sender, message),
       request,
       steer,
     })

@@ -1,5 +1,5 @@
 import { Attention } from "@vibest/schema/attention"
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
 import { type Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
@@ -79,7 +79,7 @@ export const openAttention = (
     readonly sessionId?: string | undefined
     readonly issueId?: Issue.ID | undefined
     readonly summary: string
-    readonly actor: Sender
+    readonly actor: Actor
   },
 ) =>
   Effect.gen(function* () {
@@ -125,7 +125,7 @@ export const resolveOpenAttention = (
   publish: Bus.Interface["publish"],
   where: Statement.Fragment,
   reason: Attention.ResolveReason,
-  actor: Sender,
+  actor: Actor,
 ) =>
   Effect.gen(function* () {
     const rows = yield* sql<{ id: string; projectId: string }>`SELECT id, project_id FROM attention

@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -239,7 +239,7 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, actor?: Sender) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, actor?: Actor) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(

@@ -1,4 +1,4 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { type InboxStatus } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -35,7 +35,7 @@ export const make = Effect.gen(function* () {
   const now = Clock.currentTimeMillis
 
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
-    (recipient: string, message: string, sender: Sender = { type: "user" }, request?: string, steer?: boolean) =>
+    (recipient: string, message: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
       tx(
         Effect.gen(function* () {
           const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
@@ -68,7 +68,7 @@ export const make = Effect.gen(function* () {
     sendOnce,
 
     insertSend: Effect.fn("InboxStore.insertSend")(
-      (recipient: string, message: string, sender: Sender = { type: "user" }, request?: string, steer?: boolean) =>
+      (recipient: string, message: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
         sendOnce(recipient, message, sender, request, steer).pipe(Effect.map((sent) => sent?.row)),
     ),
 
@@ -89,7 +89,7 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    queuedFrom: Effect.fn("InboxStore.queuedFrom")((sender: Sender, request: string) =>
+    queuedFrom: Effect.fn("InboxStore.queuedFrom")((sender: Actor, request: string) =>
       queuedFrom(sql, sender, request).pipe(
         Effect.map((row) => row !== undefined),
         Effect.orDie,

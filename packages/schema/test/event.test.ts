@@ -8,7 +8,7 @@ import {
   encodeData,
   PublicEvents,
 } from "../src/durable-event-manifest.ts"
-import { Event, Sender } from "../src/event.ts"
+import { Event, Actor } from "../src/event.ts"
 import { Identifier } from "../src/identifier.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
@@ -23,7 +23,7 @@ describe("event primitives and manifest", () => {
       })),
     )
 
-    const senders = fields.filter(({ schema }) => schema === Sender || ("schema" in schema && schema.schema === Sender))
+    const senders = fields.filter(({ schema }) => schema === Actor || ("schema" in schema && schema.schema === Actor))
 
     assert.isNotEmpty(senders)
     assert.deepStrictEqual(

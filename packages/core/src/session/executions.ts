@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { LaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
@@ -113,7 +113,7 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
-    actor?: Sender,
+    actor?: Actor,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt

@@ -1,4 +1,4 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
@@ -54,7 +54,7 @@ export type Undelivered = ReadonlyArray<{
   readonly id: number
   readonly message: string
   readonly kind?: string
-  readonly sender?: Sender
+  readonly sender?: Actor
 }>
 
 export interface Interface {

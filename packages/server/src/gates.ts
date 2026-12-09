@@ -21,7 +21,7 @@ import {
   UserMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
-import type { Declared, UserSender } from "@vibest/schema/event"
+import type { Declared, UserActor } from "@vibest/schema/event"
 import {
   APP_HEADER,
   GENERATION_HEADER,
@@ -106,7 +106,7 @@ const userDeclared = (read: Read) => {
   return declared === undefined ? {} : { declared }
 }
 
-export const userSender = (caller: CallerIdentity): UserSender => ({
+export const userActor = (caller: CallerIdentity): UserActor => ({
   type: "user",
   ...((Predicate.isTagged(caller, "Cli") || Predicate.isTagged(caller, "Remote")) && caller.declared),
 })
@@ -272,7 +272,7 @@ export const resolveCaller = (
       return Callers.Remote({
         remoteId: remote,
         ...(project !== undefined && project !== "" && { projectId: project }),
-        ...(session === undefined ? userDeclared(read) : { session: session.id }),
+        ...(session === undefined ? userDeclared(read) : { sessionId: session.id }),
       })
     }
 
@@ -393,7 +393,7 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   ),
 )
 
-export const forwardedUser = (c: CallerIdentity) => Predicate.isTagged(c, "Remote") && c.session === undefined
+export const forwardedUser = (c: CallerIdentity) => Predicate.isTagged(c, "Remote") && c.sessionId === undefined
 
 export const userRefused = (method: string) => `only the user runs ${method}`
 
@@ -433,8 +433,8 @@ export const CallerGuardsLive = Layer.mergeAll(
         return yield* new Forbidden({
           method: endpoint.identifier,
           message:
-            Predicate.isTagged(c, "Remote") && c.session !== undefined
-              ? `${endpoint.identifier} is ${c.session}'s own, on the machine it runs on`
+            Predicate.isTagged(c, "Remote") && c.sessionId !== undefined
+              ? `${endpoint.identifier} is ${c.sessionId}'s own, on the machine it runs on`
               : `${endpoint.identifier} is an agent's own`,
         })
       }),

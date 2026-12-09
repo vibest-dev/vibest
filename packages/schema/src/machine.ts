@@ -1,7 +1,7 @@
 import { Schema, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { AgentFrom } from "./event.ts"
+import { UntaggedSessionActor } from "./event.ts"
 
 export class MachineFailed extends GuidedError<MachineFailed>()(
   "MachineFailed",
@@ -190,7 +190,7 @@ export const OutboxItem = Schema.Struct({
   recipient: Schema.String,
   kind: Schema.Literals(["send", "notice"]),
   content: Schema.String,
-  actor: Schema.optional(AgentFrom),
+  actor: Schema.optional(UntaggedSessionActor),
   cut: Schema.optional(Schema.Boolean),
 })
 

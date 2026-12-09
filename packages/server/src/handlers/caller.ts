@@ -32,8 +32,8 @@ export type MethodOf<A> = {
 export const callingSession = (c: CallerIdentity) =>
   Predicate.isTagged(c, "Session")
     ? { sessionId: c.sessionId, projectId: c.projectId, here: true }
-    : Predicate.isTagged(c, "Remote") && c.session !== undefined
-      ? { sessionId: c.session, projectId: c.projectId, here: false }
+    : Predicate.isTagged(c, "Remote") && c.sessionId !== undefined
+      ? { sessionId: c.sessionId, projectId: c.projectId, here: false }
       : undefined
 
 const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)

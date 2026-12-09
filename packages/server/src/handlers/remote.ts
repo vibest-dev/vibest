@@ -26,13 +26,13 @@ const scopeOf = (
   method: string,
   c: Extract<CallerIdentity, { readonly _tag: "Remote" }>,
 ): Effect.Effect<RemoteScope, Forbidden> => {
-  if (c.projectId === undefined && c.session !== undefined)
+  if (c.projectId === undefined && c.sessionId !== undefined)
     return Effect.fail(new Forbidden({ method, message: `${method} needs the calling project (${PROJECT_HEADER})` }))
 
   return Effect.succeed({
     remote: c.remoteId,
     project: c.projectId ?? "",
-    ...(c.session !== undefined && { session: c.session }),
+    ...(c.sessionId !== undefined && { session: c.sessionId }),
   })
 }
 

@@ -4,7 +4,7 @@ import { cliHeaders, connect, withHeaders } from "@vibest/client/client"
 import { stdioSocket } from "@vibest/client/pipe"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import type { Bus } from "@vibest/core/bus"
-import { senderOfRow, type SenderSql } from "@vibest/core/database/rows"
+import { actorOfRow, type ActorSql } from "@vibest/core/database/rows"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -13,7 +13,7 @@ import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
-import { Sender } from "@vibest/schema/event"
+import { Actor } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Line } from "@vibest/server/machine/line"
@@ -386,7 +386,7 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     return { net, a, b, entryId, asEntry }
   })
 
-const decodeSender = Schema.decodeUnknownSync(Sender)
+const decodeActor = Schema.decodeUnknownSync(Actor)
 
 export const sendersTo = (recipient: string, which: "task" | "send" | "notice" = "send") =>
   Effect.flatMap(SqlClient.SqlClient, (sql) => {
@@ -399,9 +399,9 @@ export const sendersTo = (recipient: string, which: "task" | "send" | "notice" =
 
     if (which === "notice") where = notice
 
-    return sql<SenderSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
+    return sql<ActorSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
         sender_plugin FROM inbox WHERE recipient_session_id = ${recipient} AND ${where} ORDER BY id`
-  }).pipe(Effect.map((rows) => rows.map((row) => decodeSender(senderOfRow(row)))))
+  }).pipe(Effect.map((rows) => rows.map((row) => decodeActor(actorOfRow(row)))))
 
 export const inboxOf = (recipient: string) =>
   Effect.flatMap(

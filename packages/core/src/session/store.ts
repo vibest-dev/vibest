@@ -1,4 +1,4 @@
-import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
+import { type ProcessEndReason, type Actor } from "@vibest/schema/event"
 import { entryLabel } from "@vibest/schema/id"
 import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
@@ -38,7 +38,7 @@ import {
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
-import { ofRemote, remoteName, senderOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
+import { ofRemote, remoteName, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
@@ -186,7 +186,7 @@ export const make = Effect.gen(function* () {
                       parentSessionId !== undefined
                         ? {
                             type: "agent",
-                            ...((yield* senderOf(sql, parentSessionId)) ?? { session: parentSessionId }),
+                            ...((yield* sessionActorOf(sql, parentSessionId)) ?? { session: parentSessionId }),
                           }
                         : origin?.reportTo !== undefined
                           ? {
@@ -605,7 +605,7 @@ export const make = Effect.gen(function* () {
       tx(endProcess(id, reason, undefined, process)).pipe(Effect.orDie),
     ),
 
-    stopProcess: Effect.fn("SessionStore.stopProcess")((id: string, actor: Sender) =>
+    stopProcess: Effect.fn("SessionStore.stopProcess")((id: string, actor: Actor) =>
       tx(endProcess(id, "stopped", undefined, undefined, actor)).pipe(Effect.orDie),
     ),
 
@@ -641,7 +641,7 @@ export const make = Effect.gen(function* () {
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
 
-    archive: Effect.fn("SessionStore.archive")((id: string, actor?: Sender) =>
+    archive: Effect.fn("SessionStore.archive")((id: string, actor?: Actor) =>
       tx(
         Effect.gen(function* () {
           const execution = yield* openExecution(sql, id)

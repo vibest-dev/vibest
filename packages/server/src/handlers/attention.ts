@@ -8,7 +8,7 @@ import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { userSender } from "../gates.ts"
+import { userActor } from "../gates.ts"
 import * as CallerChecks from "./caller.ts"
 import { actorOf } from "./issue.ts"
 
@@ -44,7 +44,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
 
           if (item.sessionId === null)
             return yield* new Attention.InvalidAttention({ message: `${item.id} names no session to reply to` })
-          yield* sessions.send(item.sessionId, payload.message, userSender(yield* Caller))
+          yield* sessions.send(item.sessionId, payload.message, userActor(yield* Caller))
 
           return yield* attention.get(project.id, item.id)
         }),

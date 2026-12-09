@@ -1,4 +1,4 @@
-import { ExecutionOutcome, ProcessEndReason, type AgentFrom, type Sender } from "@vibest/schema/event"
+import { ExecutionOutcome, ProcessEndReason, type UntaggedSessionActor, type Actor } from "@vibest/schema/event"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
@@ -165,16 +165,16 @@ export type ProcessStart = {
 
 export type Integration = { readonly version: string; readonly protocol: number }
 
-export const senderKey = (sender: Sender) => {
+export const actorKey = (sender: Actor) => {
   if (sender.type === "plugin") return `plugin:${sender.plugin}`
 
   return sender.type === "agent" ? `${sender.machine ?? ""}/${sender.session}` : sender.type
 }
 
-export const localSessionOf = (sender: Sender) =>
+export const localSessionOf = (sender: Actor) =>
   sender.type === "agent" && sender.machine === undefined ? sender.session : undefined
 
-export type SenderSql = {
+export type ActorSql = {
   readonly senderType: string
   readonly senderSessionId: string | null
   readonly senderAgent: string | null
@@ -183,7 +183,7 @@ export type SenderSql = {
   readonly senderPlugin: string | null
 }
 
-export const senderColumns = (sender: Sender) => ({
+export const actorColumns = (sender: Actor) => ({
   type: sender.type,
   session: sender.type === "agent" ? sender.session : null,
   agent: sender.type === "agent" ? (sender.agent ?? null) : null,
@@ -192,7 +192,7 @@ export const senderColumns = (sender: Sender) => ({
   plugin: sender.type === "plugin" ? sender.plugin : null,
 })
 
-export const senderOfRow = (row: SenderSql) => ({
+export const actorOfRow = (row: ActorSql) => ({
   type: row.senderType,
   ...(row.senderSessionId !== null && { session: row.senderSessionId }),
   ...(row.senderAgent !== null && { agent: row.senderAgent }),
@@ -201,14 +201,14 @@ export const senderOfRow = (row: SenderSql) => ({
   ...(row.senderPlugin !== null && { plugin: row.senderPlugin }),
 })
 
-export type FromSql = {
+export type SessionActorSql = {
   readonly fromSession: string | null
   readonly fromAgent: string | null
   readonly fromTitle: string | null
   readonly fromMachine: string | null
 }
 
-export const fromOf = (row: FromSql): AgentFrom | null =>
+export const sessionActorOfRow = (row: SessionActorSql): UntaggedSessionActor | null =>
   row.fromSession === null
     ? null
     : {
@@ -218,7 +218,7 @@ export const fromOf = (row: FromSql): AgentFrom | null =>
         ...(row.fromMachine !== null && { machine: row.fromMachine }),
       }
 
-export type InboxSql = SenderSql & {
+export type InboxSql = ActorSql & {
   readonly id: number
   readonly sessionId: string
   readonly content: string
@@ -262,7 +262,7 @@ export const limitText = (failure: ExecutionFailure, about: LimitAbout = {}) => 
 export const toInbox = (row: InboxSql) => {
   return {
     id: row.id,
-    sender: senderOfRow(row),
+    sender: actorOfRow(row),
     recipient: row.sessionId,
     message: row.content,
     status: row.status,

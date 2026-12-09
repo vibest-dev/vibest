@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { Attention } from "./attention.ts"
-import { Event, PositiveInt, Sender } from "./event.ts"
+import { Event, PositiveInt, Actor } from "./event.ts"
 import { SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
 
@@ -84,7 +84,7 @@ export const IssueCreated = Event.durable({
     status: Issue.Status,
     sessions: Sessions,
     artifacts: Artifacts,
-    actor: Sender,
+    actor: Actor,
   },
 })
 
@@ -100,7 +100,7 @@ export const IssueUpdated = Event.durable({
     status: optional(Issue.Status),
     sessions: optional(Sessions),
     artifacts: optional(Artifacts),
-    actor: Sender,
+    actor: Actor,
   },
 })
 
@@ -115,7 +115,7 @@ export const AttentionOpened = Event.durable({
     sessionId: optional(SessionId),
     issueId: optional(Issue.ID),
     summary: Text,
-    actor: Sender,
+    actor: Actor,
   },
 })
 
@@ -129,7 +129,7 @@ export const AttentionUpdated = Event.durable({
     attentionId: Attention.ID,
     issueId: optional(Issue.ID),
     summary: Text,
-    actor: Sender,
+    actor: Actor,
   },
 })
 
@@ -142,7 +142,7 @@ export const AttentionResolved = Event.durable({
     ...Base,
     attentionId: Attention.ID,
     reason: Attention.ResolveReason,
-    actor: Sender,
+    actor: Actor,
   },
 })
 
