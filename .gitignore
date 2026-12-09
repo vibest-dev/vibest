@@ -7,3 +7,4 @@ go/vibest
 **/test/.tmp*/
 **/.vitepress/cache/
 e2e/evidence/
+replay/evidence/
