@@ -2,6 +2,12 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import url from "node:url"
 
+import {
+  HARNESS_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+} from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { expect, until, type World } from "../world.ts"
@@ -446,15 +452,13 @@ export default Plugin.define({
           "-X",
           "POST",
           "-H",
-          `vibest-protocol: ${PROTOCOL}`,
+          `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          "vibest-caller: session",
+          `${SESSION_HEADER}: ${entry.sessionId}`,
           "-H",
-          `vibest-session-id: ${entry.sessionId}`,
+          `${PROJECT_HEADER}: ${entry.projectId}`,
           "-H",
-          `vibest-project-id: ${entry.projectId}`,
-          "-H",
-          `vibest-harness: ${entry.harness}`,
+          `${HARNESS_HEADER}: ${entry.harness}`,
           "-H",
           "content-type: text/plain",
           "--data-binary",

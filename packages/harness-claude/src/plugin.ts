@@ -170,7 +170,6 @@ export function register(on: On) {
       harnessSessionId: await host.conversation().catch(() => undefined),
       harness: (await host.env("VIBEST_HARNESS")) || "claude",
       cwd: await host.cwd().catch(() => undefined),
-      runtime: await host.env("VIBEST_RUNTIME"),
       pluginVersion: VIBEST_PLUGIN_VERSION,
       process: processId ?? (await host.env("VIBEST_PROCESS")),
     })

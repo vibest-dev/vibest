@@ -12,7 +12,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
-import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -317,14 +317,18 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
           raw["server.remote"]["remote.hello"]({
             payload: { id: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
           }),
-          remoteHeaders(remote),
+          peerHeaders(remote),
         )
 
-        const call = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, remoteHeaders(remote, aProject, by))
+        const call = <A, E>(effect: Effect.Effect<A, E>) =>
+          withHeaders(effect, peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }))
 
         return Object.assign(call, {
           outbox: Stream.unwrap(
-            withHeaders(raw["server.remote"]["remote.outbox"](), remoteHeaders(remote, aProject, by)),
+            withHeaders(
+              raw["server.remote"]["remote.outbox"](),
+              peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }),
+            ),
           ),
         })
       })

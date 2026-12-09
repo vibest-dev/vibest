@@ -191,7 +191,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: ctx.Here}, &opened); err != nil {
 		return entryOutcome{}, err
 	}
-	client = client.WithHeaders(api.CLIHeaders(&opened.ProjectId))
+	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
 	agentNamed := cmd.Agent != nil
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	onboarded := false

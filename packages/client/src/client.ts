@@ -1,13 +1,7 @@
 import { VibestApi } from "@vibest/protocol/api"
-import {
-  CALLER_HEADER,
-  MISMATCH_ACTION,
-  PROTOCOL_HEADER,
-  PROJECT_HEADER,
-  protocolMismatch,
-  sessionHeaders,
-} from "@vibest/protocol/protocol"
+import { MISMATCH_ACTION, protocolMismatch, sessionHeaders } from "@vibest/protocol/protocol"
 import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
@@ -119,7 +113,6 @@ export const protocolHeaders = () => ({ [PROTOCOL_HEADER]: String(PROTOCOL) })
 
 export const cliHeaders = (projectId?: string) => ({
   ...protocolHeaders(),
-  [CALLER_HEADER]: "cli",
   ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
 })
 
@@ -130,7 +123,6 @@ const fromEnv = Effect.gen(function* () {
   return {
     projectId: yield* read("VIBEST_PROJECT_ID"),
     harness: yield* read("VIBEST_HARNESS"),
-    runtime: yield* read("VIBEST_RUNTIME"),
     process: yield* read("VIBEST_PROCESS"),
     cwd: (yield* Path.Path).resolve("."),
   }

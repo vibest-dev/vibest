@@ -7,6 +7,7 @@ import path from "node:path"
 
 import { Predicate, Schema } from "effect"
 
+import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import { GITHUB_GIT_CONFIG, isolationProfile, seatbeltCommand } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
@@ -469,7 +470,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       "--unix-socket",
       path.join(vibestHome, "vibest.sock"),
       "-H",
-      `vibest-protocol: ${PROTOCOL}`,
+      `${PROTOCOL_HEADER}: ${PROTOCOL}`,
       "http://vibestd/api/server/requests",
     ])
 

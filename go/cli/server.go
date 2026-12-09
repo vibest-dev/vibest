@@ -484,8 +484,7 @@ func currentDirLossy() string {
 }
 
 func sendStopRequest(client *api.Client, oldInstance string, replyTimeout time.Duration) (string, *replaceFailed) {
-	headers := api.CLIHeaders(nil)
-	headers.OlderRepository = new(currentDirLossy())
+	headers := api.StopHeaders(currentDirLossy())
 	stopClient := client.WithHeaders(headers).WithTimeout(replyTimeout)
 	var reply api.ServerStopResponse
 	err := stopClient.PostJSON(api.EndpointServerStop.Path, api.ServerStopRequest{Instance: oldInstance}, &reply)
@@ -533,7 +532,7 @@ const (
 
 func connectedCLIClient(home string) (*api.Client, error) {
 	socket := sock.SocketPathIn(home)
-	client := api.UnixWithHeaders(socket, api.CLIHeaders(nil))
+	client := api.UnixWithHeaders(socket, api.UserHeaders(nil))
 	ping, err := client.Ping()
 	if err != nil {
 		return nil, errors.New(serverUnreachableForAgent(socket))

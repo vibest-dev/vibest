@@ -252,7 +252,7 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 	})
 	group.Go(func() {
 		replies.codemode = fetched(func(out *api.CodemodeDeclarationsResponse) error {
-			return client.WithHeaders(api.CLIHeaders(nil)).GetJSONQuery(api.EndpointCodemodeDeclarations.Path, api.CodemodeDeclarationsQuery{Server: new("vibest")}, out)
+			return client.WithHeaders(api.UserHeaders(nil)).GetJSONQuery(api.EndpointCodemodeDeclarations.Path, api.CodemodeDeclarationsQuery{Server: new("vibest")}, out)
 		})
 	})
 	group.Go(func() {

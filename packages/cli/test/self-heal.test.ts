@@ -163,13 +163,17 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           const stop = (instance: string, headers: Record<string, string>) =>
             withHeaders(raw["server.server"]["server.stop"]({ payload: { instance } }), headers)
 
-          assert.strictEqual(yield* tag(stop(old.instance!, {})), "InvalidCaller")
-          assert.strictEqual(yield* tag(stop(old.instance!, protocolHeaders())), "InvalidCaller")
+          assert.strictEqual(yield* tag(stop("another", {})), "WrongInstance", "a call naming no session is the user's")
           assert.strictEqual(
-            yield* tag(stop(old.instance!, sessionHeaders({ sessionId: "05c00000-05c0-405c-805c-05c0000005c0" }))),
+            yield* tag(stop(old.instance!, sessionHeaders({ sessionId: "ses_05c0000005c0405c805c05c000" }))),
             "NoSuchSession",
           )
           assert.strictEqual(yield* tag(stop("another", cliHeaders())), "WrongInstance")
+          assert.strictEqual(
+            yield* tag(stop("another", { ...protocolHeaders(), "vibest-caller": "cli" })),
+            "WrongInstance",
+            "an older vibest stops this one with the caller of protocol 29",
+          )
           assert.strictEqual((yield* pingOf(layout.socket)).instance, old.instance)
 
           assert.deepStrictEqual(yield* stop(old.instance!, cliHeaders()), { instance: old.instance! })

@@ -5,13 +5,12 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { AgentCaller } from "@vibest/protocol/middleware"
-import { SESSION_HEADER } from "@vibest/protocol/protocol"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { integrationOf, noteOpen, processOf, reader } from "../gates.ts"
+import { integrationOf, noteOpen, processOf, reader, sessionOf } from "../gates.ts"
 
 export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handlers) =>
   Effect.gen(function* () {
@@ -45,7 +44,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     ) =>
       Effect.gen(function* () {
         const read = reader(request.headers)
-        const id = read(SESSION_HEADER)
+        const id = sessionOf(read)?.id
 
         if (id === undefined) return HttpServerResponse.empty({ status: 204 })
         yield* noteOpen(sessionStore, read, id)

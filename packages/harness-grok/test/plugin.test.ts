@@ -92,11 +92,10 @@ describe("@vibest/harness-grok", () => {
     assert.strictEqual(recorded[0]!.path, "/api/hook/grok/guard")
     assert.strictEqual(recorded[0]!.body, body)
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
-    assert.strictEqual(recorded[0]!.headers["vibest-plugin-version"], pkg.version)
-    assert.strictEqual(recorded[0]!.headers["vibest-session-id"], agent.VIBEST_SESSION_ID)
+    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-grok/${pkg.version}`)
+    assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=7`)
     assert.strictEqual(recorded[0]!.headers["vibest-project-id"], agent.VIBEST_PROJECT_ID)
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "grok")
-    assert.strictEqual(recorded[0]!.headers["vibest-process"], "7")
   })
 
   it("answers deny itself, naming why, when vibestd rejects, cannot be reached or vibest cannot run", async () => {

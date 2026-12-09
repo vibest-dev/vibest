@@ -6,7 +6,7 @@ import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
-import { REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
+import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -26,14 +26,12 @@ const scopeOf = (
   method: string,
   c: Extract<CallerIdentity, { readonly _tag: "Remote" }>,
 ): Effect.Effect<RemoteScope, Forbidden> => {
-  if (c.projectId === undefined)
-    return Effect.fail(
-      new Forbidden({ method, message: `${method} needs the calling project (${REMOTE_PROJECT_HEADER})` }),
-    )
+  if (c.projectId === undefined && c.session !== undefined)
+    return Effect.fail(new Forbidden({ method, message: `${method} needs the calling project (${PROJECT_HEADER})` }))
 
   return Effect.succeed({
     remote: c.remoteId,
-    project: c.projectId,
+    project: c.projectId ?? "",
     ...(c.session !== undefined && { session: c.session }),
   })
 }
