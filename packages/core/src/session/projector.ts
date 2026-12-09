@@ -26,19 +26,17 @@ export const layer = Layer.effectDiscard(
       const origin = data.origin
 
       return sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, origin_remote,
-          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime, machine,
-          start)
+          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime)
         VALUES (${data.sessionId}, ${data.project}, ${data.parent ?? null}, ${data.agent}, ${data.name},
           ${data.directory}, ${origin?.remote ?? null}, ${origin?.project ?? null}, ${origin?.session ?? null},
           ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null}, ${data.harness},
-          ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime}, ${data.machine},
-          ${data.start === undefined ? null : JSON.stringify(data.start)})`
+          ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime})`
     })
     yield* bus.project(SessionEvent.Handoff, (event) => {
       const { data } = event
 
       return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
-          model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
+          model = ${data.model ?? null}, runtime = ${data.runtime},
           process_id = coalesce(${data.process ?? null}, process_id)
         WHERE id = ${data.sessionId}`
     })

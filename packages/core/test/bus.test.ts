@@ -29,7 +29,6 @@ const mainCreated = {
   directory: "",
   harness: "claude",
   runtime: "herdr",
-  machine: "",
 } as const
 
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
@@ -74,7 +73,6 @@ const story = Effect.gen(function* () {
           directory: "",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
         },
         { at: 210 },
       )
@@ -114,7 +112,6 @@ const story = Effect.gen(function* () {
           directory: "/w/app/wt",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
           parent: MAIN,
         },
         { at: 300 },
@@ -217,7 +214,6 @@ const story = Effect.gen(function* () {
           directory: "/src/app",
           harness: "claude",
           runtime: "herdr",
-          machine: "",
           origin: { remote: PEER, project: OTHER_PROJECT, session: MAIN },
         },
         { at: 500 },
@@ -497,7 +493,6 @@ describe("projectors", () => {
             directory: "",
             harness: "claude",
             runtime: "herdr",
-            machine: "",
           })
 
           const id = 1
@@ -654,7 +649,9 @@ describe("projectors", () => {
     Effect.gen(function* () {
       const { sql, bus } = yield* story
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM machine"), [])
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM remote"), [{ id: PEER, name: "mac2", connectedAt: 170 }])
+      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM remote"), [
+        { id: PEER, name: "mac2", connectedAt: 170, callsMe: "" },
+      ])
 
       const [queued] = yield* sql<{
         seq: number

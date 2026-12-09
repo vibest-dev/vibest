@@ -3,7 +3,7 @@ import type { Sender } from "@vibest/schema/event"
 import { NoHarnessChosen, NoSuchSession, HandoffRefused, LaunchFailed, SessionBusy } from "@vibest/schema/session"
 import { Cause, Effect, Predicate, Ref } from "effect"
 
-import { type SessionRow, archived, exitedAt, terminalOf } from "../database/rows.ts"
+import { archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { Harness, preflight, startableOptions } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
@@ -20,7 +20,6 @@ import { senderLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
 import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import { type Handoff, type HandoffInput } from "./handoff-port.ts"
-import { RemotePort, type Unreached } from "./remote-port.ts"
 import type * as Start from "./start.ts"
 
 export const make = (start: Effect.Success<typeof Start.make>) =>
@@ -34,70 +33,12 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const locks = yield* SessionLocks.Service
     const launcher = yield* Launcher.Service
     const executions = yield* Executions.Service
-    const remotePort = yield* RemotePort.Service
     const identity = yield* Identity.Service
     const issueStore = yield* IssueStore.Service
     const secrets = yield* Secret.Service
     const { startOf, provided, machinesListing, chosenRuntime } = start
 
     const isHere = (machine: string) => machine === "" || machine === "local" || machine === identity.name
-
-    const onMachine = (
-      session: SessionRow,
-      requested: {
-        readonly harness: string | undefined
-        readonly provider: string | undefined
-        readonly model: string | undefined
-      },
-      by: Sender,
-    ) =>
-      Effect.gen(function* () {
-        const { id } = session
-        const from = session.choice
-        const machine = from.machine
-
-        if (
-          requested.harness === from.harness &&
-          (requested.provider ?? null) === from.provider &&
-          (requested.model ?? null) === from.model
-        )
-          return yield* new HandoffRefused({ id, message: `${id} already runs on ${carrierLabel(from)}` })
-
-        const answer = yield* remotePort
-          .push(machine, id, { handoff: requested })
-          .pipe(Effect.mapError((e: Unreached) => new LaunchFailed({ message: e.message })))
-
-        if (answer.refused !== undefined) return yield* new LaunchFailed({ message: `${machine}: ${answer.refused}` })
-
-        if (answer.archived === true)
-          return yield* new NoSuchSession({ id, message: `${id} was archived on ${machine}` })
-        const chosen = answer.choice
-
-        if (chosen === undefined)
-          return yield* new LaunchFailed({ message: `${machine} did not say what ${id} runs on` })
-
-        const carrier = {
-          harness: chosen.harness,
-          ...(chosen.provider !== undefined && { provider: chosen.provider }),
-          ...(chosen.model !== undefined && { model: chosen.model }),
-          runtime: from.runtime,
-        }
-
-        const done = yield* locks.withLock(id)(
-          sessionStore.switchCarrier(id, { ...carrier, machine, by }, undefined, `handed off on ${machine}`),
-        )
-
-        if (done === undefined)
-          return yield* new NoSuchSession({ id, message: `${id} was archived during the handoff` })
-
-        return {
-          id,
-          ...carrier,
-          message:
-            answer.message ??
-            `${id} now runs on ${machine} (${carrierLabel({ harness: carrier.harness, provider: chosen.provider ?? null, model: chosen.model ?? null })})`,
-        }
-      })
 
     const closed = (terminal: ReturnType<typeof terminalOf>) =>
       terminal === null
@@ -130,22 +71,18 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
       return yield* Effect.gen(function* () {
         const from = session.choice
-        const here = from.machine
-        const target = input.machine === undefined ? here : isHere(input.machine) ? "" : input.machine
+        const away = input.machine !== undefined && !isHere(input.machine)
         const provider = input.provider ?? (input.harness === undefined ? (from.provider ?? undefined) : undefined)
 
         const model =
           input.model ??
           (input.harness === undefined && input.provider === undefined ? (from.model ?? undefined) : undefined)
 
-        if (target !== here)
+        if (away)
           return yield* new HandoffRefused({
             id,
-            message: `${id} runs on ${here === "" ? identity.name : here}; a handoff to another machine is not supported yet`,
+            message: `${id} runs on ${identity.name}; a handoff to another machine is not supported yet`,
           })
-
-        if (here !== "")
-          return yield* onMachine(session, { harness: input.harness ?? from.harness, provider, model }, by)
 
         const { root } = yield* launcher.locate(session).pipe(Effect.orElseSucceed(() => ({ root: "" })))
         const task = (yield* sessionStore.sessionRecord(id, Number.MAX_SAFE_INTEGER)).task
@@ -199,7 +136,6 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           provider: decision.provider ?? null,
           model: decision.model ?? null,
           runtime: rt.id,
-          machine: "",
         }
 
         if (
@@ -280,7 +216,6 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               id,
               {
                 ...carrier,
-                machine: choice.machine,
                 routing,
                 ...(candidate !== undefined && { process: candidate }),
                 by,
