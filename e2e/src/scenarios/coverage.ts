@@ -563,9 +563,7 @@ const harness: ReadonlyArray<Check> = [
       const grok = listed.find((h) => h.id === "grok")
       expect(grok?.binary === "grok" && usable(grok), `harness list: ${JSON.stringify(grok)}`)
 
-      const { data: models } = await w.json<{ data: Array<HarnessModel> }>(["harness", "models", "grok"], {
-        timeoutMs: 120_000,
-      })
+      const models = await w.json<Array<HarnessModel>>(["harness", "models", "grok"], { timeoutMs: 120_000 })
 
       expect(
         models.some((m) => m.id !== ""),

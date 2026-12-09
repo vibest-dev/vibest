@@ -360,7 +360,7 @@ const checks: ReadonlyArray<Check> = [
 
         const traversal = await vibest("skill", "get", "../core")
         expect(
-          traversal.code === 1 && traversal.stderr.startsWith('SkillNotFound: no built-in skill "../core"'),
+          traversal.code === 1 && traversal.stderr.startsWith('UnknownSkill: no built-in skill "../core"'),
           `skill get ../core: ${traversal.code} ${traversal.stderr}`,
         )
         expect(!(await Bun.file(path.join(home, "vibestd.pid")).exists()), "vibest skill started vibestd")

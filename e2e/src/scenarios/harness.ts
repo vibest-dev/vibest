@@ -80,11 +80,7 @@ const checks: ReadonlyArray<Check> = [
       expect(installed.length > 0, "H2: no harness CLI on PATH")
 
       for (const h of installed) {
-        const { data: r } = await w.json<{ data: Array<HarnessModel> }>(["harness", "models", h], {
-          timeoutMs: 120_000,
-          unlogged: true,
-        })
-
+        const r = await w.json<Array<HarnessModel>>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
         const info = (await listed(w)).find((e) => e.id === h)
         expect(
           r.length > 0 && r.every((m) => m.id !== "" && !("harness" in m)),
