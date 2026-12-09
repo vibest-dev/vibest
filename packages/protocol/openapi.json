@@ -1,5 +1,5 @@
 {
-  "protocol": 31,
+  "protocol": 32,
   "generation": 4,
   "capabilities": {
     "http": true,
@@ -184,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "31"
+      "version": "32"
     },
     "paths": {
       "/api/server/ping": {
@@ -9550,16 +9550,7 @@
             "mcp"
           ],
           "operationId": "mcp.list",
-          "parameters": [
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            }
-          ],
+          "parameters": [],
           "security": [],
           "responses": {
             "200": {
@@ -9882,37 +9873,7 @@
               }
             }
           },
-          "summary": "Connect an MCP server",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "directory": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            },
-            "required": true
-          }
+          "summary": "Connect an MCP server"
         }
       },
       "/api/mcp/{server}/disconnect": {
@@ -10008,14 +9969,6 @@
                 "type": "string"
               },
               "required": false
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10105,14 +10058,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10203,14 +10148,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10414,16 +10351,6 @@
                         }
                       ]
                     },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "maxBytes": {
                       "anyOf": [
                         {
@@ -10465,14 +10392,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10572,14 +10491,6 @@
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10778,16 +10689,6 @@
                     "uri": {
                       "type": "string"
                     },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "maxBytes": {
                       "anyOf": [
                         {
@@ -10905,14 +10806,6 @@
           ],
           "operationId": "codemode.declarations",
           "parameters": [
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
             {
               "name": "server",
               "in": "query",
@@ -24086,16 +23979,6 @@
           "properties": {
             "code": {
               "type": "string"
-            },
-            "directory": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
             },
             "servers": {
               "anyOf": [

@@ -169,11 +169,7 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       agents: agents.all,
-      mcpServers: yield* configuredMcpServers(
-        layout.home,
-        directory || projectDirectory || undefined,
-        definition.mcpServers,
-      ),
+      mcpServers: yield* configuredMcpServers(layout.home, definition.mcpServers),
       board: yield* boardFor(session),
       ...(yield* projectText(layout.project(session.projectId))),
     } satisfies SystemPromptInput

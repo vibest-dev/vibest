@@ -261,7 +261,7 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
     const scope = row.sessionId !== null ? yield* resolveMcpScope(row.sessionId) : Option.none<AgentMcpScope>()
     const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
-    const codeOutcome = yield* AutomationCode.run(codemode, row.directory, info.action, {
+    const codeOutcome = yield* AutomationCode.run(codemode, info.action, {
       state: info.state ?? null,
       now,
       runs: row.runCount,

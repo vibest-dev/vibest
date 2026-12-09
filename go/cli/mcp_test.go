@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -121,7 +120,7 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 
 	types, req := h.mockOne(t, []string{"mcp", "ls", "--types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)
 	configWant(t, types, 0, "declare const x: number;\n", "")
-	if !strings.HasPrefix(req.Route, "/api/codemode/declarations?directory=") {
+	if req.Route != "/api/codemode/declarations" {
 		t.Fatalf("route %q", req.Route)
 	}
 
@@ -130,7 +129,7 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 		reply("502 Bad Gateway", `{"_tag":"McpToolCallError","server":"fs","tool":"skills","message":"unsupported"}`),
 		ok200(`[{"name":"changed","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}]`))
 	configWant(t, inspect, 0, `{"server":"fs","tools":[{"server":"fs","name":"read","description":"Read file","signature":"read()","inputSchema":{}}],"skills":[],"events":[{"name":"changed","delivery":["sse"]}]}`+"\n", "")
-	if len(requests) != 3 || !strings.HasPrefix(requests[0].Route, "/api/mcp/tools?server=fs&directory=") || !strings.HasPrefix(requests[1].Route, "/api/mcp/fs/skills?directory=") || !strings.HasPrefix(requests[2].Route, "/api/mcp/fs/events?directory=") {
+	if len(requests) != 3 || requests[0].Route != "/api/mcp/tools?server=fs" || requests[1].Route != "/api/mcp/fs/skills" || requests[2].Route != "/api/mcp/fs/events" {
 		t.Fatalf("requests %+v", requests)
 	}
 
@@ -155,7 +154,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 
 	out, req = h.configCall(t, []string{"mcp", "search", "read"}, "200 OK", "[]")
 	configWant(t, out, 0, "[]\n", "")
-	if !strings.HasPrefix(req.Route, "/api/mcp/search?q=read&directory=") {
+	if req.Route != "/api/mcp/search?q=read" {
 		t.Fatalf("search route %q", req.Route)
 	}
 

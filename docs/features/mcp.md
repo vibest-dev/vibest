@@ -1,6 +1,6 @@
 # MCP
 
-vibestd manages Model Context Protocol (MCP) servers from `~/.vibest/mcp.json` and project `.mcp.json`, pooling
+vibestd manages Model Context Protocol (MCP) servers from `~/.vibest/mcp.json`, pooling
 connections with scale-to-zero eviction, encrypting OAuth credentials, and supporting official SEP-2640 skills and
 SEP-3415 events through a consolidated `vibest mcp` CLI. Each capability below says what it is and when it counts as
 working.
@@ -17,6 +17,11 @@ working.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
+`~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. No call names a folder and
+MCP takes none from its caller: a local server runs in its configured `cwd`, or in `~/.vibest` without one, whoever
+calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `cwd`
+reports `~/.vibest` as its working directory to a session, to a person in a project and to a call outside any project.
+
 Values starting with `!` in headers, bearer tokens, OAuth client secrets, or local environment variables are never
 executed during config read, list, or cache fingerprinting — only immediately before opening a connection (`!!` escapes
 a literal `!`).

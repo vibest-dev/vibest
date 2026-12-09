@@ -904,12 +904,11 @@ func (v *CodeModeErrorKind) UnmarshalJSON(data []byte) error {
 }
 
 type CodeModeExecuteRequest struct {
-	Code      string                     `json:"code"`
-	Directory *string                    `json:"directory,omitzero"`
-	Servers   []string                   `json:"servers,omitzero"`
-	Bindings  map[string]json.RawMessage `json:"bindings,omitzero"`
-	State     map[string]json.RawMessage `json:"state,omitzero"`
-	Limits    *CodeModeExecutionLimits   `json:"limits,omitzero"`
+	Code     string                     `json:"code"`
+	Servers  []string                   `json:"servers,omitzero"`
+	Bindings map[string]json.RawMessage `json:"bindings,omitzero"`
+	State    map[string]json.RawMessage `json:"state,omitzero"`
+	Limits   *CodeModeExecutionLimits   `json:"limits,omitzero"`
 }
 
 func (v CodeModeExecuteRequest) MarshalJSON() ([]byte, error) {
@@ -5099,8 +5098,7 @@ type AutomationResumeResponse = AutomationInfo
 type AutomationRunNowResponse = AutomationInfo
 
 type CodemodeDeclarationsQuery struct {
-	Directory *string `json:"directory,omitzero"`
-	Server    *string `json:"server,omitzero"`
+	Server *string `json:"server,omitzero"`
 }
 
 func (v CodemodeDeclarationsQuery) MarshalJSON() ([]byte, error) {
@@ -5952,23 +5950,10 @@ func (v *MachineConnectResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpListQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpListQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpListResponse = []McpServerInfo
 
 type McpSearchQuery struct {
-	Q         string  `json:"q"`
-	Directory *string `json:"directory,omitzero"`
+	Q string `json:"q"`
 }
 
 func (v McpSearchQuery) MarshalJSON() ([]byte, error) {
@@ -5982,8 +5967,7 @@ func (v *McpSearchQuery) UnmarshalJSON(data []byte) error {
 type McpSearchResponse = []McpToolInfo
 
 type McpToolsQuery struct {
-	Server    *string `json:"server,omitzero"`
-	Directory *string `json:"directory,omitzero"`
+	Server *string `json:"server,omitzero"`
 }
 
 func (v McpToolsQuery) MarshalJSON() ([]byte, error) {
@@ -6000,40 +5984,13 @@ type McpAddRequest = McpServerConfig
 
 type McpAddResponse = McpServerInfo
 
-type McpConnectRequestValue struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpConnectRequestValue) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpConnectRequestValue) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type McpConnectRequest = *McpConnectRequestValue
-
 type McpConnectResponse = McpServerInfo
-
-type McpEventsQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpEventsQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpEventsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
 
 type McpEventsResponse = []McpEventType
 
 type McpReadRequest struct {
-	Uri       string  `json:"uri"`
-	Directory *string `json:"directory,omitzero"`
-	MaxBytes  *Float  `json:"maxBytes,omitzero"`
+	Uri      string `json:"uri"`
+	MaxBytes *Float `json:"maxBytes,omitzero"`
 }
 
 func (v McpReadRequest) MarshalJSON() ([]byte, error) {
@@ -6046,37 +6003,12 @@ func (v *McpReadRequest) UnmarshalJSON(data []byte) error {
 
 type McpReadResponse = McpReadResourceResult
 
-type McpSkillsQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpSkillsQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpSkillsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpSkillsResponse = []McpSkillEntry
-
-type McpDescribeQuery struct {
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v McpDescribeQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpDescribeQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
 
 type McpDescribeResponse = McpToolInfo
 
 type McpCallRequest struct {
 	Arguments map[string]json.RawMessage `json:"arguments,omitzero"`
-	Directory *string                    `json:"directory,omitzero"`
 	MaxBytes  *Float                     `json:"maxBytes,omitzero"`
 }
 

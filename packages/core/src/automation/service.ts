@@ -277,7 +277,7 @@ export const make = Effect.gen(function* () {
     const { projectId, directory } = input
 
     if (input.trigger.type === "event") {
-      yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger, directory).pipe(
+      yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
         Effect.mapError((error) => new Automation.InvalidError({ message: error.message })),
       )
     }
