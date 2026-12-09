@@ -28,7 +28,7 @@ type ListedGit = {
 }
 
 type Listed = {
-  id: string
+  sessionId: string
   title: string
   agent: string
   harness: string
@@ -39,7 +39,7 @@ type Listed = {
   terminal: { runtime: string; target: { session?: string; pane?: string } } | null
   worktree: string
   git: ListedGit | null
-  latest: { status: string; summary: string } | null
+  execution: { outcome: string | null; summary: string } | null
 }
 
 type Removed = {
@@ -58,9 +58,9 @@ const ls = async (w: World, p: Project, all = false) =>
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{
-    id: string
+    sessionId: string
     status: string
-    reply: { execution: number; status: string; text: string | null } | null
+    reply: { executionId: number; outcome: string; text: string | null } | null
   }>(["result", id], {
     cwd: p.repo,
     env: p.env,
@@ -179,7 +179,7 @@ const checks: ReadonlyArray<Check> = [
         const a = await run("s1", "--session", session, "--title", "s1 title", "--provider", "second", "--model", "m2")
         await answered(w, p, a, "s1")
         expect(second.asked("s1") > 0 && p.model.asked("s1") === 0, "the execution did not run on provider second")
-        const entry = (await ls(w, p)).find((e) => e.id === a)
+        const entry = (await ls(w, p)).find((e) => e.sessionId === a)
         expect(
           entry !== undefined &&
             entry.title === "s1 title" &&
@@ -209,7 +209,7 @@ const checks: ReadonlyArray<Check> = [
 
         const b = await run("s1both", "--worktree", a, "--split", a)
         await answered(w, p, b, "s1both")
-        const both = (await ls(w, p)).find((e) => e.id === b)
+        const both = (await ls(w, p)).find((e) => e.sessionId === b)
         expect(
           both !== undefined &&
             (await fs.realpath(both.worktree)) === worktree &&
@@ -234,7 +234,10 @@ const checks: ReadonlyArray<Check> = [
         const a = await p.runSub("s5")
         await until("the subagent's execution at the model", () => p.model.held() > 0, 60_000)
         const before = await resultOf(w, p, a)
-        expect(before.id === a && before.reply === null, `result before the execution ended: ${JSON.stringify(before)}`)
+        expect(
+          before.sessionId === a && before.reply === null,
+          `result before the execution ended: ${JSON.stringify(before)}`,
+        )
         p.model.release()
         await answered(w, p, a, "s5")
         const after = await resultOf(w, p, a)
@@ -243,7 +246,7 @@ const checks: ReadonlyArray<Check> = [
           w,
           `SELECT t.reply, e.data ->> '$.reply' AS reported FROM execution t
             JOIN event e ON e.aggregate_id = t.session_id AND e.type = 'session.execution.succeeded.1' AND e.data ->> '$.executionId' = t.id
-            WHERE t.session_id = ? AND t.outcome = 'completed'`,
+            WHERE t.session_id = ? AND t.outcome = 'succeeded'`,
           a,
         )
 
@@ -251,7 +254,7 @@ const checks: ReadonlyArray<Check> = [
           projected?.reply?.includes("done-s5") === true &&
             projected.reply === projected.reported &&
             after.reply?.text === projected.reply &&
-            after.reply.status === "completed",
+            after.reply.outcome === "succeeded",
           `execution.reply: ${JSON.stringify(projected)}, vibest result: ${JSON.stringify(after.reply)}`,
         )
 
@@ -266,16 +269,16 @@ const checks: ReadonlyArray<Check> = [
         )
         await until("the subagent idle", () => p.idle(a), 30_000)
         const listed = await ls(w, p)
-        const sub = listed.find((e) => e.id === a)
+        const sub = listed.find((e) => e.sessionId === a)
         expect(
           listed.some((e) => e.agent === "coordinator") &&
             sub !== undefined &&
-            sub.latest?.summary.includes("done-s5") === true,
+            sub.execution?.summary.includes("done-s5") === true,
           `ls: ${JSON.stringify(listed)}`,
         )
         const keptId = await p.runSub("s5kept")
         await answered(w, p, keptId, "s5kept")
-        const keptBefore = (await ls(w, p)).find((e) => e.id === keptId)
+        const keptBefore = (await ls(w, p)).find((e) => e.sessionId === keptId)
         expect(
           sub !== undefined &&
             sub.worktree !== "" &&
@@ -285,19 +288,19 @@ const checks: ReadonlyArray<Check> = [
         )
         await fs.rm(sub!.worktree, { recursive: true, force: true })
         const afterGone = await ls(w, p)
-        const marked = afterGone.find((e) => e.id === a)
-        const kept = afterGone.find((e) => e.id === keptId)
+        const marked = afterGone.find((e) => e.sessionId === a)
+        const kept = afterGone.find((e) => e.sessionId === keptId)
         expect(
           afterGone.some((e) => e.agent === "coordinator") &&
             marked?.git?.unknown === "git cannot read it" &&
             kept?.git?.saved === true &&
             kept.git.unknown === undefined &&
-            kept.latest?.summary.includes("done-s5kept") === true,
+            kept.execution?.summary.includes("done-s5kept") === true,
           `ls after the worktree was removed: ${JSON.stringify(afterGone)}`,
         )
         await archive(w, p, a)
-        expect(!(await ls(w, p)).some((e) => e.id === a), "ls still lists the archived subagent")
-        const gone = (await ls(w, p, true)).find((e) => e.id === a)
+        expect(!(await ls(w, p)).some((e) => e.sessionId === a), "ls still lists the archived subagent")
+        const gone = (await ls(w, p, true)).find((e) => e.sessionId === a)
         expect(gone !== undefined && gone.exitedAt !== null, `ls --all: ${JSON.stringify(gone)}`)
       } finally {
         await p.close()
@@ -319,7 +322,7 @@ const checks: ReadonlyArray<Check> = [
           await answered(w, p, id, task)
           await until(`${task} idle`, () => p.idle(id), 30_000)
 
-          return { id, worktree: (await ls(w, p)).find((e) => e.id === id)!.worktree }
+          return { id, worktree: (await ls(w, p)).find((e) => e.sessionId === id)!.worktree }
         }
 
         const clean = await ready("clean")
@@ -395,7 +398,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(p.notices(reviewer, "") === 0, "a notice for the archived --worktree session")
         expect(
-          (await ls(w, p)).some((e) => e.id === implementer.id) && (await exists(implementer.worktree)),
+          (await ls(w, p)).some((e) => e.sessionId === implementer.id) && (await exists(implementer.worktree)),
           "the implementer or its worktree is gone",
         )
       } finally {
@@ -441,11 +444,11 @@ const checks: ReadonlyArray<Check> = [
         await until("the entry session to run both subagents", () => exists(`${out}.exit`), 180_000)
         const started = await fs.readFile(out, "utf8")
         expect((await fs.readFile(`${out}.exit`, "utf8")).trim() === "0", `the runs: ${started}`)
-        const [one, two] = [...started.matchAll(/"id":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
+        const [one, two] = [...started.matchAll(/"sessionId":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
         expect(one !== undefined && two !== undefined, `two runs: ${started}`)
 
         const listed = async () => (await ls(w, p)) as Array<Listed & { state: string; runtime: string }>
-        const rowOf = async (id: string) => (await listed()).find((r) => r.id === id)
+        const rowOf = async (id: string) => (await listed()).find((r) => r.sessionId === id)
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
         await until(
           "the second subagent to wait to start",
@@ -510,7 +513,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the second subagent to wait to start",
           async () =>
-            ((await ls(w, p)) as Array<Listed & { state: string }>).find((r) => r.id === two)?.state ===
+            ((await ls(w, p)) as Array<Listed & { state: string }>).find((r) => r.sessionId === two)?.state ===
             "waiting for a slot",
           30_000,
         )

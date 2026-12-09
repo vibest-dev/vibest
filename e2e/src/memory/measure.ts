@@ -112,14 +112,14 @@ export class Meter {
   }
 }
 
-type Listed = { readonly status: string; readonly executionState: string }
+type Listed = { readonly status: string; readonly execution: { readonly outcome: string | null } | null }
 
 export const settle = async (w: World, cwd: string, ms = 2_000) => {
   await until(
     "every session idle",
     async () =>
       (await w.json<{ data: Array<Listed> }>(["ls"], { cwd })).data.every(
-        (s) => s.status !== "working" && s.executionState !== "running",
+        (s) => s.status !== "working" && (s.execution === null || s.execution.outcome !== null),
       ),
     180_000,
   )

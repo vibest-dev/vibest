@@ -6,9 +6,9 @@ import { ask } from "../fake-model.ts"
 import { alive, expect, row, until } from "../world.ts"
 import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
-type Listed = { id: string; state?: string }
+type Listed = { sessionId: string; state?: string }
 
-type OnIssue = { id: string; machine?: string; issues: Array<string> }
+type OnIssue = { sessionId: string; machine?: string; issues: Array<string> }
 
 const exists = (file: string) =>
   fs.access(file).then(
@@ -137,7 +137,7 @@ const checks: ReadonlyArray<Check> = [
             env: s.aEnv,
             asIs: true,
           }),
-        ) as { id: string; machine?: string }
+        ) as { sessionId: string; machine?: string }
 
         expect(printed.machine === "mb", `run --machine --issue printed ${JSON.stringify(printed)}`)
 
@@ -146,12 +146,12 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           [got.sessions, listed].every((rows) =>
-            rows.some((r) => r.id === printed.id && r.machine === "mb" && r.issues.includes("I-1")),
+            rows.some((r) => r.sessionId === printed.sessionId && r.machine === "mb" && r.issues.includes("I-1")),
           ),
           `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
         )
-        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
-        await until("the first notice", () => s!.notices(printed.id, "issuerun") === 1, 120_000)
+        await until("B has the session", () => s!.copiesOnB(printed.sessionId) === 1, 60_000)
+        await until("the first notice", () => s!.notices(printed.sessionId, "issuerun") === 1, 120_000)
       } finally {
         await s?.stop()
       }
@@ -202,7 +202,7 @@ const checks: ReadonlyArray<Check> = [
           "B's first execution completed",
           () =>
             s!.bDb<{ n: number }>(
-              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
               local(first),
             )?.n === 1,
           120_000,
@@ -210,7 +210,8 @@ const checks: ReadonlyArray<Check> = [
         const second = await s.run("mqueued")
 
         const stateOnB = async () =>
-          (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.id === local(second))?.state
+          (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.sessionId === local(second))
+            ?.state
 
         await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
 

@@ -575,11 +575,11 @@ const harness: ReadonlyArray<Check> = [
       const before = await grokTree(home)
 
       const ran = JSON.parse(await w.ok(["run", "grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 })) as {
-        id: string
+        sessionId: string
       }
 
-      const pid = row<{ pid: number | null }>(w, "SELECT pid FROM session WHERE id = ?", ran.id)?.pid
-      expect(pid !== undefined && pid !== null, `no pid for ${ran.id}`)
+      const pid = row<{ pid: number | null }>(w, "SELECT pid FROM session WHERE id = ?", ran.sessionId)?.pid
+      expect(pid !== undefined && pid !== null, `no pid for ${ran.sessionId}`)
       const args = await w.run(w.root, ["ps", "-p", String(pid), "-o", "command="])
       expect(
         args.stdout.includes("--no-leader") && args.stdout.includes("--trust") && args.stdout.includes("--plugin-dir"),
@@ -595,7 +595,7 @@ const harness: ReadonlyArray<Check> = [
           changed.every((file) => file === "trusted_folders.toml" || file.endsWith("/trusted_folders.toml")),
         `~/.grok writes: ${changed.join(", ") || "(none)"} removed ${removed.join(", ")}`,
       )
-      await w.vibest(["stop", ran.id]).catch(() => undefined)
+      await w.vibest(["stop", ran.sessionId]).catch(() => undefined)
     },
   },
 ]
@@ -821,8 +821,8 @@ const exits: ReadonlyArray<Check> = [
         await until("the subagent is held", () => p.model.held() > 0, 60_000)
 
         const statusOf = async () =>
-          (await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
-            (s) => s.id === sub,
+          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
+            (s) => s.sessionId === sub,
           )?.status
 
         const before = await statusOf()

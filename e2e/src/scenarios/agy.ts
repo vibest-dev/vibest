@@ -7,7 +7,7 @@ import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, u
 import { useAgyBinary } from "../world/plugins.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
-import { executionState, latest, withSession } from "./integration.ts"
+import { executionOutcome, latest, withSession } from "./integration.ts"
 import { terminalControls } from "./terminal.ts"
 
 const binaryOf = () => process.env.VIBEST_E2E_AGY_BINARY ?? "agy"
@@ -68,8 +68,10 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 
   const listed = async (id: string) =>
     (
-      await w.json<{ data: Array<{ id: string; status: string; executionState: string }> }>(["ls"], { cwd: repo })
-    ).data.find((e) => e.id === id)
+      await w.json<{
+        data: Array<{ sessionId: string; status: string; execution: { outcome: string | null } | null }>
+      }>(["ls"], { cwd: repo })
+    ).data.find((e) => e.sessionId === id)
 
   const entryIdle = async () => {
     const id = (await w.entryOf(repo))!
@@ -104,7 +106,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
   0
 
 const untilShown = async (
@@ -174,15 +176,15 @@ const checks: ReadonlyArray<Check> = [
           id,
           evidence,
           "the first execution completed",
-          async () => (await executionState(w, id)) === "completed",
+          async () => (await executionOutcome(w, id)) === "succeeded",
         )
         const first = await latest(w, id)
         expect(
-          first?.status === "completed" && first.message.includes("PONG-AGY-1"),
+          first?.status === "succeeded" && first.message.includes("PONG-AGY-1"),
           `the first result: ${JSON.stringify(first)}`,
         )
         expect(
-          (await serverLog(w)).includes(`execution end ${id} (agy, completed)`),
+          (await serverLog(w)).includes(`execution end ${id} (agy, succeeded)`),
           "the execution did not end at agy's Stop hook",
         )
         await until(
@@ -200,8 +202,8 @@ const checks: ReadonlyArray<Check> = [
         expect((await w.ok(["read", id])).includes("PONG-AGY-2"), "agy's screen after the send")
 
         const pane = (
-          await w.json<{ data: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
-        ).data.find((s) => s.id === id)?.terminal?.target.pane
+          await w.json<{ data: Array<{ sessionId: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+        ).data.find((s) => s.sessionId === id)?.terminal?.target.pane
 
         await herdr(socket, "pane.close", { pane_id: pane ?? "" })
         await until(
@@ -319,7 +321,11 @@ const checks: ReadonlyArray<Check> = [
         await a.pressKeys(entry, ["enter"])
         await until(
           "the typed prompt's execution open",
-          async () => (await a.listed(entry))?.executionState === "open",
+          async () => {
+            const execution = (await a.listed(entry))?.execution
+
+            return execution != null && execution.outcome === null
+          },
           60_000,
         )
         const working = a.executions(entry).length
@@ -332,7 +338,7 @@ const checks: ReadonlyArray<Check> = [
         )
         await until("the typed prompt and the message both completed", () => completed(w, entry) >= done + 2, 300_000)
         const all = a.executions(entry)
-        expect(all[working - 1]?.outcome === "completed", `the typed prompt's execution: ${JSON.stringify(all)}`)
+        expect(all[working - 1]?.outcome === "succeeded", `the typed prompt's execution: ${JSON.stringify(all)}`)
       } finally {
         await a.close()
       }

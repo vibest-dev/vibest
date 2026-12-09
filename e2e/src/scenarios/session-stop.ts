@@ -33,7 +33,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
       const completedCount = (id: string) =>
-        row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)
+        row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)
           ?.n ?? 0
 
       try {
@@ -48,7 +48,7 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 90_000,
         })
 
-        await until("the first execution completed", () => lastExecution(w, id)?.status === "completed", 90_000)
+        await until("the first execution completed", () => lastExecution(w, id)?.status === "succeeded", 90_000)
         await until("Pi reported its conversation", () => processes(id).at(-1)?.conversation != null, 30_000)
         await until(
           "Pi saved the conversation",
@@ -58,12 +58,12 @@ const checks: ReadonlyArray<Check> = [
         const first = processes(id).at(-1)!
 
         const stopped = JSON.parse(await w.okViaEntry(["stop", id], { cwd: repo, timeoutMs: 60_000 })) as {
-          id: string
+          sessionId: string
           message: string
         }
 
         expect(
-          stopped.id === id && stopped.message.includes("stopped"),
+          stopped.sessionId === id && stopped.message.includes("stopped"),
           `vibest stop answered ${JSON.stringify(stopped)}`,
         )
 
@@ -86,9 +86,9 @@ const checks: ReadonlyArray<Check> = [
 
         const listed = (
           JSON.parse(await w.okViaEntry(["ls", "--all"], { cwd: repo })) as {
-            data: Array<{ id: string; exitedAt: number | null; state: string; worktree: string }>
+            data: Array<{ sessionId: string; exitedAt: number | null; state: string; worktree: string }>
           }
-        ).data.find((s) => s.id === id)
+        ).data.find((s) => s.sessionId === id)
 
         expect(
           listed?.exitedAt != null && listed.state === "stopped",

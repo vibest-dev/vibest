@@ -341,7 +341,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     }
 
     const listed = await run(["ls"])
-    const ids = (JSON.parse(listed.stdout) as { data: Array<{ id: string }> }).data.map((s) => s.id)
+    const ids = (JSON.parse(listed.stdout) as { data: Array<{ sessionId: string }> }).data.map((s) => s.sessionId)
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
     const issues = await run(["issue", "ls"])
     expect(
@@ -542,14 +542,14 @@ const checks: ReadonlyArray<Check> = [
         model.release()
         await until(
           "the subagent's held execution completed with its reply",
-          () => executions().some((e) => e.outcome === "completed" && (e.reply ?? "").includes("done-zero")),
+          () => executions().some((e) => e.outcome === "succeeded" && (e.reply ?? "").includes("done-zero")),
           60_000,
         ).catch(async (e: Error) => {
           const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
           throw new Error(`${e.message}; executions ${JSON.stringify(executions())}\nvibestd.log:\n${log.slice(-4000)}`)
         })
         expect(
-          executions().every((e) => e.outcome === "completed"),
+          executions().every((e) => e.outcome === "succeeded"),
           `an execution of the subagent did not complete: ${JSON.stringify(executions())}`,
         )
 

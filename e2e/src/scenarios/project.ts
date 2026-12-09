@@ -131,8 +131,8 @@ const checks: ReadonlyArray<Check> = [
           )
 
         const entryId = (
-          await w.json<{ data: Array<{ id: string; agent: string }> }>(["ls"], { cwd: repo }).then((l) => l.data)
-        ).find((e) => e.agent === "coordinator")?.id
+          await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["ls"], { cwd: repo }).then((l) => l.data)
+        ).find((e) => e.agent === "coordinator")?.sessionId
 
         const own = path.join(
           w.vibestHome,

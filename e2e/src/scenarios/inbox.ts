@@ -50,7 +50,7 @@ interface Taken {
   detail: Array<unknown>
 }
 
-type Entry = { id: string; agent: string }
+type Entry = { sessionId: string; agent: string }
 
 export const project = async (w: World, name: string) => {
   const repo = path.join(w.root, name)
@@ -550,7 +550,7 @@ const checks: ReadonlyArray<Check> = [
         expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
         await reached("the entry session's execution on a result after vibestd restarted", "done-three")
-        const entryId = (await entryRows())[0]!.id
+        const entryId = (await entryRows())[0]!.sessionId
         await expectReplied(w, model.sessionId())
 
         const toEntry = () =>

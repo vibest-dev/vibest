@@ -430,7 +430,9 @@ export default Plugin.define({
       })
 
       const entry = (
-        await w.json<{ data: Array<{ id: string; projectId: string; harness: string }> }>(["ls"]).then((l) => l.data)
+        await w
+          .json<{ data: Array<{ sessionId: string; projectId: string; harness: string }> }>(["ls"])
+          .then((l) => l.data)
       )[0]!
 
       const guard = async (tool: string, input: Record<string, string>) => {
@@ -448,7 +450,7 @@ export default Plugin.define({
           "-H",
           "vibest-caller: session",
           "-H",
-          `vibest-session-id: ${entry.id}`,
+          `vibest-session-id: ${entry.sessionId}`,
           "-H",
           `vibest-project-id: ${entry.projectId}`,
           "-H",
@@ -505,14 +507,18 @@ export default Plugin.define({
       const seen = (await fs.readFile(seenLog, "utf8"))
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line) as { by: string; session: { id: string; project: string }; cwd: string })
+        .map((line) => JSON.parse(line) as { by: string; session: { sessionId: string; project: string }; cwd: string })
 
       expect(
-        seen.some((e) => e.by === "effect" && e.session.id === entry.id && e.session.project === entry.projectId),
+        seen.some(
+          (e) => e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+        ),
         `effect plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
       expect(
-        seen.some((e) => e.by === "promise" && e.session.id === entry.id && e.session.project === entry.projectId),
+        seen.some(
+          (e) => e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+        ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
 

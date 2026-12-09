@@ -18,7 +18,7 @@ type Listed = {
 }
 
 type Entry = {
-  id: string
+  sessionId: string
   agent: string
   harness: string
   provider: string | null
@@ -53,10 +53,10 @@ const listed = (w: World, what: string, ok: (l: Listed) => boolean) =>
 
 const sessions = (w: World) => w.json<{ data: Array<Entry> }>(["ls", "--all"]).then((l) => l.data)
 
-const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.id === id)
+const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 
 const runId = async (w: World, args: ReadonlyArray<string>) =>
-  (JSON.parse(await w.okViaEntry(["run", ...args], { timeoutMs: 90_000 })) as { id: string }).id
+  (JSON.parse(await w.okViaEntry(["run", ...args], { timeoutMs: 90_000 })) as { sessionId: string }).sessionId
 
 const resultOf = (w: World, id: string, marker: string) =>
   until(`the answer of ${marker}`, async () => (await replyOf(w, id)).includes(`done-${marker}`), 90_000)
@@ -362,7 +362,7 @@ const checks: ReadonlyArray<Check> = [
           rows<{ readyAt: number | null; endedAt: number | null }>(
             w,
             "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-            lead!.id,
+            lead!.sessionId,
           )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
@@ -380,7 +380,7 @@ const checks: ReadonlyArray<Check> = [
         await until("a second start", () => processes().length === 2, 30_000)
         const reopened = (await sessions(w)).filter((e) => e.agent === "lead" || e.agent === "coordinator")
         expect(
-          reopened.length === 1 && reopened[0]!.id === lead!.id && reopened[0]!.agent === "lead",
+          reopened.length === 1 && reopened[0]!.sessionId === lead!.sessionId && reopened[0]!.agent === "lead",
           `after bare vibest: ${JSON.stringify(reopened)}`,
         )
       } finally {
