@@ -11,10 +11,8 @@ import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import { GITHUB_GIT_CONFIG, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {
-  membersFrom,
   parseReviewCounts,
   parseSessionPage,
-  parseSessionRows,
   reReviewAttempts,
   storyPassed,
   worldSettled,
@@ -30,9 +28,6 @@ const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/dist/harnesses")
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-const SESSION_SQL =
-  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END FROM session"
 
 const REVIEW_SQL =
   "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
@@ -324,7 +319,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     let cursor: string | undefined
 
     do {
-      const res = await runVibest(["ls", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])])
+      const res = await runVibest(["ls", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])], worldRoot)
 
       if (res.code !== 0) return undefined
       const page = parseSessionPage(res.stdout)
@@ -458,8 +453,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       if (listed === undefined) continue
 
       for (const session of listed) worktrees.add(session.worktree)
-      const rows = parseSessionRows((await sqliteText(worldRoot, env, db, SESSION_SQL)) ?? "")
-      team = membersFrom(listed, rows)
+      team = listed
 
       if (worldSettled(team, sessionId)) {
         quietStreak += 1
