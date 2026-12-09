@@ -9,7 +9,7 @@ import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
   0
 
 const working = (w: World) => row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE outcome IS NULL")?.n ?? 0
@@ -51,13 +51,22 @@ const childOf = async (w: World, entry: string) => {
   return childrenOf(w, entry)[0]!
 }
 
-const executionCompleted = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE id = ? AND outcome = 'completed'", id)?.n === 1
+const executionCompleted = (w: World, session: string, id: string) =>
+  row<{ n: number }>(
+    w,
+    "SELECT count(*) AS n FROM execution WHERE session_id = ? AND id = ? AND outcome = 'succeeded'",
+    session,
+    id,
+  )?.n === 1
 
-const takenAndCompleted = async (w: World, what: string, taken: () => string | undefined) => {
+const takenAndCompleted = async (w: World, entry: string, what: string, taken: () => string | undefined) => {
   await until(`${what} delivered into the entry session`, () => taken() !== undefined, MODEL_WAIT)
   const execution = taken()!
-  await until(`the entry execution that took ${what} completed`, () => executionCompleted(w, execution), MODEL_WAIT)
+  await until(
+    `the entry execution that took ${what} completed`,
+    () => executionCompleted(w, entry, execution),
+    MODEL_WAIT,
+  )
 }
 
 const directoryOf = (w: World, id: string) =>
@@ -252,7 +261,7 @@ const checks: ReadonlyArray<Check> = [
         async (entry) => {
           const child = await childOf(w, entry)
           await until("the child's execution completed", () => completed(w, child.id) > 0, MODEL_WAIT)
-          await takenAndCompleted(w, "the child's result", () => deliveredFrom(w, child.id, entry))
+          await takenAndCompleted(w, entry, "the child's result", () => deliveredFrom(w, child.id, entry))
           const written = fs.readFileSync(path.join(directoryOf(w, child.id), "result.txt"), "utf8").trim()
           expect(written === "ORANGE", `result.txt holds ${JSON.stringify(written)}`)
         },
@@ -273,7 +282,7 @@ const checks: ReadonlyArray<Check> = [
           await until("the entry session started two children", () => childrenOf(w, entry).length === 2, MODEL_WAIT)
 
           for (const child of childrenOf(w, entry))
-            await takenAndCompleted(w, `the result of ${child.id}`, () => deliveredFrom(w, child.id, entry))
+            await takenAndCompleted(w, entry, `the result of ${child.id}`, () => deliveredFrom(w, child.id, entry))
         },
       ),
   },
@@ -297,7 +306,9 @@ const checks: ReadonlyArray<Check> = [
           )
 
           for (const m of members)
-            await takenAndCompleted(w, `the report of the ${m.harness} member`, () => deliveredFrom(w, m.id, entry))
+            await takenAndCompleted(w, entry, `the report of the ${m.harness} member`, () =>
+              deliveredFrom(w, m.id, entry),
+            )
         },
         reviewerFile(w),
       ),
@@ -316,7 +327,7 @@ const checks: ReadonlyArray<Check> = [
         async (entry) => {
           const reviewer = await childOf(w, entry)
           expect(reviewer.agent === "reviewer", `the entry session started a ${reviewer.agent} agent, not a reviewer`)
-          await takenAndCompleted(w, "the reviewer's findings", () => deliveredFrom(w, reviewer.id, entry))
+          await takenAndCompleted(w, entry, "the reviewer's findings", () => deliveredFrom(w, reviewer.id, entry))
         },
         async (repo) => {
           await reviewerFile(w)(repo)
@@ -366,6 +377,7 @@ const checks: ReadonlyArray<Check> = [
           process.kill(pid!, "SIGTERM")
           await takenAndCompleted(
             w,
+            entry,
             "the notice about the child",
             () =>
               row<{ execution: string | null }>(
