@@ -18,7 +18,7 @@ import { TestClock } from "effect/testing"
 
 describe("vibest.sock", () => {
   test(
-    "a direct request succeeds without Hello; missing or bad caller is refused and does not become cli",
+    "a direct request succeeds without Hello; a call naming no session is the user's, a garbled session id is refused",
     Effect.gen(function* () {
       const raw = yield* client
       const repo = yield* makeRepository
@@ -35,11 +35,7 @@ describe("vibest.sock", () => {
         `vibestd is older (${VERSION}); run ${MISMATCH_ACTION}`,
       )
 
-      for (const headers of [
-        protocolHeaders(),
-        { ...cliHeaders(), "vibest-session-id": "abc" },
-        { ...protocolHeaders(), "vibest-caller": "session" },
-      ])
+      for (const headers of [{ ...cliHeaders(), "vibest-session-id": "ses_;;" }])
         assert.strictEqual(
           failureTag(
             yield* Effect.exit(withHeaders(raw["server.session"]["session.list"]({ headers: {}, query: {} }), headers)),
@@ -468,14 +464,19 @@ describe("vibest.sock", () => {
       const bare = yield* client
       yield* withHeaders(
         bare["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" }),
-        sessionHeaders({ sessionId: id, pluginVersion: "1.2.3" }),
+        sessionHeaders({ sessionId: id, harness: "pi", pluginVersion: "1.2.3" }),
       )
       assert.deepStrictEqual(
         (yield* sessionStore.getSession(id))?.process?.integration,
         { version: "1.2.3", protocol: PROTOCOL },
         "an integration's version is recorded even when its protocol is refused",
       )
-      const old = { ...sessionHeaders({ sessionId: id, pluginVersion: "1.0.0" }), "vibest-protocol": "1" }
+
+      const old = {
+        ...sessionHeaders({ sessionId: id, harness: "pi", pluginVersion: "1.0.0" }),
+        "vibest-protocol": "1",
+      }
+
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(

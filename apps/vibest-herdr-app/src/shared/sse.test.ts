@@ -43,7 +43,7 @@ describe("SseResponse", () => {
     const untagged = new SseResponse()
 
     plain.push(bytes("HTTP/1.1 502 Bad Gateway\r\n\r\nbad gateway"))
-    untagged.push(bytes('HTTP/1.1 401 Unauthorized\r\n\r\n{"message":"invalid vibest-token"}'))
+    untagged.push(bytes('HTTP/1.1 401 Unauthorized\r\n\r\n{"message":"invalid bearer token"}'))
 
     expect(plain.refusalTag()).toBe("")
     expect(untagged.refusalTag()).toBe("")

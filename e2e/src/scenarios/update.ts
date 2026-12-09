@@ -3,6 +3,7 @@ import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
+import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { ask, heldModel, holdsSlowMessageModel, piDir } from "../fake-model.ts"
@@ -556,7 +557,7 @@ const checks: ReadonlyArray<Check> = [
         const answered = (await (
           await fetch("http://vibestd/api/server/requests", {
             unix: path.join(w.vibestHome, "vibest.sock"),
-            headers: { "vibest-protocol": String(PROTOCOL) },
+            headers: { [PROTOCOL_HEADER]: String(PROTOCOL) },
           } as RequestInit)
         ).json()) as { data: Array<{ route: string; status: number; count: number }> }
 

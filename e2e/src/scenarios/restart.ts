@@ -1,6 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import {
+  HARNESS_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+} from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { answerFolderTrust, typeAndEnter } from "../drivers/claude.ts"
@@ -265,9 +271,8 @@ const checks: ReadonlyArray<Check> = [
           unix: path.join(w.vibestHome, "vibest.sock"),
           method: "POST",
           headers: {
-            "vibest-protocol": "2",
-            "vibest-caller": "session",
-            "vibest-session-id": before.id,
+            [PROTOCOL_HEADER]: "2",
+            [SESSION_HEADER]: before.id,
             "content-type": "application/json",
           },
           body: "{}",
@@ -455,15 +460,13 @@ const checks: ReadonlyArray<Check> = [
           "-X",
           "POST",
           "-H",
-          `vibest-protocol: ${PROTOCOL}`,
+          `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          `vibest-session-id: ${id}`,
+          `${SESSION_HEADER}: ${id};process=${oldProcess}`,
           "-H",
-          `vibest-project-id: ${projectId}`,
+          `${PROJECT_HEADER}: ${projectId}`,
           "-H",
-          "vibest-harness: pi",
-          "-H",
-          `vibest-process: ${oldProcess}`,
+          `${HARNESS_HEADER}: pi`,
           "-H",
           "content-type: text/plain",
           "--data-binary",

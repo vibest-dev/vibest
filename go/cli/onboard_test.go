@@ -100,7 +100,7 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 }
 
 func onboardClient(socket string) *api.Client {
-	return api.UnixWithHeaders(socket, api.CLIHeaders(nil))
+	return api.UnixWithHeaders(socket, api.UserHeaders(nil))
 }
 
 func onboardEnvIn(dir, releasesURL string) OnboardEnv {
@@ -358,7 +358,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			_ = conn.Close()
 		}
 	}()
-	client, ping, err := connectServerAt(socket, api.CLIHeaders(new("prj_1")), false)
+	client, ping, err := connectServerAt(socket, api.UserHeaders(new("prj_1")), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			t.Fatalf("ping carries %s", name)
 		}
 	}
-	if recorded[1].Headers["vibest-caller"] != "cli" || recorded[1].Headers["vibest-project-id"] != "prj_1" {
+	if recorded[1].Headers["vibest-project-id"] != "prj_1" {
 		t.Fatalf("%+v", recorded[1].Headers)
 	}
 
@@ -391,7 +391,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 	failing := startOnboardServer(t, errDir, func(_, _, _ string) (int, string) {
 		return 500, `{"message":"ping exploded"}`
 	})
-	if _, _, err := connectServerAt(failing, api.CLIHeaders(nil), true); err == nil || !strings.Contains(err.Error(), "ping exploded") {
+	if _, _, err := connectServerAt(failing, api.UserHeaders(nil), true); err == nil || !strings.Contains(err.Error(), "ping exploded") {
 		t.Fatalf("500 ping: %v", err)
 	}
 	_, err = api.Unix(filepath.Join(errDir, "missing.sock")).Ping()

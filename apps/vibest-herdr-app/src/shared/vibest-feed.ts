@@ -1,5 +1,6 @@
 import type { Socket } from "net"
 
+import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { HarnessInfo } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { AsyncContext } from "gpui-kit"
@@ -47,8 +48,8 @@ export interface FeedHost {
 }
 
 export const auth = (d: Server) => ({
-  "vibest-token": d.token,
-  "vibest-protocol": String(PROTOCOL),
+  [AUTHORIZATION_HEADER]: bearer(d.token),
+  [PROTOCOL_HEADER]: String(PROTOCOL),
 })
 
 const sharedWatched = (host: FeedHost): WatchedState => ({

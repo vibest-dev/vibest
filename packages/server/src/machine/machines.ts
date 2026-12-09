@@ -9,7 +9,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { SessionStore } from "@vibest/core/session/store"
 import { type Runtime } from "@vibest/plugin/effect"
-import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { type PeerCaller, peerHeaders } from "@vibest/protocol/protocol"
 import { address } from "@vibest/schema/id"
 import {
   AlreadyAdded,
@@ -253,7 +253,7 @@ const make = Effect.gen(function* () {
     })
 
   const ack = (link: Link, id: string) =>
-    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), remoteHeaders(self.id))
+    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), peerHeaders(self.id))
 
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
@@ -294,8 +294,7 @@ const make = Effect.gen(function* () {
                   actor: { session: item.recipient },
                 },
               }),
-            (yield* sessionStore.projectOfSession(item.recipient)) ?? "",
-            REMOTE_BY_USER,
+            { projectId: yield* sessionStore.projectOfSession(item.recipient) },
           ).pipe(
             Effect.catch((e) =>
               Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
@@ -336,7 +335,7 @@ const make = Effect.gen(function* () {
       const link = opened.link
 
       const outbox = Stream.unwrap(
-        withHeaders(link.client["server.remote"]["remote.outbox"](), remoteHeaders(self.id)),
+        withHeaders(link.client["server.remote"]["remote.outbox"](), peerHeaders(self.id)),
       ).pipe(
         Stream.runForEach((item) => receive(row, link, item)),
         Effect.matchCauseEffect({
@@ -555,11 +554,10 @@ const make = Effect.gen(function* () {
     link: Link,
     op: string,
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    project?: string,
-    by?: string,
+    caller: PeerCaller = {},
   ) =>
     Effect.flatMap(offers(link, op), (found) =>
-      found.call(withHeaders(f(found.client), remoteHeaders(self.id, project, by))),
+      found.call(withHeaders(f(found.client), peerHeaders(self.id, caller))),
     ).pipe(Effect.mapError(unrejected))
 
   const known = Effect.fn("Machines.known")(function* (name: string) {
@@ -609,8 +607,8 @@ const make = Effect.gen(function* () {
     name: string,
     op: string,
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    options: { readonly project?: string; readonly by?: string } = {},
-  ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, options.project, options.by))
+    caller: PeerCaller = {},
+  ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, caller))
 
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {

@@ -9,13 +9,8 @@ import {
   ProtocolMiddleware,
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
-import {
-  MACHINE_HEADER,
-  PROJECT_HEADER,
-  PROTOCOL_HEADER,
-  protocolMismatch,
-  TOKEN_HEADER,
-} from "@vibest/protocol/protocol"
+import { protocolMismatch } from "@vibest/protocol/protocol"
+import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -35,6 +30,10 @@ import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
 import { WatchFeed } from "./watch-feed.ts"
+
+const TCP_KEPT = HEADERS.filter((header) => header.tcp && header.name !== AUTHORIZATION_HEADER).map(
+  (header) => header.name,
+)
 
 export const Endpoint = Schema.Struct({
   url: Schema.String,
@@ -172,16 +171,17 @@ const listener = Layer.unwrap(
               { status: 403 },
             )
 
-          const provided = Option.getOrUndefined(Headers.get(request.headers, TOKEN_HEADER))
+          const provided = bearerToken(Option.getOrUndefined(Headers.get(request.headers, AUTHORIZATION_HEADER)))
 
           if (!tokenMatches(expectedToken, provided))
-            return HttpServerResponse.jsonUnsafe(new UnauthorizedError({ message: "invalid vibest-token" }), {
+            return HttpServerResponse.jsonUnsafe(new UnauthorizedError({ message: "invalid bearer token" }), {
               status: 401,
+              headers: { "www-authenticate": "Bearer" },
             })
 
           const kept: Array<readonly [string, string]> = []
 
-          for (const name of [PROTOCOL_HEADER, PROJECT_HEADER, MACHINE_HEADER, "content-type", "accept"]) {
+          for (const name of [...TCP_KEPT, "content-type", "accept"]) {
             const val = Option.getOrUndefined(Headers.get(request.headers, name))
 
             if (val !== undefined) kept.push([name, val])

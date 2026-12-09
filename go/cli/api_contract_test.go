@@ -195,7 +195,7 @@ func TestLsAndApiSessionListSendTheSameCallerHeaders(t *testing.T) {
 	if !maps.Equal(sent["ls"], sent["api session.list"]) {
 		t.Errorf("ls %v\napi session.list %v", sent["ls"], sent["api session.list"])
 	}
-	if sent["ls"]["vibest-session-id"] != "ses_caller" {
+	if sent["ls"][sock.HeaderSessionId] != "ses_caller;process=7" {
 		t.Errorf("no session header: %v", sent["ls"])
 	}
 }

@@ -3,6 +3,7 @@ import net from "net"
 import type { LaunchPayload, LaunchSuccess, SendBody } from "@vibest/protocol/payloads"
 import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
+import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { ProjectInfoResult } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
@@ -103,8 +104,8 @@ const call = async <T>(
 
   const headers = {
     ...auth(d),
-    ...(project !== undefined && { "vibest-project-id": project }),
-    ...(machine !== LOCAL && { "vibest-machine": machine }),
+    ...(project !== undefined && { [PROJECT_HEADER]: project }),
+    ...(machine !== LOCAL && { [MACHINE_HEADER]: machine }),
   }
 
   const init: ShellFetchOptions = body

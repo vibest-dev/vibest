@@ -7,7 +7,7 @@ import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
-import { REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
+import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
@@ -127,7 +127,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           if (caller.projectId === undefined)
             return yield* new Forbidden({
               method: "project.info",
-              message: `project.info acts on a project: send ${REMOTE_PROJECT_HEADER}`,
+              message: `project.info acts on a project: send ${PROJECT_HEADER}`,
             })
 
           if ((yield* projectStore.projectDirectory(caller.projectId)) === undefined)
