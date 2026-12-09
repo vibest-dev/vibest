@@ -1,5 +1,6 @@
 import path from "node:path"
 
+import { CALLER_ENV_KEYS } from "@vibest/schema/caller-env"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
@@ -31,7 +32,8 @@ export const GO_TYPES = path.resolve(PACKAGE_DIR, "../../go/api/types.gen.go")
 export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.gen.go")
 export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
 
-export const renderGoProtocol = (): string => `package sock\n\nconst Protocol = "${PROTOCOL}"\n`
+export const renderGoProtocol = (): string =>
+  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
 
 const RAW = "json.RawMessage"
 
@@ -628,7 +630,6 @@ const GO_KINDS = new Map([
 ])
 
 const GO_OUTPUTS = new Map([
-  ["titled", "OutputTitled"],
   ["sessions", "OutputSessions"],
   ["terminal", "OutputTerminal"],
   ["queued", "OutputQueued"],

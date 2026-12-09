@@ -100,7 +100,7 @@ describe("plugins: start hook", () => {
       assert.strictEqual(s.harness, "claude")
       assert.strictEqual(s.model, "claude-haiku-5-5")
       assert.deepStrictEqual(s.decidedBy, { harness: "route", model: "route", prompt: "route" })
-      const row = (yield* sessionStore.getSession(s.id))!
+      const row = (yield* sessionStore.getSession(s.sessionId))!
       assert.strictEqual(harnessIdOf(row), "claude")
       assert.strictEqual(row.process?.model ?? null, "claude-haiku-5-5")
       assert.deepStrictEqual(row.process?.routing?.decidedBy, {
@@ -146,8 +146,8 @@ describe("plugins: start hook", () => {
         agent: undefined,
       })
 
-      assert.strictEqual((yield* sessionStore.getSession(named.id))?.agent, "general")
-      assert.strictEqual((yield* sessionStore.getSession(chosen.id))?.agent, "coordinator")
+      assert.strictEqual((yield* sessionStore.getSession(named.sessionId))?.agent, "general")
+      assert.strictEqual((yield* sessionStore.getSession(chosen.sessionId))?.agent, "coordinator")
     }),
     {
       plugins: [
@@ -555,7 +555,7 @@ describe("plugins: event.subscribe", () => {
         Effect.sync(() => held),
         (events) =>
           events.some(
-            (event) => event.durable.aggregateId === second.id && event.type === "session.execution.allocated",
+            (event) => event.durable.aggregateId === second.sessionId && event.type === "session.execution.allocated",
           ),
       )
 
@@ -566,7 +566,9 @@ describe("plugins: event.subscribe", () => {
         assert.isTrue(seqs.every((seq, i) => i === 0 || seq > seqs[i - 1]!))
       }
 
-      assert.isTrue(held.some((event) => event.durable.aggregateId === second.id && event.type === "session.created"))
+      assert.isTrue(
+        held.some((event) => event.durable.aggregateId === second.sessionId && event.type === "session.created"),
+      )
     }),
     { plugins: [watcher] },
   )
@@ -574,7 +576,13 @@ describe("plugins: event.subscribe", () => {
 
 describe("plugins: tool.execute.before hook", () => {
   const sampleEvent: SessionToolExecuteBefore = {
-    session: { id: "s1", agent: "general", project: "p1", projectDir: "/tmp/projects/p1", directory: "/tmp/work" },
+    session: {
+      sessionId: "s1",
+      agent: "general",
+      project: "p1",
+      projectDir: "/tmp/projects/p1",
+      directory: "/tmp/work",
+    },
     tool: "Bash",
     input: { command: "echo hi" },
     cwd: "/tmp/work",

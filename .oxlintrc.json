@@ -28,6 +28,9 @@
     "vibest/no-src-tests": "error",
     "vibest/package-imports": "error",
     "vibest/core-no-node": "error",
+    "vibest/id-suffix": "error",
+    "vibest/not-found-tag": "error",
+    "vibest/path-verb": "error",
     "eslint/no-unused-vars": "error",
     "eslint/no-unused-expressions": [
       "error",

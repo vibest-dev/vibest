@@ -92,7 +92,7 @@ const vibestdProtocol = async (socketPath: string) => {
 const cliHeadersAt = async (socketPath: string, repo: string) => {
   const protocol = await vibestdProtocol(socketPath)
   const base = { "vibest-protocol": protocol, "vibest-caller": "cli" }
-  const located = await unixHttp(socketPath, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`, base)
+  const located = await unixHttp(socketPath, "GET", `/api/project/location?directory=${encodeURIComponent(repo)}`, base)
 
   const parsed = JSON.parse(located.body) as { projectId: string }
 

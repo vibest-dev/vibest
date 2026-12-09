@@ -7,10 +7,10 @@ import {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   RuntimeIncompatible,
   RuntimeUnreachable,
-  UnknownAgent,
+  AgentNotFound,
 } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -52,7 +52,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
       NoCallingSession,
       SessionRefused,
       PluginsNotActive,
-      UnknownAgent,
+      AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,
     ],
@@ -71,14 +71,14 @@ const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.link", "/api/remote/link", {
     payload: Schema.Struct({ edges: RemoteEdges }),
     success: Schema.Struct({ edges: RemoteEdges }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession],
+    error: [Forbidden, SessionNotFound, AmbiguousSession],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Link remote sessions", "remote")),
   HttpApiEndpoint.post("remote.unlink", "/api/remote/unlink", {
     payload: Schema.Struct({ edges: RemoteEdges }),
     success: Schema.Struct({ edges: RemoteEdges }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession],
+    error: [Forbidden, SessionNotFound, AmbiguousSession],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink remote sessions", "remote")),

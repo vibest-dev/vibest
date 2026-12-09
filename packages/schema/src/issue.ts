@@ -80,8 +80,8 @@ export const UpdateInput = Schema.Struct({
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class NoSuchIssue extends Schema.TaggedError<NoSuchIssue>()(
-  "NoSuchIssue",
+export class IssueNotFound extends Schema.TaggedError<IssueNotFound>()(
+  "IssueNotFound",
   { ref: Schema.String },
   { httpApiStatus: 404 },
 ) {

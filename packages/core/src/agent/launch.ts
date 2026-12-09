@@ -19,7 +19,7 @@ import {
   writeSystemPrompt,
   withTask,
 } from "../session/system-prompt.ts"
-import { Agents, unknownAgent } from "./registry.ts"
+import { Agents, agentNotFound } from "./registry.ts"
 
 export { launchLine, type Launch }
 
@@ -54,7 +54,7 @@ export const definitionLaunch = (definition: AgentDefinition, named: LaunchChoic
 export const definitionIn = (agents: AgentsDomain, id: string) => {
   const found = agents.find(id)
 
-  return found === undefined ? Effect.fail(unknownAgent(id, agents)) : Effect.succeed(found)
+  return found === undefined ? Effect.fail(agentNotFound(id, agents)) : Effect.succeed(found)
 }
 
 export const definitionOf = (id: string) => Effect.flatMap(Agents.Service, (agents) => definitionIn(agents, id))
@@ -162,7 +162,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     systemPromptFile: promptPath,
     provider: input.provider,
     model: input.model,
-    sessionId: saved.harnessSessionId,
+    harnessSessionId: saved.harnessSessionId,
     resume: saved.harnessSessionId !== null,
     pluginDir,
     vibest,

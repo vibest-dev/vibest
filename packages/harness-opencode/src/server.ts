@@ -132,7 +132,8 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const ready = (payload: {
         readonly pid?: number
-        readonly conversation?: { readonly harness: string; readonly id: string }
+        readonly harness?: string
+        readonly harnessSessionId?: string
       }) =>
         Effect.gen(function* () {
           const answer = yield* withVibest(yield* claim, (client) => client["server.hook"]["hook.ready"]({ payload }), {
@@ -190,7 +191,7 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.gen(function* () {
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
-          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
           yield* settle
         })
 
@@ -234,7 +235,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
-            yield* ready({ conversation: { harness: HARNESS, id: conversationOf(event.sessionID) } })
+            yield* ready({ harness: HARNESS, harnessSessionId: conversationOf(event.sessionID) })
           }
 
           if (event.prompt.text.trim() === "") return
@@ -332,7 +333,7 @@ const integration = (ctx: Context, sessionId: string) =>
             .pipe(
               Effect.flatMap((stream) =>
                 Stream.runForEach(stream, (signal) =>
-                  signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.execution), settle) : takeNext,
+                  signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.executionId), settle) : takeNext,
                 ),
               ),
             ),

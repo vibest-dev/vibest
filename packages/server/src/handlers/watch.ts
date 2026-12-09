@@ -14,7 +14,9 @@ import * as CallerChecks from "./caller.ts"
 
 const addressed = (session: WatchSession): WatchSession => ({
   ...session,
-  to: session.to.map((ref) => (ref.machine === undefined ? ref : { ...ref, id: address(ref.machine, ref.id) })),
+  to: session.to.map((ref) =>
+    ref.machine === undefined ? ref : { ...ref, sessionId: address(ref.machine, ref.sessionId) },
+  ),
 })
 
 export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (handlers) =>

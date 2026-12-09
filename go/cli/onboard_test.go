@@ -87,7 +87,7 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 				if err != nil {
 					return
 				}
-				if request.Route == "/api/project/open" {
+				if request.Route == "/api/project/location" {
 					_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"prj_1","directory":"/repo/root"}`)
 					return
 				}
@@ -286,14 +286,14 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `[{"kind":"hc","status":"online","name":"hc","checks":[]}]`
 		case method == "GET" && strings.HasPrefix(path, "/api/harness/setup"):
-			return 200, `[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}]`
+			return 200, `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
 		case method == "POST" && path == "/api/harness/setup":
 			mu.Lock()
 			installed = append(installed, body)
 			mu.Unlock()
 			return 204, ""
 		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}]}`
+			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})
@@ -352,7 +352,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			case "/api/server/ping":
 				body = `{"protocol":` + sock.Protocol + `,"version":"` + Version + `"}`
 			case "/api/harness":
-				body = `{"data":[]}`
+				body = `{"data":[],"cursor":{}}`
 			}
 			_ = testkit.WriteJSONResponse(conn, "200 OK", body)
 			_ = conn.Close()

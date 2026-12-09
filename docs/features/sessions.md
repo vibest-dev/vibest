@@ -42,7 +42,7 @@ the issues it is on and its state: `waiting for a slot`, `running` (an execution
 `vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
 the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
 and the other rows keep their git state. After
-`vibest archive`, only `vibest ls --all` lists the session, as exited.
+`vibest archive`, only `vibest ls --stopped` lists the session, as exited.
 
 ## S6. Archiving
 
@@ -194,7 +194,7 @@ project and print JSON `{edges}`:
 - `vibest session unlink` takes the same forms to remove edges.
 
 Linking and unlinking are idempotent. Self-loops, archived sessions, and sessions from another project are refused.
-From a git repository that is no Project, `vibest session link` and `unlink` answer `NoSuchProject` and record nothing (P14).
+From a git repository that is no Project, `vibest session link` and `unlink` answer `ProjectNotFound` and record nothing (P14).
 A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
 directly with `vibest send`.
 
@@ -202,7 +202,7 @@ directly with `vibest send`.
 
 `vibest stop <id>`, run by the session that started it, ends the session's harness process and closes its terminal; a
 working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed (the harness leaves working, or it reports the interrupt). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
-worktree and branch, and its messages stay: `vibest ls --all` lists it as exited, and the next `vibest send` to it
+worktree and branch, and its messages stay: `vibest ls --stopped` lists it as exited, and the next `vibest send` to it
 resumes the same conversation in a new terminal, where the message is answered; a message that arrived before the stop does not wake it. A session with no live process is refused: one that
 still waits to start with `<id> is not running; archive it to cancel the queued start`, one whose harness exited with
 `<id> is not running; a message resumes it`. If its terminal does not close, the stop fails and the session keeps running with its

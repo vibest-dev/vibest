@@ -270,7 +270,7 @@ export const fakeRuns =
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
         return {
-          id: before?.id ?? id,
+          sessionId: before?.id ?? id,
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -334,7 +334,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         raw["server.remote"]["remote.run"]({
           payload: {
             agent: "general",
-            name: "do it",
+            title: "do it",
             start: { repository: REMOTE, commit: COMMIT },
             prompt: "do it",
             request,
@@ -374,7 +374,10 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-    yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      (rows) => rows[0]?.state === "connected",
+    )
 
     return { net, a, b, entryId, asEntry }
   })

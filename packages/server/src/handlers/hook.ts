@@ -6,7 +6,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { AgentCaller } from "@vibest/protocol/middleware"
 import { SESSION_HEADER } from "@vibest/protocol/protocol"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -56,18 +56,22 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       })
 
     return handlers
-      .handle("hook.ready", ({ payload: { pid, conversation } }) =>
+      .handle("hook.ready", ({ payload: { pid, harness, harnessSessionId } }) =>
         Effect.gen(function* () {
           const caller = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
           const read = reader(request.headers)
           const row = yield* sessionStore.sessionIdentity(caller.sessionId)
 
-          if (!row) return yield* new NoSuchSession({ id: caller.sessionId, message: `no session ${caller.sessionId}` })
+          if (!row)
+            return yield* new SessionNotFound({
+              sessionId: caller.sessionId,
+              message: `no session ${caller.sessionId}`,
+            })
 
-          if (conversation !== undefined) {
-            if (row.parentId === null && conversation.harness === row.harness)
-              yield* integration.conversation(caller.sessionId, conversation.id, processOf(read))
+          if (harnessSessionId !== undefined) {
+            if (row.parentId === null && harness === row.harness)
+              yield* integration.conversation(caller.sessionId, harnessSessionId, processOf(read))
 
             return {}
           }

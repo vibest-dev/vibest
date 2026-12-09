@@ -1,4 +1,4 @@
-import { NoSuchSession, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
@@ -42,7 +42,7 @@ import { SessionStore, requireSession } from "./store.ts"
 export * as Delivery from "./delivery.ts"
 
 export const unreachable = (session: SessionRow) => (e: { readonly message: string }) =>
-  Effect.fail(new RuntimeUnreachable({ session: runtimeOf(session), message: e.message }))
+  Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: e.message }))
 
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
@@ -167,7 +167,8 @@ export const make = Effect.gen(function* () {
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
     const session = yield* requireSession(sessionStore, id)
 
-    if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
+    if (archived(session))
+      return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
     const localRoot = isRoot(session) && !(yield* sessionStore.startedByRemote(id))
 
@@ -260,7 +261,7 @@ export const make = Effect.gen(function* () {
 
         if (!(yield* interruptAgent(h, session, terminal)))
           return yield* new SessionBusy({
-            id,
+            sessionId: id,
             message: `${id} did not stop within ${Duration.format(STOP_WAIT)}; it may still be working`,
           })
 
@@ -289,7 +290,7 @@ export const make = Effect.gen(function* () {
           }
         const last = yield* sessionStore.latestReply(id)
 
-        if (last?.execution === execution && last.status === "interrupted")
+        if (last?.executionId === execution && last.outcome === "interrupted")
           return { message: `${id} interrupted; its terminal, worktree and session are kept` }
 
         return {

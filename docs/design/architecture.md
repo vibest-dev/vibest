@@ -570,7 +570,7 @@ How `packages/core/src/session/release.ts` and `processes.ts` keep this:
   process on vibestd's machine; a remote one needs a runtime operation), and a pid reused by another program before
   vibest saw the harness exit would get the signal.
 
-Rows are never deleted. `vibest ls` lists Agents that have not exited; `vibest ls --all` and `vibest result <id>` still show an exited one.
+Rows are never deleted. `vibest ls` lists Agents that have not exited; `vibest ls --stopped` and `vibest result <id>` still show an exited one.
 
 An archive marks the session archived before anything is closed, so from then no Send, check or resume brings it
 back. A session keeps at most one terminal, because a harness that exits leaves the terminal's shell running in the
@@ -1250,7 +1250,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
 - `Events({ session?, after?, follow? })` (user only, `events` capability, this machine only, never forwarded to a peer) streams
   facts as `{ aggregate, seq, at, type, data }`: one session's by its `seq` (an ended session too; an unknown id fails
-  with `NoSuchSession`), or the whole log in commit order with each aggregate's `seq` rising. It reads the log by cursor in
+  with `SessionNotFound`), or the whole log in commit order with each aggregate's `seq` rising. It reads the log by cursor in
   pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
   A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
 - `server.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and

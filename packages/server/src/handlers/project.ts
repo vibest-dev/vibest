@@ -10,7 +10,7 @@ import { Caller } from "@vibest/protocol/middleware"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -31,13 +31,13 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
 
     const byId = (ref: string) =>
       Effect.gen(function* () {
-        if (!ProjectPrefix.test(ref)) return yield* new NoSuchProject({ project: ref })
+        if (!ProjectPrefix.test(ref)) return yield* new ProjectNotFound({ project: ref })
 
         const found = (yield* projectStore.listProjects({ includeArchived: true })).filter((row) =>
           row.id.startsWith(ref),
         )
 
-        if (found.length === 0) return yield* new NoSuchProject({ project: ref })
+        if (found.length === 0) return yield* new ProjectNotFound({ project: ref })
 
         if (found.length > 1)
           return yield* new Forbidden({
@@ -83,7 +83,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.archive", ({ payload }) =>
+      .handle("project.archive", ({ params, payload }) =>
         Effect.gen(function* () {
           const caller = yield* Caller
 
@@ -93,7 +93,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
               method: "project.archive",
               message: "project.archive from another machine is the user's own, not a session's",
             })
-          const target = yield* byId(payload.project)
+          const target = yield* byId(params.projectId)
 
           return yield* archives.archive(target.id, { force: payload.force })
         }),
@@ -127,7 +127,10 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.info", () => scope("project.info").pipe(Effect.flatMap(project.info)))
       .handle("project.search", ({ query }) =>
-        scope("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
+        scope("project.search").pipe(
+          Effect.flatMap((s) => project.search(s, query)),
+          Effect.map((data) => pageReply({ data })),
+        ),
       )
       .handle("project.clone", ({ payload: { url, directory } }) => Effect.succeed(remote.clone({ url, directory })))
   }),

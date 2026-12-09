@@ -1,5 +1,4 @@
 import { ExecutionOutcome, ProcessEndReason, type AgentFrom, type Sender } from "@vibest/schema/event"
-import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
@@ -52,7 +51,7 @@ export const SessionProcess = Schema.Struct({
 export const OpenExecution = Schema.Struct({
   id: Schema.Number,
   process: Schema.NullOr(Schema.Number),
-  bookedAt: Schema.Number,
+  allocatedAt: Schema.Number,
   startedAt: Schema.NullOr(Schema.Number),
 })
 
@@ -77,7 +76,7 @@ export const SessionRow = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
   agent: Schema.String,
-  name: Schema.String,
+  title: Schema.String,
   status: AgentStatus,
   createdAt: Schema.Number,
   lastActive: Schema.Number,
@@ -135,7 +134,7 @@ export const executionStateOf = (row: Pick<SessionRow, "openExecution" | "lastEx
   row.openExecution !== null ? "open" : (row.lastExecution?.outcome ?? "none")
 
 export const executionStartedAt = (row: Pick<SessionRow, "openExecution" | "lastExecution">) =>
-  row.openExecution?.bookedAt ?? 0
+  row.openExecution?.allocatedAt ?? 0
 
 export type NewInboxRow = {
   readonly sessionId: string
@@ -271,17 +270,8 @@ export const toInbox = (row: InboxSql) => {
   }
 }
 
-export const isMessageStatus = Schema.is(MessageStatus)
-
 export const decodeRoutingJson = Schema.decodeSync(Schema.fromJsonString(Routing))
-
-export type MessageStatusName = typeof MessageStatus.Type
 
 export type SessionBrief = {
   readonly task: string | null
-  readonly latest: {
-    readonly status: MessageStatusName
-    readonly summary: string
-    readonly endedAt: number | null
-  } | null
 }

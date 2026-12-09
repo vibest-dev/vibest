@@ -238,7 +238,7 @@ export const ProcessEndReason = Schema.Literals([
 
 export type ProcessEndReason = typeof ProcessEndReason.Type
 
-export const ExecutionOutcome = Schema.Literals(["completed", "failed", "interrupted", "lost", "not_started"])
+export const ExecutionOutcome = Schema.Literals(["succeeded", "failed", "interrupted", "lost", "not_started"])
 
 export type ExecutionOutcome = typeof ExecutionOutcome.Type
 

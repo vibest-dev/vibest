@@ -54,7 +54,7 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       yield* untilVirtual(
         sessionStore.getSession(id),
-        (row) => row !== undefined && executionStateOf(row) === "completed",
+        (row) => row !== undefined && executionStateOf(row) === "succeeded",
       )
       const out = yield* sessions.stop(id, { type: "plugin", plugin: "test" }, seen)
       assert.isFalse(out.stopped)

@@ -54,7 +54,11 @@ const make = Effect.gen(function* () {
 
         for (const session of ended)
           yield* fanout.publish(
-            Listing.WatchEvents.SessionEnded({ id: session.id, projectId: session.projectId, machine: name }),
+            Listing.WatchEvents.SessionEnded({
+              sessionId: session.sessionId,
+              projectId: session.projectId,
+              machine: name,
+            }),
           )
 
         for (const id of removed) yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
@@ -63,7 +67,7 @@ const make = Effect.gen(function* () {
 
   const here = (session: WatchSession): WatchSession => ({
     ...session,
-    to: session.to.map((ref) => (ref.machine === self.id ? { id: ref.id } : ref)),
+    to: session.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
   })
 
   const shown = (name: string, sessions: ReadonlyArray<WatchSession>) =>
@@ -97,7 +101,7 @@ const make = Effect.gen(function* () {
 
                 for (const project of projects) nextProjects.set(project.id, { ...project, machine: name })
 
-                for (const session of mappedSessions) nextSessions.set(session.id, session)
+                for (const session of mappedSessions) nextSessions.set(session.sessionId, session)
 
                 const ended: Array<WatchSession> = []
 
@@ -108,7 +112,11 @@ const make = Effect.gen(function* () {
 
                 for (const prev of ended)
                   yield* fanout.publish(
-                    Listing.WatchEvents.SessionEnded({ id: prev.id, projectId: prev.projectId, machine: name }),
+                    Listing.WatchEvents.SessionEnded({
+                      sessionId: prev.sessionId,
+                      projectId: prev.projectId,
+                      machine: name,
+                    }),
                   )
 
                 for (const id of removed)
@@ -138,14 +146,16 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const [mapped] = yield* shown(name, [session])
             const tagged: WatchSession = mapped!
-            mirror.sessions.set(tagged.id, tagged)
+            mirror.sessions.set(tagged.sessionId, tagged)
 
             return yield* fanout.publish(Listing.WatchEvents.Session({ session: tagged }))
           }),
-        SessionEnded: ({ id, projectId }) => {
-          mirror.sessions.delete(address(name, id))
+        SessionEnded: ({ sessionId, projectId }) => {
+          mirror.sessions.delete(address(name, sessionId))
 
-          return fanout.publish(Listing.WatchEvents.SessionEnded({ id: address(name, id), projectId, machine: name }))
+          return fanout.publish(
+            Listing.WatchEvents.SessionEnded({ sessionId: address(name, sessionId), projectId, machine: name }),
+          )
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,

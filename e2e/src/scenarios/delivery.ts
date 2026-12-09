@@ -492,7 +492,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          merged?.status === "completed" && sends.length === 2 && sends.every((s) => s.execution === merged.id),
+          merged?.status === "succeeded" && sends.length === 2 && sends.every((s) => s.execution === merged.id),
           `the sends ${JSON.stringify(sends)} are not both on the merged execution ${JSON.stringify(merged)}`,
         )
         expect(
@@ -675,7 +675,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          JSON.stringify(executions.map((t) => t.status)) === '["interrupted","completed"]',
+          JSON.stringify(executions.map((t) => t.status)) === '["interrupted","succeeded"]',
           `the subagent's executions: ${JSON.stringify(executions)}`,
         )
         expect(model.asked("next") === 1, `the send after the interrupt reached the model ${model.asked("next")} times`)
@@ -742,14 +742,14 @@ const checks: ReadonlyArray<Check> = [
           ).map((t) => t.status)
 
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded"]',
           `the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
 
         await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
         await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
+          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded","succeeded"]',
           `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
         expect(

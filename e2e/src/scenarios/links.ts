@@ -48,7 +48,7 @@ const S67: Check = {
         { cwd: repo, timeoutMs: 90_000 },
       )
 
-      const { id } = JSON.parse(out) as { id: string }
+      const { sessionId: id } = JSON.parse(out) as { sessionId: string }
       await until(`${name} answered`, () => seen(model).length > 0 && model.requests.length > 0, 90_000)
 
       return { id, model }

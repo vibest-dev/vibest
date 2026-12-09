@@ -2,7 +2,13 @@ import { App } from "@vibest/core/app"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { VibestApi } from "@vibest/protocol/api"
 import { ProtocolRejected, UnauthorizedError } from "@vibest/protocol/errors"
-import { Caller, CallerMiddleware, type CallerIdentity, ProtocolMiddleware } from "@vibest/protocol/middleware"
+import {
+  Caller,
+  CallerMiddleware,
+  type CallerIdentity,
+  ProtocolMiddleware,
+  StableCallerMiddleware,
+} from "@vibest/protocol/middleware"
 import {
   MACHINE_HEADER,
   PROJECT_HEADER,
@@ -127,13 +133,14 @@ export const UiProtocolMiddlewareLive = Layer.effect(
   }),
 )
 
-export const UiCallerMiddlewareLive = Layer.succeed(
-  CallerMiddleware,
-  CallerMiddleware.of((effect) =>
-    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-      Effect.provideService(effect, Caller, Callers.Ui(userProject(reader(request.headers)))),
-    ),
-  ),
+const uiCaller = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+    Effect.provideService(effect, Caller, Callers.Ui(userProject(reader(request.headers)))),
+  )
+
+export const UiCallerMiddlewareLive = Layer.mergeAll(
+  Layer.succeed(CallerMiddleware, CallerMiddleware.of(uiCaller)),
+  Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(uiCaller)),
 )
 
 export class UiServerLayer extends Context.Service<UiServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(

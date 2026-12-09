@@ -27,7 +27,7 @@ export const make = Effect.gen(function* () {
       const paused = yield* Effect.forEach(active, (automation) =>
         automations.pause(automation.id).pipe(
           Effect.as([automation.id]),
-          Effect.catchTag("AutomationNotFoundError", () => Effect.succeed([])),
+          Effect.catchTag("AutomationNotFound", () => Effect.succeed([])),
         ),
       )
 

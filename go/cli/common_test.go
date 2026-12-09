@@ -71,7 +71,7 @@ func spawnScriptedServer(t testing.TB, socket string, steps ...*mockStep) *mockS
 				return
 			}
 			request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
-			for strings.HasPrefix(request.Route, "/api/project/locate?") {
+			for strings.HasPrefix(request.Route, "/api/project/location?") {
 				_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"`+mockProject+`","directory":"/repo"}`)
 				_ = conn.Close()
 				if conn, err = listener.Accept(); err != nil {

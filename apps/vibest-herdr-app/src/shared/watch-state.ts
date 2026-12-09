@@ -63,11 +63,11 @@ const branchOf = (git: WatchSession["git"]): string =>
     .join(", ")
 
 const session = (s: WatchSession): VibestSession => ({
-  id: s.id,
+  id: s.sessionId,
   projectId: s.projectId,
   machine: s.machine ?? LOCAL,
   parentId: s.parentId,
-  name: s.name,
+  name: s.title,
   agent: s.agent,
   harness: s.harness,
   status: s.status,
@@ -75,7 +75,7 @@ const session = (s: WatchSession): VibestSession => ({
   terminal: herdrAddress(s.terminal, s.machine),
   lastActive: s.lastActive,
   finished: s.finished ?? null,
-  to: (s.to ?? []).map((ref) => ref.id),
+  to: (s.to ?? []).map((ref) => ref.sessionId),
 })
 
 const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.state, why: m.why ?? "" })
@@ -102,7 +102,7 @@ const apply: Handlers = {
   Session: (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.session)) }),
   SessionEnded: (state, event) => ({
     ...state,
-    sessions: state.sessions.filter((s) => !same(event.id, event.machine ?? LOCAL)(s)),
+    sessions: state.sessions.filter((s) => !same(event.sessionId, event.machine ?? LOCAL)(s)),
   }),
   ProjectRemoved: (state, event) => {
     const where = event.machine ?? LOCAL

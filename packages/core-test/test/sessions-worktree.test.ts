@@ -85,13 +85,13 @@ describe.concurrent("Session", () => {
       if (borrowThroughExited) {
         const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
         yield* until(
-          owner.sessionStore.getSession(mid.id),
+          owner.sessionStore.getSession(mid.sessionId),
           (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
         )
-        yield* herdr.runtime.close({ id: (yield* herdr.agent(mid.id))!.terminal })
-        yield* owner.sessionStore.endProcess(mid.id, "exited")
-        yield* owner.sessionStore.setStatus(mid.id, "unknown")
-        through = mid.id
+        yield* herdr.runtime.close({ id: (yield* herdr.agent(mid.sessionId))!.terminal })
+        yield* owner.sessionStore.endProcess(mid.sessionId, "exited")
+        yield* owner.sessionStore.setStatus(mid.sessionId, "unknown")
+        through = mid.sessionId
       }
 
       const held = borrowThroughExited ? heldThroughExited : heldThroughOwner
@@ -149,7 +149,7 @@ describe.concurrent("Session", () => {
         )
         const archived = (yield* Fiber.join(archiving))!
         assert.strictEqual(archived.worktree, "kept")
-        assert.include(archived.reasons.join("\n"), admitted.id)
+        assert.include(archived.reasons.join("\n"), admitted.sessionId)
         assert.isTrue(yield* fs.exists(worktree))
       }).pipe(Effect.ensuring(split.release().pipe(Effect.ignore)))
       yield* until(
@@ -181,7 +181,7 @@ describe.concurrent("Session", () => {
 
       const held = yield* herdr.hold("open")
 
-      const { id } = yield* owner.sessions.run({
+      const { sessionId: id } = yield* owner.sessions.run({
         ...(yield* runInput(repo, "claude")),
         worktree: owner.id,
         split: owner.id,

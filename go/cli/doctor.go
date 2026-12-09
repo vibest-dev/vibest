@@ -106,7 +106,7 @@ func checkServer(home string, client *api.Client) ([]update.Finding, *api.PingRe
 
 func requestFindings(rows api.ServerRequestsResponse) []update.Finding {
 	var findings []update.Finding
-	for i, row := range rows {
+	for i, row := range rows.Data {
 		if i == requestRows {
 			break
 		}
@@ -122,16 +122,16 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 	}
 	var findings []update.Finding
 	var active []string
-	for _, plugin := range *loaded {
-		if plugin.Status == api.PluginListResponseItemStatusActive {
+	for _, plugin := range loaded.Data {
+		if plugin.Status == api.PluginPageDataItemStatusActive {
 			active = append(active, plugin.Id)
 		}
 	}
 	if len(active) > 0 {
 		findings = append(findings, doctorOK("active: "+strings.Join(active, ", ")))
 	}
-	for _, plugin := range *loaded {
-		if plugin.Status != api.PluginListResponseItemStatusFailed {
+	for _, plugin := range loaded.Data {
+		if plugin.Status != api.PluginPageDataItemStatusFailed {
 			continue
 		}
 		reason := "failed"
@@ -303,7 +303,7 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
 		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins)},
 	)
-	if replies.requests != nil && len(*replies.requests) > 0 {
+	if replies.requests != nil && len(replies.requests.Data) > 0 {
 		sections = append(sections, doctorSection{Title: "Requests since vibestd started (most frequent)", Findings: requestFindings(*replies.requests)})
 	}
 	return sections
@@ -449,8 +449,8 @@ func agentDefinitionFindings(listing *api.AgentListResponse) []update.Finding {
 	if listing == nil {
 		return []update.Finding{doctorNote("vibestd did not list its agent definitions")}
 	}
-	ids := make([]string, len(listing.Agents))
-	for i, agent := range listing.Agents {
+	ids := make([]string, len(listing.Data))
+	for i, agent := range listing.Data {
 		ids[i] = agent.Id
 	}
 	findings := []update.Finding{doctorOK(strings.Join(ids, ", "))}

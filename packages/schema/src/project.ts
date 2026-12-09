@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "./machine.ts"
-import { NoSuchSession } from "./session.ts"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
+import { SessionNotFound } from "./session.ts"
 
 export const ProjectKind = Schema.Literals(["memory", "artifacts"])
 
@@ -31,8 +31,8 @@ export class ProjectCloneFailed extends Schema.TaggedError<ProjectCloneFailed>()
 
 export const CloneFailed = Schema.Union([
   ProjectCloneFailed,
-  NoSuchSession,
-  UnknownMachine,
+  SessionNotFound,
+  MachineNotFound,
   MachineUnavailable,
   MachineIncompatible,
 ])
@@ -63,8 +63,8 @@ export class ProjectArchiveRefused extends Schema.TaggedError<ProjectArchiveRefu
   { httpApiStatus: 409 },
 ) {}
 
-export class NoSuchProject extends Schema.TaggedError<NoSuchProject>()(
-  "NoSuchProject",
+export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
+  "ProjectNotFound",
   {
     project: Schema.String,
   },

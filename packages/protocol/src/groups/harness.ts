@@ -1,4 +1,4 @@
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   HarnessInfo,
   HarnessListingFailed,
@@ -13,34 +13,35 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidRequestError } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.harness").add(
   HttpApiEndpoint.get("harness.list", "/api/harness", {
-    success: Schema.Struct({ data: Schema.Array(HarnessInfo) }),
-    error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
+    success: Page("HarnessPage", HarnessInfo),
+    error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(
     described("List harnesses: whether each can start and the state of its model list", ["open", "remote"], {
       codemode: "default",
     }),
   ),
-  HttpApiEndpoint.get("harness.get", "/api/harness/:harnessID", {
-    params: Schema.Struct({ harnessID: Schema.String }),
-    success: Schema.Struct({ data: HarnessInfo }),
-    error: [Forbidden, HarnessNotFound, UnknownMachine, MachineUnavailable, MachineIncompatible],
+  HttpApiEndpoint.get("harness.get", "/api/harness/:harness", {
+    params: Schema.Struct({ harness: Schema.String }),
+    success: HarnessInfo,
+    error: [Forbidden, HarnessNotFound, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Get one harness", ["open", "remote"], { codemode: "default" })),
-  HttpApiEndpoint.get("harness.models", "/api/harness/:harnessID/model", {
-    params: Schema.Struct({ harnessID: Schema.String }),
+  HttpApiEndpoint.get("harness.models", "/api/harness/:harness/model", {
+    params: Schema.Struct({ harness: Schema.String }),
     query: Schema.Struct({
       provider: Schema.optional(Schema.String),
     }),
-    success: Schema.Struct({ data: Schema.Array(HarnessModel) }),
+    success: Page("HarnessModelPage", HarnessModel),
     error: [
       Forbidden,
       InvalidRequestError,
       HarnessNotFound,
       HarnessUnavailable,
       HarnessListingFailed,
-      UnknownMachine,
+      MachineNotFound,
       MachineUnavailable,
       MachineIncompatible,
     ],
@@ -53,7 +54,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
   ),
   HttpApiEndpoint.get("harness.setup", "/api/harness/setup", {
     query: Schema.Struct({ harness: Schema.optional(Schema.String) }),
-    success: Schema.Array(HarnessSetup),
+    success: Page("HarnessSetupPage", HarnessSetup),
     error: [Forbidden, HarnessUnavailable],
   })
     .middleware(UserMiddleware)

@@ -98,7 +98,7 @@ export const make = Effect.gen(function* () {
             orElse: () =>
               Effect.fail(
                 new NotReady({
-                  id,
+                  sessionId: id,
                   message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
                 }),
               ),
@@ -324,7 +324,7 @@ export const make = Effect.gen(function* () {
 
     yield* sessionStore.closeExecution(session.id, execution, "not_started", { failure: { message } })
 
-    if (notReady) return yield* new NotReady({ id: session.id, message })
+    if (notReady) return yield* new NotReady({ sessionId: session.id, message })
 
     return Pickup.NotStarted({ message })
   }, Effect.scoped)

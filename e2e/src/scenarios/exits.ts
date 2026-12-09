@@ -194,7 +194,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the exit seen", () => p.exited(sub) && p.notices(sub, "exited") === 1, 30_000)
         await nothingMoreComesWithin(2_000)
         expect(
-          p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "completed" && p.sent(sub) === 1,
+          p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "succeeded" && p.sent(sub) === 1,
           `executions ${p.executionEnds(sub)}, last ${JSON.stringify(p.lastEnd(sub))}, rows sent ${p.sent(sub)}`,
         )
       } finally {
@@ -239,7 +239,7 @@ const checks: ReadonlyArray<Check> = [
         const one = async (sub: string, what: string) => {
           await until(
             `${what}: one completed execution`,
-            () => p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "completed",
+            () => p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "succeeded",
             60_000,
           )
           await nothingMoreComesWithin(3_000)
@@ -476,7 +476,7 @@ const checks: ReadonlyArray<Check> = [
         await nothingMoreComesWithin(3_000)
         expect(p.executionEnds(sub) === 1, `${p.executionEnds(sub)} executions ended`)
         expect(p.model.asked("t1") === 1, `the task was asked ${p.model.asked("t1")} times`)
-        const told = p.lastEnd(sub)?.status === "completed" ? 0 : 1
+        const told = p.lastEnd(sub)?.status === "succeeded" ? 0 : 1
         expect(p.sent(sub) === told, `${p.sent(sub)} rows sent by the session, outcome ${p.lastEnd(sub)?.status}`)
 
         const input = row<{ n: number }>(

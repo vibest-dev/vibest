@@ -707,7 +707,7 @@ export const make = Effect.gen(function* () {
 
     executionWasAccepted: Effect.fn("SessionStore.executionWasAccepted")((id: string, execution: number) =>
       sql<{ ok: number }>`SELECT 1 AS ok FROM execution
-        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'completed')`.pipe(
+        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'succeeded')`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
@@ -789,7 +789,7 @@ export const make = Effect.gen(function* () {
 
             if (!closed) return false
 
-            if (status === "completed") yield* confirm(sql, bus, id, execution)
+            if (status === "succeeded") yield* confirm(sql, bus, id, execution)
 
             if (options.notice !== undefined && !(yield* isRoot(id)))
               yield* insertInboxRow(sql, publish, { sessionId: id, message: options.notice })
@@ -905,7 +905,7 @@ export const make = Effect.gen(function* () {
           }
 
           if (recorded.wrote)
-            yield* end.status === "completed" && !(yield* sessionLive.isPrompting(id))
+            yield* end.status === "succeeded" && !(yield* sessionLive.isPrompting(id))
               ? confirm(sql, bus, id, recorded.id)
               : confirmTask(sql, bus, id, recorded.id)
 
@@ -940,7 +940,7 @@ export const make = Effect.gen(function* () {
             const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, stamp))
             const wrote = yield* finishExecution(id, execution, end, stamp)
 
-            if (wrote && end.outcome === "completed") yield* confirm(sql, bus, id, execution)
+            if (wrote && end.outcome === "succeeded") yield* confirm(sql, bus, id, execution)
 
             if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice }, stamp)
           }),

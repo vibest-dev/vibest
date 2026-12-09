@@ -11,7 +11,7 @@ import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
 import { inertSecret, tempDirectory } from "@vibest/testkit/fakes"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -56,13 +56,13 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     awaitStartup: () => Effect.void,
     list: () => Effect.succeed([]),
     add: (server) => Effect.fail(new McpSchema.ConfigError({ message: `not implemented: ${server}` })),
-    remove: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: `not found: ${server}` })),
-    connect: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: `not found: ${server}` })),
-    disconnect: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: `not found: ${server}` })),
+    remove: (server) => Effect.fail(new McpSchema.McpServerNotFound({ server, message: `not found: ${server}` })),
+    connect: (server) => Effect.fail(new McpSchema.McpServerNotFound({ server, message: `not found: ${server}` })),
+    disconnect: (server) => Effect.fail(new McpSchema.McpServerNotFound({ server, message: `not found: ${server}` })),
     tools: () => Effect.succeed([]),
     search: () => Effect.succeed([]),
     describe: (server, tool) =>
-      Effect.fail(new McpSchema.ToolNotFoundError({ server, tool, message: `not found: ${server}.${tool}` })),
+      Effect.fail(new McpSchema.McpToolNotFound({ server, tool, message: `not found: ${server}.${tool}` })),
     call: ({ server, tool }) =>
       Effect.fail(new McpSchema.ToolCallError({ server, tool, message: `not implemented: ${server}.${tool}` })),
     events: () => Effect.succeed(options.eventTypes ?? []),
@@ -104,7 +104,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
         return {
-          id: `child-${ran.length}`,
+          sessionId: `child-${ran.length}`,
           harness: "claude",
           provider: undefined,
           model: undefined,
@@ -116,7 +116,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
       }),
     send: (id, message, _sender, request) =>
       options.failSend || options.missing?.includes(id)
-        ? Effect.fail(new NoSuchSession({ id, message: `missing session ${id}` }))
+        ? Effect.fail(new SessionNotFound({ sessionId: id, message: `missing session ${id}` }))
         : Effect.gen(function* () {
             const record: FakeSentMessage = { id, message, request }
             sent.push(record)
@@ -125,14 +125,14 @@ export const makeHarness = (options: HarnessOptions = {}) => {
 
             return true
           }),
-    admit: () => Effect.fail(new NoSuchSession({ id: "", message: "not implemented" })),
-    interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    archive: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    handoff: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    read: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
+    admit: () => Effect.fail(new SessionNotFound({ sessionId: "", message: "not implemented" })),
+    interrupt: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    archive: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    stop: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    handoff: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    get: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    read: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    seen: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     list: () => Effect.succeed([]),
     check: () => Effect.void,
     userPrompt: () => Effect.succeed(undefined),

@@ -82,20 +82,22 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
           return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.id]))
         }),
       )
-      .handle("automation.get", ({ params }) => automation.get(params.id))
+      .handle("automation.get", ({ params }) => automation.get(params.automationId))
       .handle("automation.pause", ({ params }) =>
-        creatorOnly("automation.pause", params.id).pipe(Effect.flatMap(automation.pause)),
+        creatorOnly("automation.pause", params.automationId).pipe(Effect.flatMap(automation.pause)),
       )
       .handle("automation.resume", ({ params }) =>
-        creatorOnly("automation.resume", params.id).pipe(Effect.flatMap(automation.resume)),
+        creatorOnly("automation.resume", params.automationId).pipe(Effect.flatMap(automation.resume)),
       )
       .handle("automation.update", ({ params, payload }) =>
-        creatorOnly("automation.update", params.id).pipe(Effect.flatMap((id) => automation.update(id, payload))),
+        creatorOnly("automation.update", params.automationId).pipe(
+          Effect.flatMap((id) => automation.update(id, payload)),
+        ),
       )
       .handle("automation.remove", ({ params }) =>
-        creatorOnly("automation.remove", params.id).pipe(Effect.flatMap(automation.remove)),
+        creatorOnly("automation.remove", params.automationId).pipe(Effect.flatMap(automation.remove)),
       )
       .handle("automation.tick", () => automation.tick)
-      .handle("automation.runNow", ({ params }) => automation.runNow(params.id))
+      .handle("automation.runNow", ({ params }) => automation.runNow(params.automationId))
   }),
 )

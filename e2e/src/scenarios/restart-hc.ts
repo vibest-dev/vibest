@@ -63,7 +63,7 @@ const checks: ReadonlyArray<Check> = [
 
           await reached(`the entry session's execution on the result of ${marker}`, `done-${marker}`)
 
-          return (JSON.parse(started) as { id: string }).id
+          return (JSON.parse(started) as { sessionId: string }).sessionId
         }
 
         await w.startEntry({
@@ -121,8 +121,8 @@ const checks: ReadonlyArray<Check> = [
         expect(restarted(sub), `the subagent ${sub} was not restarted: ${out}`)
 
         const statuses = async () =>
-          (await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })).data.filter(
-            (s) => s.id === before.id || s.id === sub,
+          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: repo })).data.filter(
+            (s) => s.sessionId === before.id || s.sessionId === sub,
           )
 
         await until(

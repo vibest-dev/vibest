@@ -15,7 +15,7 @@ test(
     const input = { ...(yield* runInput(yield* makeRepository)), env: { A: "1" }, request: "req-1" }
     const first = yield* sessions.run(input)
     const retried = yield* sessions.run(input)
-    assert.strictEqual(retried.id, first.id)
+    assert.strictEqual(retried.sessionId, first.sessionId)
   }),
   { hooked: ["pi"] },
 )

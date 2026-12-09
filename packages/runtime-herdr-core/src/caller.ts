@@ -1,6 +1,8 @@
+import { HC_CALLER_ENV as CALLER_ENV } from "@vibest/schema/caller-env"
+
 import { hcTerminal, type HcTerminal } from "./terminal-runtime.ts"
 
-export const CALLER_ENV = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"] as const
+export { CALLER_ENV }
 
 export const terminalFrom = (
   env: Readonly<Record<string, string | undefined>>,

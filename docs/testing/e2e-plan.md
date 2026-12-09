@@ -67,7 +67,7 @@ run (tools/verify/README.md).
 | #   | Scenario                                                                                       | Pass when                                                                                             |
 | --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `completed`                                            |
+| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `succeeded`                                            |
 | 3   | `report` from the worker                                                                       | the entry session inbox gets it; same-sender messages merge                                           |
 | 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
 | 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |

@@ -291,7 +291,7 @@ func queued(path string, value any) (any, error) {
 	if err := json.Unmarshal([]byte(sock.JSON(value)), &sent); err != nil {
 		return nil, errors.New("failed to decode JSON response for " + path + ": " + err.Error())
 	}
-	out := sock.NewObject().Set("id", sent.Id)
+	out := sock.NewObject().Set("sessionId", sent.SessionId)
 	if sent.Machine != nil {
 		out.Set("machine", *sent.Machine)
 	}
@@ -339,10 +339,8 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		_, ok = value.(*sock.Object)
 	case OutputPage:
 		value, ok = expectPage(value)
-	case OutputTitled:
-		value, ok = titled(value)
 	case OutputSessions:
-		value, ok = titleSessions(value)
+		value, ok = withStates(value)
 	case OutputQueued:
 		shaped, err := queued(request.path, value)
 		if err != nil {
@@ -361,47 +359,56 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 	return 0
 }
 
-func titled(value any) (any, bool) {
-	fields, ok := value.(*sock.Object)
-	if !ok {
-		return nil, false
-	}
-	name, ok := fields.Get("name")
-	if !ok {
-		return nil, false
-	}
-	out := sock.NewObject().Set("title", name)
-	for _, key := range fields.Keys() {
-		if key != "name" {
-			field, _ := fields.Get(key)
-			out.Set(key, field)
-		}
-	}
-	return out, true
-}
-
-func titleSessions(value any) (any, bool) {
+func withStates(value any) (any, bool) {
 	object, ok := value.(*sock.Object)
 	if !ok {
 		return nil, false
 	}
-	key := "sessions"
-	if _, paged := object.Get("data"); paged {
-		key = "data"
-	}
-	raw, _ := object.Get(key)
-	sessions, ok := raw.([]any)
-	if !ok {
-		return nil, false
-	}
-	renamed := make([]any, len(sessions))
-	for i, session := range sessions {
-		if renamed[i], ok = titled(session); !ok {
-			return nil, false
+	for _, key := range []string{"data", "sessions"} {
+		if raw, found := object.Get(key); found {
+			sessions, ok := raw.([]any)
+			if !ok {
+				return nil, false
+			}
+			for _, session := range sessions {
+				if !withState(session) {
+					return nil, false
+				}
+			}
+			return object, true
 		}
 	}
-	object.Set(key, renamed)
-	return object, true
+	return object, withState(object)
+}
+
+func withState(value any) bool {
+	session, ok := value.(*sock.Object)
+	if !ok {
+		return false
+	}
+	session.Set("state", sessionState(session))
+	return true
+}
+
+func sessionState(session *sock.Object) string {
+	if archivedAt, _ := session.Get("archivedAt"); archivedAt != nil {
+		return "archived"
+	}
+	if waiting, _ := session.Get("waiting"); waiting == true {
+		return "waiting for a slot"
+	}
+	startedAt, _ := session.Get("startedAt")
+	if exitedAt, _ := session.Get("exitedAt"); startedAt != nil && exitedAt == nil {
+		if execution, ok := member(session, "execution").(*sock.Object); ok {
+			if outcome, _ := execution.Get("outcome"); outcome == nil {
+				return "running"
+			}
+		}
+	}
+	if reason, _ := session.Get("exitReason"); reason == "stopped" {
+		return "stopped"
+	}
+	return "idle"
 }
 
 func terminalTarget(target *sock.Object) string {

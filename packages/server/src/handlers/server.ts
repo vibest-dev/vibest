@@ -9,6 +9,7 @@ import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { CAPABILITIES, GENERATION } from "@vibest/protocol/protocol"
 import type { ServerIdentity } from "@vibest/protocol/schemas"
+import { pageReply } from "@vibest/schema/page"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Predicate } from "effect"
@@ -71,7 +72,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
       .handle("server.concurrency", () =>
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
-      .handle("server.requests", () => Requests.list)
+      .handle("server.requests", () => Requests.list.pipe(Effect.map((data) => pageReply({ data }))))
       .handle("server.stop", ({ payload: { instance } }) =>
         Effect.gen(function* () {
           const c = yield* Caller

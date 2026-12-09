@@ -240,7 +240,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
 
       await wait("the first execution", 1, 180_000)
       expect(
-        o.executions(id)[0]!.outcome === "completed" && o.executions(id)[0]!.reply === "OC-FIRST-DONE",
+        o.executions(id)[0]!.outcome === "succeeded" && o.executions(id)[0]!.reply === "OC-FIRST-DONE",
         `first: ${shown(o, id)}`,
       )
       expect(
@@ -258,7 +258,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
         .flat()
         .find((m) => m.role === "tool")
 
-      expect(guarded.outcome === "completed" && guarded.reply === "OC-GUARD-DONE", `guard: ${shown(o, id)}`)
+      expect(guarded.outcome === "succeeded" && guarded.reply === "OC-GUARD-DONE", `guard: ${shown(o, id)}`)
       expect(
         !(await fs.exists(o.ran)) && /vibestd|vibest\.sock|refus/i.test(text(toolResult)),
         `the refused command ran or the refusal was not the tool's result: ${text(toolResult)}`,
@@ -274,7 +274,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
       await o.send(id, "oc-resume")
       await wait("the resumed execution", 3, 180_000)
       const resumed = o.executions(id)[2]!
-      expect(resumed.outcome === "completed" && resumed.reply === "OC-REMEMBERS", `resume: ${shown(o, id)}`)
+      expect(resumed.outcome === "succeeded" && resumed.reply === "OC-REMEMBERS", `resume: ${shown(o, id)}`)
       expect(
         row<{ c: string | null }>(w, `SELECT s.harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, id)?.c ===
           conversation,
@@ -301,7 +301,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
 
       await o.send(id, "oc-after")
       await wait("the execution after the failure", 6)
-      expect(o.executions(id)[5]!.outcome === "completed", `after the failure: ${shown(o, id)}`)
+      expect(o.executions(id)[5]!.outcome === "succeeded", `after the failure: ${shown(o, id)}`)
     } finally {
       await o.close(ids)
     }
@@ -355,7 +355,7 @@ const draftAndChild: Check = {
       await until("the child session to finish", () => o.model.childDone(), 60_000)
       await Bun.sleep(5_000)
       expect(
-        o.executions(id).every((e) => e.reply !== "CHILD-DONE") && o.executions(id)[1]!.outcome === "completed",
+        o.executions(id).every((e) => e.reply !== "CHILD-DONE") && o.executions(id)[1]!.outcome === "succeeded",
         `a child's end reached the parent: ${shown(o, id)}`,
       )
 
@@ -396,12 +396,12 @@ const realModel: Check = {
       ids.push(id)
       await until("the first execution", () => o.ended(id, 1), 300_000)
       const first = o.executions(id)[0]!
-      expect(first.outcome === "completed" && (first.reply ?? "").includes("GLM-FIRST"), `first: ${shown(o, id)}`)
+      expect(first.outcome === "succeeded" && (first.reply ?? "").includes("GLM-FIRST"), `first: ${shown(o, id)}`)
 
       await o.send(id, "Reply with exactly the word GLM-SECOND and nothing else. Do not use any tools.")
       await until("the delivered execution", () => o.ended(id, 2), 300_000)
       const second = o.executions(id)[1]!
-      expect(second.outcome === "completed" && (second.reply ?? "").includes("GLM-SECOND"), `second: ${shown(o, id)}`)
+      expect(second.outcome === "succeeded" && (second.reply ?? "").includes("GLM-SECOND"), `second: ${shown(o, id)}`)
     } finally {
       await o.close(ids)
     }
