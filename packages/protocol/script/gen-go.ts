@@ -1,6 +1,7 @@
 import path from "node:path"
 
 import { CALLER_ENV_KEYS } from "@vibest/schema/caller-env"
+import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
@@ -738,12 +739,227 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
   return `\t{${parts.join(", ")}},`
 }
 
+const CLI_CALLERS: ReadonlyArray<string> = ["open", "session", "agent", "owner", "user", "cli", "self"]
+
+const RESERVED_FLAGS: ReadonlyArray<string> = ["data", "help"]
+
+const NON_FINITE: ReadonlyArray<string> = ["Infinity", "-Infinity", "NaN"]
+
+const callableFromCli = (access: Json | undefined): boolean =>
+  [access].flat().some((kind) => Predicate.isString(kind) && CLI_CALLERS.includes(kind))
+
+const forwardable = (access: Json | undefined): boolean => [access].flat().includes("remote")
+
+const localPath = (root: Json, schema: Json | undefined): boolean => {
+  const resolved = nonNull(root, schema)
+  const leaf = member(resolved, "type") === "array" ? nonNull(root, member(resolved, "items")) : resolved
+
+  return member(leaf, "format") === LOCAL_PATH_FORMAT
+}
+
+const nonNull = (root: Json, schema: Json | undefined): Json | undefined => {
+  const reference = text(member(schema, "$ref"))
+
+  const target =
+    reference === undefined
+      ? schema
+      : member(member(member(member(root, "openapi"), "components"), "schemas"), reference.split("/").at(-1)!)
+
+  const options = items(member(target, "anyOf")).filter(
+    (option) =>
+      member(option, "type") !== "null" && !NON_FINITE.every((value) => texts(member(option, "enum")).includes(value)),
+  )
+
+  return options.length === 1 ? nonNull(root, options[0]) : target
+}
+
+interface OperationField {
+  readonly kind: string
+  readonly list: boolean
+  readonly type: string
+  readonly choices: ReadonlyArray<string>
+}
+
+const scalarField = (root: Json, schema: Json | undefined): OperationField => {
+  const resolved = nonNull(root, schema)
+  const values = member(resolved, "enum")
+  const type = text(member(resolved, "type"))
+
+  if (Array.isArray(values) && values.every(Predicate.isString)) {
+    if (values.length === 2 && values.includes("true") && values.includes("false"))
+      return { kind: "Bool", list: false, type: "boolean", choices: [] }
+
+    return { kind: "Text", list: false, type: "string", choices: values }
+  }
+
+  if (type === "string") return { kind: "Text", list: false, type: "string", choices: [] }
+
+  if (type === "integer") return { kind: "Int", list: false, type: "integer", choices: [] }
+
+  if (type === "number") return { kind: "Number", list: false, type: "number", choices: [] }
+
+  if (type === "boolean") return { kind: "Bool", list: false, type: "boolean", choices: [] }
+
+  if (type === "array") {
+    const item = scalarField(root, member(resolved, "items"))
+
+    return item.kind === "JSON" || item.list
+      ? { kind: "JSON", list: false, type: `${item.type}[]`, choices: [] }
+      : { ...item, list: true, type: `${item.type}[]` }
+  }
+
+  return { kind: "JSON", list: false, type: type === "object" ? "object" : "json", choices: [] }
+}
+
+const renderOperationField = (
+  root: Json,
+  name: string,
+  place: "Path" | "Query" | "Body",
+  required: boolean,
+  schema: Json | undefined,
+  about: string | undefined,
+): string => {
+  if (RESERVED_FLAGS.includes(kebab(name)))
+    throw new Error(`a field named ${name} collides with vibest api's own --${kebab(name)}`)
+
+  const field = scalarField(root, schema)
+
+  const parts = [
+    `Name: ${JSON.stringify(name)}`,
+    `Place: Place${place}`,
+    `Type: ${JSON.stringify(field.type)}`,
+    `Kind: Kind${field.kind}`,
+    ...(field.list ? ["List: true"] : []),
+    ...(required ? ["Required: true"] : []),
+    ...(localPath(root, schema) ? ["LocalPath: true"] : []),
+    ...(about === undefined ? [] : [`About: ${JSON.stringify(about)}`]),
+    ...(field.choices.length > 0 ? [`Choices: ${goStrings(field.choices)}`] : []),
+  ]
+
+  return `{${parts.join(", ")}}`
+}
+
+const described = (root: Json, schema: Json | undefined): string | undefined =>
+  text(member(schema, "description")) ??
+  items(member(schema, "allOf"))
+    .map((part) => text(member(part, "description")))
+    .find(Predicate.isString) ??
+  text(member(nonNull(root, schema), "description"))
+
+const cliHelp = (operation: Json, name: string): string | undefined => {
+  const entry = member(member(member(operation, "x-cli"), "fields"), name)
+
+  return text(entry) ?? text(member(entry, "help"))
+}
+
+const renderOperation = (
+  root: Json,
+  routePath: string,
+  method: string,
+  operation: Json,
+  access: Json | undefined,
+): string => {
+  const id = text(member(operation, "operationId"))!
+  const parameters = items(member(operation, "parameters"))
+  const fields: Array<string> = []
+  const names = new Set<string>()
+
+  const add = (
+    name: string,
+    place: "Path" | "Query" | "Body",
+    required: boolean,
+    schema: Json | undefined,
+    about: string | undefined,
+  ) => {
+    if (names.has(name)) throw new Error(`${id} has two fields named ${name}`)
+    names.add(name)
+    fields.push(renderOperationField(root, name, place, required, schema, about))
+  }
+
+  for (const parameter of parameters) {
+    const place = member(parameter, "in")
+
+    if (place !== "path" && place !== "query") continue
+    add(
+      text(member(parameter, "name"))!,
+      place === "path" ? "Path" : "Query",
+      member(parameter, "required") === true,
+      member(parameter, "schema"),
+      text(member(parameter, "description")) ??
+        described(root, member(parameter, "schema")) ??
+        cliHelp(operation, text(member(parameter, "name"))!),
+    )
+  }
+
+  const content = member(member(operation, "requestBody"), "content")
+  const body = nonNull(root, member(member(content, "application/json"), "schema"))
+  const required = texts(member(body, "required"))
+
+  for (const [name, schema] of entries(member(body, "properties"))) {
+    add(name, "Body", required.includes(name), schema, described(root, schema) ?? cliHelp(operation, name))
+  }
+
+  const summary = text(member(operation, "summary")) ?? id
+  const success = member(member(member(operation, "responses"), "200"), "content")
+
+  const parts = [
+    `ID: ${JSON.stringify(id)}`,
+    `Group: ${JSON.stringify(texts(member(operation, "tags"))[0] ?? id.split(".")[0])}`,
+    `Method: ${JSON.stringify(method.toUpperCase())}`,
+    `Path: ${JSON.stringify(routePath)}`,
+    `Summary: ${JSON.stringify(summary)}`,
+    ...(text(member(operation, "description")) === undefined
+      ? []
+      : [`About: ${JSON.stringify(text(member(operation, "description")))}`]),
+    ...(member(success, "text/event-stream") === undefined ? [] : ["Stream: true"]),
+    ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
+    ...(parameters.some(
+      (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
+    )
+      ? ["Project: true"]
+      : []),
+    ...(forwardable(access) && !names.has("machine") ? ["Machine: true"] : []),
+    ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
+  ]
+
+  return `\t{${parts.join(", ")}},`
+}
+
+const operationIds = (root: Json, tag: string): ReadonlyArray<string> =>
+  entries(member(member(root, "openapi"), "paths")).flatMap(([, methods]) =>
+    entries(methods)
+      .filter(([, operation]) => texts(member(operation, "tags"))[0] === tag)
+      .map(([, operation]) => text(member(operation, "operationId"))!),
+  )
+
 export const renderGoEndpoints = (root: Json): string => {
   const lines = ["package cli", "", "var Endpoints = []Endpoint{"]
 
   for (const [routePath, methods] of entries(member(member(root, "openapi"), "paths"))) {
     for (const [method, operation] of entries(methods)) {
       if (!isNull(member(operation, "x-cli"))) lines.push(renderEndpoint(root, routePath, method, operation))
+    }
+  }
+
+  lines.push("}", "", "var Groups = []Group{")
+
+  for (const tag of items(member(member(root, "openapi"), "tags"))) {
+    const name = text(member(tag, "name"))!
+    const about = text(member(tag, "description"))
+
+    if (about === undefined) throw new Error(`the ${name} group has no description`)
+
+    if (operationIds(root, name).some((id) => callableFromCli(member(member(root, "access"), id))))
+      lines.push(`\t{Name: ${JSON.stringify(name)}, About: ${JSON.stringify(about)}},`)
+  }
+
+  lines.push("}", "", "var Operations = []Operation{")
+
+  for (const [routePath, methods] of entries(member(member(root, "openapi"), "paths"))) {
+    for (const [method, operation] of entries(methods)) {
+      const access = member(member(root, "access"), text(member(operation, "operationId"))!)
+
+      if (callableFromCli(access)) lines.push(renderOperation(root, routePath, method, operation, access))
     }
   }
 

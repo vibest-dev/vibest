@@ -51,4 +51,9 @@ const endpoints = HttpApiGroup.make("server.hook").add(
 
 export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const HookGroup = endpoints.annotateMerge(OpenApi.annotations({ title: "hook" }))
+export const HookGroup = endpoints.annotateMerge(
+  OpenApi.annotations({
+    title: "hook",
+    description: "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard",
+  }),
+)

@@ -15,4 +15,4 @@ export type PluginEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const PluginGroup = endpoints
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "plugin" }))
+  .annotateMerge(OpenApi.annotations({ title: "plugin", description: "Loaded vibest plugins" }))

@@ -49,6 +49,9 @@ const endpoints = HttpApiGroup.make("server.agent").add(
 
 export type AgentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const AgentGroup = endpoints
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "agent" }))
+export const AgentGroup = endpoints.middleware(ProtocolMiddleware).annotateMerge(
+  OpenApi.annotations({
+    title: "agent",
+    description: "Agent definitions, and agents whose definition changed since they started",
+  }),
+)
