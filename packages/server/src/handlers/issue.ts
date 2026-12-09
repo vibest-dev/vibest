@@ -6,6 +6,7 @@ import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
+import { userSender } from "../gates.ts"
 import * as Listing from "../listing.ts"
 import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
@@ -16,7 +17,7 @@ export const actorOf = Effect.map(Caller, (caller): Sender =>
     ? { type: "agent", session: caller.sessionId }
     : Predicate.isTagged(caller, "Remote") && caller.session !== undefined
       ? { type: "agent", session: caller.session }
-      : { type: "user" },
+      : userSender(caller),
 )
 
 export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>

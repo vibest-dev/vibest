@@ -217,11 +217,23 @@ export type AgentSender = typeof AgentSender.Type
 
 export const PluginSender = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
 
+export const UserSender = Schema.Struct({
+  type: Schema.Literal("user"),
+  harness: optional(Text),
+  harnessSessionId: optional(Text),
+  app: optional(Text),
+  appSessionId: optional(Text),
+})
+
+export type UserSender = typeof UserSender.Type
+
+export type Declared = Omit<UserSender, "type">
+
 export const Sender = Schema.Union([
   AgentSender,
   PluginSender,
   Schema.Struct({ type: Schema.Literal("vibest") }),
-  Schema.Struct({ type: Schema.Literal("user") }),
+  UserSender,
 ])
 
 export type Sender = typeof Sender.Type

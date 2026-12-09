@@ -1,8 +1,9 @@
 import type { Check } from "../check.ts"
 import { expect, row, until, type World } from "../world.ts"
 import { piProject } from "./exits.ts"
+import { project as newRepository } from "./inbox.ts"
 
-type Actor = { type?: string; session?: string }
+type Actor = { type?: string; session?: string; harness?: string; harnessSessionId?: string }
 
 const actorOf = (w: World, sessionId: string, type: string) => {
   const found = row<{ data: string }>(
@@ -47,4 +48,27 @@ const S83: Check = {
   },
 }
 
-export default [S83]
+const S83Cli: Check = {
+  id: "S83-cli",
+  title:
+    "vibest issue create by a Claude Code that is no vibest session (CLAUDECODE=1 and CLAUDE_CODE_SESSION_ID in its environment) is recorded as the user actor with that harness and harness session",
+  run: async (w) => {
+    const repo = await newRepository(w, "s83-cli")
+    await w.freshServer()
+    await w.ok(["project", "add"], { cwd: repo })
+    await w.ok(["issue", "create", "declared by claude"], {
+      cwd: repo,
+      env: { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s83-claude-session" },
+    })
+
+    const found = row<{ data: string }>(w, "SELECT data FROM event WHERE type = 'project.issue.created.1'")
+    const actor = found === undefined ? undefined : (JSON.parse(found.data) as { actor?: Actor }).actor
+
+    expect(
+      actor?.type === "user" && actor.harness === "claude" && actor.harnessSessionId === "s83-claude-session",
+      `project.issue.created records actor ${JSON.stringify(actor)}`,
+    )
+  },
+}
+
+export default [S83, S83Cli]
