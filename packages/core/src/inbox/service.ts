@@ -98,7 +98,7 @@ export const layer = Layer.effect(
     const tell = (subscriber: Subscriber, entry: Interrupting) => {
       if (entry.told.has(subscriber.process)) return
       entry.told.add(subscriber.process)
-      Queue.offerUnsafe(subscriber.interrupts, { type: "interrupt", execution: entry.execution })
+      Queue.offerUnsafe(subscriber.interrupts, { type: "interrupt", executionId: entry.execution })
     }
 
     const interrupt = (sessionId: string, execution: number) =>
@@ -206,7 +206,7 @@ export const layer = Layer.effect(
       stream(sessionId, process).pipe(
         Stream.mapEffect((signal) =>
           signal.type === "interrupt"
-            ? Effect.succeed<Waited>({ interrupt: signal.execution })
+            ? Effect.succeed<Waited>({ interrupt: signal.executionId })
             : Effect.map(ready(sessionId, process), (isReady): Waited => (isReady ? "ready" : undefined)),
         ),
         Stream.filter(Predicate.isNotUndefined),

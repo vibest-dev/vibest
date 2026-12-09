@@ -50,8 +50,8 @@ export const toInfo = (
   waiting: boolean,
   issues: ReadonlyArray<string>,
 ): SessionInfo => ({
-  id: session.id,
-  name: session.name,
+  sessionId: session.id,
+  title: session.name,
   agent: session.agent,
   issues,
   state: stateOf(session, waiting),
@@ -75,9 +75,10 @@ export const toInfo = (
   latest: brief?.latest ?? null,
 })
 
-type Created = { readonly createdAt: number; readonly id: string }
+type Created = { readonly createdAt: number; readonly sessionId: string }
 
-const byCreation = (a: Created, b: Created) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const byCreation = (a: Created, b: Created) =>
+  a.createdAt - b.createdAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0)
 
 export const mergedPage = <A extends Created>(
   rows: ReadonlyArray<A>,
@@ -87,12 +88,12 @@ export const mergedPage = <A extends Created>(
   const sorted = [...rows].sort(byCreation)
   const bound = [...ends].sort(byCreation)[0]
   const kept = bound === undefined ? sorted : sorted.filter((row) => byCreation(row, bound) <= 0)
-  const page = pageOf(kept, limit, (row) => [row.createdAt, row.id])
+  const page = pageOf(kept, limit, (row) => [row.createdAt, row.sessionId])
   const last = page.data.at(-1)
 
   return page.next !== undefined || bound === undefined || last === undefined
     ? page
-    : { data: page.data, next: [last.createdAt, last.id] }
+    : { data: page.data, next: [last.createdAt, last.sessionId] }
 }
 
 interface CachedRepositories {
@@ -180,7 +181,7 @@ export const sessionListing = (deps: {
 
   const watched = (infos: ReadonlyArray<SessionInfo>) =>
     Effect.gen(function* () {
-      const ids = infos.map((info) => info.id)
+      const ids = infos.map((info) => info.sessionId)
       const parents = yield* sessionStore.sessionParents(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
       const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.remoteId, row.name]))
@@ -191,9 +192,9 @@ export const sessionListing = (deps: {
           Effect.map(seenAt(info.terminal), (seen): WatchSession => ({
             ...info,
             status: unseenDone(info.status, seen),
-            parentId: parents.get(info.id) ?? null,
+            parentId: parents.get(info.sessionId) ?? null,
             finished: seen?.finished ?? null,
-            to: resolveEdgeRefs(edges.get(info.id) ?? [], machineByRemote),
+            to: resolveEdgeRefs(edges.get(info.sessionId) ?? [], machineByRemote),
           })),
         { concurrency: "unbounded" },
       )
@@ -229,7 +230,7 @@ export const sessionListing = (deps: {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const ended = WatchEvents.SessionEnded({ id, projectId: identity.projectId })
+      const ended = WatchEvents.SessionEnded({ sessionId: id, projectId: identity.projectId })
       const row = yield* sessionStore.getSession(id)
 
       if (row === undefined || archived(row)) return [ended]
@@ -303,7 +304,7 @@ export const sessionListing = (deps: {
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "runtime.reset")
           for (const info of yield* listed(ListScope.All(), false))
-            if (info.runtime === event.data.runtime) sessionIds.add(info.id)
+            if (info.runtime === event.data.runtime) sessionIds.add(info.sessionId)
       }
 
       for (const id of sessionIds) {

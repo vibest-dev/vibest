@@ -88,7 +88,7 @@ export const runWorking = (repo: string, harness: HarnessId = "pi") =>
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
     yield* (yield* FakeRuntime).seedAgent("test/coord")
-    const { id } = yield* sessions.run(yield* runInput(repo, harness))
+    const { sessionId: id } = yield* sessions.run(yield* runInput(repo, harness))
 
     yield* until(
       sessionStore.getSession(id),

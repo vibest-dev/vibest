@@ -257,9 +257,9 @@ describe("vibestd /api/automation endpoints", () => {
                   tools.vibest.session_list({ stopped: true }),
                   tools.vibest.automation_list({}),
                 ]);
-                const detail = await tools.vibest.session_get({ id: listed.data[0].id });
-                console.log(JSON.stringify({ id: detail.id, autos: autos.data.length }));
-                return { state: { id: detail.id, autos: autos.data.length } };
+                const detail = await tools.vibest.session_get({ id: listed.data[0].sessionId });
+                console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
+                return { state: { id: detail.sessionId, autos: autos.data.length } };
               `,
             },
           },
@@ -306,7 +306,7 @@ describe("vibestd /api/automation endpoints", () => {
         })
 
         const params = { params: { id: created.id } }
-        const automation = as(other.id)["server.automation"]
+        const automation = as(other.sessionId)["server.automation"]
 
         for (const call of [
           automation["automation.pause"](params),

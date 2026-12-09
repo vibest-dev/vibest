@@ -135,7 +135,7 @@ export interface Interface {
     request?: string,
     steer?: boolean,
   ) => Effect.Effect<
-    { readonly id: string; readonly queued?: boolean },
+    { readonly sessionId: string; readonly queued?: boolean },
     SessionNotFound | AmbiguousSession | SendRefused
   >
   readonly interrupt: (
@@ -196,7 +196,7 @@ export const make = Effect.gen(function* () {
   const seen = Effect.fn("Session.seen")(function* (id: string, finished: number) {
     const identity = yield* sessionStore.sessionIdentity(id)
 
-    if (identity === undefined) return yield* new SessionNotFound({ id, message: `no session ${id}` })
+    if (identity === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
     const at = yield* sessionStore.getSession(id)
     const terminal = at === undefined ? null : terminalOf(at)
 
@@ -208,7 +208,7 @@ export const make = Effect.gen(function* () {
     const readSeen = rt.seen
 
     const unreachableSeen = (e: { readonly message: string }) =>
-      new RuntimeUnreachable({ session: id, message: e.message })
+      new RuntimeUnreachable({ sessionId: id, message: e.message })
 
     yield* Effect.gen(function* () {
       const now = yield* readSeen(terminal.target).pipe(Effect.mapError(unreachableSeen))
@@ -223,7 +223,7 @@ export const make = Effect.gen(function* () {
 
     if (exitedAt(session) !== null || terminal === null)
       return yield* new SessionNotFound({
-        id,
+        sessionId: id,
         message: `${id} has no terminal to read (it exited or never started)`,
       })
     const h = yield* runtimes.route(terminal.runtime)

@@ -33,7 +33,7 @@ describe("edge expansion", () => {
 
   it.effect("Mutual links every distinct pair both ways and needs two distinct sessions", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* pairs(Spec.Mutual({ ids: ["a", "b", "c", "B"] })), [
+      assert.deepStrictEqual(yield* pairs(Spec.Mutual({ sessions: ["a", "b", "c", "B"] })), [
         ["a", "b"],
         ["a", "c"],
         ["b", "a"],
@@ -42,7 +42,7 @@ describe("edge expansion", () => {
         ["c", "b"],
       ])
       assert.strictEqual(
-        yield* Effect.flip(pairs(Spec.Mutual({ ids: ["a", "A"] }))),
+        yield* Effect.flip(pairs(Spec.Mutual({ sessions: ["a", "A"] }))),
         "give at least two distinct sessions",
       )
     }),
@@ -72,17 +72,17 @@ describe("edge expansion", () => {
 
   it.effect("Chain links neighbours in order and refuses a session next to itself", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* pairs(Spec.Chain({ ids: ["a", "b", "c", "a", "b"] })), [
+      assert.deepStrictEqual(yield* pairs(Spec.Chain({ sessions: ["a", "b", "c", "a", "b"] })), [
         ["a", "b"],
         ["b", "c"],
         ["c", "a"],
       ])
       assert.strictEqual(
-        yield* Effect.flip(pairs(Spec.Chain({ ids: ["a", "b", "B"] }))),
+        yield* Effect.flip(pairs(Spec.Chain({ sessions: ["a", "b", "B"] }))),
         "a session cannot target itself",
       )
       assert.strictEqual(
-        yield* Effect.flip(pairs(Spec.Chain({ ids: ["a"] }))),
+        yield* Effect.flip(pairs(Spec.Chain({ sessions: ["a"] }))),
         "give at least two sessions for --chain",
       )
     }),

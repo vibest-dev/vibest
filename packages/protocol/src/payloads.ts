@@ -11,7 +11,7 @@ export const Attachments = Schema.optional(
 )
 
 export const RunPayload = Schema.Struct({
-  name: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
   prompt: Schema.String,
   harness: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
@@ -36,7 +36,7 @@ export const RunPayload = Schema.Struct({
 export type RunPayload = typeof RunPayload.Type
 
 export const RunSuccess = Schema.Struct({
-  id: SessionId,
+  sessionId: SessionId,
   machine: Schema.optional(MachineName),
   harness: Schema.String,
   provider: Schema.optional(Schema.String),
@@ -53,7 +53,7 @@ export const HandoffPayload = Schema.Struct({
 })
 
 export const HandoffSuccess = Schema.Struct({
-  id: SessionId,
+  sessionId: SessionId,
   harness: Schema.String,
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
@@ -91,7 +91,7 @@ export const LaunchSuccess = Schema.Struct({
 export const SendBody = Schema.Struct({
   message: Schema.String,
   request: Schema.optional(RequestId),
-  from: Schema.optional(AgentFrom),
+  by: Schema.optional(AgentFrom),
   steer: Schema.optional(Schema.Boolean),
 })
 
@@ -184,7 +184,7 @@ export const RemoteHelloSuccess = Schema.Struct({
 
 export const RemoteRun = Schema.Struct({
   agent: Schema.optional(Schema.String),
-  name: Schema.String,
+  title: Schema.String,
   harness: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),

@@ -105,7 +105,7 @@ const project = Effect.gen(function* () {
   yield* herdr.seedAgent("test/coord")
   const sessions = yield* Session.Service
 
-  const { id: worker } = yield* sessions.run({
+  const { sessionId: worker } = yield* sessions.run({
     agent: "general",
     machine: { id: "local" },
     root: repo,
@@ -203,7 +203,7 @@ describe("vibestd's unified HTTP API", () => {
     Effect.gen(function* () {
       const { call, key, repo, sessions, worker } = yield* project
 
-      const { id: agyId } = yield* sessions.run({
+      const { sessionId: agyId } = yield* sessions.run({
         agent: "general",
         machine: { id: "local" },
         root: repo,

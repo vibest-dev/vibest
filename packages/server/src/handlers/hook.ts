@@ -56,7 +56,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       })
 
     return handlers
-      .handle("hook.ready", ({ payload: { pid, conversation } }) =>
+      .handle("hook.ready", ({ payload: { pid, harness, harnessSessionId } }) =>
         Effect.gen(function* () {
           const caller = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
@@ -64,11 +64,14 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           const row = yield* sessionStore.sessionIdentity(caller.sessionId)
 
           if (!row)
-            return yield* new SessionNotFound({ id: caller.sessionId, message: `no session ${caller.sessionId}` })
+            return yield* new SessionNotFound({
+              sessionId: caller.sessionId,
+              message: `no session ${caller.sessionId}`,
+            })
 
-          if (conversation !== undefined) {
-            if (row.parentId === null && conversation.harness === row.harness)
-              yield* integration.conversation(caller.sessionId, conversation.id, processOf(read))
+          if (harnessSessionId !== undefined) {
+            if (row.parentId === null && harness === row.harness)
+              yield* integration.conversation(caller.sessionId, harnessSessionId, processOf(read))
 
             return {}
           }

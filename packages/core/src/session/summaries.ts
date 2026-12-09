@@ -23,14 +23,14 @@ export const make = Effect.gen(function* () {
         last === null || last.endedAt === null
           ? null
           : {
-              execution: last.id,
+              executionId: last.id,
               outcome: last.outcome,
               sent: yield* inboxStore.sentIn(row.id, last.id),
               endedAt: last.endedAt,
             }
 
       return {
-        id: row.id,
+        sessionId: row.id,
         projectId: row.projectId,
         agent: row.agent,
         title: row.name,

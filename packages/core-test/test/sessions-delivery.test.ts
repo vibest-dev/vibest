@@ -198,7 +198,7 @@ describe.concurrent("Session", () => {
         },
         { agent: "coordinator" },
       )
-      const { id } = yield* sessions.run(yield* runInput(repo))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
       yield* untilVirtual(
         sessionStore.getSession(id),
         (w) => (w ? executionStateOf(w) : undefined) === "not_started",
@@ -250,7 +250,7 @@ describe.concurrent("Session", () => {
         },
         { agent: "coordinator" },
       )
-      const { id } = yield* sessions.run(yield* runInput(repo))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
       yield* untilVirtual(
         sessionStore.getSession(id),
         (w) => (w ? executionStateOf(w) : undefined) === "not_started",
@@ -272,7 +272,7 @@ describe.concurrent("Session", () => {
       const runtime = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const sessions = yield* Session.Service
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       const terminal = terminalOf((yield* sessionStore.getSession(id))!)!.target["id"]!
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: false }))
@@ -297,7 +297,7 @@ describe.concurrent("Session", () => {
       yield* Ref.set(runtime.onStarted, (session) =>
         runtime.updateAgent(session, (agent) => ({ ...agent, alive: false })),
       )
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       yield* yieldToIo
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: true, status: "working" }))
@@ -617,7 +617,7 @@ describe.concurrent("Session", () => {
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
       )
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
       yield* settled
       const sql = yield* SqlClient.SqlClient
@@ -654,7 +654,7 @@ describe.concurrent("Session", () => {
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
       )
-      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
       yield* sessionStore.noteConversation(id, "conversation-1")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
@@ -683,7 +683,7 @@ describe.concurrent("Session", () => {
       yield* Ref.set(herdr.onStarted, (session) =>
         herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false })),
       )
-      const { id } = yield* sessions.run(yield* runInput(repo, "agy"))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo, "agy"))
       yield* until(sessionStore.getSession(id), (w) => !!w && (w.process?.placedAt ?? null) !== null)
 
       for (let i = 0; i < 20; i++) yield* untilVirtual(Effect.succeed(0), () => true)

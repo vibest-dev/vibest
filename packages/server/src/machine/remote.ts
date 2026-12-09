@@ -86,9 +86,9 @@ const make = Effect.gen(function* () {
   const view = (name: string, rows: ReadonlyArray<SessionInfo>) =>
     Effect.gen(function* () {
       const shown = yield* Address.localized(sessionStore, name, yield* machines.viewSessions(name, rows))
-      const refs = yield* issueStore.refsOf(shown.map((row) => row.id))
+      const refs = yield* issueStore.refsOf(shown.map((row) => row.sessionId))
 
-      return shown.map((row) => ({ ...row, issues: refs.get(row.id) ?? [] }))
+      return shown.map((row) => ({ ...row, issues: refs.get(row.sessionId) ?? [] }))
     })
 
   const pin = Effect.fn("Remote.pin")(
@@ -305,7 +305,7 @@ const make = Effect.gen(function* () {
           client["server.remote"]["remote.run"]({
             payload: {
               ...(input.agent !== undefined && { agent: input.agent }),
-              name: input.name ?? defaultSessionName(input.prompt),
+              title: input.title ?? defaultSessionName(input.prompt),
               ...(input.harness !== undefined && { harness: input.harness }),
               ...(input.provider !== undefined && { provider: input.provider }),
               ...(input.model !== undefined && { model: input.model }),
@@ -321,7 +321,7 @@ const make = Effect.gen(function* () {
 
       return {
         ...ran,
-        id: address(machine, ran.id),
+        sessionId: address(machine, ran.sessionId),
         machine,
         ...(ready?.note !== undefined && { notes: [{ message: ready.note }] }),
       }

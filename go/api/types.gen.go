@@ -2216,9 +2216,9 @@ func (v *GenerateDecisionsResponse) UnmarshalJSON(data []byte) error {
 }
 
 type HandoffRefusedEncoded struct {
-	Tag     string `json:"_tag"`
-	Id      string `json:"id"`
-	Message string `json:"message"`
+	Tag       string `json:"_tag"`
+	SessionId string `json:"sessionId"`
+	Message   string `json:"message"`
 }
 
 func (v HandoffRefusedEncoded) MarshalJSON() ([]byte, error) {
@@ -2516,7 +2516,7 @@ func (v *InboxSignalWake) UnmarshalJSON(data []byte) error {
 }
 
 type InboxSignalInterrupt struct {
-	Execution Float `json:"execution"`
+	ExecutionId Float `json:"executionId"`
 }
 
 func (v InboxSignalInterrupt) MarshalJSON() ([]byte, error) {
@@ -3202,8 +3202,8 @@ func (v *IssueDetailSessionsItemLatest) UnmarshalJSON(data []byte) error {
 }
 
 type IssueDetailSessionsItem struct {
-	Id             string                                `json:"id"`
-	Name           string                                `json:"name"`
+	SessionId      string                                `json:"sessionId"`
+	Title          string                                `json:"title"`
 	Agent          string                                `json:"agent"`
 	Issues         []string                              `json:"issues"`
 	State          SessionState                          `json:"state"`
@@ -4448,9 +4448,9 @@ func (v *ProviderRequestErrorEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type RuntimeIncompatibleEncoded struct {
-	Tag     string `json:"_tag"`
-	Session string `json:"session"`
-	Message string `json:"message"`
+	Tag       string `json:"_tag"`
+	SessionId string `json:"sessionId"`
+	Message   string `json:"message"`
 }
 
 func (v RuntimeIncompatibleEncoded) MarshalJSON() ([]byte, error) {
@@ -4462,9 +4462,9 @@ func (v *RuntimeIncompatibleEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type RuntimeUnreachableEncoded struct {
-	Tag     string `json:"_tag"`
-	Session string `json:"session"`
-	Message string `json:"message"`
+	Tag       string `json:"_tag"`
+	SessionId string `json:"sessionId"`
+	Message   string `json:"message"`
 }
 
 func (v RuntimeUnreachableEncoded) MarshalJSON() ([]byte, error) {
@@ -4559,9 +4559,9 @@ func (v *ServiceUnavailableErrorEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type SessionBusyEncoded struct {
-	Tag     string `json:"_tag"`
-	Id      string `json:"id"`
-	Message string `json:"message"`
+	Tag       string `json:"_tag"`
+	SessionId string `json:"sessionId"`
+	Message   string `json:"message"`
 }
 
 func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
@@ -4573,9 +4573,9 @@ func (v *SessionBusyEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type SessionNotFoundEncoded struct {
-	Tag     string `json:"_tag"`
-	Id      string `json:"id"`
-	Message string `json:"message"`
+	Tag       string `json:"_tag"`
+	SessionId string `json:"sessionId"`
+	Message   string `json:"message"`
 }
 
 func (v SessionNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4743,8 +4743,8 @@ func (v *SessionPageDataItemLatest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionPageDataItem struct {
-	Id             string                            `json:"id"`
-	Name           string                            `json:"name"`
+	SessionId      string                            `json:"sessionId"`
+	Title          string                            `json:"title"`
 	Agent          string                            `json:"agent"`
 	Issues         []string                          `json:"issues"`
 	State          SessionState                      `json:"state"`
@@ -4964,7 +4964,7 @@ func (v *AgentListResponse) UnmarshalJSON(data []byte) error {
 }
 
 type AgentOutdatedResponseItem struct {
-	Id          string  `json:"id"`
+	SessionId   string  `json:"sessionId"`
 	Agent       string  `json:"agent"`
 	Harness     string  `json:"harness"`
 	Integration *string `json:"integration" vibest:"nullable"`
@@ -4983,8 +4983,8 @@ func (v *AgentOutdatedResponseItem) UnmarshalJSON(data []byte) error {
 type AgentOutdatedResponse = []AgentOutdatedResponseItem
 
 type AgentRestartRequest struct {
-	Ids   []string `json:"ids"`
-	After *Float   `json:"after,omitzero"`
+	SessionIds []string `json:"sessionIds"`
+	After      *Float   `json:"after,omitzero"`
 }
 
 func (v AgentRestartRequest) MarshalJSON() ([]byte, error) {
@@ -5147,9 +5147,9 @@ func (v *EventSubscribeQueryFollow) UnmarshalJSON(data []byte) error {
 }
 
 type EventSubscribeQuery struct {
-	Session *string                    `json:"session,omitzero"`
-	After   *string                    `json:"after,omitzero"`
-	Follow  *EventSubscribeQueryFollow `json:"follow,omitzero"`
+	SessionId *string                    `json:"sessionId,omitzero"`
+	After     *string                    `json:"after,omitzero"`
+	Follow    *EventSubscribeQueryFollow `json:"follow,omitzero"`
 }
 
 func (v EventSubscribeQuery) MarshalJSON() ([]byte, error) {
@@ -5285,22 +5285,10 @@ func (v *HarnessModelsResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type HookReadyRequestConversation struct {
-	Harness string `json:"harness"`
-	Id      string `json:"id"`
-}
-
-func (v HookReadyRequestConversation) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookReadyRequestConversation) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HookReadyRequest struct {
-	Pid          *int64                        `json:"pid,omitzero"`
-	Conversation *HookReadyRequestConversation `json:"conversation,omitzero"`
+	Pid              *int64  `json:"pid,omitzero"`
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
 }
 
 func (v HookReadyRequest) MarshalJSON() ([]byte, error) {
@@ -5326,7 +5314,7 @@ func (v *HookReadyResponse) UnmarshalJSON(data []byte) error {
 type HookGuardResponse = json.RawMessage
 
 type HookPromptResponse struct {
-	Execution Float `json:"execution"`
+	ExecutionId Float `json:"executionId"`
 }
 
 func (v HookPromptResponse) MarshalJSON() ([]byte, error) {
@@ -6457,29 +6445,29 @@ func (v *RemoteOutboxEventKind) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteOutboxEventFrom struct {
+type RemoteOutboxEventBy struct {
 	Session string  `json:"session"`
 	Agent   *string `json:"agent,omitzero"`
 	Title   *string `json:"title,omitzero"`
 	Machine *string `json:"machine,omitzero"`
 }
 
-func (v RemoteOutboxEventFrom) MarshalJSON() ([]byte, error) {
+func (v RemoteOutboxEventBy) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RemoteOutboxEventFrom) UnmarshalJSON(data []byte) error {
+func (v *RemoteOutboxEventBy) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type RemoteOutboxEvent struct {
-	Id        string                 `json:"id"`
-	Session   string                 `json:"session"`
-	Recipient string                 `json:"recipient"`
-	Kind      RemoteOutboxEventKind  `json:"kind"`
-	Content   string                 `json:"content"`
-	From      *RemoteOutboxEventFrom `json:"from,omitzero"`
-	Cut       *bool                  `json:"cut,omitzero"`
+	Id        string                `json:"id"`
+	SessionId string                `json:"sessionId"`
+	Recipient string                `json:"recipient"`
+	Kind      RemoteOutboxEventKind `json:"kind"`
+	Content   string                `json:"content"`
+	By        *RemoteOutboxEventBy  `json:"by,omitzero"`
+	Cut       *bool                 `json:"cut,omitzero"`
 }
 
 func (v RemoteOutboxEvent) MarshalJSON() ([]byte, error) {
@@ -6536,7 +6524,7 @@ func (v *RemoteRunRequestFilesItem) UnmarshalJSON(data []byte) error {
 
 type RemoteRunRequest struct {
 	Agent    *string                     `json:"agent,omitzero"`
-	Name     string                      `json:"name"`
+	Title    string                      `json:"title"`
 	Harness  *string                     `json:"harness,omitzero"`
 	Provider *string                     `json:"provider,omitzero"`
 	Model    *string                     `json:"model,omitzero"`
@@ -6618,7 +6606,7 @@ func (v *RemoteRunResponseNotesItem) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteRunResponse struct {
-	Id        string                       `json:"id"`
+	SessionId string                       `json:"sessionId"`
 	Machine   *string                      `json:"machine,omitzero"`
 	Harness   string                       `json:"harness"`
 	Provider  *string                      `json:"provider,omitzero"`
@@ -7181,22 +7169,22 @@ func (v *SessionLaunchResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionLinkRequestSpecMutualIdsItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+type SessionLinkRequestSpecMutualSessionsItem struct {
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
-func (v SessionLinkRequestSpecMutualIdsItem) MarshalJSON() ([]byte, error) {
+func (v SessionLinkRequestSpecMutualSessionsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionLinkRequestSpecMutualIdsItem) UnmarshalJSON(data []byte) error {
+func (v *SessionLinkRequestSpecMutualSessionsItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionLinkRequestSpecDirectedFromItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionLinkRequestSpecDirectedFromItem) MarshalJSON() ([]byte, error) {
@@ -7208,8 +7196,8 @@ func (v *SessionLinkRequestSpecDirectedFromItem) UnmarshalJSON(data []byte) erro
 }
 
 type SessionLinkRequestSpecDirectedToItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionLinkRequestSpecDirectedToItem) MarshalJSON() ([]byte, error) {
@@ -7220,21 +7208,21 @@ func (v *SessionLinkRequestSpecDirectedToItem) UnmarshalJSON(data []byte) error 
 	return serdeUnmarshal(data, v)
 }
 
-type SessionLinkRequestSpecChainIdsItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+type SessionLinkRequestSpecChainSessionsItem struct {
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
-func (v SessionLinkRequestSpecChainIdsItem) MarshalJSON() ([]byte, error) {
+func (v SessionLinkRequestSpecChainSessionsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionLinkRequestSpecChainIdsItem) UnmarshalJSON(data []byte) error {
+func (v *SessionLinkRequestSpecChainSessionsItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionLinkRequestSpecMutual struct {
-	Ids []SessionLinkRequestSpecMutualIdsItem `json:"ids"`
+	Sessions []SessionLinkRequestSpecMutualSessionsItem `json:"sessions"`
 }
 
 func (v SessionLinkRequestSpecMutual) MarshalJSON() ([]byte, error) {
@@ -7259,7 +7247,7 @@ func (v *SessionLinkRequestSpecDirected) UnmarshalJSON(data []byte) error {
 }
 
 type SessionLinkRequestSpecChain struct {
-	Ids []SessionLinkRequestSpecChainIdsItem `json:"ids"`
+	Sessions []SessionLinkRequestSpecChainSessionsItem `json:"sessions"`
 }
 
 func (v SessionLinkRequestSpecChain) MarshalJSON() ([]byte, error) {
@@ -7309,8 +7297,8 @@ func (v *SessionLinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionLinkResponseEdgesItemFrom struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionLinkResponseEdgesItemFrom) MarshalJSON() ([]byte, error) {
@@ -7322,8 +7310,8 @@ func (v *SessionLinkResponseEdgesItemFrom) UnmarshalJSON(data []byte) error {
 }
 
 type SessionLinkResponseEdgesItemTo struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionLinkResponseEdgesItemTo) MarshalJSON() ([]byte, error) {
@@ -7373,8 +7361,8 @@ func (v *SessionRunRequestFilesItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRunRequestFromItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionRunRequestFromItem) MarshalJSON() ([]byte, error) {
@@ -7386,8 +7374,8 @@ func (v *SessionRunRequestFromItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRunRequestToItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionRunRequestToItem) MarshalJSON() ([]byte, error) {
@@ -7399,8 +7387,8 @@ func (v *SessionRunRequestToItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRunRequestWithItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionRunRequestWithItem) MarshalJSON() ([]byte, error) {
@@ -7412,7 +7400,7 @@ func (v *SessionRunRequestWithItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRunRequest struct {
-	Name           *string                      `json:"name,omitzero"`
+	Title          *string                      `json:"title,omitzero"`
 	Prompt         string                       `json:"prompt"`
 	Harness        *string                      `json:"harness,omitzero"`
 	Provider       *string                      `json:"provider,omitzero"`
@@ -7505,7 +7493,7 @@ func (v *SessionRunResponseNotesItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRunResponse struct {
-	Id        string                        `json:"id"`
+	SessionId string                        `json:"sessionId"`
 	Machine   *string                       `json:"machine,omitzero"`
 	Harness   string                        `json:"harness"`
 	Provider  *string                       `json:"provider,omitzero"`
@@ -7523,22 +7511,22 @@ func (v *SessionRunResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionUnlinkRequestSpecMutualIdsItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+type SessionUnlinkRequestSpecMutualSessionsItem struct {
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
-func (v SessionUnlinkRequestSpecMutualIdsItem) MarshalJSON() ([]byte, error) {
+func (v SessionUnlinkRequestSpecMutualSessionsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionUnlinkRequestSpecMutualIdsItem) UnmarshalJSON(data []byte) error {
+func (v *SessionUnlinkRequestSpecMutualSessionsItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionUnlinkRequestSpecDirectedFromItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionUnlinkRequestSpecDirectedFromItem) MarshalJSON() ([]byte, error) {
@@ -7550,8 +7538,8 @@ func (v *SessionUnlinkRequestSpecDirectedFromItem) UnmarshalJSON(data []byte) er
 }
 
 type SessionUnlinkRequestSpecDirectedToItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionUnlinkRequestSpecDirectedToItem) MarshalJSON() ([]byte, error) {
@@ -7562,21 +7550,21 @@ func (v *SessionUnlinkRequestSpecDirectedToItem) UnmarshalJSON(data []byte) erro
 	return serdeUnmarshal(data, v)
 }
 
-type SessionUnlinkRequestSpecChainIdsItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+type SessionUnlinkRequestSpecChainSessionsItem struct {
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
-func (v SessionUnlinkRequestSpecChainIdsItem) MarshalJSON() ([]byte, error) {
+func (v SessionUnlinkRequestSpecChainSessionsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionUnlinkRequestSpecChainIdsItem) UnmarshalJSON(data []byte) error {
+func (v *SessionUnlinkRequestSpecChainSessionsItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionUnlinkRequestSpecMutual struct {
-	Ids []SessionUnlinkRequestSpecMutualIdsItem `json:"ids"`
+	Sessions []SessionUnlinkRequestSpecMutualSessionsItem `json:"sessions"`
 }
 
 func (v SessionUnlinkRequestSpecMutual) MarshalJSON() ([]byte, error) {
@@ -7601,7 +7589,7 @@ func (v *SessionUnlinkRequestSpecDirected) UnmarshalJSON(data []byte) error {
 }
 
 type SessionUnlinkRequestSpecChain struct {
-	Ids []SessionUnlinkRequestSpecChainIdsItem `json:"ids"`
+	Sessions []SessionUnlinkRequestSpecChainSessionsItem `json:"sessions"`
 }
 
 func (v SessionUnlinkRequestSpecChain) MarshalJSON() ([]byte, error) {
@@ -7651,8 +7639,8 @@ func (v *SessionUnlinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionUnlinkResponseEdgesItemFrom struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionUnlinkResponseEdgesItemFrom) MarshalJSON() ([]byte, error) {
@@ -7664,8 +7652,8 @@ func (v *SessionUnlinkResponseEdgesItemFrom) UnmarshalJSON(data []byte) error {
 }
 
 type SessionUnlinkResponseEdgesItemTo struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionUnlinkResponseEdgesItemTo) MarshalJSON() ([]byte, error) {
@@ -7874,11 +7862,11 @@ func (v *SessionGetResponseReplyStatus) UnmarshalJSON(data []byte) error {
 }
 
 type SessionGetResponseReply struct {
-	Execution Float                         `json:"execution"`
-	Status    SessionGetResponseReplyStatus `json:"status"`
-	Text      *string                       `json:"text" vibest:"nullable"`
-	Failure   *string                       `json:"failure" vibest:"nullable"`
-	EndedAt   *Float                        `json:"endedAt" vibest:"nullable"`
+	ExecutionId Float                         `json:"executionId"`
+	Status      SessionGetResponseReplyStatus `json:"status"`
+	Text        *string                       `json:"text" vibest:"nullable"`
+	Failure     *string                       `json:"failure" vibest:"nullable"`
+	EndedAt     *Float                        `json:"endedAt" vibest:"nullable"`
 }
 
 func (v SessionGetResponseReply) MarshalJSON() ([]byte, error) {
@@ -7890,8 +7878,8 @@ func (v *SessionGetResponseReply) UnmarshalJSON(data []byte) error {
 }
 
 type SessionGetResponse struct {
-	Id             string                           `json:"id"`
-	Name           string                           `json:"name"`
+	SessionId      string                           `json:"sessionId"`
+	Title          string                           `json:"title"`
 	Agent          string                           `json:"agent"`
 	Issues         []string                         `json:"issues"`
 	State          SessionState                     `json:"state"`
@@ -8045,12 +8033,12 @@ func (v *SessionHandoffRequest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionHandoffResponse struct {
-	Id       string  `json:"id"`
-	Harness  string  `json:"harness"`
-	Provider *string `json:"provider,omitzero"`
-	Model    *string `json:"model,omitzero"`
-	Runtime  string  `json:"runtime"`
-	Message  string  `json:"message"`
+	SessionId string  `json:"sessionId"`
+	Harness   string  `json:"harness"`
+	Provider  *string `json:"provider,omitzero"`
+	Model     *string `json:"model,omitzero"`
+	Runtime   string  `json:"runtime"`
+	Message   string  `json:"message"`
 }
 
 func (v SessionHandoffResponse) MarshalJSON() ([]byte, error) {
@@ -8062,9 +8050,9 @@ func (v *SessionHandoffResponse) UnmarshalJSON(data []byte) error {
 }
 
 type SessionInterruptResponse struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
-	Message string  `json:"message"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
+	Message   string  `json:"message"`
 }
 
 func (v SessionInterruptResponse) MarshalJSON() ([]byte, error) {
@@ -8127,26 +8115,26 @@ func (v *SessionSeenRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionSendRequestFrom struct {
+type SessionSendRequestBy struct {
 	Session string  `json:"session"`
 	Agent   *string `json:"agent,omitzero"`
 	Title   *string `json:"title,omitzero"`
 	Machine *string `json:"machine,omitzero"`
 }
 
-func (v SessionSendRequestFrom) MarshalJSON() ([]byte, error) {
+func (v SessionSendRequestBy) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionSendRequestFrom) UnmarshalJSON(data []byte) error {
+func (v *SessionSendRequestBy) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionSendRequest struct {
-	Message string                  `json:"message"`
-	Request *string                 `json:"request,omitzero"`
-	From    *SessionSendRequestFrom `json:"from,omitzero"`
-	Steer   *bool                   `json:"steer,omitzero"`
+	Message string                `json:"message"`
+	Request *string               `json:"request,omitzero"`
+	By      *SessionSendRequestBy `json:"by,omitzero"`
+	Steer   *bool                 `json:"steer,omitzero"`
 }
 
 func (v SessionSendRequest) MarshalJSON() ([]byte, error) {
@@ -8172,9 +8160,9 @@ func (v *SessionSendResponseNotesItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionSendResponse struct {
-	Id      string                         `json:"id"`
-	Machine *string                        `json:"machine,omitzero"`
-	Notes   []SessionSendResponseNotesItem `json:"notes,omitzero"`
+	SessionId string                         `json:"sessionId"`
+	Machine   *string                        `json:"machine,omitzero"`
+	Notes     []SessionSendResponseNotesItem `json:"notes,omitzero"`
 }
 
 func (v SessionSendResponse) MarshalJSON() ([]byte, error) {
@@ -8186,9 +8174,9 @@ func (v *SessionSendResponse) UnmarshalJSON(data []byte) error {
 }
 
 type SessionStopResponse struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
-	Message string  `json:"message"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
+	Message   string  `json:"message"`
 }
 
 func (v SessionStopResponse) MarshalJSON() ([]byte, error) {
@@ -8477,8 +8465,8 @@ func (v *WatchSubscribeEventSnapshotSessionsItemLatest) UnmarshalJSON(data []byt
 }
 
 type WatchSubscribeEventSnapshotSessionsItemToItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v WatchSubscribeEventSnapshotSessionsItemToItem) MarshalJSON() ([]byte, error) {
@@ -8490,8 +8478,8 @@ func (v *WatchSubscribeEventSnapshotSessionsItemToItem) UnmarshalJSON(data []byt
 }
 
 type WatchSubscribeEventSnapshotSessionsItem struct {
-	Id             string                                                `json:"id"`
-	Name           string                                                `json:"name"`
+	SessionId      string                                                `json:"sessionId"`
+	Title          string                                                `json:"title"`
 	Agent          string                                                `json:"agent"`
 	Issues         []string                                              `json:"issues"`
 	State          SessionState                                          `json:"state"`
@@ -8798,8 +8786,8 @@ func (v *WatchSubscribeEventSessionSessionLatest) UnmarshalJSON(data []byte) err
 }
 
 type WatchSubscribeEventSessionSessionToItem struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v WatchSubscribeEventSessionSessionToItem) MarshalJSON() ([]byte, error) {
@@ -8811,8 +8799,8 @@ func (v *WatchSubscribeEventSessionSessionToItem) UnmarshalJSON(data []byte) err
 }
 
 type WatchSubscribeEventSessionSession struct {
-	Id             string                                          `json:"id"`
-	Name           string                                          `json:"name"`
+	SessionId      string                                          `json:"sessionId"`
+	Title          string                                          `json:"title"`
 	Agent          string                                          `json:"agent"`
 	Issues         []string                                        `json:"issues"`
 	State          SessionState                                    `json:"state"`
@@ -8952,7 +8940,7 @@ func (v *WatchSubscribeEventSession) UnmarshalJSON(data []byte) error {
 }
 
 type WatchSubscribeEventSessionEnded struct {
-	Id        string  `json:"id"`
+	SessionId string  `json:"sessionId"`
 	ProjectId string  `json:"projectId"`
 	Machine   *string `json:"machine,omitzero"`
 }

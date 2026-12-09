@@ -109,7 +109,7 @@ describe("vibest.sock", () => {
       const c = yield* asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -124,7 +124,7 @@ describe("vibest.sock", () => {
       )
 
       assert.strictEqual(failed._tag, "RuntimeUnreachable")
-      assert.strictEqual("session" in failed ? failed.session : failed._tag, id)
+      assert.strictEqual("sessionId" in failed ? failed.sessionId : failed._tag, id)
     }),
   )
 
@@ -281,7 +281,7 @@ describe("vibest.sock", () => {
       const raw = yield* client
       const spawner = yield* asEntry(raw, repo)
 
-      const { id: childId } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: childId } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 

@@ -76,7 +76,7 @@ describe("project archive", () => {
         },
       })
 
-      const { id: childId } = yield* entry["server.session"]["session.run"]({
+      const { sessionId: childId } = yield* entry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
 
@@ -122,7 +122,7 @@ describe("project archive", () => {
         },
       })
 
-      const { id: exitedChildId } = yield* entry["server.session"]["session.run"]({
+      const { sessionId: exitedChildId } = yield* entry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "done" },
       })
 

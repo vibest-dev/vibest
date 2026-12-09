@@ -255,7 +255,7 @@ describe("local UI HTTP+SSE server", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { id } = yield* spawner["server.session"]["session.run"]({
+        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "watch live" },
         })
 
@@ -379,7 +379,7 @@ describe("local UI HTTP+SSE server", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { id } = yield* spawner["server.session"]["session.run"]({
+        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "spoof check" },
         })
 
@@ -485,14 +485,14 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.strictEqual(launched.projectId, opened.projectId)
 
-        const got = (yield* call("GET", `/api/session/${launched.sessionId}`)) as { readonly id: string }
-        assert.strictEqual(got.id, launched.sessionId)
+        const got = (yield* call("GET", `/api/session/${launched.sessionId}`)) as { readonly sessionId: string }
+        assert.strictEqual(got.sessionId, launched.sessionId)
 
         const sent = (yield* call("POST", `/api/session/${launched.sessionId}/send`, {
           message: "hello from ui",
-        })) as { readonly id: string }
+        })) as { readonly sessionId: string }
 
-        assert.strictEqual(sent.id, launched.sessionId)
+        assert.strictEqual(sent.sessionId, launched.sessionId)
 
         const second = (yield* call(
           "POST",
@@ -505,7 +505,7 @@ describe("local UI HTTP+SSE server", () => {
 
         const linked = (yield* call("POST", "/api/session/link", {
           spec: Schema.encodeSync(EdgeMutual)(
-            EdgeMutual.make({ ids: [{ id: launched.sessionId }, { id: second.sessionId }] }),
+            EdgeMutual.make({ sessions: [{ sessionId: launched.sessionId }, { sessionId: second.sessionId }] }),
           ),
         })) as { readonly edges: ReadonlyArray<unknown> }
 
@@ -513,7 +513,7 @@ describe("local UI HTTP+SSE server", () => {
 
         const unlinked = (yield* call("POST", "/api/session/unlink", {
           spec: Schema.encodeSync(EdgeMutual)(
-            EdgeMutual.make({ ids: [{ id: launched.sessionId }, { id: second.sessionId }] }),
+            EdgeMutual.make({ sessions: [{ sessionId: launched.sessionId }, { sessionId: second.sessionId }] }),
           ),
         })) as { readonly edges: ReadonlyArray<unknown> }
 

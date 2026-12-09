@@ -118,7 +118,7 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
       })
       .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
-    return { summary: deliverySummary(ran.id, true), messageId }
+    return { summary: deliverySummary(ran.sessionId, true), messageId }
   })
 
   const advancePatch = (

@@ -88,7 +88,7 @@ describe("observed execution end", () => {
       yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
       const accepted = yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids }))
-      assert.deepStrictEqual(accepted, { execution: first + 1 })
+      assert.deepStrictEqual(accepted, { executionId: first + 1 })
       yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", first + 1))
       assert.strictEqual(yield* replyOf(id), "Real Turn 2 answer")
 
@@ -115,7 +115,7 @@ describe("observed execution end", () => {
       const typed = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("TYPED-ANSWER"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
-      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.execution
+      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.executionId
       assert.isAbove(batch, typed)
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
@@ -141,7 +141,7 @@ describe("observed execution end", () => {
       yield* integration.prompt(who, promptSubmit({ origin: "composer", text: "an unrelated question" }))
       const typed = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("UNRELATED-ANSWER"))
-      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.execution
+      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.executionId
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
         { id: typed, outcome: "completed", reply: "UNRELATED-ANSWER" },

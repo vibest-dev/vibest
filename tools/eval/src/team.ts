@@ -6,7 +6,7 @@ import { Schema } from "effect"
 const SessionPage = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      id: SessionInfo.fields.id,
+      sessionId: SessionInfo.fields.sessionId,
       status: SessionInfo.fields.status,
       executionState: SessionInfo.fields.executionState,
       worktree: SessionInfo.fields.worktree,
@@ -33,7 +33,7 @@ const AutomationPage = Schema.Struct({
 export const parseAutomationPage = Schema.decodeUnknownSync(Schema.fromJsonString(AutomationPage))
 
 export interface TeamMember {
-  readonly id: string
+  readonly sessionId: string
   readonly status: string
   readonly executionState: string
 }
@@ -59,7 +59,7 @@ export const parseReviewCounts = (text: string): ReadonlyArray<{ id: string; mes
 }
 
 export const worldSettled = (members: ReadonlyArray<TeamMember>, entryId: string): boolean => {
-  const entry = members.find((member) => member.id === entryId)
+  const entry = members.find((member) => member.sessionId === entryId)
 
   return entry !== undefined && members.every(memberSettled)
 }

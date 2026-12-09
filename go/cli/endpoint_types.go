@@ -20,8 +20,6 @@ type Output int
 
 const (
 	OutputJSON Output = iota
-	OutputTitled
-	OutputSessions
 	OutputTerminal
 	OutputQueued
 	OutputRemoved

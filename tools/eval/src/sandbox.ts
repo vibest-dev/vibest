@@ -397,7 +397,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       const first = (await listSessions())?.[0]
 
       if (first?.status === "idle") {
-        sessionId = first.id
+        sessionId = first.sessionId
         break
       }
     }
@@ -430,7 +430,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
         quietStreak += 1
 
         if (quietStreak >= 2) {
-          const entry = team.find((member) => member.id === sessionId)
+          const entry = team.find((member) => member.sessionId === sessionId)
           finalState = entry?.executionState ?? "completed"
           break
         }
@@ -441,7 +441,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     const childSessionIds: Array<string> = []
 
-    for (const member of team) if (member.id !== sessionId) childSessionIds.push(member.id)
+    for (const member of team) if (member.sessionId !== sessionId) childSessionIds.push(member.sessionId)
 
     const associated = new Set(childSessionIds)
     associated.add(sessionId)

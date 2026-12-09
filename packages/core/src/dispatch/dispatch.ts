@@ -62,11 +62,11 @@ export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectI
     const id = yield* sessionStore.resolveSession(ref)
     const row = yield* sessionStore.getSession(id)
 
-    if (row === undefined) return yield* new SessionNotFound({ id, message: `no session ${id}` })
+    if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
 
     if (row.projectId !== projectId) return yield* new LinkRefused({ message: `${id} belongs to another project` })
 
-    if (archived(row)) return yield* new SessionNotFound({ id, message: `${id} was archived` })
+    if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
     return id
   })
@@ -99,7 +99,7 @@ export interface RunInput {
 }
 
 export interface Accepted extends Routing {
-  readonly id: string
+  readonly sessionId: string
   readonly harness: HarnessId
   readonly provider: string | undefined
   readonly model: string | undefined
@@ -218,7 +218,7 @@ export const make = Effect.gen(function* () {
             undefined,
             Cause.fail(
               new SessionNotFound({
-                id,
+                sessionId: id,
                 message: `${id} exited before the runtime reported its session id; run a new session`,
               }),
             ),
@@ -245,7 +245,7 @@ export const make = Effect.gen(function* () {
 
   const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
-      const refuse = (why: string) => new SessionNotFound({ id, message: `--worktree ${id}: ${why}` })
+      const refuse = (why: string) => new SessionNotFound({ sessionId: id, message: `--worktree ${id}: ${why}` })
       const p = yield* sessionStore.getSession(id)
 
       if (!p) return yield* refuse(`no session ${id}`)
@@ -293,7 +293,7 @@ export const make = Effect.gen(function* () {
       const splitId = input.split
 
       const refuseSplit = (why: string) =>
-        new SessionNotFound({ id: splitId ?? "", message: `--split ${splitId}: ${why}` })
+        new SessionNotFound({ sessionId: splitId ?? "", message: `--split ${splitId}: ${why}` })
 
       const splitFrom = splitId === undefined ? undefined : yield* sessionStore.getSession(splitId)
 
@@ -481,7 +481,7 @@ export const make = Effect.gen(function* () {
 
                   if (inserted === "parent-ended")
                     return yield* new SessionNotFound({
-                      id: input.parentSessionId!,
+                      sessionId: input.parentSessionId!,
                       message: `${input.parentSessionId} has ended and can no longer start sessions`,
                     })
 
@@ -513,7 +513,7 @@ export const make = Effect.gen(function* () {
         const { before } = accepted
 
         return {
-          id: before.id,
+          sessionId: before.id,
           harness: before.harness || harnessId,
           provider: before.harness === "" ? provider : before.provider,
           model: before.harness === "" ? model : before.model,
@@ -523,7 +523,7 @@ export const make = Effect.gen(function* () {
         }
       }
 
-      return { id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
+      return { sessionId: id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
     },
     Effect.scoped,
     provided,

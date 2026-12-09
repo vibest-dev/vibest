@@ -562,17 +562,17 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	}
 	var ids, working, restartable []string
 	for _, item := range outdated {
-		ids = append(ids, item.Id)
+		ids = append(ids, item.SessionId)
 		if item.Working {
-			working = append(working, item.Id)
+			working = append(working, item.SessionId)
 		}
 		if item.Blocked == nil {
-			restartable = append(restartable, item.Id)
+			restartable = append(restartable, item.SessionId)
 		}
 	}
 	for _, item := range outdated {
 		if item.Blocked != nil {
-			WriteStdoutLine(item.Id + " cannot be restarted in place: " + *item.Blocked + ".")
+			WriteStdoutLine(item.SessionId + " cannot be restarted in place: " + *item.Blocked + ".")
 		}
 	}
 	if len(restartable) == 0 {
@@ -599,7 +599,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		}
 	}
 	after := api.Float(afterPid)
-	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{Ids: restartable, After: &after}); err != nil {
+	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{SessionIds: restartable, After: &after}); err != nil {
 		return err
 	}
 	WriteStdoutLine("Restarting " + strings.Join(restartable, ", ") + " in place once this command exits (outcomes in " + home + "/vibestd.log).")

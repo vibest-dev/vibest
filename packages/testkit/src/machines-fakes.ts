@@ -270,7 +270,7 @@ export const fakeRuns =
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
         return {
-          id: before?.id ?? id,
+          sessionId: before?.id ?? id,
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -334,7 +334,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         raw["server.remote"]["remote.run"]({
           payload: {
             agent: "general",
-            name: "do it",
+            title: "do it",
             start: { repository: REMOTE, commit: COMMIT },
             prompt: "do it",
             request,

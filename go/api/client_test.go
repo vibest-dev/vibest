@@ -225,7 +225,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 	path, listener := listen(t)
 	responses := [][2]string{
-		{"404 Not Found", `{"_tag":"SessionNotFound","id":"ses_missing","message":"no session ses_missing"}`},
+		{"404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_missing","message":"no session ses_missing"}`},
 		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`},
 		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
 		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}]}`},

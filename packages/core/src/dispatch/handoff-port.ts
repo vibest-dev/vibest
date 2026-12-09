@@ -24,7 +24,7 @@ export interface HandoffInput {
 }
 
 export interface HandedOff {
-  readonly id: string
+  readonly sessionId: string
   readonly harness: string
   readonly provider?: string
   readonly model?: string

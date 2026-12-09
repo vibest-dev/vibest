@@ -40,7 +40,7 @@ func TestClassifyResponseFormatsDirectAndComputedTaggedErrors(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{404, `{"_tag":"SessionNotFound","id":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1"},
+		{404, `{"_tag":"SessionNotFound","sessionId":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1"},
 		{422, `{"_tag":"NotInRepository","path":"/tmp/plain"}`, "NotInRepository: /tmp/plain is not inside a git repository"},
 		{409, `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`, "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id"},
 		{404, `{"_tag":"MachineNotFound","machine":"box","machines":[],"message":"unknown machine \"box\"; none is added (vibest machine add)"}`, "MachineNotFound: unknown machine \"box\"; none is added (vibest machine add)"},

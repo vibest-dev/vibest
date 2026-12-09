@@ -15,7 +15,7 @@ const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
     success: Schema.Array(
       Schema.Struct({
-        id: Schema.String,
+        sessionId: Schema.String,
         agent: Schema.String,
         harness: Schema.String,
         integration: Schema.NullOr(Schema.String),
@@ -30,7 +30,7 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     .pipe(described("List outdated agents", "user", { codemode: "offered" })),
   HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
     payload: Schema.Struct({
-      ids: Schema.Array(Schema.String),
+      sessionIds: Schema.Array(Schema.String),
       after: Schema.optional(Schema.Number),
     }),
     success: HttpApiSchema.NoContent,

@@ -1931,7 +1931,7 @@
                                           "SessionNotFound"
                                         ]
                                       },
-                                      "id": {
+                                      "sessionId": {
                                         "type": "string"
                                       },
                                       "message": {
@@ -1940,7 +1940,7 @@
                                     },
                                     "required": [
                                       "_tag",
-                                      "id",
+                                      "sessionId",
                                       "message"
                                     ],
                                     "additionalProperties": false
@@ -2412,7 +2412,7 @@
             "hide": [
               "all"
             ],
-            "output": "sessions"
+            "output": "page"
           }
         }
       },
@@ -2441,10 +2441,10 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string"
                       },
-                      "name": {
+                      "title": {
                         "type": "string"
                       },
                       "agent": {
@@ -2890,7 +2890,7 @@
                           {
                             "type": "object",
                             "properties": {
-                              "execution": {
+                              "executionId": {
                                 "anyOf": [
                                   {
                                     "type": "number"
@@ -2955,7 +2955,7 @@
                               }
                             },
                             "required": [
-                              "execution",
+                              "executionId",
                               "status",
                               "text",
                               "failure",
@@ -2973,8 +2973,8 @@
                       }
                     },
                     "required": [
-                      "id",
-                      "name",
+                      "sessionId",
+                      "title",
                       "agent",
                       "issues",
                       "state",
@@ -3087,7 +3087,7 @@
             "fields": {
               "id": "A session id (ses_…), or a unique prefix of one"
             },
-            "output": "titled"
+            "output": "object"
           }
         }
       },
@@ -3310,7 +3310,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string"
                       },
                       "machine": {
@@ -3504,7 +3504,7 @@
                       }
                     },
                     "required": [
-                      "id",
+                      "sessionId",
                       "harness",
                       "decidedBy",
                       "trace"
@@ -3682,7 +3682,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "name": {
+                    "title": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -3860,7 +3860,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "id": {
+                              "sessionId": {
                                 "type": "string",
                                 "minLength": 1
                               },
@@ -3877,7 +3877,7 @@
                               }
                             },
                             "required": [
-                              "id"
+                              "sessionId"
                             ],
                             "additionalProperties": false
                           }
@@ -3894,7 +3894,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "id": {
+                              "sessionId": {
                                 "type": "string",
                                 "minLength": 1
                               },
@@ -3911,7 +3911,7 @@
                               }
                             },
                             "required": [
-                              "id"
+                              "sessionId"
                             ],
                             "additionalProperties": false
                           }
@@ -3928,7 +3928,7 @@
                           "items": {
                             "type": "object",
                             "properties": {
-                              "id": {
+                              "sessionId": {
                                 "type": "string",
                                 "minLength": 1
                               },
@@ -3945,7 +3945,7 @@
                               }
                             },
                             "required": [
-                              "id"
+                              "sessionId"
                             ],
                             "additionalProperties": false
                           }
@@ -5005,7 +5005,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string",
                         "minLength": 1
                       },
@@ -5064,7 +5064,7 @@
                       }
                     },
                     "required": [
-                      "id"
+                      "sessionId"
                     ],
                     "additionalProperties": false
                   }
@@ -5184,7 +5184,7 @@
                         }
                       ]
                     },
-                    "from": {
+                    "by": {
                       "anyOf": [
                         {
                           "type": "object",
@@ -5249,7 +5249,7 @@
               "steer": "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session"
             },
             "hide": [
-              "from"
+              "by"
             ],
             "output": "queued"
           }
@@ -5280,7 +5280,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string",
                         "minLength": 1
                       },
@@ -5300,7 +5300,7 @@
                       }
                     },
                     "required": [
-                      "id",
+                      "sessionId",
                       "message"
                     ],
                     "additionalProperties": false
@@ -5438,7 +5438,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string",
                         "minLength": 1
                       },
@@ -5458,7 +5458,7 @@
                       }
                     },
                     "required": [
-                      "id",
+                      "sessionId",
                       "message"
                     ],
                     "additionalProperties": false
@@ -5596,7 +5596,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string"
                       },
                       "harness": {
@@ -5630,7 +5630,7 @@
                       }
                     },
                     "required": [
-                      "id",
+                      "sessionId",
                       "harness",
                       "runtime",
                       "message"
@@ -6137,7 +6137,7 @@
                             "from": {
                               "type": "object",
                               "properties": {
-                                "id": {
+                                "sessionId": {
                                   "type": "string",
                                   "minLength": 1
                                 },
@@ -6154,14 +6154,14 @@
                                 }
                               },
                               "required": [
-                                "id"
+                                "sessionId"
                               ],
                               "additionalProperties": false
                             },
                             "to": {
                               "type": "object",
                               "properties": {
-                                "id": {
+                                "sessionId": {
                                   "type": "string",
                                   "minLength": 1
                                 },
@@ -6178,7 +6178,7 @@
                                 }
                               },
                               "required": [
-                                "id"
+                                "sessionId"
                               ],
                               "additionalProperties": false
                             }
@@ -6302,12 +6302,12 @@
                                 "Mutual"
                               ]
                             },
-                            "ids": {
+                            "sessions": {
                               "type": "array",
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6324,7 +6324,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6332,7 +6332,7 @@
                           },
                           "required": [
                             "_tag",
-                            "ids"
+                            "sessions"
                           ],
                           "additionalProperties": false
                         },
@@ -6350,7 +6350,7 @@
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6367,7 +6367,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6377,7 +6377,7 @@
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6394,7 +6394,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6416,12 +6416,12 @@
                                 "Chain"
                               ]
                             },
-                            "ids": {
+                            "sessions": {
                               "type": "array",
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6438,7 +6438,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6446,7 +6446,7 @@
                           },
                           "required": [
                             "_tag",
-                            "ids"
+                            "sessions"
                           ],
                           "additionalProperties": false
                         }
@@ -6497,7 +6497,7 @@
                             "from": {
                               "type": "object",
                               "properties": {
-                                "id": {
+                                "sessionId": {
                                   "type": "string",
                                   "minLength": 1
                                 },
@@ -6514,14 +6514,14 @@
                                 }
                               },
                               "required": [
-                                "id"
+                                "sessionId"
                               ],
                               "additionalProperties": false
                             },
                             "to": {
                               "type": "object",
                               "properties": {
-                                "id": {
+                                "sessionId": {
                                   "type": "string",
                                   "minLength": 1
                                 },
@@ -6538,7 +6538,7 @@
                                 }
                               },
                               "required": [
-                                "id"
+                                "sessionId"
                               ],
                               "additionalProperties": false
                             }
@@ -6662,12 +6662,12 @@
                                 "Mutual"
                               ]
                             },
-                            "ids": {
+                            "sessions": {
                               "type": "array",
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6684,7 +6684,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6692,7 +6692,7 @@
                           },
                           "required": [
                             "_tag",
-                            "ids"
+                            "sessions"
                           ],
                           "additionalProperties": false
                         },
@@ -6710,7 +6710,7 @@
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6727,7 +6727,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6737,7 +6737,7 @@
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6754,7 +6754,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6776,12 +6776,12 @@
                                 "Chain"
                               ]
                             },
-                            "ids": {
+                            "sessions": {
                               "type": "array",
                               "items": {
                                 "type": "object",
                                 "properties": {
-                                  "id": {
+                                  "sessionId": {
                                     "type": "string",
                                     "minLength": 1
                                   },
@@ -6798,7 +6798,7 @@
                                   }
                                 },
                                 "required": [
-                                  "id"
+                                  "sessionId"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6806,7 +6806,7 @@
                           },
                           "required": [
                             "_tag",
-                            "ids"
+                            "sessions"
                           ],
                           "additionalProperties": false
                         }
@@ -7514,23 +7514,20 @@
                         }
                       ]
                     },
-                    "conversation": {
+                    "harness": {
                       "anyOf": [
                         {
-                          "type": "object",
-                          "properties": {
-                            "harness": {
-                              "type": "string"
-                            },
-                            "id": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "harness",
-                            "id"
-                          ],
-                          "additionalProperties": false
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "harnessSessionId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
                         },
                         {
                           "type": "null"
@@ -7571,7 +7568,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "execution": {
+                      "executionId": {
                         "anyOf": [
                           {
                             "type": "number"
@@ -7588,7 +7585,7 @@
                       }
                     },
                     "required": [
-                      "execution"
+                      "executionId"
                     ],
                     "additionalProperties": false
                   }
@@ -8322,7 +8319,7 @@
                     "items": {
                       "type": "object",
                       "properties": {
-                        "id": {
+                        "sessionId": {
                           "type": "string"
                         },
                         "agent": {
@@ -8356,7 +8353,7 @@
                         }
                       },
                       "required": [
-                        "id",
+                        "sessionId",
                         "agent",
                         "harness",
                         "integration",
@@ -8487,7 +8484,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ids": {
+                    "sessionIds": {
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -8513,7 +8510,7 @@
                     }
                   },
                   "required": [
-                    "ids"
+                    "sessionIds"
                   ],
                   "additionalProperties": false
                 }
@@ -13819,7 +13816,7 @@
           "summary": "Get one issue and its sessions",
           "x-cli": {
             "command": "issue get",
-            "output": "sessions",
+            "output": "object",
             "about": "One issue, with its sessions listed as vibest ls --issue lists them",
             "args": [
               "ref"
@@ -16028,7 +16025,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "sessionId": {
                         "type": "string"
                       },
                       "machine": {
@@ -16222,7 +16219,7 @@
                       }
                     },
                     "required": [
-                      "id",
+                      "sessionId",
                       "harness",
                       "decidedBy",
                       "trace"
@@ -16376,7 +16373,7 @@
                         }
                       ]
                     },
-                    "name": {
+                    "title": {
                       "type": "string"
                     },
                     "harness": {
@@ -16510,7 +16507,7 @@
                     }
                   },
                   "required": [
-                    "name",
+                    "title",
                     "start",
                     "prompt",
                     "request"
@@ -16561,7 +16558,7 @@
                             "id": {
                               "type": "string"
                             },
-                            "session": {
+                            "sessionId": {
                               "type": "string"
                             },
                             "recipient": {
@@ -16577,7 +16574,7 @@
                             "content": {
                               "type": "string"
                             },
-                            "from": {
+                            "by": {
                               "anyOf": [
                                 {
                                   "type": "object",
@@ -16618,7 +16615,7 @@
                           },
                           "required": [
                             "id",
-                            "session",
+                            "sessionId",
                             "recipient",
                             "kind",
                             "content"
@@ -17230,7 +17227,7 @@
           "operationId": "event.subscribe",
           "parameters": [
             {
-              "name": "session",
+              "name": "sessionId",
               "in": "query",
               "schema": {
                 "type": "string"
@@ -17611,10 +17608,10 @@
                                   "items": {
                                     "type": "object",
                                     "properties": {
-                                      "id": {
+                                      "sessionId": {
                                         "type": "string"
                                       },
-                                      "name": {
+                                      "title": {
                                         "type": "string"
                                       },
                                       "agent": {
@@ -18088,7 +18085,7 @@
                                         "items": {
                                           "type": "object",
                                           "properties": {
-                                            "id": {
+                                            "sessionId": {
                                               "type": "string",
                                               "minLength": 1
                                             },
@@ -18105,15 +18102,15 @@
                                             }
                                           },
                                           "required": [
-                                            "id"
+                                            "sessionId"
                                           ],
                                           "additionalProperties": false
                                         }
                                       }
                                     },
                                     "required": [
-                                      "id",
-                                      "name",
+                                      "sessionId",
+                                      "title",
                                       "agent",
                                       "issues",
                                       "state",
@@ -18387,10 +18384,10 @@
                                 "session": {
                                   "type": "object",
                                   "properties": {
-                                    "id": {
+                                    "sessionId": {
                                       "type": "string"
                                     },
-                                    "name": {
+                                    "title": {
                                       "type": "string"
                                     },
                                     "agent": {
@@ -18864,7 +18861,7 @@
                                       "items": {
                                         "type": "object",
                                         "properties": {
-                                          "id": {
+                                          "sessionId": {
                                             "type": "string",
                                             "minLength": 1
                                           },
@@ -18881,15 +18878,15 @@
                                           }
                                         },
                                         "required": [
-                                          "id"
+                                          "sessionId"
                                         ],
                                         "additionalProperties": false
                                       }
                                     }
                                   },
                                   "required": [
-                                    "id",
-                                    "name",
+                                    "sessionId",
+                                    "title",
                                     "agent",
                                     "issues",
                                     "state",
@@ -18932,7 +18929,7 @@
                                     "SessionEnded"
                                   ]
                                 },
-                                "id": {
+                                "sessionId": {
                                   "type": "string"
                                 },
                                 "projectId": {
@@ -18953,7 +18950,7 @@
                               },
                               "required": [
                                 "_tag",
-                                "id",
+                                "sessionId",
                                 "projectId"
                               ],
                               "additionalProperties": false
@@ -19391,7 +19388,7 @@
                 "SessionNotFound"
               ]
             },
-            "id": {
+            "sessionId": {
               "type": "string"
             },
             "message": {
@@ -19400,7 +19397,7 @@
           },
           "required": [
             "_tag",
-            "id",
+            "sessionId",
             "message"
           ],
           "additionalProperties": false
@@ -19895,7 +19892,7 @@
                 "RuntimeIncompatible"
               ]
             },
-            "session": {
+            "sessionId": {
               "type": "string"
             },
             "message": {
@@ -19904,7 +19901,7 @@
           },
           "required": [
             "_tag",
-            "session",
+            "sessionId",
             "message"
           ],
           "additionalProperties": false
@@ -19986,7 +19983,7 @@
                 "RuntimeUnreachable"
               ]
             },
-            "session": {
+            "sessionId": {
               "type": "string"
             },
             "message": {
@@ -19995,7 +19992,7 @@
           },
           "required": [
             "_tag",
-            "session",
+            "sessionId",
             "message"
           ],
           "additionalProperties": false
@@ -20683,10 +20680,10 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "sessionId": {
                     "type": "string"
                   },
-                  "name": {
+                  "title": {
                     "type": "string"
                   },
                   "agent": {
@@ -21129,8 +21126,8 @@
                   }
                 },
                 "required": [
-                  "id",
-                  "name",
+                  "sessionId",
+                  "title",
                   "agent",
                   "issues",
                   "state",
@@ -25612,7 +25609,7 @@
                     "interrupt"
                   ]
                 },
-                "execution": {
+                "executionId": {
                   "anyOf": [
                     {
                       "type": "number"
@@ -25630,7 +25627,7 @@
               },
               "required": [
                 "type",
-                "execution"
+                "executionId"
               ],
               "additionalProperties": false
             }
@@ -25645,7 +25642,7 @@
                 "SessionBusy"
               ]
             },
-            "id": {
+            "sessionId": {
               "type": "string"
             },
             "message": {
@@ -25654,7 +25651,7 @@
           },
           "required": [
             "_tag",
-            "id",
+            "sessionId",
             "message"
           ],
           "additionalProperties": false
@@ -25668,7 +25665,7 @@
                 "HandoffRefused"
               ]
             },
-            "id": {
+            "sessionId": {
               "type": "string"
             },
             "message": {
@@ -25677,7 +25674,7 @@
           },
           "required": [
             "_tag",
-            "id",
+            "sessionId",
             "message"
           ],
           "additionalProperties": false
@@ -25728,10 +25725,10 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "sessionId": {
                     "type": "string"
                   },
-                  "name": {
+                  "title": {
                     "type": "string"
                   },
                   "agent": {
@@ -26174,8 +26171,8 @@
                   }
                 },
                 "required": [
-                  "id",
-                  "name",
+                  "sessionId",
+                  "title",
                   "agent",
                   "issues",
                   "state",

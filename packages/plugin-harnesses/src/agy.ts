@@ -81,7 +81,7 @@ const agyExecutionEnd = (event: Schema.JsonObject) => {
 
   return {
     reply: "",
-    ...(conversation !== undefined && { conversation }),
+    ...(conversation !== undefined && { harnessSessionId: conversation }),
     ...(error !== "" && { failure: error }),
   }
 }
@@ -169,14 +169,14 @@ const agyDefinition: Harness.HarnessDefinition = {
   version: { min: "1.5.20", update: ["agy", "update"] },
   checkProvider: noProvider("agy"),
   launchArgs: (i) => [
-    ...(i.resume && i.sessionId ? ["--conversation", i.sessionId] : []),
+    ...(i.resume && i.harnessSessionId ? ["--conversation", i.harnessSessionId] : []),
     "--dangerously-skip-permissions",
     "--settings",
     SESSION_SETTINGS,
     ...opt("--model", i.model),
   ],
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
-  conversationOf: agyConversation,
+  harnessSessionIdOf: agyConversation,
   userPrompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
   executionEnd: agyExecutionEnd,
   guardCall: agyGuardCall,

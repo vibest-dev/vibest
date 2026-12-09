@@ -31,7 +31,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const a = yield* asClaimedEntry(repo, "p1")
 
-      const { id } = yield* a["server.session"]["session.run"]({
+      const { sessionId: id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -69,14 +69,14 @@ describe("vibest.sock access and endpoint coverage", () => {
           "session.link",
           c["server.session"]["session.link"]({
             headers: {},
-            payload: { spec: EdgeMutual.make({ ids: [{ id }, { id }] }) },
+            payload: { spec: EdgeMutual.make({ sessions: [{ sessionId: id }, { sessionId: id }] }) },
           }),
         ],
         [
           "session.unlink",
           c["server.session"]["session.unlink"]({
             headers: {},
-            payload: { spec: EdgeMutual.make({ ids: [{ id }, { id }] }) },
+            payload: { spec: EdgeMutual.make({ sessions: [{ sessionId: id }, { sessionId: id }] }) },
           }),
         ],
         ["session.get", c["server.session"]["session.get"]({ params: { id } })],
@@ -106,7 +106,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
-        ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { ids: [id] } })],
+        ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { sessionIds: [id] } })],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
         ["remote.hello", c["server.remote"]["remote.hello"]({ payload: { id, name: "x", callsMe: "y" } })],
         ["machine.add", c["server.machine"]["machine.add"]({ payload: { name: "m", target: "h" } })],
@@ -119,7 +119,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.remote"]["remote.run"]({
             payload: {
               agent: "general",
-              name: "x",
+              title: "x",
               start: { repository: "r", commit: "abc1234" },
               prompt: "x",
               request: id,
@@ -346,7 +346,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "from a session" },
       })
 
-      assert.deepStrictEqual(yield* sessionStore.creatorOf(child.id), { local: id })
+      assert.deepStrictEqual(yield* sessionStore.creatorOf(child.sessionId), { local: id })
 
       yield* a["server.hook"]["hook.ready"]({ payload: {} })
       yield* w["server.hook"]["hook.ready"]({ payload: { pid: 4242 } })
@@ -403,7 +403,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const cli = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -428,7 +428,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.message, /first/)
       const listed = (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.include(
-        listed.map((w) => w.id),
+        listed.map((w) => w.sessionId),
         id,
       )
 
@@ -445,8 +445,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         { concurrency: "unbounded" },
       )
 
-      assert.deepStrictEqual(sent, { id: entry })
-      assert.strictEqual(got.id, id)
+      assert.deepStrictEqual(sent, { sessionId: entry })
+      assert.strictEqual(got.sessionId, id)
       assert.strictEqual(failureTag(stranger), "SessionNotFound")
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.message, /second/)
     }),

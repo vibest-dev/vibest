@@ -155,11 +155,11 @@ export class PromptTooLarge extends Schema.TaggedError<PromptTooLarge>()(
 
 export const OutboxItem = Schema.Struct({
   id: Schema.String,
-  session: Schema.String,
+  sessionId: Schema.String,
   recipient: Schema.String,
   kind: Schema.Literals(["send", "notice"]),
   content: Schema.String,
-  from: Schema.optional(AgentFrom),
+  by: Schema.optional(AgentFrom),
   cut: Schema.optional(Schema.Boolean),
 })
 

@@ -75,7 +75,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       yield* marker(taken)
       const link = layout.allocationWorktree(repository, "ab02")
       yield* fs.symlink("nowhere", link)
-      const { id } = yield* sessions.run(yield* runInput(repo))
+      const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
       assert.strictEqual(yield* directoryOf(id), layout.allocationWorktree(repository, "ab03"))
       yield* until(sessionStore.getSession(id), (w) => (w ? (w.process?.placedAt ?? null) : undefined) !== null)
       assert.strictEqual(yield* fs.readFileString(path.join(taken, "keep")), "keep\n")
@@ -116,7 +116,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const held = yield* herdr.hold("open")
-      const { id } = yield* (yield* Session.Service).run(yield* runInput(repo))
+      const { sessionId: id } = yield* (yield* Session.Service).run(yield* runInput(repo))
       yield* held.reached
       const wt = yield* directoryOf(id)
       assert.isTrue(yield* fs.exists(wt))
@@ -170,24 +170,24 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       const held = yield* herdr.hold("open")
       const first = yield* sessions.run(yield* runInput(repo))
       yield* held.reached
-      assert.strictEqual(yield* directoryOf(first.id), layout.allocationWorktree("MyRepo", "abcd"))
+      assert.strictEqual(yield* directoryOf(first.sessionId), layout.allocationWorktree("MyRepo", "abcd"))
       assert.isTrue(
         yield* fs.exists(layout.allocationWorktree("MyRepo", "abcd")),
         "the directory exists before the terminal opens",
       )
       const second = yield* sessions.run(yield* runInput(other))
       yield* until(
-        sessionStore.getSession(second.id),
+        sessionStore.getSession(second.sessionId),
         (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "open",
       )
       const expected = sameWorktreeBucket("MyRepo", "myrepo") ? "abce" : "abcd"
-      assert.strictEqual(yield* directoryOf(second.id), layout.allocationWorktree("myrepo", expected))
+      assert.strictEqual(yield* directoryOf(second.sessionId), layout.allocationWorktree("myrepo", expected))
       yield* held.release()
       yield* until(
-        sessionStore.getSession(first.id),
+        sessionStore.getSession(first.sessionId),
         (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "open",
       )
-      assert.strictEqual(yield* directoryOf(first.id), layout.allocationWorktree("MyRepo", "abcd"))
+      assert.strictEqual(yield* directoryOf(first.sessionId), layout.allocationWorktree("MyRepo", "abcd"))
       assert.isTrue(yield* fs.exists(layout.allocationWorktree("MyRepo", "abcd")))
     }),
     () => ({ crypto: scriptedLeaves(["abcd", "abcd", "abce"]) }),

@@ -62,7 +62,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
             ...issue,
             sessions: [
               ...(yield* listing.onIssue(issue.projectId, issue.sessions)),
-              ...away.sessions.filter((session) => named.has(session.id)),
+              ...away.sessions.filter((session) => named.has(session.sessionId)),
             ],
           }
         }),

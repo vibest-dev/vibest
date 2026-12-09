@@ -50,7 +50,7 @@ func sessionRefList(ids []string) ([]any, bool) {
 		if id == "" {
 			return nil, false
 		}
-		refs[i] = sock.NewObject().Set("id", id)
+		refs[i] = sock.NewObject().Set("sessionId", id)
 	}
 	return refs, true
 }
@@ -64,9 +64,9 @@ func buildLinkSpec(m *Matches) (*sock.Object, bool) {
 	var spec *sock.Object
 	switch {
 	case m.Flag("chain"):
-		spec = sock.NewObject().Set("_tag", "Chain").Set("ids", ids)
+		spec = sock.NewObject().Set("_tag", "Chain").Set("sessions", ids)
 	case len(to) == 0:
-		spec = sock.NewObject().Set("_tag", "Mutual").Set("ids", ids)
+		spec = sock.NewObject().Set("_tag", "Mutual").Set("sessions", ids)
 	default:
 		targets, ok := sessionRefList(to)
 		if !ok {

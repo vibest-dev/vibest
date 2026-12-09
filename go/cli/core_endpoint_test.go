@@ -77,8 +77,6 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		switch {
 		case c.args[0] == "ls":
 			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
-		case c.args[0] == "result":
-			replyBody, printed = `{"name":"n"}`, `{"title":"n"}`
 		case c.args[1] == "ls":
 			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
 		case c.args[0] == "attention" && c.args[1] == "resolve":
@@ -106,17 +104,6 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 	}
 }
 
-func TestSessionListingsShowTheSessionNameAsTitle(t *testing.T) {
-	listed := callEndpoint(t, []string{"ls"}, nil, ok200(`{"sessions":[{"id":"ses_1","name":"Build feature"}],"machines":[]}`))
-	if listed.out.Stdout != "{\"sessions\":[{\"title\":\"Build feature\",\"id\":\"ses_1\"}],\"machines\":[]}\n" {
-		t.Error(listed.out.Stdout)
-	}
-	one := callEndpoint(t, []string{"result", "ses_1"}, nil, ok200(`{"id":"ses_1","name":"Fix","reply":null}`))
-	if one.out.Stdout != "{\"title\":\"Fix\",\"id\":\"ses_1\",\"reply\":null}\n" {
-		t.Error(one.out.Stdout)
-	}
-}
-
 func TestReadPrintsTheTerminalTextAndNotesWhereItIs(t *testing.T) {
 	called := callEndpoint(t, []string{"read", "ses_9", "-n", "40"}, nil, ok200(`{"text":"line one","terminal":{"target":{"pane":"p1"}},"view":"hidden"}`))
 	if called.requests[0].Route != "/api/session/ses_9/read?lines=40" || called.out.Stdout != "line one\n" || called.out.Stderr != "terminal here: p1\nnot shown here: hidden\n" {
@@ -125,12 +112,12 @@ func TestReadPrintsTheTerminalTextAndNotesWhereItIs(t *testing.T) {
 }
 
 func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
-	sent := callEndpoint(t, []string{"send", "ses_1", "-"}, []byte("from stdin"), ok200(pingReply(true)), ok200(`{"id":"ses_1"}`))
+	sent := callEndpoint(t, []string{"send", "ses_1", "-"}, []byte("from stdin"), ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
 	if sent.out.Code != 0 {
 		t.Fatalf("%+v", sent.out)
 	}
 	body := decoded(t, sent.requests[1].Body).(map[string]any)
-	if body["message"] != "from stdin" || !isUUIDv4(body["request"].(string)) || sent.out.Stdout != "{\"id\":\"ses_1\",\"queued\":true}\n" {
+	if body["message"] != "from stdin" || !isUUIDv4(body["request"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%v %+v", body, sent.out)
 	}
 	h := newHarness(t, false)
@@ -141,7 +128,7 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 }
 
 func TestServerErrorsAndProtocolMismatchesReachStderr(t *testing.T) {
-	missing := callEndpoint(t, []string{"result", "ses_x"}, nil, reply("404 Not Found", `{"_tag":"SessionNotFound","id":"ses_x"}`))
+	missing := callEndpoint(t, []string{"result", "ses_x"}, nil, reply("404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_x"}`))
 	if missing.out.Code != 1 || !strings.HasPrefix(missing.out.Stderr, "SessionNotFound") {
 		t.Errorf("%+v", missing.out)
 	}
@@ -163,7 +150,7 @@ func canonical(t *testing.T, path string) string {
 func TestLsDefaultAndAllFlagsTransformTitledAndSendCLIHeaders(t *testing.T) {
 	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=true", "ls --all": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
-		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"id":"ses_1","name":"Build feature","agent":"general","status":"working"}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
+		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","status":"working"}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
 			t.Errorf("%s: %+v %s %s", args, out, req.Method, req.Route)
 		}
@@ -173,7 +160,7 @@ func TestLsDefaultAndAllFlagsTransformTitledAndSendCLIHeaders(t *testing.T) {
 		if _, ok := req.Headers["vibest-session-id"]; ok {
 			t.Errorf("%s: session header", args)
 		}
-		if out.Stdout != "{\"data\":[{\"title\":\"Build feature\",\"id\":\"ses_1\",\"agent\":\"general\",\"status\":\"working\"}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
+		if out.Stdout != "{\"data\":[{\"sessionId\":\"ses_1\",\"title\":\"Build feature\",\"agent\":\"general\",\"status\":\"working\"}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
 			t.Errorf("%s: %s", args, out.Stdout)
 		}
 	}
@@ -189,10 +176,10 @@ func pingProtocolText() string {
 
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"sessions":[],"machines":[]}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
 	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_RUNTIME=herdr", "VIBEST_PROCESS=7")
 	req := server.one(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"sessions\":[],\"machines\":[]}\n" {
+	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)
 	}
 	for name, want := range map[string]string{"vibest-caller": "session", "vibest-session-id": "ses_caller", "vibest-project-id": "prj_caller", "vibest-harness": "claude", "vibest-runtime": "herdr", "vibest-process": "7"} {
@@ -207,8 +194,8 @@ func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 
 func TestResultFormatsTitledAndErrors(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.mockOne(t, []string{"result", "ses_abc"}, "200 OK", `{"id":"ses_abc","name":"Check tests","agent":"general","reply":null}`)
-	if out.Code != 0 || req.Route != "/api/session/ses_abc" || out.Stderr != "" || out.Stdout != "{\"title\":\"Check tests\",\"id\":\"ses_abc\",\"agent\":\"general\",\"reply\":null}\n" {
+	out, req := h.mockOne(t, []string{"result", "ses_abc"}, "200 OK", `{"sessionId":"ses_abc","title":"Check tests","agent":"general","reply":null}`)
+	if out.Code != 0 || req.Route != "/api/session/ses_abc" || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_abc\",\"title\":\"Check tests\",\"agent\":\"general\",\"reply\":null}\n" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
 	out, _ = h.mockOne(t, []string{"result", "ses_a"}, "409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`)
@@ -278,16 +265,16 @@ func expectUsageError(t *testing.T, out outcome, args []string) {
 
 func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.mockOne(t, []string{"session", "link", "ses_1", "ses_2"}, "200 OK", `{"edges":[{"from":{"id":"ses_1","machine":null},"to":{"id":"ses_2","machine":"mini"}}]}`)
-	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/session/link" || req.Body != `{"spec":{"_tag":"Mutual","ids":[{"id":"ses_1"},{"id":"ses_2"}]}}` || out.Stdout != "{\"edges\":[{\"from\":{\"id\":\"ses_1\"},\"to\":{\"id\":\"ses_2\",\"machine\":\"mini\"}}]}\n" {
+	out, req := h.mockOne(t, []string{"session", "link", "ses_1", "ses_2"}, "200 OK", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`)
+	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/session/link" || req.Body != `{"spec":{"_tag":"Mutual","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"}]}}` || out.Stdout != "{\"edges\":[{\"from\":{\"sessionId\":\"ses_1\"},\"to\":{\"sessionId\":\"ses_2\",\"machine\":\"mini\"}}]}\n" {
 		t.Errorf("link: %+v %+v", out, req)
 	}
 	out, req = h.mockOne(t, []string{"session", "unlink", "--to", "ses_2", "ses_1"}, "200 OK", `{"edges":[]}`)
-	if out.Code != 0 || req.Route != "/api/session/unlink" || req.Body != `{"spec":{"_tag":"Directed","from":[{"id":"ses_1"}],"to":[{"id":"ses_2"}]}}` {
+	if out.Code != 0 || req.Route != "/api/session/unlink" || req.Body != `{"spec":{"_tag":"Directed","from":[{"sessionId":"ses_1"}],"to":[{"sessionId":"ses_2"}]}}` {
 		t.Errorf("unlink: %+v %+v", out, req)
 	}
 	out, req = h.mockOne(t, []string{"session", "link", "--chain", "ses_1", "ses_2", "ses_3"}, "200 OK", `{"edges":[]}`)
-	if out.Code != 0 || req.Body != `{"spec":{"_tag":"Chain","ids":[{"id":"ses_1"},{"id":"ses_2"},{"id":"ses_3"}]}}` {
+	if out.Code != 0 || req.Body != `{"spec":{"_tag":"Chain","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"},{"sessionId":"ses_3"}]}}` {
 		t.Errorf("chain: %+v %+v", out, req)
 	}
 	both := h.run(t, []string{"session", "link", "--chain", "--to", "ses_2", "ses_1"})
@@ -474,7 +461,7 @@ func TestResourceUsageErrorsAndUnreachableAgentAreHandledNatively(t *testing.T) 
 
 func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 	h := newHarness(t, false)
-	server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{"id":"ses_full"}`))
+	server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{"sessionId":"ses_full"}`))
 	out := h.run(t, []string{"send", "ses_1", "--", "-hello world"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_1")
 	reqs := server.wait(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || len(reqs) != 2 {
@@ -487,21 +474,21 @@ func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 		t.Errorf("%v", reqs[1].Headers)
 	}
 	body := decoded(t, reqs[1].Body).(map[string]any)
-	if body["message"] != "-hello world" || !isUUIDv4(body["request"].(string)) || out.Stdout != "{\"id\":\"ses_full\",\"queued\":true}\n" {
+	if body["message"] != "-hello world" || !isUUIDv4(body["request"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\",\"queued\":true}\n" {
 		t.Errorf("%v %s", body, out.Stdout)
 	}
 	_ = os.Remove(h.sock)
-	server = spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"id":"ses_remote","machine":"mini"}`))
+	server = spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_remote","machine":"mini"}`))
 	out = h.run(t, []string{"send", "ses_r", "ping"})
 	reqs = server.wait(t)
-	if out.Code != 0 || reqs[1].Route != "/api/session/ses_r/send" || reqs[1].Body != `{"message":"ping"}` || out.Stdout != "{\"id\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n" {
+	if out.Code != 0 || reqs[1].Route != "/api/session/ses_r/send" || reqs[1].Body != `{"message":"ping"}` || out.Stdout != "{\"sessionId\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 }
 
 func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOtherwise(t *testing.T) {
 	h := newHarness(t, false)
-	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"id":"ses_1"}`))
+	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
 	if out.Code != 0 || h.sentinelRan() || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
@@ -512,7 +499,7 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 	}
 	first := decoded(t, reqs[1].Body).(map[string]any)["request"].(string)
 	second := decoded(t, reqs[3].Body).(map[string]any)["request"].(string)
-	if !isUUIDv4(first) || first != second || out.Stdout != "{\"id\":\"ses_1\",\"queued\":true}\n" {
+	if !isUUIDv4(first) || first != second || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%s %s %s", first, second, out.Stdout)
 	}
 	out, reqs = h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(false)), nil)
@@ -523,10 +510,10 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 
 func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t *testing.T) {
 	h := newHarness(t, false)
-	server := spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"id":"ses_1"}`))
+	server := spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_1"}`))
 	out := h.cmd("send", "ses_1", "-").input([]byte("line 1\nline 2\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"message":"line 1\nline 2\n"}` || out.Stdout != "{\"id\":\"ses_1\",\"queued\":true}\n" {
+	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"message":"line 1\nline 2\n"}` || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	empty := h.run(t, []string{"send", "ses_1", "   "})
@@ -548,8 +535,8 @@ func TestInterruptStopAndArchiveMatchHTTPContractsAndStdout(t *testing.T) {
 		args       []string
 		route, out string
 	}{
-		{[]string{"interrupt", "ses_1"}, "/api/session/ses_1/interrupt", `{"id":"ses_1","message":"interrupted"}`},
-		{[]string{"stop", "ses_2"}, "/api/session/ses_2/stop", `{"id":"ses_2","message":"stopped"}`},
+		{[]string{"interrupt", "ses_1"}, "/api/session/ses_1/interrupt", `{"sessionId":"ses_1","message":"interrupted"}`},
+		{[]string{"stop", "ses_2"}, "/api/session/ses_2/stop", `{"sessionId":"ses_2","message":"stopped"}`},
 	} {
 		out, req := h.mockOne(t, c.args, "200 OK", c.out)
 		_, typed := req.Headers["content-type"]
@@ -557,7 +544,7 @@ func TestInterruptStopAndArchiveMatchHTTPContractsAndStdout(t *testing.T) {
 			t.Errorf("%q: %+v %+v", c.args, out, req)
 		}
 	}
-	archive := `{"id":"ses_3","processes":"exited","pane":"closed","workspace":"none","worktree":"kept","path":"/tmp/wt","branches":[],"reasons":[]}`
+	archive := `{"sessionId":"ses_3","processes":"exited","pane":"closed","workspace":"none","worktree":"kept","path":"/tmp/wt","branches":[],"reasons":[]}`
 	out, req := h.mockOne(t, []string{"archive", "--keep-worktree", "ses_3"}, "200 OK", archive)
 	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/session/ses_3/archive" || req.Headers["content-type"] != "application/json" || req.Body != `{"keepWorktree":true}` || out.Stdout != archive+"\n" {
 		t.Errorf("archive: %+v %+v", out, req)
@@ -575,9 +562,9 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		status     string
 		body, want string
 	}{
-		{[]string{"send", "ses_1", "hi"}, true, "404 Not Found", `{"_tag":"SessionNotFound","id":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1\n"},
+		{[]string{"send", "ses_1", "hi"}, true, "404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1\n"},
 		{[]string{"send", "ses_1", "hi"}, true, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"session.send"}`, "ServerStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n"},
-		{[]string{"interrupt", "ses_1"}, false, "409 Conflict", `{"_tag":"SessionBusy","id":"ses_1","message":"session busy"}`, "SessionBusy: session busy\n"},
+		{[]string{"interrupt", "ses_1"}, false, "409 Conflict", `{"_tag":"SessionBusy","sessionId":"ses_1","message":"session busy"}`, "SessionBusy: session busy\n"},
 		{[]string{"stop", "ses_1"}, false, "403 Forbidden", `{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}`, "Forbidden: not started by this session\n"},
 		{[]string{"archive", "ses_1"}, false, "503 Service Unavailable", `{"_tag":"RuntimeUnreachable","session":"ses_1","message":"herdr offline"}`, "RuntimeUnreachable: herdr offline\n"},
 		{[]string{"archive", "ses_1"}, false, "400 Bad Request", `{"_tag":"FutureTag","code":7}`, "FutureTag\n"},

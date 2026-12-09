@@ -115,7 +115,7 @@ export const make = Effect.gen(function* () {
           ? Effect.succeed(directory)
           : Effect.fail(
               new SessionNotFound({
-                id: session.id,
+                sessionId: session.id,
                 message: `${session.id} records no directory; nothing was deleted`,
               }),
             ),
@@ -229,7 +229,7 @@ export const make = Effect.gen(function* () {
       systemPromptFile,
       provider: session.process?.provider ?? null,
       model: session.process?.model ?? null,
-      sessionId: id,
+      harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
       vibest,
@@ -421,11 +421,14 @@ export const make = Effect.gen(function* () {
       const beside = yield* sessionStore.getSession(splitFrom)
 
       if (beside === undefined)
-        return yield* new SessionNotFound({ id: splitFrom, message: `--split ${splitFrom}: no session ${splitFrom}` })
+        return yield* new SessionNotFound({
+          sessionId: splitFrom,
+          message: `--split ${splitFrom}: no session ${splitFrom}`,
+        })
 
       if (terminalOf(beside) === null)
         return yield* new SessionNotFound({
-          id: splitFrom,
+          sessionId: splitFrom,
           message: `--split ${splitFrom}: it has no terminal in the runtime to open beside`,
         })
 

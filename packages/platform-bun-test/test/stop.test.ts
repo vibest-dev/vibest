@@ -91,7 +91,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     if (harness === "claude") yield* sessionStore.noteConversation(sessionId, "claude-session")
     const c = authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))
 
-    const { id: worker } = yield* c["server.session"]["session.run"]({
+    const { sessionId: worker } = yield* c["server.session"]["session.run"]({
       payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
     })
 
@@ -220,7 +220,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const spawner = yield* asEntry(yield* client, repo)
       const held = yield* herdr.hold("open")
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
 
@@ -277,7 +277,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const repo = yield* makeRepository
       const raw = yield* client
 
-      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
+      const { sessionId: id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -341,7 +341,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
 
-      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
+      const { sessionId: id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},

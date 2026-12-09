@@ -58,10 +58,10 @@ const pinned = ({ wanted, row }: Paired) => ({
 const outboxItem = (row: OutboxRow): OutboxItem => {
   const base = {
     id: row.id,
-    session: row.sessionId,
+    sessionId: row.sessionId,
     recipient: row.reportTo,
     kind: row.kind,
-    ...(row.from !== null && { from: row.from }),
+    ...(row.from !== null && { by: row.from }),
   }
 
   const { read } = new TextEncoder().encodeInto(row.content, new Uint8Array(OUTBOX_ITEM_MAX))
@@ -84,9 +84,9 @@ const make = Effect.gen(function* () {
       const id = yield* sessionStore.resolveSession(ref)
       const row = yield* sessionStore.getSession(id)
 
-      if (row === undefined) return yield* new SessionNotFound({ id, message: `no session ${id}` })
+      if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
 
-      if (archived(row)) return yield* new SessionNotFound({ id, message: `${id} was archived` })
+      if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
       return id
     })
@@ -259,7 +259,7 @@ const make = Effect.gen(function* () {
         machine: { id: "local" },
         root: target.directory,
         projectId: target.id,
-        name: input.name,
+        name: input.title,
         prompt: input.prompt,
         agent: input.agent,
         harness: input.harness,

@@ -10,8 +10,8 @@ export default Plugin.define({
       ctx.session
         .send({
           to: session.parentId!,
-          message: `${session.title} (${session.id}) completed execution ${execution} without sending a message.`,
-          request: `${ID}:${session.id}:${execution}`,
+          message: `${session.title} (${session.sessionId}) completed execution ${execution} without sending a message.`,
+          request: `${ID}:${session.sessionId}:${execution}`,
         })
         .pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
 
@@ -38,7 +38,7 @@ export default Plugin.define({
       )
       yield* ctx.session.list().pipe(
         Effect.flatMap((sessions) =>
-          Effect.forEach(sessions, (s) => (sentNothing(s) ? remind(s, s.latest!.execution) : Effect.void), {
+          Effect.forEach(sessions, (s) => (sentNothing(s) ? remind(s, s.latest!.executionId) : Effect.void), {
             discard: true,
           }),
         ),

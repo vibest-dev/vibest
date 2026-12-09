@@ -41,7 +41,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
     Effect.gen(function* () {
       if (!SessionPrefix.test(input))
         return yield* new SessionNotFound({
-          id: input,
+          sessionId: input,
           message:
             input === "ses" || input === "ses_"
               ? `${input}: a session id (ses_…) or a unique prefix of one`
@@ -55,7 +55,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         Effect.orDie,
       )
 
-      if (rows.length === 0) return yield* new SessionNotFound({ id: input, message: `no session ${input}` })
+      if (rows.length === 0) return yield* new SessionNotFound({ sessionId: input, message: `no session ${input}` })
 
       if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
 

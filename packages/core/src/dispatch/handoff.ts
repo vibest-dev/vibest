@@ -56,18 +56,18 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
       if (session === undefined || archived(session))
         return yield* new SessionNotFound({
-          id,
+          sessionId: id,
           message: session === undefined ? `no session ${id}` : `${id} was archived`,
         })
 
       if (session.parentId === null && !(yield* sessionStore.startedByRemote(id)))
         return yield* new HandoffRefused({
-          id,
+          sessionId: id,
           message: `${id} is the entry session; run bare vibest --harness in its terminal to switch it`,
         })
 
       if (!(yield* sessionLive.beginHandoff(id)))
-        return yield* new SessionBusy({ id, message: `${id}: a handoff is in progress` })
+        return yield* new SessionBusy({ sessionId: id, message: `${id}: a handoff is in progress` })
 
       return yield* Effect.gen(function* () {
         const from = session.choice
@@ -80,7 +80,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
         if (away)
           return yield* new HandoffRefused({
-            id,
+            sessionId: id,
             message: `${id} runs on ${identity.name}; a handoff to another machine is not supported yet`,
           })
 
@@ -117,7 +117,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
         if (decision.machine.id !== "local")
           return yield* new HandoffRefused({
-            id,
+            sessionId: id,
             message: `a placement plugin chose ${decision.machine.id}, and a handoff to another machine is not supported yet`,
           })
 
@@ -144,7 +144,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           choice.model === from.model &&
           choice.runtime === from.runtime
         )
-          return yield* new HandoffRefused({ id, message: `${id} already runs on ${carrierLabel(choice)}` })
+          return yield* new HandoffRefused({ sessionId: id, message: `${id} already runs on ${carrierLabel(choice)}` })
 
         const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
 
@@ -158,7 +158,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const live = session.process !== null && exitedAt(session) === null
 
         if (live && session.process?.placedAt === null)
-          return yield* new HandoffRefused({ id, message: `${id} is starting; hand it off once it runs` })
+          return yield* new HandoffRefused({ sessionId: id, message: `${id} is starting; hand it off once it runs` })
 
         const start = yield* startOf({ ...session, choice }, routing)
         const earlier = yield* sessionStore.conversationOf(id, choice.harness, choice.provider)
@@ -243,13 +243,13 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           if (candidate !== undefined)
             yield* sessionStore.endOther(id, candidate, "launch_failed", `${id} was archived during the handoff`)
 
-          return yield* new SessionNotFound({ id, message: `${id} was archived during the handoff` })
+          return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived during the handoff` })
         }
 
         yield* launcher.recount(rt.id, session.projectId).pipe(Effect.ignore)
 
         return {
-          id,
+          sessionId: id,
           ...carrier,
           message: live
             ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${switched.failed === undefined ? "" : `; the old carrier could not be closed (${switched.failed}) and still runs`}`

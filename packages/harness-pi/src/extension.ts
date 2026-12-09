@@ -51,7 +51,7 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 
 const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
-const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ execution: Schema.Number }))
+const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ executionId: Schema.Number }))
 
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 
@@ -170,7 +170,7 @@ const session = (
           const exit = yield* prompt(headers, encodeJson({ type: "accepted", ids: details.value.ids }))
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
-          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
           yield* interrupts.settle(ctx)
         }),
       )
@@ -192,7 +192,7 @@ const session = (
           const exit = yield* prompt(headers, event)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
-          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
           yield* interrupts.settle(ctx)
         }),
       )
@@ -237,7 +237,7 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
         connect(layout.socket).pipe(
           Effect.flatMap((client) =>
             client["server.hook"]["hook.ready"]({
-              payload: { conversation: { harness: "pi", id: harnessSessionId } },
+              payload: { harness: "pi", harnessSessionId },
             }),
           ),
         ),
@@ -316,7 +316,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
               client["server.inbox"]["inbox.subscribe"]().pipe(
                 Effect.flatMap((stream) =>
                   Stream.runForEach(stream, (signal) =>
-                    signal.type === "interrupt" ? interrupts.interrupt(signal.execution, ctx) : takeNext(ctx),
+                    signal.type === "interrupt" ? interrupts.interrupt(signal.executionId, ctx) : takeNext(ctx),
                   ),
                 ),
                 Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),

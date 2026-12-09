@@ -35,7 +35,7 @@ test(
     const runtime = yield* FakeRuntime
     const sessions = yield* Session.Service
     const held = yield* runtime.hold("open")
-    const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+    const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
     yield* held.reached
     assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
     yield* held.release("failed")
@@ -123,16 +123,16 @@ test(
     yield* runtime.seedAgent("test/coord")
     yield* (yield* Admission.Service).configure([{ max: 1 }])
     const second = yield* sessions.run(input)
-    yield* until((yield* SessionStore.Service).waitQueue(second.id), (ids) => ids.length === 1)
-    yield* sessions.archive(second.id)
+    yield* until((yield* SessionStore.Service).waitQueue(second.sessionId), (ids) => ids.length === 1)
+    yield* sessions.archive(second.sessionId)
 
     const task = yield* sql<{ status: string }>`SELECT i.status AS status FROM inbox i
-      JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${second.id}`
+      JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${second.sessionId}`
 
     assert.deepStrictEqual(task, [{ status: "dropped" }])
     assert.isFalse(
       (yield* sql<{ id: number }>`SELECT id FROM inbox
-          WHERE recipient_session_id = ${second.id} AND status IN ('pending', 'delivering')`).length > 0,
+          WHERE recipient_session_id = ${second.sessionId} AND status IN ('pending', 'delivering')`).length > 0,
     )
   }),
   { hooked: ["pi"] },

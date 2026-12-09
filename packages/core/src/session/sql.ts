@@ -887,12 +887,12 @@ export const sessionSql = (
 
   const latestReply = (sessionId: string) =>
     sql<{
-      execution: number
+      executionId: number
       status: typeof ExecutionOutcome.Type
       text: string | null
       failure: string | null
       endedAt: number | null
-    }>`SELECT id AS execution, outcome AS status, reply AS text, failure, ended_at FROM execution
+    }>`SELECT id AS "executionId", outcome AS status, reply AS text, failure, ended_at FROM execution
       WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(
       Effect.map((rows) => rows[0]),
       Effect.orDie,
@@ -945,6 +945,6 @@ export const requireSession = <A, E, R>(
 ) =>
   Effect.flatMap(store.getSession(id), (session) =>
     session === undefined
-      ? Effect.fail(new SessionNotFound({ id, message: `no session ${id}` }))
+      ? Effect.fail(new SessionNotFound({ sessionId: id, message: `no session ${id}` }))
       : Effect.succeed(session),
   )

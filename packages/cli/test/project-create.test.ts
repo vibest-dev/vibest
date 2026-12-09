@@ -303,7 +303,7 @@ describe("multi-repository isolated workspace", () => {
       )
 
       assert.strictEqual(ran.code, 0, ran.stderr)
-      const { id } = JSON.parse(ran.stdout) as { id: string }
+      const { sessionId: id } = JSON.parse(ran.stdout) as { sessionId: string }
       yield* until(
         sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -373,9 +373,9 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
-        "session.run"
-      ]({
+      const { sessionId: id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))[
+        "server.session"
+      ]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -420,9 +420,9 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
-        "session.run"
-      ]({
+      const { sessionId: id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))[
+        "server.session"
+      ]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -445,9 +445,9 @@ describe("multi-repository isolated workspace", () => {
       assert.deepStrictEqual(listed.map((session) => session.agent).sort(), ["coordinator", "general"])
       assert.deepStrictEqual(
         (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
-          .map((session) => session.id)
+          .map((session) => session.sessionId)
           .sort(),
-        listed.map((session) => session.id).sort(),
+        listed.map((session) => session.sessionId).sort(),
       )
 
       yield* writeEnd(id, "pi", { text: "status: completed" })

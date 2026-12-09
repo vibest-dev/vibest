@@ -182,7 +182,7 @@ const make = (callerOf: CallerOf) =>
         Effect.gen(function* () {
           const raw = JSON.parse(text)
           const shown = yield* viewed(name, yield* decodeInfo(raw).pipe(Effect.orDie))
-          const at = address(name, shown.id)
+          const at = address(name, shown.sessionId)
 
           return JSON.stringify({ ...raw, ...shown, issues: (yield* issueStore.refsOf([at])).get(at) ?? [] })
         })
@@ -195,7 +195,7 @@ const make = (callerOf: CallerOf) =>
           return new TextEncoder().encode(
             JSON.stringify({
               ...sent,
-              from: { session: id, ...(row !== undefined && { agent: row.agent, title: row.name }) },
+              by: { session: id, ...(row !== undefined && { agent: row.agent, title: row.name }) },
             }),
           )
         })
@@ -206,7 +206,7 @@ const make = (callerOf: CallerOf) =>
 
           if (to !== undefined && to !== machine)
             return yield* new HandoffRefused({
-              id: address(machine, id),
+              sessionId: address(machine, id),
               message: `${address(machine, id)} runs on ${machine}; a handoff to another machine is not supported yet`,
             })
 

@@ -93,8 +93,8 @@ export const SessionState = Schema.Literals(["waiting for a slot", "running", "i
 export type SessionState = typeof SessionState.Type
 
 export const SessionInfo = Schema.Struct({
-  id: SessionId,
-  name: Schema.String,
+  sessionId: SessionId,
+  title: Schema.String,
   agent: Schema.String,
   issues: Schema.Array(Schema.String),
   state: SessionState,
@@ -129,7 +129,7 @@ export const SessionInfo = Schema.Struct({
 export type SessionInfo = typeof SessionInfo.Type
 
 export const SessionReply = Schema.Struct({
-  execution: Schema.Number,
+  executionId: Schema.Number,
   status: ExecutionOutcome,
   text: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(Schema.String),
@@ -159,14 +159,14 @@ export const ProjectRow = Schema.Struct({
 
 export type ProjectRow = typeof ProjectRow.Type
 
-export const EdgeMutual = Schema.TaggedStruct("Mutual", { ids: Schema.Array(SessionRef) })
+export const EdgeMutual = Schema.TaggedStruct("Mutual", { sessions: Schema.Array(SessionRef) })
 
 export const EdgeDirected = Schema.TaggedStruct("Directed", {
   from: Schema.Array(SessionRef),
   to: Schema.Array(SessionRef),
 })
 
-export const EdgeChain = Schema.TaggedStruct("Chain", { ids: Schema.Array(SessionRef) })
+export const EdgeChain = Schema.TaggedStruct("Chain", { sessions: Schema.Array(SessionRef) })
 
 export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain])
 
@@ -199,7 +199,7 @@ export const WatchEvent = Schema.Union([
   Schema.TaggedStruct("ProjectRemoved", { id: ProjectId, machine: Schema.optional(MachineName) }),
   Schema.TaggedStruct("Session", { session: WatchSession }),
   Schema.TaggedStruct("SessionEnded", {
-    id: SessionId,
+    sessionId: SessionId,
     projectId: ProjectId,
     machine: Schema.optional(MachineName),
   }),

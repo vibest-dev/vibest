@@ -26,7 +26,7 @@ describe("Session graph links RPC", () => {
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "a" },
       })
 
-      const refA = { id: a.id }
+      const refA = { sessionId: a.sessionId }
 
       const b = yield* fromEntry["server.session"]["session.run"]({
         payload: {
@@ -38,7 +38,7 @@ describe("Session graph links RPC", () => {
         },
       })
 
-      const refB = { id: b.id }
+      const refB = { sessionId: b.sessionId }
 
       const c = yield* fromEntry["server.session"]["session.run"]({
         payload: {
@@ -55,7 +55,7 @@ describe("Session graph links RPC", () => {
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "d" },
       })
 
-      const refD = { id: d.id }
+      const refD = { sessionId: d.sessionId }
 
       const otherChild = yield* fromOtherEntry["server.session"]["session.run"]({
         payload: {
@@ -66,49 +66,55 @@ describe("Session graph links RPC", () => {
         },
       })
 
-      const fromA = yield* asSession(base, a.id)
-      const fromB = yield* asSession(base, b.id)
-      const fromC = yield* asSession(base, c.id)
-      const fromD = yield* asSession(base, d.id)
+      const fromA = yield* asSession(base, a.sessionId)
+      const fromB = yield* asSession(base, b.sessionId)
+      const fromC = yield* asSession(base, c.sessionId)
+      const fromD = yield* asSession(base, d.sessionId)
 
-      yield* fromA["server.session"]["session.send"]({ params: { id: b.id }, payload: { message: "a-to-b" } })
+      yield* fromA["server.session"]["session.send"]({ params: { id: b.sessionId }, payload: { message: "a-to-b" } })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromB["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "b-to-a" } }),
+          fromB["server.session"]["session.send"]({ params: { id: a.sessionId }, payload: { message: "b-to-a" } }),
         ))._tag,
         "Forbidden",
       )
-      yield* fromC["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "c-to-a" } })
+      yield* fromC["server.session"]["session.send"]({ params: { id: a.sessionId }, payload: { message: "c-to-a" } })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromA["server.session"]["session.send"]({ params: { id: c.id }, payload: { message: "a-to-c" } }),
+          fromA["server.session"]["session.send"]({ params: { id: c.sessionId }, payload: { message: "a-to-c" } }),
         ))._tag,
         "Forbidden",
       )
-      yield* fromC["server.session"]["session.send"]({ params: { id: b.id }, payload: { message: "c-to-b" } })
-      yield* fromB["server.session"]["session.send"]({ params: { id: c.id }, payload: { message: "b-to-c" } })
+      yield* fromC["server.session"]["session.send"]({ params: { id: b.sessionId }, payload: { message: "c-to-b" } })
+      yield* fromB["server.session"]["session.send"]({ params: { id: c.sessionId }, payload: { message: "b-to-c" } })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromD["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "d-to-a" } }),
+          fromD["server.session"]["session.send"]({ params: { id: a.sessionId }, payload: { message: "d-to-a" } }),
         ))._tag,
         "Forbidden",
       )
 
       const mutual = yield* cli["server.session"]["session.link"]({
         headers: {},
-        payload: { spec: EdgeMutual.make({ ids: [refA, refD] }) },
+        payload: { spec: EdgeMutual.make({ sessions: [refA, refD] }) },
       })
 
       assert.deepStrictEqual(mutual.edges, [
         { from: refA, to: refD },
         { from: refD, to: refA },
       ])
-      yield* fromD["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "d-to-a-now" } })
-      yield* fromA["server.session"]["session.send"]({ params: { id: d.id }, payload: { message: "a-to-d-now" } })
+      yield* fromD["server.session"]["session.send"]({
+        params: { id: a.sessionId },
+        payload: { message: "d-to-a-now" },
+      })
+      yield* fromA["server.session"]["session.send"]({
+        params: { id: d.sessionId },
+        payload: { message: "a-to-d-now" },
+      })
 
       const idem = yield* cli["server.session"]["session.link"]({
         headers: {},
-        payload: { spec: EdgeMutual.make({ ids: [refA, refD] }) },
+        payload: { spec: EdgeMutual.make({ sessions: [refA, refD] }) },
       })
 
       assert.deepStrictEqual(idem.edges, [
@@ -118,14 +124,17 @@ describe("Session graph links RPC", () => {
 
       const chain = yield* cli["server.session"]["session.link"]({
         headers: {},
-        payload: { spec: EdgeChain.make({ ids: [refD, refB, refA] }) },
+        payload: { spec: EdgeChain.make({ sessions: [refD, refB, refA] }) },
       })
 
       assert.deepStrictEqual(chain.edges, [
         { from: refD, to: refB },
         { from: refB, to: refA },
       ])
-      yield* fromB["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "b-to-a-chained" } })
+      yield* fromB["server.session"]["session.send"]({
+        params: { id: a.sessionId },
+        payload: { message: "b-to-a-chained" },
+      })
 
       yield* cli["server.session"]["session.unlink"]({
         headers: {},
@@ -133,12 +142,15 @@ describe("Session graph links RPC", () => {
       })
       assert.strictEqual(
         (yield* Effect.flip(
-          fromD["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "d-to-a-unlinked" } }),
+          fromD["server.session"]["session.send"]({
+            params: { id: a.sessionId },
+            payload: { message: "d-to-a-unlinked" },
+          }),
         ))._tag,
         "Forbidden",
       )
       yield* fromA["server.session"]["session.send"]({
-        params: { id: d.id },
+        params: { id: d.sessionId },
         payload: { message: "a-to-d-still-linked" },
       })
 
@@ -156,7 +168,7 @@ describe("Session graph links RPC", () => {
       const crossProject = yield* Effect.flip(
         cli["server.session"]["session.link"]({
           headers: {},
-          payload: { spec: EdgeDirected.make({ from: [refA], to: [{ id: otherChild.id }] }) },
+          payload: { spec: EdgeDirected.make({ from: [refA], to: [{ sessionId: otherChild.sessionId }] }) },
         }),
       )
 
@@ -199,7 +211,10 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(remoteUnlink._tag, "InvalidCaller")
 
       const singleUnlink = yield* Effect.flip(
-        cli["server.session"]["session.unlink"]({ headers: {}, payload: { spec: EdgeMutual.make({ ids: [refA] }) } }),
+        cli["server.session"]["session.unlink"]({
+          headers: {},
+          payload: { spec: EdgeMutual.make({ sessions: [refA] }) },
+        }),
       )
 
       assert.strictEqual(singleUnlink._tag, "Forbidden")
@@ -207,15 +222,15 @@ describe("Session graph links RPC", () => {
 
       const sessionStore = yield* SessionStore.Service
       const launcher = yield* Launcher.Service
-      const rowA = (yield* sessionStore.getSession(a.id))!
-      const entryId = (yield* sessionStore.sessionParents([a.id])).get(a.id)!
+      const rowA = (yield* sessionStore.getSession(a.sessionId))!
+      const entryId = (yield* sessionStore.sessionParents([a.sessionId])).get(a.sessionId)!
 
       const promptBefore = yield* launcher.systemPromptOf(rowA)
       assert.include(promptBefore, `vibest send ${entryId.slice(0, 8)}`)
 
       yield* cli["server.session"]["session.unlink"]({
         headers: {},
-        payload: { spec: EdgeDirected.make({ from: [refA], to: [{ id: entryId }] }) },
+        payload: { spec: EdgeDirected.make({ from: [refA], to: [{ sessionId: entryId }] }) },
       })
 
       const refusedParent = yield* Effect.flip(

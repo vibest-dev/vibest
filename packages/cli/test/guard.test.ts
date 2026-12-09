@@ -143,7 +143,7 @@ describe("vibest.guard shell rules", () => {
 
 describe("Guard.check and tool.execute.before hooks", () => {
   const session = {
-    id: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
+    sessionId: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
     agent: "general",
     project: "proj-1",
     projectDir: "/tmp/projects/proj-1",

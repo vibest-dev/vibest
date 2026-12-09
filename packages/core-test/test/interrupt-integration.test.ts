@@ -28,7 +28,7 @@ describe.concurrent("interrupt by the integration", () => {
       const told = yield* Fiber.join(signal)
       assert.deepStrictEqual(Option.getOrUndefined(told), {
         type: "interrupt",
-        execution: (yield* sessionStore.openExecution(id))!,
+        executionId: (yield* sessionStore.openExecution(id))!,
       })
       yield* writeEnd(id, "pi", { text: "", aborted: true })
       yield* herdr.endExecution(id)

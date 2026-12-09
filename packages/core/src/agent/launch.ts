@@ -162,7 +162,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     systemPromptFile: promptPath,
     provider: input.provider,
     model: input.model,
-    sessionId: saved.harnessSessionId,
+    harnessSessionId: saved.harnessSessionId,
     resume: saved.harnessSessionId !== null,
     pluginDir,
     vibest,

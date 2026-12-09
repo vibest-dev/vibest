@@ -29,7 +29,7 @@ describe("a Send retried with the same request across machines", () => {
         }),
       )
 
-      const middle = onB(ran.id)
+      const middle = onB(ran.sessionId)
       const child = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
       yield* b.db.session.insertSession(
         { ...peerSession, id: child, name: "child", createdAt: 1, lastActive: 1 },

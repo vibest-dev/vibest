@@ -19,7 +19,7 @@ const namedModel = (i: Harness.LaunchInput) =>
   i.model === null ? undefined : i.provider === null ? i.model : `${i.provider}/${i.model}`
 
 const pluginOptions = (i: Harness.LaunchInput) => ({
-  ...(i.sessionId !== null && { session: openCodeSession(i.sessionId) }),
+  ...(i.harnessSessionId !== null && { session: openCodeSession(i.harnessSessionId) }),
   ...(namedModel(i) !== undefined && { model: namedModel(i) }),
   ...(i.resume && { resume: true }),
 })
@@ -45,7 +45,7 @@ export const opencode: Harness.HarnessDefinition = {
   launchArgs: (i) => [
     "--standalone",
     "--auto",
-    ...(i.sessionId === null ? [] : ["--session", openCodeSession(i.sessionId)]),
+    ...(i.harnessSessionId === null ? [] : ["--session", openCodeSession(i.harnessSessionId)]),
   ],
   launchEnv: (i) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify(config(i)) }),
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
@@ -55,7 +55,7 @@ export const opencode: Harness.HarnessDefinition = {
 
       if (ids.length > 0) return { ids }
 
-      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
+      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
     }
 
     if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
@@ -69,7 +69,7 @@ export const opencode: Harness.HarnessDefinition = {
     return {
       reply: Predicate.isString(event.text) ? event.text : "",
       ...(event.interrupted === true ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
+      ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
     }
   },
   guardAnswer: (reason) => (reason ? { deny: reason } : {}),

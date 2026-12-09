@@ -15,19 +15,6 @@ func parsed(t *testing.T, text string) any {
 	return value
 }
 
-func TestTitledMovesNameToFirstTitleFieldPreservingRemainingKeyOrder(t *testing.T) {
-	got, ok := titled(parsed(t, `{"id":"ses_1","name":"Task title","agent":"general","nested":{"z":1,"a":2}}`))
-	if !ok || sock.JSON(got) != `{"title":"Task title","id":"ses_1","agent":"general","nested":{"z":1,"a":2}}` {
-		t.Errorf("%v %s", ok, sock.JSON(got))
-	}
-	if _, ok := titled(parsed(t, `{"id":"ses_1"}`)); ok {
-		t.Error("no name")
-	}
-	if _, ok := titled(parsed(t, `["not-an-object"]`)); ok {
-		t.Error("array")
-	}
-}
-
 func TestParsesSafeIntegersLikeJavascriptNumbers(t *testing.T) {
 	for text, want := range map[string]int64{"0": 0, "-5": -5, "+42": 42, "10.0": 10, "1e3": 1000, "9007199254740991": 9007199254740991, "-9007199254740991": -9007199254740991} {
 		if got, err := integer(text); err != nil || got != want {

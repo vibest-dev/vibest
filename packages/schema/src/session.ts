@@ -104,11 +104,11 @@ export const Taken = Schema.Struct({
 
 export type Taken = typeof Taken.Type
 
-export const Accepted = Schema.Struct({ execution: Schema.Number })
+export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
   Schema.Struct({ type: Schema.tag("wake") }),
-  Schema.Struct({ type: Schema.tag("interrupt"), execution: Schema.Number }),
+  Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
 export type InboxSignal = typeof InboxSignal.Type
@@ -123,7 +123,7 @@ export const addPluginHint =
 export class RuntimeUnreachable extends Schema.TaggedError<RuntimeUnreachable>()(
   "RuntimeUnreachable",
   {
-    session: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 503 },
@@ -138,7 +138,7 @@ export class NoRuntime extends Schema.TaggedError<NoRuntime>()(
 export class RuntimeIncompatible extends Schema.TaggedError<RuntimeIncompatible>()(
   "RuntimeIncompatible",
   {
-    session: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 409 },
@@ -147,7 +147,7 @@ export class RuntimeIncompatible extends Schema.TaggedError<RuntimeIncompatible>
 export class SessionNotFound extends Schema.TaggedError<SessionNotFound>()(
   "SessionNotFound",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 404 },
@@ -185,7 +185,7 @@ export class AllocationFailed extends Schema.TaggedError<AllocationFailed>()(
 export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
   "SessionBusy",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 409 },
@@ -194,7 +194,7 @@ export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
 export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
   "HandoffRefused",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 422 },
@@ -203,7 +203,7 @@ export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
 export class NotReady extends Schema.TaggedError<NotReady>()(
   "NotReady",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
   { httpApiStatus: 503 },

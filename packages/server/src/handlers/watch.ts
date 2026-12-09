@@ -46,7 +46,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
             const remote = yield* remoteWatch.snapshot
 
             const mirrored = (session: WatchSession) =>
-              session.machine !== undefined && remoteWatch.shows(session.machine, session.id)
+              session.machine !== undefined && remoteWatch.shows(session.machine, session.sessionId)
 
             const snapshot: WatchEvent = Listing.WatchEvents.Snapshot({
               projects: [...localProjects, ...remote.projects],

@@ -10,7 +10,7 @@ import { BooleanFromQuery, NonNegativeIntFromQuery, StoredEvent } from "../schem
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: Schema.Struct({
-      session: Schema.optional(Schema.String),
+      sessionId: Schema.optional(Schema.String),
       after: Schema.optional(NonNegativeIntFromQuery),
       follow: Schema.optional(BooleanFromQuery),
     }),

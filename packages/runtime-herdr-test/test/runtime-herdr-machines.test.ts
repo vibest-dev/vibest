@@ -128,7 +128,7 @@ describe("runtime-herdr machines: link", () => {
 
         const down = HerdrPool.of({
           ...herdr.pool,
-          client: (session) => Effect.fail(new RuntimeUnreachable({ session, message: "not running" })),
+          client: (session) => Effect.fail(new RuntimeUnreachable({ sessionId: session, message: "not running" })),
         })
 
         assert.deepStrictEqual(yield* link(down), { session: "default" })

@@ -12,7 +12,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
     const sessionStore = yield* SessionStore.Service
     const bus = yield* Bus.Service
 
-    return handlers.handle("event.subscribe", ({ query: { session, after, follow } }) =>
+    return handlers.handle("event.subscribe", ({ query: { sessionId: session, after, follow } }) =>
       Effect.gen(function* () {
         yield* UserCaller
 
@@ -29,7 +29,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
                 .resolveSession(session)
                 .pipe(
                   Effect.catchTag("AmbiguousSession", (e) =>
-                    Effect.fail(new SessionNotFound({ id: session, message: e.message })),
+                    Effect.fail(new SessionNotFound({ sessionId: session, message: e.message })),
                   ),
                 )
 
