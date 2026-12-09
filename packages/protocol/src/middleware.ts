@@ -3,7 +3,14 @@ import { SessionNotFound } from "@vibest/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
-import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
+import {
+  ServerStopping,
+  Forbidden,
+  InvalidCaller,
+  InvalidRequestError,
+  ProtocolRejected,
+  UnknownError,
+} from "./errors.ts"
 
 export type CallerIdentity =
   | { readonly _tag: "Cli"; readonly projectId?: string }
@@ -81,6 +88,10 @@ export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMidd
     error: [ServerStopping],
   },
 ) {}
+
+export class DefectMiddleware extends HttpApiMiddleware.Service<DefectMiddleware>()("vibest/DefectMiddleware", {
+  error: [UnknownError],
+}) {}
 
 export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaErrorMiddleware>()(
   "vibest/SchemaErrorMiddleware",

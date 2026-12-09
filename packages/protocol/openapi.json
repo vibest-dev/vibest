@@ -503,6 +503,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Concurrency rules"
@@ -553,6 +563,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -780,6 +800,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "MachineUnavailable",
               "content": {
@@ -916,6 +946,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Find the project of a folder"
@@ -1026,6 +1066,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -1178,11 +1228,18 @@
               }
             },
             "500": {
-              "description": "ProjectCreateFailed",
+              "description": "ProjectCreateFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ProjectCreateFailedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ProjectCreateFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -1326,6 +1383,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List projects"
@@ -1447,6 +1514,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -1584,6 +1661,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Project info"
@@ -1687,6 +1774,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -2082,27 +2179,41 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | MachineNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
             },
             "409": {
-              "description": "ProtocolRejected",
+              "description": "MachineIncompatible | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
                   }
                 }
               }
             },
             "500": {
-              "description": "Error",
+              "description": "ProjectCloneFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
@@ -2111,16 +2222,7 @@
                         "$ref": "#/components/schemas/ProjectCloneFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
                       }
                     ]
                   }
@@ -2128,11 +2230,18 @@
               }
             },
             "503": {
-              "description": "ServerStopping",
+              "description": "MachineUnavailable | ServerStopping",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServerStoppingEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ServerStoppingEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -2323,6 +2432,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidIssueEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -3052,6 +3171,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "MachineUnavailable",
               "content": {
@@ -3239,6 +3368,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -3622,11 +3761,18 @@
               }
             },
             "500": {
-              "description": "AllocationFailed",
+              "description": "AllocationFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/AllocationFailedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AllocationFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -4128,11 +4274,18 @@
               }
             },
             "500": {
-              "description": "LaunchFailed",
+              "description": "LaunchFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/LaunchFailedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -4518,11 +4671,18 @@
               }
             },
             "500": {
-              "description": "LaunchFailed",
+              "description": "LaunchFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/LaunchFailedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -4808,11 +4968,18 @@
               }
             },
             "500": {
-              "description": "LaunchFailed",
+              "description": "LaunchFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/LaunchFailedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -5131,6 +5298,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
@@ -5371,6 +5548,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
@@ -5528,6 +5715,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -5733,7 +5930,7 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | LaunchFailed",
+              "description": "AllocationFailed | LaunchFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5743,6 +5940,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/LaunchFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
                       }
                     ]
                   }
@@ -6044,6 +6244,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | ServerStopping",
               "content": {
@@ -6270,6 +6480,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -6634,6 +6854,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "MachineUnavailable | ServerStopping",
               "content": {
@@ -6900,6 +7130,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "RuntimeUnreachable | ServerStopping",
               "content": {
@@ -7147,6 +7387,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Take next inbox batch"
@@ -7238,6 +7488,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -7410,6 +7670,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Subscribe to inbox wakeups and interrupts"
@@ -7498,6 +7768,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -7650,6 +7930,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServerStopping",
               "content": {
@@ -7738,6 +8028,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -7848,6 +8148,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Check harness tool call guard",
@@ -7952,6 +8262,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "MachineUnavailable",
               "content": {
@@ -8039,6 +8359,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "MachineUnavailable",
               "content": {
@@ -8118,6 +8448,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List outdated agents"
@@ -8178,6 +8518,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -8299,6 +8649,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "MachineUnavailable",
               "content": {
@@ -8398,6 +8758,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -8523,6 +8893,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "502": {
               "description": "HarnessListingFailed",
               "content": {
@@ -8631,6 +9011,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List the setup changes harnesses still need"
@@ -8699,6 +9089,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -8855,6 +9255,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Run runtime doctor checks",
@@ -8930,6 +9340,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List loaded plugins"
@@ -8997,6 +9417,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -9083,6 +9513,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -9173,6 +9613,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Remove an MCP server"
@@ -9259,6 +9709,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Connect an MCP server"
@@ -9335,6 +9795,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -9424,6 +9894,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List MCP tools"
@@ -9500,6 +9980,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -9597,6 +10087,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -9701,6 +10201,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -9842,6 +10352,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "502": {
               "description": "McpToolCallError",
               "content": {
@@ -9934,6 +10454,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10040,6 +10570,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10160,6 +10700,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools",
@@ -10246,6 +10796,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10339,6 +10899,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10475,6 +11045,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List automations",
@@ -10577,6 +11157,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10686,6 +11276,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
@@ -10770,6 +11370,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10873,6 +11483,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -10983,6 +11603,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Resume a paused automation",
@@ -11057,6 +11687,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -11153,6 +11793,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Run an automation once immediately",
@@ -11235,6 +11885,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -11325,6 +11985,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -11458,6 +12128,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServiceUnavailableError",
               "content": {
@@ -11562,6 +12242,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "description": "Poll the current status of an OAuth attempt.",
@@ -11638,6 +12328,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -11726,6 +12426,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -11824,6 +12534,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServiceUnavailableError",
               "content": {
@@ -11903,6 +12623,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -11990,6 +12720,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServiceUnavailableError",
               "content": {
@@ -12067,6 +12807,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -12150,6 +12900,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -12271,6 +13031,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServiceUnavailableError",
               "content": {
@@ -12377,6 +13147,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServiceUnavailableError",
               "content": {
@@ -12463,6 +13243,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -12588,6 +13378,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "ServiceUnavailableError",
               "content": {
@@ -12705,6 +13505,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/UnsupportedModelErrorEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -12832,6 +13642,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidIssueEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -12981,6 +13801,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List issues",
@@ -13107,6 +13937,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidIssueEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -13269,6 +14109,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Get one issue and its sessions",
@@ -13377,6 +14227,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidAttentionEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -13521,6 +14381,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List attention items",
@@ -13650,6 +14520,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/InvalidAttentionEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -13811,6 +14691,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Resolve attention items",
@@ -13889,6 +14779,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "List harness subscriptions"
@@ -13956,6 +14856,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -14111,6 +15021,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -14380,6 +15300,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -14739,6 +15669,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Connect to machine now"
@@ -14864,6 +15804,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -15024,6 +15974,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -15373,11 +16333,18 @@
               }
             },
             "500": {
-              "description": "AllocationFailed",
+              "description": "AllocationFailed | UnknownError",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/AllocationFailedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AllocationFailedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -15805,6 +16772,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Stream remote outbox"
@@ -15865,6 +16842,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -16009,6 +16996,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -16196,6 +17193,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -16511,6 +17518,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
                   }
                 }
               }
@@ -18393,6 +19410,16 @@
                 }
               }
             },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            },
             "503": {
               "description": "WatchLagged",
               "content": {
@@ -18498,6 +19525,16 @@
                   }
                 }
               }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
             }
           },
           "description": "Write vibestd's JavaScript heap snapshot in V8's format (Chrome DevTools, Memory, Load) to a new owner-only file and return its path once the file is complete. vibestd answers no request while the snapshot is taken (2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap): agents' tool calls are refused and a turn can be marked lost meanwhile, so take it while agents are idle. The snapshot can hold credentials, prompts and file contents.",
@@ -18531,6 +19568,48 @@
     },
     "components": {
       "schemas": {
+        "UnknownErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "UnknownError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Error.ActionBy": {
+          "type": "string",
+          "enum": [
+            "caller",
+            "user"
+          ]
+        },
         "SessionNotFoundEncoded": {
           "type": "object",
           "properties": {
@@ -18559,13 +19638,6 @@
             "sessionId"
           ],
           "additionalProperties": false
-        },
-        "Error.ActionBy": {
-          "type": "string",
-          "enum": [
-            "caller",
-            "user"
-          ]
         },
         "ForbiddenEncoded": {
           "type": "object",

@@ -7,6 +7,7 @@ import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
+  DefectMiddleware,
   AgentCaller,
   AgentMiddleware,
   Caller,
@@ -76,6 +77,11 @@ export const admit = <A, E, R, A2, E2>(
     (leave): Effect.Effect<A | A2, E | E2, R> => (leave ? effect : stopping),
     (leave) => leave ?? Effect.void,
   )
+
+export const DefectLive = Layer.succeed(
+  DefectMiddleware,
+  DefectMiddleware.of((effect) => effect),
+)
 
 export const AdmissionLive = Layer.effect(
   AdmissionMiddleware,

@@ -26,7 +26,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
-import { AdmissionLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
+import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
 import * as Listing from "./listing.ts"
 import { Forward } from "./machine/forward.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
@@ -203,6 +203,7 @@ const listener = Layer.unwrap(
       Layer.provide(CallerMiddlewareLive),
       Layer.provide(ProtocolMiddlewareLive),
       Layer.provide(AdmissionLive),
+      Layer.provide(DefectLive),
       Layer.provide(RemoteCallsLive),
       Layer.provide(schemaErrorLayer),
       Layer.merge(authLayer),

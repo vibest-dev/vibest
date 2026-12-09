@@ -5542,6 +5542,22 @@ func (v *SubscriptionPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type UnknownErrorEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Ref      *string        `json:"ref,omitzero"`
+}
+
+func (v UnknownErrorEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *UnknownErrorEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type UnsupportedModelErrorEncoded struct {
 	Tag        string         `json:"_tag"`
 	Message    string         `json:"message"`

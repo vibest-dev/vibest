@@ -3,7 +3,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { ServerBusy, ServerStopping, Forbidden, WrongInstance } from "../errors.ts"
-import { ProtocolMiddleware, RemoteCallsMiddleware, StableCallerMiddleware } from "../middleware.ts"
+import { DefectMiddleware, ProtocolMiddleware, RemoteCallsMiddleware, StableCallerMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 import { PingResult } from "../schemas.ts"
 
@@ -20,6 +20,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
   })
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
+    .middleware(DefectMiddleware)
     .pipe(described("Concurrency rules", "open", { codemode: "offered" })),
   HttpApiEndpoint.get("server.requests", "/api/server/requests", {
     success: Page(
@@ -29,6 +30,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
   })
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
+    .middleware(DefectMiddleware)
     .pipe(described("Requests answered since vibestd started", "open")),
   HttpApiEndpoint.post("server.stop", "/api/server/stop", {
     payload: Schema.Struct({ instance: Schema.String }),
