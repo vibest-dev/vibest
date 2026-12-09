@@ -1,4 +1,5 @@
 import { Identifier } from "@vibest/schema/identifier"
+import { type PageRequest, pageOf } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -97,6 +98,16 @@ export const make = Effect.gen(function* () {
       sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${options.includeArchived === true ? sql`` : sql`AND archived_at IS NULL`}
         ORDER BY rowid`.pipe(Effect.orDie),
+    ),
+
+    pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
+      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+        FROM project WHERE directory IS NOT NULL ${includeArchived ? sql`` : sql`AND archived_at IS NULL`}
+        ${page.after === undefined ? sql`` : sql`AND id > ${page.after[0]!}`}
+        ORDER BY id LIMIT ${page.limit + 1}`.pipe(
+        Effect.orDie,
+        Effect.map((rows) => pageOf(rows, page.limit, (row) => [row.id])),
+      ),
     ),
 
     setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>

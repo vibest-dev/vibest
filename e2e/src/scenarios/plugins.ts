@@ -180,7 +180,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
     title: "a refusing session.start.before blocks run with its reason, before any worktree",
     entry: true,
     run: async (w) => {
-      const sessions = () => w.json<{ sessions: Array<unknown> }>(["ls", "--all"]).then((l) => l.sessions.length)
+      const sessions = () => w.json<{ data: Array<unknown> }>(["ls", "--all"]).then((l) => l.data.length)
       const sessionsBefore = await sessions()
       await write(
         path.join(w.vibestHome, "plugins", "refuse.ts"),
@@ -426,9 +426,7 @@ export default Plugin.define({
       })
 
       const entry = (
-        await w
-          .json<{ sessions: Array<{ id: string; projectId: string; harness: string }> }>(["ls"])
-          .then((l) => l.sessions)
+        await w.json<{ data: Array<{ id: string; projectId: string; harness: string }> }>(["ls"]).then((l) => l.data)
       )[0]!
 
       const guard = async (tool: string, input: Record<string, string>) => {

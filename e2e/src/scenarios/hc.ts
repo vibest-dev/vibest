@@ -170,8 +170,8 @@ const checks: ReadonlyArray<Check> = [
             const at = Date.now()
 
             const listed = await w
-              .json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo })
-              .then((l) => l.sessions)
+              .json<{ data: Array<Entry> }>(["ls"], { cwd: repo })
+              .then((l) => l.data)
               .catch(() => [] as Array<Entry>)
 
             const end = Date.now()

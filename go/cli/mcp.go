@@ -224,7 +224,7 @@ func mcpLs(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	directory := queryParam{"directory", &caller.RepositoryRoot}
+	directory := queryParam{"directory", &caller.Cwd}
 	if types {
 		route := buildQuery("/api/codemode/declarations", directory, queryParam{"server", server})
 		return executeJSON("GET", route, nil, func(value any) bool {

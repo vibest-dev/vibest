@@ -19,6 +19,7 @@ import {
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
+import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Effect, Layer, Predicate } from "effect"
@@ -76,6 +77,26 @@ export const toInfo = (
   latest: brief?.latest ?? null,
   ...(session.choice.machine !== "" && { machine: session.choice.machine }),
 })
+
+type Created = { readonly createdAt: number; readonly id: string }
+
+const byCreation = (a: Created, b: Created) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+export const mergedPage = <A extends Created>(
+  rows: ReadonlyArray<A>,
+  ends: ReadonlyArray<Created>,
+  limit: number,
+): Paged<A> => {
+  const sorted = [...rows].sort(byCreation)
+  const bound = [...ends].sort(byCreation)[0]
+  const kept = bound === undefined ? sorted : sorted.filter((row) => byCreation(row, bound) <= 0)
+  const page = pageOf(kept, limit, (row) => [row.createdAt, row.id])
+  const last = page.data.at(-1)
+
+  return page.next !== undefined || bound === undefined || last === undefined
+    ? page
+    : { data: page.data, next: [last.createdAt, last.id] }
+}
 
 export const shownBy = (sessions: ReadonlyArray<SessionInfo>) =>
   new Map(sessions.map((session) => [session.id, session]))
@@ -156,21 +177,41 @@ export const sessionListing = (deps: {
       )
     })
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>, shown: ReadonlyMap<string, SessionInfo>) =>
-    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), (rows) => listedRows(rows, shown))
+  const onIssue = (
+    projectId: string,
+    ids: ReadonlyArray<string>,
+    shown: ReadonlyMap<string, SessionInfo>,
+    page?: PageRequest,
+  ) =>
+    Effect.flatMap(sessions.list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) }), (rows) =>
+      listedRows(rows, shown),
+    )
 
-  const listed = (scope: ListScope, stopped: boolean, shown: ReadonlyMap<string, SessionInfo>, unarchived = false) =>
+  const listed = (
+    scope: ListScope,
+    stopped: boolean,
+    shown: ReadonlyMap<string, SessionInfo>,
+    unarchived = false,
+    page?: PageRequest,
+  ) =>
     Effect.gen(function* () {
-      if (Predicate.isTagged(scope, "Nothing")) return []
-
       const waiting = yield* sessionStore.waitQueue()
 
       if (Predicate.isTagged(scope, "Remote"))
-        return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }), shown)
+        return yield* listedRows(
+          yield* sessions.list({ remote: scope, stopped, unarchived, waiting, ...(page !== undefined && { page }) }),
+          shown,
+        )
       const projectId = Predicate.isTagged(scope, "Project") ? scope.id : undefined
 
       return yield* listedRows(
-        yield* sessions.list({ ...(projectId !== undefined && { projectId }), stopped, unarchived, waiting }),
+        yield* sessions.list({
+          ...(projectId !== undefined && { projectId }),
+          stopped,
+          unarchived,
+          waiting,
+          ...(page !== undefined && { page }),
+        }),
         shown,
       )
     })

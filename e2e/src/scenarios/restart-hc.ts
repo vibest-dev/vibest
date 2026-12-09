@@ -121,7 +121,7 @@ const checks: ReadonlyArray<Check> = [
         expect(restarted(sub), `the subagent ${sub} was not restarted: ${out}`)
 
         const statuses = async () =>
-          (await w.json<{ sessions: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })).sessions.filter(
+          (await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })).data.filter(
             (s) => s.id === before.id || s.id === sub,
           )
 

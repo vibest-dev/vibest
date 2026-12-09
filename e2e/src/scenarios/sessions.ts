@@ -54,7 +54,7 @@ type Removed = {
 type Project = Awaited<ReturnType<typeof piProject>>
 
 const ls = async (w: World, p: Project, all = false) =>
-  (await w.json<{ sessions: Array<Listed> }>(all ? ["ls", "--all"] : ["ls"], { cwd: p.repo, env: p.env })).sessions
+  (await w.json<{ data: Array<Listed> }>(all ? ["ls", "--all"] : ["ls"], { cwd: p.repo, env: p.env })).data
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{

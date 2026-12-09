@@ -228,8 +228,8 @@ const checks: ReadonlyArray<Check> = [
         const address = async () =>
           (
             await w
-              .json<{ sessions: Array<{ id: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
-              .then((l) => l.sessions)
+              .json<{ data: Array<{ id: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
+              .then((l) => l.data)
           ).find((e) => e.id === before.id)?.terminal
 
         const addressBefore = await address()

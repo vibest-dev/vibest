@@ -13,10 +13,11 @@ describe("vibest.sock", () => {
     "Session.Claim schedules with the project directory, not its key; with no harness it fails until a root session exists, then takes its harness",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const c = asCli(yield* client, repo)
+      const c = yield* asCli(yield* client, repo)
 
       const first = yield* Effect.flip(
         c["server.session"]["session.claim"]({
+          headers: {},
           payload: { agent: "general", runtime: "herdr", fresh: false, terminal: { id: "test/p1" } },
         }),
       )
@@ -25,6 +26,7 @@ describe("vibest.sock", () => {
       assert.match(first.message, /no harness to inherit/)
 
       const claimed = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           runtime: "herdr",
@@ -38,6 +40,7 @@ describe("vibest.sock", () => {
       assert.notStrictEqual(seenDirectory.project, yield* projectOf(repo))
 
       const resumed = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           runtime: "herdr",
@@ -68,21 +71,28 @@ describe("vibest.sock", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const c = asCli(yield* client, repo)
+      const c = yield* asCli(yield* client, repo)
       const pane = "w1:coord"
       yield* herdr.seedAgent(pane)
       yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: pane } },
       })
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "working" }))
-      yield* until(c["server.session"]["session.list"]({ query: {} }), (list) => list.sessions[0]?.status === "working")
-      assert.deepInclude((yield* c["server.session"]["session.list"]({ query: {} })).sessions[0], {
+      yield* until(
+        c["server.session"]["session.list"]({ headers: {}, query: {} }),
+        (list) => list.data[0]?.status === "working",
+      )
+      assert.deepInclude((yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data[0], {
         agent: "coordinator",
         status: "working",
       })
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "idle" }))
-      yield* until(c["server.session"]["session.list"]({ query: {} }), (list) => list.sessions[0]?.status === "idle")
-      assert.deepInclude((yield* c["server.session"]["session.list"]({ query: {} })).sessions[0], {
+      yield* until(
+        c["server.session"]["session.list"]({ headers: {}, query: {} }),
+        (list) => list.data[0]?.status === "idle",
+      )
+      assert.deepInclude((yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data[0], {
         agent: "coordinator",
         status: "idle",
       })
@@ -96,7 +106,7 @@ describe("vibest.sock", () => {
       const sessionStore = yield* SessionStore.Service
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const c = asCli(yield* client, repo)
+      const c = yield* asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
       const { id } = yield* spawner["server.session"]["session.run"]({
@@ -137,7 +147,7 @@ describe("vibest.sock", () => {
         { agent: "coordinator", projectDirectory: repo },
       )
 
-      const outcome = yield* asCli(yield* client, repo)["server.session"]["session.archive"]({
+      const outcome = yield* (yield* asCli(yield* client, repo))["server.session"]["session.archive"]({
         params: { id: started.sessionId },
         payload: {},
       })
@@ -168,7 +178,8 @@ describe("vibest.sock", () => {
       const before = (yield* sessionStore.latestRoot(projectId))!.id
 
       const failed = yield* Effect.flip(
-        asCli(yield* client, repo)["server.session"]["session.launch"]({
+        (yield* asCli(yield* client, repo))["server.session"]["session.launch"]({
+          headers: {},
           payload: {
             agent: "coordinator",
             callerEnv: {},
@@ -195,16 +206,19 @@ describe("vibest.sock", () => {
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
 
-      const launch = Effect.flatMap(client, (c) =>
-        asCli(c, repo)["server.session"]["session.launch"]({
-          payload: {
-            agent: "coordinator",
-            callerEnv: {},
-            harness: "agy",
-            focus: false,
-            runtime: "herdr",
-          },
-        }),
+      const launch = Effect.flatMap(
+        Effect.flatMap(client, (c) => asCli(c, repo)),
+        (c) =>
+          c["server.session"]["session.launch"]({
+            headers: {},
+            payload: {
+              agent: "coordinator",
+              callerEnv: {},
+              harness: "agy",
+              focus: false,
+              runtime: "herdr",
+            },
+          }),
       )
 
       const held = yield* herdr.hold("run")
@@ -231,11 +245,11 @@ describe("vibest.sock", () => {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
-      const c = asCli(yield* client, repo)
+      const c = yield* asCli(yield* client, repo)
 
       const opened = yield* c["server.session"]["session.launch"]({
+        headers: {},
         payload: {
-          projectId,
           agent: "coordinator",
           harness: "pi",
           focus: false,
@@ -264,7 +278,6 @@ describe("vibest.sock", () => {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const projectId = yield* projectOf(repo)
       const raw = yield* client
       const spawner = yield* asEntry(raw, repo)
 
@@ -282,10 +295,10 @@ describe("vibest.sock", () => {
 
       yield* sessionStore.endProcess(childId, "exited")
 
-      const c = asCli(raw, repo)
+      const c = yield* asCli(raw, repo)
       yield* c["server.session"]["session.launch"]({
+        headers: {},
         payload: {
-          projectId,
           sessionId: childId,
           focus: false,
           runtime: "herdr",
@@ -312,12 +325,11 @@ describe("vibest.sock", () => {
     "Launch refuses a running root session without move, and moves it when move: true is passed",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const projectId = yield* projectOf(repo)
-      const c = asCli(yield* client, repo)
+      const c = yield* asCli(yield* client, repo)
 
       const first = yield* c["server.session"]["session.launch"]({
+        headers: {},
         payload: {
-          projectId,
           agent: "coordinator",
           harness: "pi",
           focus: false,
@@ -328,8 +340,8 @@ describe("vibest.sock", () => {
 
       const refused = yield* Effect.flip(
         c["server.session"]["session.launch"]({
+          headers: {},
           payload: {
-            projectId,
             agent: "coordinator",
             harness: "pi",
             focus: false,
@@ -342,8 +354,8 @@ describe("vibest.sock", () => {
       assert.strictEqual(refused._tag, "Forbidden")
 
       const moved = yield* c["server.session"]["session.launch"]({
+        headers: {},
         payload: {
-          projectId,
           sessionId: first.sessionId,
           move: true,
           agent: "coordinator",
@@ -362,6 +374,7 @@ describe("vibest.sock", () => {
 
       const wrongAgent = yield* Effect.flip(
         c["server.session"]["session.attach"]({
+          headers: {},
           payload: {
             callerEnv: {},
             runtime: "herdr",
@@ -386,9 +399,10 @@ describe("vibest.sock", () => {
     "session.attach with detach: true resolves to launch even inside a runtime terminal",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const c = asCli(yield* client, repo)
+      const c = yield* asCli(yield* client, repo)
 
       const detached = yield* c["server.session"]["session.attach"]({
+        headers: {},
         payload: {
           callerEnv: {},
           runtime: "herdr",

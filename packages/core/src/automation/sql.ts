@@ -1,7 +1,10 @@
 import { Automation } from "@vibest/schema/automation"
 import { Json } from "@vibest/schema/json"
+import type { PageRequest } from "@vibest/schema/page"
 import { Effect, Option, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
+
+import { pageAfter, pageLimit } from "../database/page.ts"
 
 export interface AutomationRow {
   readonly id: string
@@ -136,6 +139,7 @@ export interface ListFilter {
   readonly projectId?: string | undefined
   readonly sessionId?: string | undefined
   readonly status?: Automation.Status | undefined
+  readonly page?: PageRequest | undefined
 }
 
 export const automationSql = (sql: SqlClient.SqlClient) => ({
@@ -146,7 +150,8 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
       ...(filter.projectId === undefined ? [] : [sql`project_id = ${filter.projectId}`]),
       ...(filter.sessionId === undefined ? [] : [sql`session_id = ${filter.sessionId}`]),
       ...(filter.status === undefined ? [] : [sql`status = ${filter.status}`]),
-    ])} ORDER BY time_created ASC, id ASC`,
+      ...pageAfter(sql, filter.page, "time_created", "id"),
+    ])} ORDER BY time_created ASC, id ASC ${pageLimit(sql, filter.page)}`,
 
   insert: (row: InsertAutomationRow) =>
     sql`INSERT INTO automation ${sql.insert({

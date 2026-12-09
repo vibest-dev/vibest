@@ -5,7 +5,7 @@ import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
-import { CAPABILITIES } from "../src/protocol.ts"
+import { CAPABILITIES, PROJECT_HEADER } from "../src/protocol.ts"
 import {
   COMPONENT_REF_PREFIX,
   HEADER_CONSTANTS,
@@ -635,6 +635,7 @@ const GO_OUTPUTS = new Map([
   ["removed", "OutputRemoved"],
   ["array", "OutputArray"],
   ["object", "OutputObject"],
+  ["page", "OutputPage"],
 ])
 
 interface CliField {
@@ -677,12 +678,20 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
 const renderEndpoint = (root: Json, routePath: string, method: string, operation: Json): string => {
   const cli = member(operation, "x-cli")!
 
-  const fields: Array<CliField> = items(member(operation, "parameters")).map((parameter) => ({
-    field: text(member(parameter, "name"))!,
-    place: member(parameter, "in") === "path" ? "Path" : "Query",
-    required: member(parameter, "required") === true,
-    schema: member(parameter, "schema"),
-  }))
+  const parameters = items(member(operation, "parameters"))
+
+  const scoped = parameters.some(
+    (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
+  )
+
+  const fields: Array<CliField> = parameters
+    .filter((parameter) => member(parameter, "in") !== "header")
+    .map((parameter) => ({
+      field: text(member(parameter, "name"))!,
+      place: member(parameter, "in") === "path" ? "Path" : "Query",
+      required: member(parameter, "required") === true,
+      schema: member(parameter, "schema"),
+    }))
 
   const body = resolveSchema(
     root,
@@ -719,6 +728,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
     ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
+    ...(scoped ? ["Project: true"] : []),
     ...(aliases.length > 0 ? [`Aliases: ${goStrings(aliases)}`] : []),
     ...(bodyOrder.length > 0 ? [`Body: ${goStrings(bodyOrder)}`] : []),
     ...(params.length > 0 ? [`Params: []Param{${params.join(", ")}}`] : []),

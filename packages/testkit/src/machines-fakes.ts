@@ -296,7 +296,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
     const project = yield* db.project.createProject(directory, [{ path: directory, remote }])
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
     const as = (remote: string, aProject: string, by = A_ENTRY) =>
       Effect.gen(function* () {
@@ -349,10 +349,7 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
     )
 
     const asEntry = <A, E>(effect: Effect.Effect<A, E>) =>
-      withHeaders(
-        effect,
-        sessionHeaders({ sessionId: started.sessionId, projectId: stack.project, repositoryRoot: stack.directory }),
-      )
+      withHeaders(effect, sessionHeaders({ sessionId: started.sessionId, projectId: stack.project }))
 
     return { entryId: started.sessionId, asEntry }
   })

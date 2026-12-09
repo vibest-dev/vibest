@@ -29,12 +29,16 @@ export const protocolMismatch = (
 
 export const PROTOCOL_HEADER = "vibest-protocol"
 export const GENERATION_HEADER = "vibest-generation"
-export const GENERATION = 2
+export const GENERATION = 3
 export const TOKEN_HEADER = "vibest-token"
 export const CALLER_HEADER = "vibest-caller"
 export const SESSION_HEADER = "vibest-session-id"
-export const REPOSITORY_HEADER = "vibest-repository"
 export const PROJECT_HEADER = "vibest-project-id"
+
+export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
+  identifier: "ProjectHeaders",
+})
+
 export const HARNESS_SESSION_HEADER = "vibest-harness-session-id"
 export const HARNESS_HEADER = "vibest-harness"
 export const CWD_HEADER = "vibest-cwd"
@@ -78,7 +82,6 @@ export type SessionIdentity = {
   readonly runtime?: string | undefined
   readonly pluginVersion?: string | undefined
   readonly process?: string | undefined
-  readonly repositoryRoot?: string | undefined
 }
 
 const presentHeaders = (headers: ReadonlyArray<readonly [string, string | undefined]>) =>
@@ -97,7 +100,6 @@ export const sessionHeaders = (who: SessionIdentity) => ({
     [PLUGIN_VERSION_HEADER, who.pluginVersion],
     [PROCESS_HEADER, who.process],
   ]),
-  ...(who.repositoryRoot !== undefined && { [REPOSITORY_HEADER]: encodeHeaderValue(who.repositoryRoot) }),
 })
 
 export const CAPABILITIES = {

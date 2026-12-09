@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -230,10 +229,6 @@ func fetched[T any](fetch func(*T) error) *T {
 
 func queryServer(client *api.Client, usable []string) doctorReplies {
 	var replies doctorReplies
-	cwd, err := syscall.Getwd()
-	if err != nil {
-		cwd = "."
-	}
 	var group sync.WaitGroup
 	group.Go(func() {
 		replies.runtimes = fetched(func(out *api.RuntimeDoctorResponse) error {
@@ -257,7 +252,7 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 	})
 	group.Go(func() {
 		replies.codemode = fetched(func(out *api.CodemodeDeclarationsResponse) error {
-			return client.WithHeaders(api.CLIHeaders(cwd)).GetJSONQuery(api.EndpointCodemodeDeclarations.Path, api.CodemodeDeclarationsQuery{Server: new("vibest")}, out)
+			return client.WithHeaders(api.CLIHeaders(nil)).GetJSONQuery(api.EndpointCodemodeDeclarations.Path, api.CodemodeDeclarationsQuery{Server: new("vibest")}, out)
 		})
 	})
 	group.Go(func() {

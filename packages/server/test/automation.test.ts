@@ -2,12 +2,12 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { connect } from "@vibest/client/client"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect, Exit } from "effect"
 
@@ -43,9 +43,9 @@ describe("vibestd /api/automation endpoints", () => {
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
-          yield* client["server.project"]["project.open"]({ payload: {} })
+          yield* client["server.project"]["project.open"]({ payload: { directory: workDir } })
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)
@@ -61,9 +61,9 @@ describe("vibestd /api/automation endpoints", () => {
           })
 
           const created = yield* client["server.automation"]["automation.create"]({
+            headers: {},
             payload: {
               name: "counter-gate",
-              directory: workDir,
               trigger: { type: "every", every: "5 minutes" },
               action: {
                 type: "code",
@@ -80,8 +80,8 @@ describe("vibestd /api/automation endpoints", () => {
           assert.strictEqual(created.status, "active")
           assert.isTrue(created.id.startsWith("aut_"))
 
-          const listed = yield* client["server.automation"]["automation.list"]({ query: {} })
-          assert.strictEqual(listed.length, 1)
+          const listed = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
+          assert.strictEqual(listed.data.length, 1)
 
           const run1 = yield* client["server.automation"]["automation.runNow"]({ params: { id: created.id } })
           assert.strictEqual(run1.runCount, 1)
@@ -99,9 +99,9 @@ describe("vibestd /api/automation endpoints", () => {
           assert.deepStrictEqual(run3.state, { seen: 3 })
 
           const second = yield* client["server.automation"]["automation.create"]({
+            headers: {},
             payload: {
               name: "lifecycle-auto",
-              directory: workDir,
               trigger: { type: "cron", cron: "0 9 * * 1-5", tz: "UTC" },
               action: { type: "code", code: "return null;" },
             },
@@ -114,8 +114,8 @@ describe("vibestd /api/automation endpoints", () => {
           assert.strictEqual(resumed.status, "active")
 
           yield* client["server.automation"]["automation.remove"]({ params: { id: second.id } })
-          const afterRemove = yield* client["server.automation"]["automation.list"]({ query: {} })
-          assert.strictEqual(afterRemove.length, 1)
+          const afterRemove = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
+          assert.strictEqual(afterRemove.data.length, 1)
 
           const deletedRows = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${second.id}`
           assert.strictEqual(deletedRows.length, 0)
@@ -137,9 +137,10 @@ describe("vibestd /api/automation endpoints", () => {
         const { sql } = yield* Database.Service
         const repo = yield* makeRepository
         const rawClient = yield* connect(layout.socket)
-        const cli = authed(rawClient, cliHeaders(repo))
+        const cli = yield* asCli(rawClient, repo)
 
         const claimed = yield* cli["server.session"]["session.claim"]({
+          headers: {},
           payload: {
             agent: "coordinator",
             harness: "pi",
@@ -153,14 +154,13 @@ describe("vibestd /api/automation endpoints", () => {
           sessionHeaders({
             sessionId: claimed.sessionId,
             projectId: claimed.projectId,
-            repositoryRoot: repo,
           }),
         )
 
         const codeAuto = yield* sessionClient["server.automation"]["automation.create"]({
+          headers: {},
           payload: {
             name: "wake-creator-code",
-            directory: repo,
             trigger: { type: "every", every: "5 minutes" },
             action: {
               type: "code",
@@ -188,9 +188,9 @@ describe("vibestd /api/automation endpoints", () => {
         assert.isTrue(inboxAfterCode.some((row) => row.content.includes("Wake up!")))
 
         const promptAuto = yield* sessionClient["server.automation"]["automation.create"]({
+          headers: {},
           payload: {
             name: "wake-creator-prompt",
-            directory: repo,
             trigger: { type: "every", every: "5 minutes" },
             action: {
               type: "prompt",
@@ -215,9 +215,9 @@ describe("vibestd /api/automation endpoints", () => {
 
         const invalidSyntaxExit = yield* sessionClient["server.automation"]
           ["automation.create"]({
+            headers: {},
             payload: {
               name: "bad-syntax",
-              directory: repo,
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "code", code: "const x = ;" },
             },
@@ -227,9 +227,9 @@ describe("vibestd /api/automation endpoints", () => {
         assert.isTrue(Exit.isFailure(invalidSyntaxExit))
 
         const forbiddenAuto = yield* sessionClient["server.automation"]["automation.create"]({
+          headers: {},
           payload: {
             name: "forbidden-runtime-tool",
-            directory: repo,
             trigger: { type: "every", every: "5 minutes" },
             action: {
               type: "code",
@@ -246,9 +246,9 @@ describe("vibestd /api/automation endpoints", () => {
         assert.include(afterForbidden.lastOutput ?? "", "cannot be used inside an automation")
 
         const queryAuto = yield* sessionClient["server.automation"]["automation.create"]({
+          headers: {},
           payload: {
             name: "vibest-api-gate",
-            directory: repo,
             trigger: { type: "every", every: "5 minutes" },
             action: {
               type: "code",
@@ -257,9 +257,9 @@ describe("vibestd /api/automation endpoints", () => {
                   tools.vibest.session_list({ stopped: true }),
                   tools.vibest.automation_list({}),
                 ]);
-                const detail = await tools.vibest.session_get({ id: listed.sessions[0].id });
-                console.log(JSON.stringify({ id: detail.id, autos: autos.length }));
-                return { state: { id: detail.id, autos: autos.length } };
+                const detail = await tools.vibest.session_get({ id: listed.data[0].id });
+                console.log(JSON.stringify({ id: detail.id, autos: autos.data.length }));
+                return { state: { id: detail.id, autos: autos.data.length } };
               `,
             },
           },

@@ -38,7 +38,7 @@ const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
     return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
   })
@@ -168,7 +168,7 @@ const fakeRemoteSocket = (options: {
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(CallerMiddleware, (httpEffect) =>
-        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const, repositoryRoot: dir }),
+        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
       ),
     )
 
@@ -252,7 +252,7 @@ describe("Watch with remote machines", () => {
         assert.isFalse(remoteSnap.projects.some((p) => p.machine !== undefined))
         assert.isFalse(remoteSnap.sessions.some((s) => s.machine !== undefined))
 
-        const cliWatch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+        const cliWatch = yield* watchStream(a.raw, cliHeaders())
         const cliSnap = yield* cliWatch.next(isSnapshot)
         assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.state === "connected"))
         assert.isTrue(cliSnap.projects.some((p) => p.id === bProject && p.machine === "box2"))
@@ -332,7 +332,7 @@ describe("Watch with remote machines", () => {
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: "hung-host" } }))
       yield* Deferred.await(asked)
 
-      const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+      const watch = yield* watchStream(a.raw, cliHeaders())
       const snapshot = yield* watch.next(isSnapshot)
 
       assert.strictEqual(snapshot.machines.find((m) => m.name === "hung-box")?.state, "connected")
@@ -352,7 +352,7 @@ describe("Watch with remote machines", () => {
       yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
 
       const startedAt = Date.now()
-      const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+      const watch = yield* watchStream(a.raw, cliHeaders())
       const snapshot = yield* watch.next(isSnapshot)
       const elapsedMs = Date.now() - startedAt
 
@@ -376,7 +376,7 @@ describe("Watch with remote machines", () => {
         net.route("old-host", oldRemote.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
 
-        const watch = yield* watchStream(a.raw, cliHeaders(a.layout.home))
+        const watch = yield* watchStream(a.raw, cliHeaders())
         const snap = yield* watch.next(isSnapshot)
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
@@ -824,7 +824,10 @@ describe("Watch with remote machines", () => {
 
         if (!isSnapshot(snapshot)) return
 
-        const listed = yield* withHeaders(a.raw["server.session"]["session.list"]({ query: {} }), cliHeaders(aRepo))
+        const listed = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ headers: {}, query: {} }),
+          cliHeaders(aProject),
+        )
 
         const gotLocal = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aEntry.sessionId } }))
 
@@ -832,7 +835,7 @@ describe("Watch with remote machines", () => {
 
         const gotRemote = yield* withHeaders(
           a.raw["server.session"]["session.get"]({ params: { id: bRemoteId } }),
-          cliHeaders(aRepo),
+          cliHeaders(aProject),
         )
 
         const expectedLocal = { runtime: "hc", target: { address: "t1pk" } }
@@ -840,16 +843,16 @@ describe("Watch with remote machines", () => {
         const expectedRemote = { runtime: "hc", target: { address: "mac-mini/t9pk" } }
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
-        assert.deepStrictEqual(listed.sessions.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
+        assert.deepStrictEqual(listed.data.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
         assert.deepStrictEqual(gotLocal?.terminal, expectedLocal)
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
-        assert.deepStrictEqual(listed.sessions.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
+        assert.deepStrictEqual(listed.data.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
         assert.deepStrictEqual(gotSecondary?.terminal, expectedSecondary)
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === bRemoteId)?.terminal, expectedRemote)
         assert.deepStrictEqual(
-          listed.sessions.find((s) => s.id === bRemoteId && s.machine === "mac-mini")?.terminal,
+          listed.data.find((s) => s.id === bRemoteId && s.machine === "mac-mini")?.terminal,
           expectedRemote,
         )
         assert.deepStrictEqual(gotRemote?.terminal, expectedRemote)

@@ -3,12 +3,12 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { connect } from "@vibest/client/client"
 import { Agents } from "@vibest/core/agent/registry"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { asCli, failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
 
@@ -92,7 +92,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           })
 
           const rawClient = yield* connect(layout.socket)
-          const cli = authed(rawClient, cliHeaders(repo))
+          const cli = yield* asCli(rawClient, repo)
 
           yield* cli["server.mcp"]["mcp.add"]({
             params: { server: "alpha" },
@@ -135,6 +135,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           )
 
           const scopedClaim = yield* cli["server.session"]["session.claim"]({
+            headers: {},
             payload: {
               agent: "scoped-alpha",
               harness: "pi",
@@ -148,7 +149,6 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             sessionHeaders({
               sessionId: scopedClaim.sessionId,
               projectId: scopedClaim.projectId,
-              repositoryRoot: repo,
             }),
           )
 
@@ -225,9 +225,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             [
               "automation.create",
               scopedSession["server.automation"]["automation.create"]({
+                headers: {},
                 payload: {
                   name: "forbidden-event",
-                  directory: repo,
                   trigger: { type: "event", server: "beta", event: "tick" },
                   action: { type: "prompt", prompt: "hi" },
                 },
@@ -276,9 +276,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           }
 
           const autoBeta = yield* scopedSession["server.automation"]["automation.create"]({
+            headers: {},
             payload: {
               name: "try-beta-in-bg",
-              directory: repo,
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "code", code: "return await tools.beta.ping({});" },
             },
@@ -289,9 +289,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.include(autoBetaRun.lastOutput ?? "", "not included in the allowed servers list")
 
           const autoAlpha = yield* scopedSession["server.automation"]["automation.create"]({
+            headers: {},
             payload: {
               name: "use-alpha-in-bg",
-              directory: repo,
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "code", code: "const r = await tools.alpha.ping({}); return { state: r };" },
             },
@@ -304,6 +304,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.isFalse(fs.existsSync(betaSentinel), "disallowed server beta must never be spawned")
 
           const noMcpClaim = yield* cli["server.session"]["session.claim"]({
+            headers: {},
             payload: {
               agent: "no-mcp",
               harness: "pi",
@@ -317,7 +318,6 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             sessionHeaders({
               sessionId: noMcpClaim.sessionId,
               projectId: noMcpClaim.projectId,
-              repositoryRoot: repo,
             }),
           )
 

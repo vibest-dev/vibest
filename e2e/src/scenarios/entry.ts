@@ -182,13 +182,13 @@ const checks: ReadonlyArray<Check> = [
           `result of the entry session: ${JSON.stringify(resultOf)}`,
         )
 
-        const listing = await w.json<{ sessions: Array<{ id: string; executionState: string }> }>(["ls"], {
+        const listing = await w.json<{ data: Array<{ id: string; executionState: string }> }>(["ls"], {
           cwd: w.repository,
         })
 
         expect(
-          listing.sessions.find((e) => e.id === one.id)?.executionState === "completed",
-          `vibest ls: ${JSON.stringify(listing.sessions.map((e) => [e.id, e.executionState]))}`,
+          listing.data.find((e) => e.id === one.id)?.executionState === "completed",
+          `vibest ls: ${JSON.stringify(listing.data.map((e) => [e.id, e.executionState]))}`,
         )
         await exitEntry(w, socket, first.pane, one.id)
 
@@ -296,8 +296,8 @@ const checks: ReadonlyArray<Check> = [
               "shop's worktree holds vendor/sdk",
             )
           const other = task === "shop" ? admin : shop
-          const listed = await w.json<{ sessions: Array<{ id: string }> }>(["ls", "--all"], { cwd: other })
-          expect(!listed.sessions.some((e) => e.id === id), `${task}'s run is listed in the other repository`)
+          const listed = await w.json<{ data: Array<{ id: string }> }>(["ls", "--all"], { cwd: other })
+          expect(!listed.data.some((e) => e.id === id), `${task}'s run is listed in the other repository`)
         }
       } finally {
         model.stop()

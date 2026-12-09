@@ -68,8 +68,8 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 
   const listed = async (id: string) =>
     (
-      await w.json<{ sessions: Array<{ id: string; status: string; executionState: string }> }>(["ls"], { cwd: repo })
-    ).sessions.find((e) => e.id === id)
+      await w.json<{ data: Array<{ id: string; status: string; executionState: string }> }>(["ls"], { cwd: repo })
+    ).data.find((e) => e.id === id)
 
   const entryIdle = async () => {
     const id = (await w.entryOf(repo))!
@@ -200,8 +200,8 @@ const checks: ReadonlyArray<Check> = [
         expect((await w.ok(["peek", id])).includes("PONG-AGY-2"), "agy's screen after the send")
 
         const pane = (
-          await w.json<{ sessions: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
-        ).sessions.find((s) => s.id === id)?.terminal?.target.pane
+          await w.json<{ data: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+        ).data.find((s) => s.id === id)?.terminal?.target.pane
 
         await herdr(socket, "pane.close", { pane_id: pane ?? "" })
         await until(

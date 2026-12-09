@@ -9,7 +9,7 @@ import (
 )
 
 type automationCreateOptions struct {
-	name, directory, sessionID                     string
+	name, sessionID                                string
 	at, every, cron, eventServer, event, eventArgs *string
 	tz, expires, prompt, code, args                *string
 	session, agent                                 *string
@@ -120,7 +120,7 @@ func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.Automat
 			action.Code.Args = args
 		}
 	}
-	return api.AutomationCreateInput{Name: opts.name, Trigger: trigger, Action: action, Directory: &opts.directory, SessionId: optional(opts.sessionID), Expires: opts.expires}, nil
+	return api.AutomationCreateInput{Name: opts.name, Trigger: trigger, Action: action, SessionId: optional(opts.sessionID), Expires: opts.expires}, nil
 }
 
 func passesCreateWireSchema(payload api.AutomationCreateInput) bool {
@@ -152,7 +152,7 @@ func passesCreateWireSchema(payload api.AutomationCreateInput) bool {
 }
 
 func automationCreate(m *Matches) int {
-	directory, ok := currentDirectory()
+	caller, ok := callerFromEnv()
 	if !ok {
 		WriteStderrLine(noCurrentDir)
 		return 1
@@ -160,7 +160,7 @@ func automationCreate(m *Matches) int {
 	name, _ := m.Value("name")
 	sessionID, _ := sock.AgentSessionFromEnv()
 	opts := automationCreateOptions{
-		name: name, directory: directory, sessionID: sessionID,
+		name: name, sessionID: sessionID,
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"),
 		eventServer: m.Optional("event_server"), event: m.Optional("event"), eventArgs: m.Optional("event_args"),
 		tz: m.Optional("tz"), expires: m.Optional("expires"), prompt: m.Optional("prompt"),
@@ -177,7 +177,10 @@ func automationCreate(m *Matches) int {
 	if !passesCreateWireSchema(payload) {
 		return automationInvalid("Invalid automation configuration")
 	}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	if !caller.locateProject() {
+		return 1
+	}
+	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, _ api.PingResult) (int, error) {
 		var value any
 		if err := client.PostJSON(api.EndpointAutomationCreate.Path, payload, &value); err != nil {
 			return 1, err
