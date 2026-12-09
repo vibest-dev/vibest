@@ -1,3 +1,4 @@
+import type { CallerHarness } from "@vibest/schema/event"
 import { encodeHeaderValue } from "@vibest/schema/header"
 import { Taken } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -42,6 +43,8 @@ export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(
 
 export const HARNESS_SESSION_HEADER = "vibest-harness-session-id"
 export const HARNESS_HEADER = "vibest-harness"
+export const HOST_HEADER = "vibest-host"
+export const HOST_SESSION_HEADER = "vibest-host-session-id"
 export const CWD_HEADER = "vibest-cwd"
 export const RUNTIME_HEADER = "vibest-runtime"
 export const PLUGIN_VERSION_HEADER = "vibest-plugin-version"
@@ -102,6 +105,14 @@ export const sessionHeaders = (who: SessionIdentity) => ({
     [PROCESS_HEADER, who.process],
   ]),
 })
+
+export const callerHarnessHeaders = (declared: CallerHarness) =>
+  presentHeaders([
+    [HARNESS_HEADER, declared.harness],
+    [HARNESS_SESSION_HEADER, declared.harnessSessionId],
+    [HOST_HEADER, declared.host],
+    [HOST_SESSION_HEADER, declared.hostSessionId],
+  ])
 
 export const CAPABILITIES = {
   http: true,

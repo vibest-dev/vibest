@@ -7,7 +7,14 @@ import { SessionStore } from "@vibest/core/session/store"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import type { CallerIdentity } from "@vibest/protocol/middleware"
-import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import {
+  CALLER_HEADER,
+  callerHarnessHeaders,
+  MACHINE_HEADER,
+  PROJECT_HEADER,
+  REMOTE_BY_USER,
+  remoteHeaders,
+} from "@vibest/protocol/protocol"
 import { SessionInfo } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
@@ -263,6 +270,9 @@ const make = (callerOf: CallerOf) =>
             ...Object.fromEntries(Object.entries(request.headers).filter(([name]) => PASSED(name))),
             ...(session === undefined && project !== undefined && { [PROJECT_HEADER]: project }),
             ...remoteHeaders(self.id, project ?? "", session?.sessionId ?? REMOTE_BY_USER),
+            ...(Predicate.isTagged(caller, "Cli") &&
+              caller.declared !== undefined &&
+              callerHarnessHeaders(caller.declared)),
           }
 
           const outgoing = HttpClientRequest.make(endpoint.method)(`${PIPE_BASE}${at.url}`).pipe(

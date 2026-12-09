@@ -7073,6 +7073,22 @@
                                       "enum": [
                                         "user"
                                       ]
+                                    },
+                                    "harness": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "harnessSessionId": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "host": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "hostSessionId": {
+                                      "type": "string",
+                                      "minLength": 1
                                     }
                                   },
                                   "required": [

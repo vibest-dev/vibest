@@ -211,6 +211,15 @@ export const AgentFrom = Schema.Struct({
 
 export type AgentFrom = typeof AgentFrom.Type
 
+export const CallerHarness = Schema.Struct({
+  harness: optional(Text),
+  harnessSessionId: optional(Text),
+  host: optional(Text),
+  hostSessionId: optional(Text),
+})
+
+export type CallerHarness = typeof CallerHarness.Type
+
 export const AgentSender = Schema.Struct({ type: Schema.Literal("agent"), ...AgentFrom.fields })
 
 export type AgentSender = typeof AgentSender.Type
@@ -221,7 +230,7 @@ export const Sender = Schema.Union([
   AgentSender,
   PluginSender,
   Schema.Struct({ type: Schema.Literal("vibest") }),
-  Schema.Struct({ type: Schema.Literal("user") }),
+  Schema.Struct({ type: Schema.Literal("user"), ...CallerHarness.fields }),
 ])
 
 export type Sender = typeof Sender.Type

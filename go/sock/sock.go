@@ -90,14 +90,17 @@ func isASCIIAlnum(b byte) bool {
 }
 
 type VibestHeaders struct {
-	Caller    string
-	SessionID string
-	ProjectID string
-	Harness   string
-	Runtime   string
-	Process   string
-	Cwd       string
-	Machine   string
+	Caller           string
+	SessionID        string
+	ProjectID        string
+	Harness          string
+	HarnessSessionID string
+	Host             string
+	HostSessionID    string
+	Runtime          string
+	Process          string
+	Cwd              string
+	Machine          string
 }
 
 func (v VibestHeaders) ToHeaders() Headers {
@@ -107,6 +110,9 @@ func (v VibestHeaders) ToHeaders() Headers {
 		{"vibest-session-id", v.SessionID},
 		{"vibest-project-id", v.ProjectID},
 		{"vibest-harness", v.Harness},
+		{"vibest-harness-session-id", v.HarnessSessionID},
+		{"vibest-host", v.Host},
+		{"vibest-host-session-id", v.HostSessionID},
 		{"vibest-runtime", v.Runtime},
 		{"vibest-process", v.Process},
 		{"vibest-cwd", v.Cwd},

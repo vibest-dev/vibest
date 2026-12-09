@@ -102,6 +102,12 @@ event they write (`session.archived`, `session.execution.interrupted`, `session.
 an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
 id: `session.harness` and the process that ran at the event's time.
 
+A `vibest` command run outside any vibest session by a known coding agent (Claude Code, Codex, Cursor, Pi and the others
+`go/harnessdetect` knows from agent-cli-detector) is the user, and its user sender records that harness and its own
+session id (`harness`, `harnessSessionId`), and the app around it when there is one (`host`, `hostSessionId`). This
+is what the environment declares, not proof, and grants or refuses nothing. Forwarded to another machine, the
+declaration goes with the call.
+
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
