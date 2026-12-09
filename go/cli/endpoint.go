@@ -397,9 +397,12 @@ func sessionState(session *sock.Object) string {
 	if waiting, _ := session.Get("waiting"); waiting == true {
 		return "waiting for a slot"
 	}
-	if execution, ok := member(session, "execution").(*sock.Object); ok {
-		if outcome, _ := execution.Get("outcome"); outcome == nil {
-			return "running"
+	startedAt, _ := session.Get("startedAt")
+	if exitedAt, _ := session.Get("exitedAt"); startedAt != nil && exitedAt == nil {
+		if execution, ok := member(session, "execution").(*sock.Object); ok {
+			if outcome, _ := execution.Get("outcome"); outcome == nil {
+				return "running"
+			}
 		}
 	}
 	if reason, _ := session.Get("exitReason"); reason == "stopped" {
