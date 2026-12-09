@@ -16,10 +16,19 @@ type EventRow = {
   readonly data: string
 }
 
+const linksHere = (event: EventRow, copies: ReadonlySet<string>) => {
+  if (event.type !== "session.linked.1" && event.type !== "session.unlinked.1") return false
+  const data = JSON.parse(event.data)
+
+  return data.remote === undefined && !copies.has(data.to)
+}
+
 const dropCopies = (tx: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     const copies = yield* tx<Copy>`SELECT s.id, s.machine, m.remote_id AS remote FROM session s
       LEFT JOIN machine m ON m.name = s.machine WHERE s.machine <> ''`
+
+    const ids = new Set(copies.map((copy) => copy.id))
 
     for (const copy of copies) {
       if (copy.remote !== null)
@@ -27,13 +36,18 @@ const dropCopies = (tx: SqlClient.SqlClient) =>
           SELECT from_session_id, ${copy.remote}, to_session_id FROM session_edge
           WHERE to_remote_id = '' AND to_session_id = ${copy.id} AND from_session_id <> ${copy.id}`
       yield* tx`DELETE FROM session_edge WHERE (to_remote_id = '' AND to_session_id = ${copy.id})
-        OR from_session_id = ${copy.id}`
+        OR (from_session_id = ${copy.id} AND to_remote_id <> '')`
       yield* tx`DELETE FROM inbox WHERE recipient_session_id = ${copy.id}`
       yield* tx`DELETE FROM execution WHERE session_id = ${copy.id}`
       yield* tx`DELETE FROM process WHERE session_id = ${copy.id}`
       yield* tx`DELETE FROM session WHERE id = ${copy.id}`
-      yield* tx`DELETE FROM event WHERE aggregate_id = ${copy.id}`
-      yield* tx`DELETE FROM event_sequence WHERE aggregate_id = ${copy.id}`
+      const events = yield* tx<EventRow>`SELECT position, type, data FROM event WHERE aggregate_id = ${copy.id}`
+      const kept = events.filter((event) => linksHere(event, ids))
+
+      for (const event of events)
+        if (!kept.includes(event)) yield* tx`DELETE FROM event WHERE position = ${event.position}`
+
+      if (kept.length === 0) yield* tx`DELETE FROM event_sequence WHERE aggregate_id = ${copy.id}`
     }
 
     return copies

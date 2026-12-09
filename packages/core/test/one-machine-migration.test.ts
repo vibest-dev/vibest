@@ -24,6 +24,7 @@ const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(me
 const PROJECT = "prj_000000000001AAAAAAAAAAAAAA"
 const LEAD = "ses_fffffffffff0BBBBBBBBBBBBBB"
 const COPY = "ses_ffffffffffe0CCCCCCCCCCCCCC"
+const ELSEWHERE = "ses_ffffffffffd0DDDDDDDDDDDDDD"
 const MB = "11111111-2222-4333-8444-555555555555"
 const HELD = "22222222-2222-4222-8222-222222222222"
 const RELAY = "33333333-3333-4333-8333-333333333333"
@@ -62,6 +63,7 @@ const seedBeforeOneMachine = Effect.gen(function* () {
       yield* bus.publish(SessionEvent.Created, { ...created(COPY, "away"), parent: LEAD }, at)
       yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: COPY }, at)
       yield* bus.publish(SessionEvent.Linked, { sessionId: COPY, to: LEAD }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: COPY, to: ELSEWHERE, remote: MB }, at)
       yield* bus.publish(
         ProjectEvent.IssueCreated,
         {
@@ -105,7 +107,7 @@ const seedBeforeOneMachine = Effect.gen(function* () {
 
 describe("20261209000001_one_machine", () => {
   it.effect(
-    "drops the copies of sessions another machine runs and the sends held for it; links, issues and acks keep the machine's address; the read model equals a replay",
+    "drops the copies of sessions another machine runs and the sends held for it; links, issues and acks keep the machine's address; a copy's link to a session here stays, as the new code writes it; the read model equals a replay",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
@@ -118,16 +120,23 @@ describe("20261209000001_one_machine", () => {
           yield* sql`SELECT name FROM pragma_table_info('session') WHERE name IN ('machine', 'start')`,
           [],
         )
-        assert.deepStrictEqual(yield* sql`SELECT from_session_id, to_remote_id, to_session_id FROM session_edge`, [
-          { fromSessionId: LEAD, toRemoteId: MB, toSessionId: COPY },
-        ])
+        assert.sameDeepMembers(
+          [...(yield* sql`SELECT from_session_id, to_remote_id, to_session_id FROM session_edge`)],
+          [
+            { fromSessionId: LEAD, toRemoteId: MB, toSessionId: COPY },
+            { fromSessionId: COPY, toRemoteId: "", toSessionId: LEAD },
+          ],
+        )
         assert.deepStrictEqual(yield* sql`SELECT sessions FROM issue`, [
           { sessions: JSON.stringify([LEAD, `mb/${COPY}`]) },
         ])
         assert.deepStrictEqual(yield* sql`SELECT id, acked_at IS NOT NULL AS acked FROM outbox`, [
           { id: KEPT, acked: 1 },
         ])
-        assert.deepStrictEqual(yield* sql`SELECT count(*) AS n FROM event WHERE aggregate_id = ${COPY}`, [{ n: 0 }])
+        assert.deepStrictEqual(
+          yield* sql`SELECT type, json_extract(data, '$.to') AS "to" FROM event WHERE aggregate_id = ${COPY}`,
+          [{ type: "session.linked.1", to: LEAD }],
+        )
 
         const logged = yield* sql<{ type: string; data: string }>`SELECT type, data FROM event ORDER BY position`
         assert.notInclude(logged.map((row) => row.data).join(), '"machine"')
