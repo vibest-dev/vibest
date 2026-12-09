@@ -32,6 +32,8 @@
     "vibest/not-found-tag": "error",
     "vibest/path-verb": "error",
     "vibest/header-name": "error",
+    "vibest/actor-name": "error",
+    "vibest/actor-of": "error",
     "eslint/no-unused-vars": "error",
     "eslint/no-unused-expressions": [
       "error",
