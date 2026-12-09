@@ -1,6 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { type WorktreeList, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
+import { type WorktreeProject, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
 import { Effect, FileSystem, Path } from "effect"
 
 import { ALLOCATION_LEAF } from "../paths.ts"
@@ -178,6 +178,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
         repositories,
         sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
       }
+
       const listed = grouped.get(projectId)
 
       if (listed === undefined) grouped.set(projectId, [worktree])
@@ -185,7 +186,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     }
   }
 
-  const projects = []
+  const projects: WorktreeProject[] = []
 
   for (const row of chosen) {
     const worktrees = byPath(grouped.get(row.id) ?? [])
@@ -194,5 +195,5 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     projects.push({ id: row.id, directory: row.directory, worktrees })
   }
 
-  return { projects } satisfies WorktreeList
+  return projects
 })

@@ -550,10 +550,11 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if err != nil {
 		return err
 	}
-	var outdated api.AgentOutdatedResponse
-	if err := client.GetJSON(api.EndpointAgentOutdated.Path, &outdated); err != nil {
+	var page api.AgentOutdatedResponse
+	if err := client.GetJSON(api.EndpointAgentOutdated.Path, &page); err != nil {
 		return err
 	}
+	outdated := page.Data
 	if len(outdated) == 0 {
 		if caller == restartForServer {
 			WriteStdoutLine("No agent runs an old integration.")

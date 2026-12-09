@@ -5,13 +5,15 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
 const ServerPath = { server: Schema.String }
 const ServerToolPath = { server: Schema.String, tool: Schema.String }
+const ToolPage = Page("McpToolPage", Mcp.ToolInfo)
 
 const endpoints = HttpApiGroup.make("server.mcp").add(
   HttpApiEndpoint.get("mcp.list", "/api/mcp", {
-    success: Schema.Array(Mcp.ServerInfo),
+    success: Page("McpServerPage", Mcp.ServerInfo),
   }).pipe(described("List configured MCP servers", "agent", { codemode: "default" })),
   HttpApiEndpoint.put("mcp.add", "/api/mcp/server/:server", {
     params: ServerPath,
@@ -40,12 +42,12 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   }).pipe(described("Disconnect an MCP server", "agent")),
   HttpApiEndpoint.get("mcp.tools", "/api/mcp/tool", {
     query: { server: Schema.optional(Schema.String) },
-    success: Schema.Array(Mcp.ToolInfo),
+    success: ToolPage,
     error: [Forbidden, Mcp.McpServerNotFound],
   }).pipe(described("List MCP tools", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.search", "/api/mcp/tool/search", {
     query: { q: Schema.String },
-    success: Schema.Array(Mcp.ToolInfo),
+    success: ToolPage,
   }).pipe(described("Search MCP tools", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.describe", "/api/mcp/server/:server/tool/:tool", {
     params: ServerToolPath,
@@ -63,12 +65,12 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   }).pipe(described("Call an MCP tool", "agent")),
   HttpApiEndpoint.get("mcp.events", "/api/mcp/server/:server/event", {
     params: ServerPath,
-    success: Schema.Array(Mcp.EventType),
+    success: Page("McpEventPage", Mcp.EventType),
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError],
   }).pipe(described("List MCP server event types", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.skills", "/api/mcp/server/:server/skill", {
     params: ServerPath,
-    success: Schema.Array(Mcp.SkillEntry),
+    success: Page("McpSkillPage", Mcp.SkillEntry),
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError],
   }).pipe(described("List SEP-2640 skills advertised by an MCP server", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("mcp.read", "/api/mcp/server/:server/resource/read", {

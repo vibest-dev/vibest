@@ -37,9 +37,3 @@ export const WorktreeProject = Schema.Struct({
 })
 
 export type WorktreeProject = typeof WorktreeProject.Type
-
-export const WorktreeList = Schema.Struct({
-  projects: Schema.Array(WorktreeProject),
-})
-
-export type WorktreeList = typeof WorktreeList.Type

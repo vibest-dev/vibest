@@ -62,7 +62,10 @@ describe("vibest run --machine and remote sessions", () => {
 
       net.fail("c-host", 255, "ssh: connect to host c-host port 22: Connection refused")
       yield* net.cutAll("c-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[1]?.state === "unreachable")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[1]?.state === "unreachable",
+      )
       const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.sameDeepMembers(
         listed.data.filter((row) => row.machine !== undefined).map((row) => [row.sessionId, row.machine]),
@@ -116,7 +119,7 @@ describe("vibest run --machine and remote sessions", () => {
         net.route("o-host", other.layout.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mo", target: "o-host" } }))
-        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
           rows.every((row) => row.state === "connected"),
         )
         const { asEntry: here } = yield* entryOn(a)
@@ -151,7 +154,10 @@ describe("vibest run --machine and remote sessions", () => {
       yield* b.db.project.createProject(second, [{ path: second, remote: "https://github.com/o/r" }])
       net.route("b-host", b.layout.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.state === "connected",
+      )
       const { asEntry: here } = yield* entryOn(a)
       yield* here(
         a.raw["server.session"]["session.run"]({
@@ -336,7 +342,10 @@ describe("vibest run --machine and remote sessions", () => {
         const c = yield* repoStack(net, { sessions: (s) => s })
         net.route("c-host", c.layout.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
-        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[1]?.state === "connected")
+        yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+          (rows) => rows[1]?.state === "connected",
+        )
 
         const failed = yield* Effect.flip(
           asEntry(
@@ -410,7 +419,10 @@ describe("vibest run --machine and remote sessions", () => {
       assert.strictEqual(missing.message, "no session deadbeef")
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.state === "unreachable",
+      )
 
       const down = yield* Effect.flip(
         asEntry(
@@ -520,7 +532,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.strictEqual(lost._tag, "MachineUnavailable")
         assert.include(lost.message, "it may have happened there")
         yield* untilVirtual(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.state === "connected",
         )
         yield* send
@@ -547,7 +559,10 @@ describe("vibest run --machine and remote sessions", () => {
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.state === "unreachable",
+      )
       yield* finish(b.db, onB(first.sessionId), "while away")
       net.route("b-host", b.layout.socket)
       yield* untilVirtual(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
@@ -573,13 +588,13 @@ describe("vibest run --machine and remote sessions", () => {
         yield* TestClock.adjust("44 seconds")
         yield* yieldToIo
         assert.strictEqual(
-          (yield* a.cli(a.raw["server.machine"]["machine.list"]({})))[0]?.state,
+          (yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))))[0]?.state,
           "connected",
           "not given up before 45 s",
         )
 
         const [down] = yield* untilVirtual(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.state === "unreachable",
         )
 

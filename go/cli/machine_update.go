@@ -301,11 +301,13 @@ func withoutEnv(env []string, key string) []string {
 }
 
 func savedTarget(client *api.Client, name string) (string, error) {
-	var machines []savedMachine
+	var machines struct {
+		Data []savedMachine `json:"data"`
+	}
 	if err := client.GetJSON(api.EndpointMachineList.Path, &machines); err != nil {
 		return "", err
 	}
-	for _, machine := range machines {
+	for _, machine := range machines.Data {
 		if machine.Name == name {
 			return machine.Target, nil
 		}

@@ -560,59 +560,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "RequestCountPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "method": {
-                          "type": "string"
-                        },
-                        "route": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "count": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "method",
-                        "route",
-                        "status",
-                        "count"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/RequestCountPage"
                   }
                 }
               }
@@ -1718,14 +1670,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "ProjectSearchPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
+                    "$ref": "#/components/schemas/ProjectSearchPage"
                   }
                 }
               }
@@ -7940,144 +7889,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "WorktreePage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "projects": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "directory": {
-                              "type": "string"
-                            },
-                            "worktrees": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "path": {
-                                    "type": "string"
-                                  },
-                                  "repositories": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "folder": {
-                                          "type": "string"
-                                        },
-                                        "branch": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "commit": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "state": {
-                                          "type": "string",
-                                          "enum": [
-                                            "clean",
-                                            "dirty",
-                                            "unsaved",
-                                            "unknown"
-                                          ]
-                                        },
-                                        "changed": {
-                                          "anyOf": [
-                                            {
-                                              "type": "number"
-                                            },
-                                            {
-                                              "type": "string",
-                                              "enum": [
-                                                "Infinity",
-                                                "-Infinity",
-                                                "NaN"
-                                              ]
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        }
-                                      },
-                                      "required": [
-                                        "folder",
-                                        "state"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "sessions": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "sessionId": {
-                                          "type": "string"
-                                        },
-                                        "title": {
-                                          "type": "string"
-                                        },
-                                        "state": {
-                                          "type": "string",
-                                          "enum": [
-                                            "live",
-                                            "archived"
-                                          ]
-                                        }
-                                      },
-                                      "required": [
-                                        "sessionId",
-                                        "title",
-                                        "state"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "path",
-                                  "repositories",
-                                  "sessions"
-                                ],
-                                "additionalProperties": false
-                              }
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "directory",
-                            "worktrees"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "projects"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/WorktreePage"
                   }
                 }
               }
@@ -8167,134 +7983,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "AgentPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "agents": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "description": {
-                              "type": "string"
-                            },
-                            "plugin": {
-                              "type": "string"
-                            },
-                            "harness": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "provider": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "model": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "mcpServers": {
-                              "anyOf": [
-                                {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "warnings": {
-                              "anyOf": [
-                                {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "system": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "description",
-                            "plugin",
-                            "system"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      "invalid": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "source": {
-                              "type": "string"
-                            },
-                            "error": {
-                              "type": "string"
-                            },
-                            "plugin": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "source",
-                            "error",
-                            "plugin"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "agents",
-                      "invalid"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/AgentPage"
                   }
                 }
               }
@@ -8377,57 +8070,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "OutdatedAgentPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "sessionId": {
-                          "type": "string"
-                        },
-                        "agent": {
-                          "type": "string"
-                        },
-                        "harness": {
-                          "type": "string"
-                        },
-                        "integration": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "working": {
-                          "type": "boolean"
-                        },
-                        "blocked": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "sessionId",
-                        "agent",
-                        "harness",
-                        "integration",
-                        "working",
-                        "blocked"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/OutdatedAgentPage"
                   }
                 }
               }
@@ -8596,23 +8243,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "HarnessPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/Harness.Info"
-                        }
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/HarnessPage"
                   }
                 }
               }
@@ -8704,20 +8339,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "Harness.Info",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "$ref": "#/components/schemas/Harness.Info"
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/Harness.Info"
                   }
                 }
               }
@@ -8824,23 +8450,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "HarnessModelPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/Harness.Model"
-                        }
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/HarnessModelPage"
                   }
                 }
               }
@@ -8959,46 +8573,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "HarnessSetupPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "harness": {
-                          "type": "string"
-                        },
-                        "description": {
-                          "type": "string"
-                        },
-                        "file": {
-                          "type": "string"
-                        },
-                        "before": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "after": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "harness",
-                        "description",
-                        "file",
-                        "before",
-                        "after"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/HarnessSetupPage"
                   }
                 }
               }
@@ -9320,155 +8899,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "PluginPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "source": {
-                          "type": "string"
-                        },
-                        "revision": {
-                          "type": "string"
-                        },
-                        "loadedAt": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "status": {
-                          "type": "string",
-                          "enum": [
-                            "active",
-                            "failed"
-                          ]
-                        },
-                        "error": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "calls": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "changed": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "crashed": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "timedOut": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "refused": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "lastError": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "source",
-                        "revision",
-                        "loadedAt",
-                        "status",
-                        "calls",
-                        "changed",
-                        "crashed",
-                        "timedOut",
-                        "refused"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/PluginPage"
                   }
                 }
               }
@@ -9517,14 +8952,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "McpServerPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/McpServerInfo"
-                    }
+                    "$ref": "#/components/schemas/McpServerPage"
                   }
                 }
               }
@@ -9937,14 +9369,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "McpToolPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/McpToolInfo"
-                    }
+                    "$ref": "#/components/schemas/McpToolPage"
                   }
                 }
               }
@@ -10026,14 +9455,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "McpToolPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/McpToolInfo"
-                    }
+                    "$ref": "#/components/schemas/McpToolPage"
                   }
                 }
               }
@@ -10360,14 +9786,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "McpEventPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/McpEventType"
-                    }
+                    "$ref": "#/components/schemas/McpEventPage"
                   }
                 }
               }
@@ -10459,14 +9882,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "McpSkillPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/McpSkillEntry"
-                    }
+                    "$ref": "#/components/schemas/McpSkillPage"
                   }
                 }
               }
@@ -11770,23 +11190,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "IntegrationPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/Integration.Info"
-                        }
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/IntegrationPage"
                   }
                 }
               }
@@ -12367,23 +11775,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "CredentialPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/Credential.Summary"
-                        }
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/CredentialPage"
                   }
                 }
               }
@@ -12626,23 +12022,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SecretPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "$ref": "#/components/schemas/SecretInfo"
-                        }
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SecretPage"
                   }
                 }
               }
@@ -14474,157 +13858,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SubscriptionPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "harness": {
-                          "type": "string"
-                        },
-                        "provider": {
-                          "type": "string"
-                        },
-                        "machine": {
-                          "type": "string",
-                          "enum": [
-                            "local"
-                          ]
-                        },
-                        "account": {
-                          "type": "object",
-                          "properties": {
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "subscription",
-                                "api-key",
-                                "none"
-                              ]
-                            },
-                            "plan": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "provider": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "kind"
-                          ],
-                          "additionalProperties": false
-                        },
-                        "limits": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "window": {
-                                "type": "string"
-                              },
-                              "percent": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "available",
-                                  "limited"
-                                ]
-                              },
-                              "resetTime": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              }
-                            },
-                            "required": [
-                              "window",
-                              "percent",
-                              "status",
-                              "resetTime"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "updatedAt": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "error": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "harness",
-                        "provider",
-                        "machine",
-                        "account",
-                        "limits",
-                        "updatedAt"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/SubscriptionPage"
                   }
                 }
               }
@@ -14673,273 +13911,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "MachinePage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string"
-                        },
-                        "target": {
-                          "type": "string"
-                        },
-                        "id": {
-                          "type": "string"
-                        },
-                        "state": {
-                          "type": "string",
-                          "enum": [
-                            "connecting",
-                            "connected",
-                            "needs_login",
-                            "needs_update",
-                            "unreachable"
-                          ]
-                        },
-                        "since": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "why": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "connectedAt": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            }
-                          ]
-                        },
-                        "vibestd": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "version": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "kind": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "server",
-                                "cloud",
-                                "linux",
-                                "desktop",
-                                "laptop",
-                                "mac-mini",
-                                "mac-studio"
-                              ]
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "runtimes": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "kind": {
-                                    "type": "string"
-                                  },
-                                  "status": {
-                                    "type": "string",
-                                    "enum": [
-                                      "online",
-                                      "offline",
-                                      "blocked"
-                                    ]
-                                  },
-                                  "reason": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "here": {
-                                    "type": "object",
-                                    "properties": {
-                                      "visible": {
-                                        "type": "boolean"
-                                      },
-                                      "as": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "note": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "visible"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "required": [
-                                  "kind",
-                                  "status",
-                                  "here"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "runtimesAt": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "Infinity",
-                                "-Infinity",
-                                "NaN"
-                              ]
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "notes": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "plugin": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "message": {
-                                    "type": "string"
-                                  },
-                                  "fix": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "at": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "Infinity",
-                                          "-Infinity",
-                                          "NaN"
-                                        ]
-                                      }
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "message",
-                                  "at"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "target",
-                        "id",
-                        "state",
-                        "since",
-                        "connectedAt"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/MachinePage"
                   }
                 }
               }
@@ -20489,6 +19465,462 @@
           ],
           "additionalProperties": false
         },
+        "MachinePage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "connecting",
+                      "connected",
+                      "needs_login",
+                      "needs_update",
+                      "unreachable"
+                    ]
+                  },
+                  "since": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "why": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "connectedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "vibestd": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "server",
+                          "cloud",
+                          "linux",
+                          "desktop",
+                          "laptop",
+                          "mac-mini",
+                          "mac-studio"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runtimes": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "online",
+                                "offline",
+                                "blocked"
+                              ]
+                            },
+                            "reason": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "here": {
+                              "type": "object",
+                              "properties": {
+                                "visible": {
+                                  "type": "boolean"
+                                },
+                                "as": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "visible"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "status",
+                            "here"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "runtimesAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "notes": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "plugin": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "fix": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "at": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Infinity",
+                                    "-Infinity",
+                                    "NaN"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "message",
+                            "at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "target",
+                  "id",
+                  "state",
+                  "since",
+                  "connectedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "PageCursor": {
+          "type": "object",
+          "properties": {
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "SubscriptionPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "local"
+                    ]
+                  },
+                  "account": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "subscription",
+                          "api-key",
+                          "none"
+                        ]
+                      },
+                      "plan": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "provider": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "limits": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "window": {
+                          "type": "string"
+                        },
+                        "percent": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "Infinity",
+                                "-Infinity",
+                                "NaN"
+                              ]
+                            }
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "limited"
+                          ]
+                        },
+                        "resetTime": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "Infinity",
+                                "-Infinity",
+                                "NaN"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "window",
+                        "percent",
+                        "status",
+                        "resetTime"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "updatedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "harness",
+                  "provider",
+                  "machine",
+                  "account",
+                  "limits",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "InvalidCursorEncoded": {
           "type": "object",
           "properties": {
@@ -20544,22 +19976,6 @@
             "data",
             "cursor"
           ],
-          "additionalProperties": false
-        },
-        "PageCursor": {
-          "type": "object",
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
           "additionalProperties": false
         },
         "AttentionInfo": {
@@ -22279,6 +21695,25 @@
         "SecretName": {
           "type": "string"
         },
+        "SecretPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SecretInfo"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "SecretInfo": {
           "type": "object",
           "properties": {
@@ -22321,6 +21756,25 @@
         },
         "Credential.ID": {
           "type": "string"
+        },
+        "CredentialPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Credential.Summary"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
         },
         "Credential.Summary": {
           "type": "object",
@@ -22733,6 +22187,25 @@
             "instructions",
             "mode",
             "time"
+          ],
+          "additionalProperties": false
+        },
+        "IntegrationPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Integration.Info"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
           ],
           "additionalProperties": false
         },
@@ -24544,6 +24017,25 @@
           ],
           "additionalProperties": false
         },
+        "McpSkillPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/McpSkillEntry"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "McpSkillEntry": {
           "type": "object",
           "properties": {
@@ -24626,6 +24118,25 @@
           },
           "required": [
             "name"
+          ],
+          "additionalProperties": false
+        },
+        "McpEventPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/McpEventType"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
           ],
           "additionalProperties": false
         },
@@ -24887,6 +24398,25 @@
         "McpServerName": {
           "type": "string",
           "minLength": 1
+        },
+        "McpToolPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/McpToolInfo"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
         },
         "McpServerInfo": {
           "type": "object",
@@ -25699,6 +25229,236 @@
           ],
           "additionalProperties": false
         },
+        "McpServerPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/McpServerInfo"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "PluginPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "string"
+                  },
+                  "loadedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "failed"
+                    ]
+                  },
+                  "error": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "calls": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "changed": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "crashed": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "timedOut": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "refused": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "lastError": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "revision",
+                  "loadedAt",
+                  "status",
+                  "calls",
+                  "changed",
+                  "crashed",
+                  "timedOut",
+                  "refused"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "HarnessSetupPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "before": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "after": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "harness",
+                  "description",
+                  "file",
+                  "before",
+                  "after"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "HarnessListingFailedEncoded": {
           "type": "object",
           "properties": {
@@ -25768,6 +25528,25 @@
           ],
           "additionalProperties": false
         },
+        "HarnessModelPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Harness.Model"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "Harness.Model": {
           "type": "object",
           "properties": {
@@ -25788,6 +25567,357 @@
             "id",
             "name",
             "default"
+          ],
+          "additionalProperties": false
+        },
+        "HarnessPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Harness.Info"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "OutdatedAgentPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "type": "string"
+                  },
+                  "harness": {
+                    "type": "string"
+                  },
+                  "integration": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "working": {
+                    "type": "boolean"
+                  },
+                  "blocked": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "agent",
+                  "harness",
+                  "integration",
+                  "working",
+                  "blocked"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "AgentPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "plugin": {
+                    "type": "string"
+                  },
+                  "harness": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "model": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "mcpServers": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "warnings": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "system": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "description",
+                  "plugin",
+                  "system"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            },
+            "invalid": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "plugin": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "error",
+                  "plugin"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "data",
+            "cursor",
+            "invalid"
+          ],
+          "additionalProperties": false
+        },
+        "WorktreePage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "directory": {
+                    "type": "string"
+                  },
+                  "worktrees": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "repositories": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "folder": {
+                                "type": "string"
+                              },
+                              "branch": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "commit": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "clean",
+                                  "dirty",
+                                  "unsaved",
+                                  "unknown"
+                                ]
+                              },
+                              "changed": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "Infinity",
+                                      "-Infinity",
+                                      "NaN"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "folder",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "sessions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "live",
+                                  "archived"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "sessionId",
+                              "title",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "repositories",
+                        "sessions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "directory",
+                  "worktrees"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
           ],
           "additionalProperties": false
         },
@@ -26561,6 +26691,25 @@
           ],
           "additionalProperties": false
         },
+        "ProjectSearchPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "ProjectPage": {
           "type": "object",
           "properties": {
@@ -26732,6 +26881,70 @@
             "_tag",
             "expected",
             "actual"
+          ],
+          "additionalProperties": false
+        },
+        "RequestCountPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "route": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "count": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "method",
+                  "route",
+                  "status",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
           ],
           "additionalProperties": false
         }

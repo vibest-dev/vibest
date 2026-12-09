@@ -7,7 +7,7 @@ import (
 	"github.com/vibest-dev/vibest/go/api"
 )
 
-func showPlan(plan api.HarnessSetupResponseItem, ui Ui) {
+func showPlan(plan api.HarnessSetupPageDataItem, ui Ui) {
 	verb, before := "changes", ""
 	if plan.Before == nil {
 		verb = "creates"
@@ -24,10 +24,11 @@ func showPlan(plan api.HarnessSetupResponseItem, ui Ui) {
 }
 
 func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
-	var plans api.HarnessSetupResponse
-	if err := client.GetJSONQuery(api.EndpointHarnessSetup.Path, api.HarnessSetupQuery{Harness: only}, &plans); err != nil {
+	var page api.HarnessSetupResponse
+	if err := client.GetJSONQuery(api.EndpointHarnessSetup.Path, api.HarnessSetupQuery{Harness: only}, &page); err != nil {
 		return 0, err
 	}
+	plans := page.Data
 	if len(plans) > 0 && !ui.IsInteractive() {
 		names := make([]string, len(plans))
 		for i, plan := range plans {

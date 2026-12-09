@@ -1,17 +1,18 @@
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { WorktreeList } from "@vibest/schema/worktree"
+import { WorktreeProject } from "@vibest/schema/worktree"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
 const endpoints = HttpApiGroup.make("server.worktree").add(
   HttpApiEndpoint.get("worktree.list", "/api/worktree", {
     headers: ProjectHeaders,
-    success: WorktreeList,
+    success: Page("WorktreePage", WorktreeProject),
     error: [Forbidden, ProjectNotFound, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("List worktrees", ["open", "remote"], { codemode: "offered" })),
 )

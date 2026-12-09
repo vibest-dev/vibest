@@ -304,8 +304,8 @@ const digest = ${JSON.stringify(skillDigest)}`,
               return {
                 sessionCount: listed.data.length,
                 gotId: detail.sessionId,
-                hit: hits[0] ?? null,
-                skillName: skills[0]?.frontmatter?.name ?? null,
+                hit: hits.data[0] ?? null,
+                skillName: skills.data[0]?.frontmatter?.name ?? null,
                 skillText: skillDoc.contents[0]?.text ?? null,
               };
             `,
@@ -491,7 +491,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           const allowedBuiltin = yield* client["server.codemode"]["codemode.execute"]({
             payload: {
               servers: ["vibest"],
-              code: "const servers = await tools.vibest.mcp_list({}); return servers.map((s) => s.name);",
+              code: "const servers = await tools.vibest.mcp_list({}); return servers.data.map((s) => s.name);",
             },
           })
 

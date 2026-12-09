@@ -17,7 +17,11 @@ type Info = {
   crashed: number
 }
 
-const list = (w: World) => w.ok(["server", "start"]).then(() => w.api<Array<Info>>("/api/plugin"))
+const list = (w: World) =>
+  w
+    .ok(["server", "start"])
+    .then(() => w.api<{ data: Array<Info> }>("/api/plugin"))
+    .then((page) => page.data)
 
 const plugin = (
   id: string,

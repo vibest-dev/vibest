@@ -559,7 +559,7 @@ const harness: ReadonlyArray<Check> = [
         models.some((m) => m.id !== ""),
         `grok models: ${JSON.stringify(models).slice(0, 400)}`,
       )
-      const rows = await w.api<Array<{ harness?: string }>>("/api/subscription")
+      const { data: rows } = await w.api<{ data: Array<{ harness?: string }> }>("/api/subscription")
       expect(!rows.some((r) => r.harness === "grok"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },

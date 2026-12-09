@@ -374,7 +374,10 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-    yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      (rows) => rows[0]?.state === "connected",
+    )
 
     return { net, a, b, entryId, asEntry }
   })

@@ -558,9 +558,9 @@ const checks: ReadonlyArray<Check> = [
             unix: path.join(w.vibestHome, "vibest.sock"),
             headers: { "vibest-protocol": String(PROTOCOL) },
           } as RequestInit)
-        ).json()) as Array<{ route: string; status: number; count: number }>
+        ).json()) as { data: Array<{ route: string; status: number; count: number }> }
 
-        const ends = answered.filter((r) => r.route === "/api/hook/:harness/execution-end")
+        const ends = answered.data.filter((r) => r.route === "/api/hook/:harness/execution-end")
         expect(
           ends.some((r) => r.status === 204) && ends.every((r) => r.status === 204),
           `the execution ends were answered: ${JSON.stringify(ends)}`,

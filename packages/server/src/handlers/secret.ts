@@ -1,5 +1,6 @@
 import { Secret } from "@vibest/core/secret/secret"
 import { VibestApi } from "@vibest/protocol/api"
+import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -14,7 +15,7 @@ export const SecretHandler = HttpApiBuilder.group(VibestApi, "server.secret", (h
       .handle("secret.list", () =>
         agent("secret.list").pipe(
           Effect.andThen(secrets.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => pageReply({ data })),
         ),
       )
       .handle("secret.set", ({ params, payload }) =>

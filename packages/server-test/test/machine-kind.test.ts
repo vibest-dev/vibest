@@ -257,8 +257,9 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
       yield* a.db.remote.addMachine({ name: "offline-box", target: "offline-host", remoteId: randomId() })
 
-      const listed = yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
-        rows.some((row) => row.name === "racknerd" && row.state === "connected"),
+      const listed = yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows.some((row) => row.name === "racknerd" && row.state === "connected"),
       )
 
       assert.strictEqual(listed.find((row) => row.name === "racknerd")?.kind, "cloud")
@@ -298,7 +299,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
       yield* net.cutAll("b-host")
 
       const unreachable = yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows.find((row) => row.name === "racknerd")?.state === "unreachable",
       )
 
@@ -307,7 +308,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
       net.route("b-host", c.layout.socket)
 
       const different = yield* untilVirtual(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows.find((row) => row.name === "racknerd")?.why?.startsWith("a different vibestd") === true,
       )
 

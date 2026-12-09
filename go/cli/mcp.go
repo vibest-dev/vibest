@@ -134,7 +134,7 @@ func transformServerInfo(value any) (any, bool) {
 }
 
 func transformServerList(value any) (any, bool) {
-	list, ok := value.([]any)
+	list, ok := member(value, "data").([]any)
 	if !ok {
 		return nil, false
 	}
@@ -143,7 +143,7 @@ func transformServerList(value any) (any, bool) {
 			return nil, false
 		}
 	}
-	return value, true
+	return list, true
 }
 
 func transformToolInfo(value any) (any, bool) {
@@ -152,15 +152,15 @@ func transformToolInfo(value any) (any, bool) {
 }
 
 func transformToolList(value any) (any, bool) {
-	return stripListNulls(value, "title", "description", "outputSchema", "annotations")
+	return stripListNulls(member(value, "data"), "title", "description", "outputSchema", "annotations")
 }
 
 func transformEventList(value any) (any, bool) {
-	return stripListNulls(value, "description", "delivery", "inputSchema", "payloadSchema")
+	return stripListNulls(member(value, "data"), "description", "delivery", "inputSchema", "payloadSchema")
 }
 
 func transformSkillList(value any) (any, bool) {
-	list, ok := value.([]any)
+	list, ok := member(value, "data").([]any)
 	if !ok {
 		return nil, false
 	}
@@ -174,7 +174,7 @@ func transformSkillList(value any) (any, bool) {
 			return nil, false
 		}
 	}
-	return value, true
+	return list, true
 }
 
 func transformReadResult(value any) (any, bool) {

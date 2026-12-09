@@ -68,7 +68,7 @@ func TestDoctorFormattingAndVerdictMatchTypescriptUnitTests(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	listed := agentDefinitionFindings(&api.AgentListResponse{Invalid: []api.AgentListResponseInvalidItem{{Source: "/a", Error: "e", Plugin: "p"}}})
+	listed := agentDefinitionFindings(&api.AgentListResponse{Invalid: []api.AgentPageInvalidItem{{Source: "/a", Error: "e", Plugin: "p"}}})
 	if listed[1].Text != "/a: e" || listed[1].Fix != "fix or remove /a" {
 		t.Fatalf("%+v", listed)
 	}
@@ -87,14 +87,14 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	h := harnessWithHomeAndWorkdir(t)
 	routes := map[string]string{
 		"GET /api/server/ping":                         `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
-		"GET /api/harness":                             `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no-list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}]}`,
-		"GET /api/harness/claude/model":                `{"data":[{"id":"sonnet","name":"Sonnet","default":true}]}`,
+		"GET /api/harness":                             `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no-list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}],"cursor":{}}`,
+		"GET /api/harness/claude/model":                `{"data":[{"id":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
 		"POST /api/runtime/doctor":                     `[{"kind":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}]`,
 		"GET /api/server/concurrency":                  `{"max":3,"problems":[],"unsupported":["rules with harness or agent are not supported yet"]}`,
-		"GET /api/agent":                               `{"agents":[{"id":"general","description":"work","plugin":"builtin","system":""}],"invalid":[{"id":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
+		"GET /api/agent":                               `{"data":[{"id":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"id":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
 		"GET /api/codemode/declarations?server=vibest": `{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}`,
-		"GET /api/plugin":                              `[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}]`,
-		"GET /api/server/requests":                     `[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}]`,
+		"GET /api/plugin":                              `{"data":[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{}}`,
+		"GET /api/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,
 	}
 	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
 		if body, ok := routes[method+" "+path]; ok {

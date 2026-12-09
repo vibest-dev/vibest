@@ -427,13 +427,13 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.api<Array<{ id: string; revision: string }>>("/api/plugin")).find(
+        const revision = (await w.api<{ data: Array<{ id: string; revision: string }> }>("/api/plugin")).data.find(
           (p) => p.id === "observer",
         )!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.api<Array<{ id: string; status: string; revision: string }>>("/api/plugin")).some(
+          (await w.api<{ data: Array<{ id: string; status: string; revision: string }> }>("/api/plugin")).data.some(
             (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
           ),
         )

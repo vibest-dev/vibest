@@ -156,7 +156,7 @@ const fakeRemoteSocket = (options: {
 
     const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
       handlers
-        .handle("harness.list", () => Effect.sync(() => ({ data: options.harnesses?.() ?? [] })))
+        .handle("harness.list", () => Effect.sync(() => ({ data: options.harnesses?.() ?? [], cursor: {} })))
         .handle("harness.get", () => Effect.die("unused"))
         .handle("harness.models", () => Effect.die("unused"))
         .handle("harness.setup", () => Effect.die("unused"))
@@ -351,7 +351,10 @@ describe("Watch with remote machines", () => {
 
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
       yield* net.cutAll("offline-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.state === "unreachable",
+      )
 
       const startedAt = Date.now()
       const watch = yield* watchStream(a.raw, cliHeaders())
@@ -394,7 +397,7 @@ describe("Watch with remote machines", () => {
         net.route("old-host", mismatchRemote.socket)
         yield* net.cutAll("old-host")
         yield* untilVirtual(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.state === "needs_update",
         )
 
@@ -576,8 +579,9 @@ describe("Watch with remote machines", () => {
 
         net.fail("flaky-host", 255, "ssh: connect to host flaky-host port 22: Connection refused")
         yield* net.cutAll("flaky-host")
-        yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
-          rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
+        yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+          (rows) => rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
         )
         assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded ${s1}`, `ProjectRemoved ${p1}`])
 

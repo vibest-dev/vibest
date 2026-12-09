@@ -354,7 +354,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.pid, 4242)
 
       yield* withHeaders(bare["server.plugin"]["plugin.list"]({}), protocolHeaders())
-      assert.isArray(yield* w["server.mcp"]["mcp.list"]())
+      assert.isArray((yield* w["server.mcp"]["mcp.list"]()).data)
       assert.isString((yield* w["server.codemode"]["codemode.declarations"]({ query: {} })).declarations)
       assert.isArray((yield* w["server.automation"]["automation.list"]({ headers: {}, query: {} })).data)
       yield* withHeaders(bare["server.server"]["server.concurrency"]({}), protocolHeaders())
@@ -365,7 +365,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ),
       )
       yield* withHeaders(bare["server.subscription"]["subscription.list"]({}), protocolHeaders())
-      assert.isArray((yield* withHeaders(bare["server.agent"]["agent.list"](), protocolHeaders())).agents)
+      assert.isArray((yield* withHeaders(bare["server.agent"]["agent.list"](), protocolHeaders())).data)
       yield* withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),
         "vibest-session-id": id,

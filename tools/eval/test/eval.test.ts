@@ -129,11 +129,14 @@ describe("@vibest/eval zero-hint real user stories", () => {
     ].join("\n")
 
     const httpRequests = parseRequestCounts(
-      JSON.stringify([
-        { method: "GET", route: "/api/mcp", status: 200, count: 1 },
-        { method: "POST", route: "/api/codemode/execute", status: 200, count: 2 },
-        { method: "GET", route: "/api/server/ping", status: 200, count: 9 },
-      ]),
+      JSON.stringify({
+        data: [
+          { method: "GET", route: "/api/mcp", status: 200, count: 1 },
+          { method: "POST", route: "/api/codemode/execute", status: 200, count: 2 },
+          { method: "GET", route: "/api/server/ping", status: 200, count: 9 },
+        ],
+        cursor: {},
+      }),
     )
 
     const parsed = parsePiTranscript([sampleJsonl], httpRequests, ["tool_1_out.txt"])

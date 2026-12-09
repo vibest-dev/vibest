@@ -7,12 +7,13 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
 const nameParam = { secret: Schema.String }
 
 const endpoints = HttpApiGroup.make("server.secret").add(
   HttpApiEndpoint.get("secret.list", "/api/secret", {
-    success: Schema.Struct({ data: Schema.Array(Info) }),
+    success: Page("SecretPage", Info),
     error: [Forbidden, ServiceUnavailableError],
   }).pipe(
     described("List secrets", "agent", {

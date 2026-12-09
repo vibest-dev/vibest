@@ -12,12 +12,13 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
 const attemptParams = { integrationID: Integration.ID, attemptID: Integration.AttemptID }
 
 const endpoints = HttpApiGroup.make("server.integration").add(
   HttpApiEndpoint.get("integration.list", "/api/integration", {
-    success: Schema.Struct({ data: Schema.Array(Integration.Info) }),
+    success: Page("IntegrationPage", Integration.Info),
     error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
   }).pipe(
     described("List integrations", "agent", {

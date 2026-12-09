@@ -1,5 +1,6 @@
 import { Integrations } from "@vibest/core/integration/integration"
 import { VibestApi } from "@vibest/protocol/api"
+import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -14,7 +15,7 @@ export const IntegrationHandler = HttpApiBuilder.group(VibestApi, "server.integr
       .handle("integration.list", () =>
         agent("integration.list").pipe(
           Effect.andThen(integrations.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => pageReply({ data })),
         ),
       )
       .handle("integration.connectKey", ({ params, payload }) =>

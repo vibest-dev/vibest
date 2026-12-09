@@ -116,7 +116,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           })
 
           const listedAgents = yield* cli["server.agent"]["agent.list"]()
-          const scopedInfo = listedAgents.agents.find((a) => a.id === "scoped-alpha")
+          const scopedInfo = listedAgents.data.find((a) => a.id === "scoped-alpha")
           assert.isDefined(scopedInfo)
           assert.deepStrictEqual(scopedInfo!.mcpServers, ["alpha", "missing-srv", "off-srv"])
           assert.strictEqual(scopedInfo!.warnings?.length, 3)
@@ -124,11 +124,11 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.include(scopedInfo!.warnings![1], 'mcpServers entry "missing-srv" is not configured in vibest mcp')
           assert.include(scopedInfo!.warnings![2], 'mcpServers entry "off-srv" is disabled in vibest mcp')
 
-          const noMcpInfo = listedAgents.agents.find((a) => a.id === "no-mcp")
+          const noMcpInfo = listedAgents.data.find((a) => a.id === "no-mcp")
           assert.deepStrictEqual(noMcpInfo?.mcpServers, [])
           assert.isUndefined(noMcpInfo?.warnings)
 
-          const cliMcpList = yield* cli["server.mcp"]["mcp.list"]()
+          const { data: cliMcpList } = yield* cli["server.mcp"]["mcp.list"]()
           assert.sameMembers(
             cliMcpList.map((s) => s.name),
             ["alpha", "beta", "off-srv"],
@@ -152,7 +152,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             }),
           )
 
-          const sessionMcpList = yield* scopedSession["server.mcp"]["mcp.list"]()
+          const { data: sessionMcpList } = yield* scopedSession["server.mcp"]["mcp.list"]()
           assert.sameMembers(
             sessionMcpList.map((s) => s.name),
             ["alpha", "off-srv"],
@@ -165,13 +165,13 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           assert.strictEqual(alphaCall.isError, false)
 
-          const allTools = yield* scopedSession["server.mcp"]["mcp.tools"]({ query: {} })
+          const { data: allTools } = yield* scopedSession["server.mcp"]["mcp.tools"]({ query: {} })
           assert.deepStrictEqual(
             allTools.map((t) => `${t.server}.${t.name}`),
             ["alpha.ping"],
           )
 
-          const searched = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { q: "ping" } })
+          const { data: searched } = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { q: "ping" } })
           assert.deepStrictEqual(
             searched.map((t) => t.server),
             ["alpha"],
@@ -236,7 +236,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
               code: `
                 const ping = await tools.alpha.ping({});
                 const visible = await tools.vibest.mcp_list({});
-                return { ping, visible: visible.map((s) => s.name) };
+                return { ping, visible: visible.data.map((s) => s.name) };
               `,
             },
           })
@@ -311,7 +311,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             }),
           )
 
-          assert.deepStrictEqual(yield* noMcpSession["server.mcp"]["mcp.list"](), [])
+          assert.deepStrictEqual((yield* noMcpSession["server.mcp"]["mcp.list"]()).data, [])
 
           const noMcpDecls = yield* noMcpSession["server.codemode"]["codemode.declarations"]({ query: {} })
 
@@ -319,7 +319,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           const noMcpCm = yield* noMcpSession["server.codemode"]["codemode.execute"]({
             payload: {
-              code: `const s = await tools.vibest.mcp_list({}); return s.length;`,
+              code: `const s = await tools.vibest.mcp_list({}); return s.data.length;`,
             },
           })
 

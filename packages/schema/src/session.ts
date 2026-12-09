@@ -379,31 +379,28 @@ export const HarnessSetup = Schema.Struct({
 
 export type HarnessSetup = typeof HarnessSetup.Type
 
-export const AgentListing = Schema.Struct({
-  agents: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      description: Schema.String,
-      plugin: Schema.String,
-      harness: Schema.optional(Schema.String),
-      provider: Schema.optional(Schema.String),
-      model: Schema.optional(Schema.String),
-      mcpServers: Schema.optional(Schema.Array(Schema.String)),
-      warnings: Schema.optional(Schema.Array(Schema.String)),
-      system: Schema.String,
-    }),
-  ),
-  invalid: Schema.Array(
-    Schema.Struct({
-      id: Schema.optional(Schema.String),
-      source: Schema.String,
-      error: Schema.String,
-      plugin: Schema.String,
-    }),
-  ),
+export const AgentEntry = Schema.Struct({
+  id: Schema.String,
+  description: Schema.String,
+  plugin: Schema.String,
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  mcpServers: Schema.optional(Schema.Array(Schema.String)),
+  warnings: Schema.optional(Schema.Array(Schema.String)),
+  system: Schema.String,
 })
 
-export type AgentListing = typeof AgentListing.Type
+export type AgentEntry = typeof AgentEntry.Type
+
+export const InvalidAgent = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  source: Schema.String,
+  error: Schema.String,
+  plugin: Schema.String,
+})
+
+export type InvalidAgent = typeof InvalidAgent.Type
 
 export const parseExecution = (raw: string | undefined) => {
   if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined

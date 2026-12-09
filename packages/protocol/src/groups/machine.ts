@@ -15,11 +15,12 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 import { MachineAddSuccess } from "../payloads.ts"
 
 const endpoints = HttpApiGroup.make("server.machine").add(
   HttpApiEndpoint.get("machine.list", "/api/machine", {
-    success: Schema.Array(MachineInfo),
+    success: Page("MachinePage", MachineInfo),
     error: [Forbidden],
   })
     .middleware(UserMiddleware)

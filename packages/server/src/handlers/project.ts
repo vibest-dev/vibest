@@ -127,7 +127,10 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.info", () => scope("project.info").pipe(Effect.flatMap(project.info)))
       .handle("project.search", ({ query }) =>
-        scope("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
+        scope("project.search").pipe(
+          Effect.flatMap((s) => project.search(s, query)),
+          Effect.map((data) => pageReply({ data })),
+        ),
       )
       .handle("project.clone", ({ payload: { url, directory } }) => Effect.succeed(remote.clone({ url, directory })))
   }),

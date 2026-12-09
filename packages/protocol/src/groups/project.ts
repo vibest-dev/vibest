@@ -92,7 +92,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       query: Schema.String,
       kind: Schema.optional(ProjectKind),
     }),
-    success: Schema.Array(Schema.String),
+    success: Page("ProjectSearchPage", Schema.String),
     error: [Forbidden, ProjectNotFound],
   }).pipe(described("Search project folder", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {

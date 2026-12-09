@@ -180,7 +180,7 @@ func listMachines(caller CallerContext) ([]any, error) {
 		return nil, err
 	}
 	parsed, err := sock.ParseJSON(body)
-	items, ok := parsed.([]any)
+	items, ok := member(parsed, "data").([]any)
 	if err != nil || !ok {
 		return nil, errors.New("InvalidResponse: malformed machine list")
 	}

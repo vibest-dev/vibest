@@ -454,7 +454,7 @@ describe("local UI HTTP+SSE server", () => {
             }),
           )
 
-        assert.isArray(yield* call("GET", "/api/machine"))
+        assert.isArray(((yield* call("GET", "/api/machine")) as { readonly data: unknown }).data)
 
         const harnesses = (yield* call("GET", "/api/harness")) as {
           readonly data: ReadonlyArray<{ readonly id: string }>
@@ -462,10 +462,7 @@ describe("local UI HTTP+SSE server", () => {
 
         const first = harnesses.data[0]!.id
 
-        assert.strictEqual(
-          ((yield* call("GET", `/api/harness/${first}`)) as { readonly data: { readonly id: string } }).data.id,
-          first,
-        )
+        assert.strictEqual(((yield* call("GET", `/api/harness/${first}`)) as { readonly id: string }).id, first)
         assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 
@@ -580,7 +577,7 @@ describe("local UI HTTP+SSE server", () => {
         })) as { readonly id: string }
 
         assert.strictEqual(replied.id, asked.id)
-        assert.isArray(yield* ok("GET", "/api/agent/outdated"))
+        assert.isArray(((yield* ok("GET", "/api/agent/outdated")) as { readonly data: unknown }).data)
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 

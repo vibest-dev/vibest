@@ -121,7 +121,10 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
 
     net.route("b-host", b.layout.socket)
     const added = yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-    yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      (rows) => rows[0]?.state === "connected",
+    )
     const { asEntry: here } = yield* entryOn(a)
 
     const runOnB = (runtime = "view") =>
@@ -160,7 +163,7 @@ describe("another machine's terminals here", () => {
           { message: "mb's herdr agents cannot be shown here; vibest read <id> reads them" },
           { plugin: "view-a", message: "added mb" },
         ])
-        const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}))
+        const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))
         assert.deepStrictEqual(
           row!.runtimes?.map((r) => [r.kind, r.here]),
           [
@@ -339,7 +342,7 @@ describe("another machine's terminals here", () => {
         assert.strictEqual(A.mirror.size, 1)
 
         const [row] = yield* until(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.state === "connected",
         )
 
@@ -351,7 +354,10 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(removed.notes, 1)
         assert.strictEqual(removed.notes[0]!.plugin, "crasher")
         assert.include(removed.notes[0]!.message, "plugin crasher crashed: boom")
-        assert.deepStrictEqual(yield* a.cli(a.raw["server.machine"]["machine.list"]({})), [])
+        assert.deepStrictEqual(
+          yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+          [],
+        )
       }),
     ),
   )

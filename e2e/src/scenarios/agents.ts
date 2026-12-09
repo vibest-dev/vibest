@@ -88,7 +88,7 @@ export default Plugin.define({
 `
 
 const showSystem = async (w: World, id: string) =>
-  (await w.api<{ agents: Array<{ id: string; system: string }> }>("/api/agent")).agents.find((agent) => agent.id === id)
+  (await w.api<{ data: Array<{ id: string; system: string }> }>("/api/agent")).data.find((agent) => agent.id === id)
     ?.system
 
 const blockingObserver = (dir: string) => `import fs from "node:fs"

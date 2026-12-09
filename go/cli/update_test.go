@@ -271,7 +271,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 			stopped.Store(true)
 			return "200 OK", `{"instance":"inst_old"}`
 		case method == "GET" && route == "/api/agent/outdated":
-			return "200 OK", `[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}]`
+			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}],"cursor":{}}`
 		case method == "POST" && route == "/api/agent/restart":
 			restarted.Store(true)
 			return "204 No Content", ""

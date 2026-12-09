@@ -286,6 +286,55 @@ func (v *AgentNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type AgentPageDataItem struct {
+	Id          string   `json:"id"`
+	Description string   `json:"description"`
+	Plugin      string   `json:"plugin"`
+	Harness     *string  `json:"harness,omitzero"`
+	Provider    *string  `json:"provider,omitzero"`
+	Model       *string  `json:"model,omitzero"`
+	McpServers  []string `json:"mcpServers,omitzero"`
+	Warnings    []string `json:"warnings,omitzero"`
+	System      string   `json:"system"`
+}
+
+func (v AgentPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AgentPageInvalidItem struct {
+	Id     *string `json:"id,omitzero"`
+	Source string  `json:"source"`
+	Error  string  `json:"error"`
+	Plugin string  `json:"plugin"`
+}
+
+func (v AgentPageInvalidItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentPageInvalidItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AgentPage struct {
+	Data    []AgentPageDataItem    `json:"data"`
+	Cursor  PageCursor             `json:"cursor"`
+	Invalid []AgentPageInvalidItem `json:"invalid"`
+}
+
+func (v AgentPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AllocationFailedEncoded struct {
 	Tag     string `json:"_tag"`
 	Message string `json:"message"`
@@ -1225,6 +1274,19 @@ func (v CredentialSummary) MarshalJSON() ([]byte, error) {
 }
 
 func (v *CredentialSummary) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type CredentialPage struct {
+	Data   []CredentialSummary `json:"data"`
+	Cursor PageCursor          `json:"cursor"`
+}
+
+func (v CredentialPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *CredentialPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -2446,6 +2508,19 @@ func (v *HarnessListingFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type HarnessModelPage struct {
+	Data   []HarnessModel `json:"data"`
+	Cursor PageCursor     `json:"cursor"`
+}
+
+func (v HarnessModelPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessModelPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type HarnessNotFoundEncoded struct {
 	Tag       string   `json:"_tag"`
 	Harness   string   `json:"harness"`
@@ -2458,6 +2533,48 @@ func (v HarnessNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *HarnessNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessPage struct {
+	Data   []HarnessInfo `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
+}
+
+func (v HarnessPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessSetupPageDataItem struct {
+	Harness     string  `json:"harness"`
+	Description string  `json:"description"`
+	File        string  `json:"file"`
+	Before      *string `json:"before" vibest:"nullable"`
+	After       string  `json:"after"`
+}
+
+func (v HarnessSetupPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessSetupPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HarnessSetupPage struct {
+	Data   []HarnessSetupPageDataItem `json:"data"`
+	Cursor PageCursor                 `json:"cursor"`
+}
+
+func (v HarnessSetupPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessSetupPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -2962,6 +3079,19 @@ func (v *IntegrationNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type IntegrationPage struct {
+	Data   []IntegrationInfo `json:"data"`
+	Cursor PageCursor        `json:"cursor"`
+}
+
+func (v IntegrationPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *IntegrationPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type InvalidAttentionEncoded struct {
 	Tag     string `json:"_tag"`
 	Message string `json:"message"`
@@ -3396,6 +3526,135 @@ func (v *MachineNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type MachinePageDataItemState string
+
+const MachinePageDataItemStateConnecting MachinePageDataItemState = "connecting"
+const MachinePageDataItemStateConnected MachinePageDataItemState = "connected"
+const MachinePageDataItemStateNeedsLogin MachinePageDataItemState = "needs_login"
+const MachinePageDataItemStateNeedsUpdate MachinePageDataItemState = "needs_update"
+const MachinePageDataItemStateUnreachable MachinePageDataItemState = "unreachable"
+
+func (v MachinePageDataItemState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachinePageDataItemState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+}
+
+func (v *MachinePageDataItemState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePageDataItemKind string
+
+const MachinePageDataItemKindServer MachinePageDataItemKind = "server"
+const MachinePageDataItemKindCloud MachinePageDataItemKind = "cloud"
+const MachinePageDataItemKindLinux MachinePageDataItemKind = "linux"
+const MachinePageDataItemKindDesktop MachinePageDataItemKind = "desktop"
+const MachinePageDataItemKindLaptop MachinePageDataItemKind = "laptop"
+const MachinePageDataItemKindMacMini MachinePageDataItemKind = "mac-mini"
+const MachinePageDataItemKindMacStudio MachinePageDataItemKind = "mac-studio"
+
+func (v MachinePageDataItemKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachinePageDataItemKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+}
+
+func (v *MachinePageDataItemKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePageDataItemRuntimesItemStatus string
+
+const MachinePageDataItemRuntimesItemStatusOnline MachinePageDataItemRuntimesItemStatus = "online"
+const MachinePageDataItemRuntimesItemStatusOffline MachinePageDataItemRuntimesItemStatus = "offline"
+const MachinePageDataItemRuntimesItemStatusBlocked MachinePageDataItemRuntimesItemStatus = "blocked"
+
+func (v MachinePageDataItemRuntimesItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachinePageDataItemRuntimesItemStatus", variants: []string{"online", "offline", "blocked"}}
+}
+
+func (v *MachinePageDataItemRuntimesItemStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePageDataItemRuntimesItemHere struct {
+	Visible bool    `json:"visible"`
+	As      *string `json:"as,omitzero"`
+	Note    *string `json:"note,omitzero"`
+}
+
+func (v MachinePageDataItemRuntimesItemHere) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachinePageDataItemRuntimesItemHere) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePageDataItemRuntimesItem struct {
+	Kind   string                                `json:"kind"`
+	Status MachinePageDataItemRuntimesItemStatus `json:"status"`
+	Reason *string                               `json:"reason,omitzero"`
+	Here   MachinePageDataItemRuntimesItemHere   `json:"here"`
+}
+
+func (v MachinePageDataItemRuntimesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachinePageDataItemRuntimesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePageDataItemNotesItem struct {
+	Plugin  *string `json:"plugin,omitzero"`
+	Message string  `json:"message"`
+	Fix     *string `json:"fix,omitzero"`
+	At      Float   `json:"at"`
+}
+
+func (v MachinePageDataItemNotesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachinePageDataItemNotesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePageDataItem struct {
+	Name        string                            `json:"name"`
+	Target      string                            `json:"target"`
+	Id          string                            `json:"id"`
+	State       MachinePageDataItemState          `json:"state"`
+	Since       Float                             `json:"since"`
+	Why         *string                           `json:"why,omitzero"`
+	ConnectedAt Float                             `json:"connectedAt"`
+	Vibestd     *string                           `json:"vibestd,omitzero"`
+	Version     *string                           `json:"version,omitzero"`
+	Kind        *MachinePageDataItemKind          `json:"kind,omitzero"`
+	Runtimes    []MachinePageDataItemRuntimesItem `json:"runtimes,omitzero"`
+	RuntimesAt  *Float                            `json:"runtimesAt,omitzero"`
+	Notes       []MachinePageDataItemNotesItem    `json:"notes,omitzero"`
+}
+
+func (v MachinePageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachinePageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachinePage struct {
+	Data   []MachinePageDataItem `json:"data"`
+	Cursor PageCursor            `json:"cursor"`
+}
+
+func (v MachinePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachinePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type MachineUnavailableEncodedState string
 
 const MachineUnavailableEncodedStateConnecting MachineUnavailableEncodedState = "connecting"
@@ -3545,6 +3804,19 @@ func (v McpConfigErrorEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *McpConfigErrorEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type McpEventPage struct {
+	Data   []McpEventType `json:"data"`
+	Cursor PageCursor     `json:"cursor"`
+}
+
+func (v McpEventPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpEventPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3875,6 +4147,19 @@ func (v *McpServerNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type McpServerPage struct {
+	Data   []McpServerInfo `json:"data"`
+	Cursor PageCursor      `json:"cursor"`
+}
+
+func (v McpServerPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpServerPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type McpSkillEntry struct {
 	Uri         string              `json:"uri"`
 	Frontmatter McpSkillFrontmatter `json:"frontmatter"`
@@ -3899,6 +4184,19 @@ func (v McpSkillFrontmatter) MarshalJSON() ([]byte, error) {
 }
 
 func (v *McpSkillFrontmatter) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type McpSkillPage struct {
+	Data   []McpSkillEntry `json:"data"`
+	Cursor PageCursor      `json:"cursor"`
+}
+
+func (v McpSkillPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpSkillPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4154,6 +4452,19 @@ func (v *McpToolNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type McpToolPage struct {
+	Data   []McpToolInfo `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
+}
+
+func (v McpToolPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpToolPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ModelRef struct {
 	Id         string     `json:"id"`
 	ProviderId ProviderID `json:"providerID"`
@@ -4275,6 +4586,36 @@ func (v *NotInRepositoryEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type OutdatedAgentPageDataItem struct {
+	SessionId   string  `json:"sessionId"`
+	Agent       string  `json:"agent"`
+	Harness     string  `json:"harness"`
+	Integration *string `json:"integration" vibest:"nullable"`
+	Working     bool    `json:"working"`
+	Blocked     *string `json:"blocked" vibest:"nullable"`
+}
+
+func (v OutdatedAgentPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *OutdatedAgentPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type OutdatedAgentPage struct {
+	Data   []OutdatedAgentPageDataItem `json:"data"`
+	Cursor PageCursor                  `json:"cursor"`
+}
+
+func (v OutdatedAgentPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *OutdatedAgentPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type PageCursor struct {
 	Next *string `json:"next,omitzero"`
 }
@@ -4284,6 +4625,55 @@ func (v PageCursor) MarshalJSON() ([]byte, error) {
 }
 
 func (v *PageCursor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type PluginPageDataItemStatus string
+
+const PluginPageDataItemStatusActive PluginPageDataItemStatus = "active"
+const PluginPageDataItemStatusFailed PluginPageDataItemStatus = "failed"
+
+func (v PluginPageDataItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "PluginPageDataItemStatus", variants: []string{"active", "failed"}}
+}
+
+func (v *PluginPageDataItemStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type PluginPageDataItem struct {
+	Id        string                   `json:"id"`
+	Source    string                   `json:"source"`
+	Revision  string                   `json:"revision"`
+	LoadedAt  Float                    `json:"loadedAt"`
+	Status    PluginPageDataItemStatus `json:"status"`
+	Error     *string                  `json:"error,omitzero"`
+	Calls     Float                    `json:"calls"`
+	Changed   Float                    `json:"changed"`
+	Crashed   Float                    `json:"crashed"`
+	TimedOut  Float                    `json:"timedOut"`
+	Refused   Float                    `json:"refused"`
+	LastError *string                  `json:"lastError,omitzero"`
+}
+
+func (v PluginPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *PluginPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type PluginPage struct {
+	Data   []PluginPageDataItem `json:"data"`
+	Cursor PageCursor           `json:"cursor"`
+}
+
+func (v PluginPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *PluginPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4379,6 +4769,19 @@ func (v *ProjectPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectSearchPage struct {
+	Data   []string   `json:"data"`
+	Cursor PageCursor `json:"cursor"`
+}
+
+func (v ProjectSearchPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectSearchPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type PromptBase64 = string
 
 type PromptTooLargeEncoded struct {
@@ -4448,6 +4851,34 @@ func (v *ProviderRequestErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type RequestCountPageDataItem struct {
+	Method string `json:"method"`
+	Route  string `json:"route"`
+	Status Float  `json:"status"`
+	Count  Float  `json:"count"`
+}
+
+func (v RequestCountPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *RequestCountPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type RequestCountPage struct {
+	Data   []RequestCountPageDataItem `json:"data"`
+	Cursor PageCursor                 `json:"cursor"`
+}
+
+func (v RequestCountPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type RuntimeIncompatibleEncoded struct {
 	Tag       string `json:"_tag"`
 	SessionId string `json:"sessionId"`
@@ -4503,6 +4934,19 @@ func (v SecretNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SecretNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SecretPage struct {
+	Data   []SecretInfo `json:"data"`
+	Cursor PageCursor   `json:"cursor"`
+}
+
+func (v SecretPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SecretPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4858,6 +5302,93 @@ func (v *SessionRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SubscriptionPageDataItemAccountKind string
+
+const SubscriptionPageDataItemAccountKindSubscription SubscriptionPageDataItemAccountKind = "subscription"
+const SubscriptionPageDataItemAccountKindApiKey SubscriptionPageDataItemAccountKind = "api-key"
+const SubscriptionPageDataItemAccountKindNone SubscriptionPageDataItemAccountKind = "none"
+
+func (v SubscriptionPageDataItemAccountKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SubscriptionPageDataItemAccountKind", variants: []string{"subscription", "api-key", "none"}}
+}
+
+func (v *SubscriptionPageDataItemAccountKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SubscriptionPageDataItemAccount struct {
+	Kind     SubscriptionPageDataItemAccountKind `json:"kind"`
+	Plan     *string                             `json:"plan,omitzero"`
+	Provider *string                             `json:"provider,omitzero"`
+}
+
+func (v SubscriptionPageDataItemAccount) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SubscriptionPageDataItemAccount) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SubscriptionPageDataItemLimitsItemStatus string
+
+const SubscriptionPageDataItemLimitsItemStatusAvailable SubscriptionPageDataItemLimitsItemStatus = "available"
+const SubscriptionPageDataItemLimitsItemStatusLimited SubscriptionPageDataItemLimitsItemStatus = "limited"
+
+func (v SubscriptionPageDataItemLimitsItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SubscriptionPageDataItemLimitsItemStatus", variants: []string{"available", "limited"}}
+}
+
+func (v *SubscriptionPageDataItemLimitsItemStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SubscriptionPageDataItemLimitsItem struct {
+	Window    string                                   `json:"window"`
+	Percent   Float                                    `json:"percent"`
+	Status    SubscriptionPageDataItemLimitsItemStatus `json:"status"`
+	ResetTime *Float                                   `json:"resetTime" vibest:"nullable"`
+}
+
+func (v SubscriptionPageDataItemLimitsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SubscriptionPageDataItemLimitsItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SubscriptionPageDataItem struct {
+	Harness   string                               `json:"harness"`
+	Provider  string                               `json:"provider"`
+	Machine   string                               `json:"machine"`
+	Account   SubscriptionPageDataItemAccount      `json:"account"`
+	Limits    []SubscriptionPageDataItemLimitsItem `json:"limits"`
+	UpdatedAt Float                                `json:"updatedAt"`
+	Error     *string                              `json:"error,omitzero"`
+}
+
+func (v SubscriptionPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SubscriptionPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SubscriptionPage struct {
+	Data   []SubscriptionPageDataItem `json:"data"`
+	Cursor PageCursor                 `json:"cursor"`
+}
+
+func (v SubscriptionPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SubscriptionPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type UnsupportedModelErrorEncoded struct {
 	Tag        string `json:"_tag"`
 	ProviderId string `json:"providerID"`
@@ -4887,6 +5418,105 @@ func (v *WatchLaggedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type WorktreePageDataItemWorktreesItemRepositoriesItemState string
+
+const WorktreePageDataItemWorktreesItemRepositoriesItemStateClean WorktreePageDataItemWorktreesItemRepositoriesItemState = "clean"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStateDirty WorktreePageDataItemWorktreesItemRepositoriesItemState = "dirty"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStateUnsaved WorktreePageDataItemWorktreesItemRepositoriesItemState = "unsaved"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStateUnknown WorktreePageDataItemWorktreesItemRepositoriesItemState = "unknown"
+
+func (v WorktreePageDataItemWorktreesItemRepositoriesItemState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WorktreePageDataItemWorktreesItemRepositoriesItemState", variants: []string{"clean", "dirty", "unsaved", "unknown"}}
+}
+
+func (v *WorktreePageDataItemWorktreesItemRepositoriesItemState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorktreePageDataItemWorktreesItemRepositoriesItem struct {
+	Folder  string                                                 `json:"folder"`
+	Branch  *string                                                `json:"branch,omitzero"`
+	Commit  *string                                                `json:"commit,omitzero"`
+	State   WorktreePageDataItemWorktreesItemRepositoriesItemState `json:"state"`
+	Changed *Float                                                 `json:"changed,omitzero"`
+}
+
+func (v WorktreePageDataItemWorktreesItemRepositoriesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorktreePageDataItemWorktreesItemRepositoriesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorktreePageDataItemWorktreesItemSessionsItemState string
+
+const WorktreePageDataItemWorktreesItemSessionsItemStateLive WorktreePageDataItemWorktreesItemSessionsItemState = "live"
+const WorktreePageDataItemWorktreesItemSessionsItemStateArchived WorktreePageDataItemWorktreesItemSessionsItemState = "archived"
+
+func (v WorktreePageDataItemWorktreesItemSessionsItemState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WorktreePageDataItemWorktreesItemSessionsItemState", variants: []string{"live", "archived"}}
+}
+
+func (v *WorktreePageDataItemWorktreesItemSessionsItemState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorktreePageDataItemWorktreesItemSessionsItem struct {
+	SessionId string                                             `json:"sessionId"`
+	Title     string                                             `json:"title"`
+	State     WorktreePageDataItemWorktreesItemSessionsItemState `json:"state"`
+}
+
+func (v WorktreePageDataItemWorktreesItemSessionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorktreePageDataItemWorktreesItemSessionsItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorktreePageDataItemWorktreesItem struct {
+	Path         string                                              `json:"path"`
+	Repositories []WorktreePageDataItemWorktreesItemRepositoriesItem `json:"repositories"`
+	Sessions     []WorktreePageDataItemWorktreesItemSessionsItem     `json:"sessions"`
+}
+
+func (v WorktreePageDataItemWorktreesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorktreePageDataItemWorktreesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorktreePageDataItem struct {
+	Id        string                              `json:"id"`
+	Directory string                              `json:"directory"`
+	Worktrees []WorktreePageDataItemWorktreesItem `json:"worktrees"`
+}
+
+func (v WorktreePageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorktreePageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorktreePage struct {
+	Data   []WorktreePageDataItem `json:"data"`
+	Cursor PageCursor             `json:"cursor"`
+}
+
+func (v WorktreePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorktreePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WrongInstanceEncoded struct {
 	Tag      string  `json:"_tag"`
 	Expected string  `json:"expected"`
@@ -4901,72 +5531,9 @@ func (v *WrongInstanceEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AgentListResponseAgentsItem struct {
-	Id          string   `json:"id"`
-	Description string   `json:"description"`
-	Plugin      string   `json:"plugin"`
-	Harness     *string  `json:"harness,omitzero"`
-	Provider    *string  `json:"provider,omitzero"`
-	Model       *string  `json:"model,omitzero"`
-	McpServers  []string `json:"mcpServers,omitzero"`
-	Warnings    []string `json:"warnings,omitzero"`
-	System      string   `json:"system"`
-}
+type AgentListResponse = AgentPage
 
-func (v AgentListResponseAgentsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AgentListResponseAgentsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type AgentListResponseInvalidItem struct {
-	Id     *string `json:"id,omitzero"`
-	Source string  `json:"source"`
-	Error  string  `json:"error"`
-	Plugin string  `json:"plugin"`
-}
-
-func (v AgentListResponseInvalidItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AgentListResponseInvalidItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type AgentListResponse struct {
-	Agents  []AgentListResponseAgentsItem  `json:"agents"`
-	Invalid []AgentListResponseInvalidItem `json:"invalid"`
-}
-
-func (v AgentListResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AgentListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type AgentOutdatedResponseItem struct {
-	SessionId   string  `json:"sessionId"`
-	Agent       string  `json:"agent"`
-	Harness     string  `json:"harness"`
-	Integration *string `json:"integration" vibest:"nullable"`
-	Working     bool    `json:"working"`
-	Blocked     *string `json:"blocked" vibest:"nullable"`
-}
-
-func (v AgentOutdatedResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AgentOutdatedResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type AgentOutdatedResponse = []AgentOutdatedResponseItem
+type AgentOutdatedResponse = OutdatedAgentPage
 
 type AgentRestartRequest struct {
 	SessionIds []string `json:"sessionIds"`
@@ -5083,17 +5650,7 @@ type CodemodeExecuteRequest = CodeModeExecuteRequest
 
 type CodemodeExecuteResponse = CodeModeExecutionResult
 
-type CredentialListResponse struct {
-	Data []CredentialSummary `json:"data"`
-}
-
-func (v CredentialListResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *CredentialListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type CredentialListResponse = CredentialPage
 
 type DebugHeapDumpRequest struct {
 	Path *string `json:"path,omitzero"`
@@ -5180,17 +5737,7 @@ type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest
 
 type ExperimentalGenerateDecisionsResponse = GenerateDecisionsResponse
 
-type HarnessListResponse struct {
-	Data []HarnessInfo `json:"data"`
-}
-
-func (v HarnessListResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type HarnessListResponse = HarnessPage
 
 type HarnessSetupQuery struct {
 	Harness *string `json:"harness,omitzero"`
@@ -5204,23 +5751,7 @@ func (v *HarnessSetupQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type HarnessSetupResponseItem struct {
-	Harness     string  `json:"harness"`
-	Description string  `json:"description"`
-	File        string  `json:"file"`
-	Before      *string `json:"before" vibest:"nullable"`
-	After       string  `json:"after"`
-}
-
-func (v HarnessSetupResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessSetupResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HarnessSetupResponse = []HarnessSetupResponseItem
+type HarnessSetupResponse = HarnessSetupPage
 
 type HarnessInstallRequest struct {
 	Harness  string  `json:"harness"`
@@ -5235,17 +5766,7 @@ func (v *HarnessInstallRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type HarnessGetResponse struct {
-	Data HarnessInfo `json:"data"`
-}
-
-func (v HarnessGetResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessGetResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type HarnessGetResponse = HarnessInfo
 
 type HarnessModelsQuery struct {
 	Provider *string `json:"provider,omitzero"`
@@ -5259,17 +5780,7 @@ func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type HarnessModelsResponse struct {
-	Data []HarnessModel `json:"data"`
-}
-
-func (v HarnessModelsResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessModelsResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type HarnessModelsResponse = HarnessModelPage
 
 type HookReadyRequest struct {
 	Pid              *int64  `json:"pid,omitzero"`
@@ -5427,17 +5938,7 @@ func (v *InboxWaitResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IntegrationListResponse struct {
-	Data []IntegrationInfo `json:"data"`
-}
-
-func (v IntegrationListResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *IntegrationListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type IntegrationListResponse = IntegrationPage
 
 type IntegrationConnectKeyRequest struct {
 	Key   string  `json:"key"`
@@ -5494,123 +5995,7 @@ type IssueUpdateRequest = IssueUpdateInput
 
 type IssueUpdateResponse = IssueInfo
 
-type MachineListResponseItemState string
-
-const MachineListResponseItemStateConnecting MachineListResponseItemState = "connecting"
-const MachineListResponseItemStateConnected MachineListResponseItemState = "connected"
-const MachineListResponseItemStateNeedsLogin MachineListResponseItemState = "needs_login"
-const MachineListResponseItemStateNeedsUpdate MachineListResponseItemState = "needs_update"
-const MachineListResponseItemStateUnreachable MachineListResponseItemState = "unreachable"
-
-func (v MachineListResponseItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineListResponseItemState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *MachineListResponseItemState) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponseItemKind string
-
-const MachineListResponseItemKindServer MachineListResponseItemKind = "server"
-const MachineListResponseItemKindCloud MachineListResponseItemKind = "cloud"
-const MachineListResponseItemKindLinux MachineListResponseItemKind = "linux"
-const MachineListResponseItemKindDesktop MachineListResponseItemKind = "desktop"
-const MachineListResponseItemKindLaptop MachineListResponseItemKind = "laptop"
-const MachineListResponseItemKindMacMini MachineListResponseItemKind = "mac-mini"
-const MachineListResponseItemKindMacStudio MachineListResponseItemKind = "mac-studio"
-
-func (v MachineListResponseItemKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineListResponseItemKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *MachineListResponseItemKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponseItemRuntimesItemStatus string
-
-const MachineListResponseItemRuntimesItemStatusOnline MachineListResponseItemRuntimesItemStatus = "online"
-const MachineListResponseItemRuntimesItemStatusOffline MachineListResponseItemRuntimesItemStatus = "offline"
-const MachineListResponseItemRuntimesItemStatusBlocked MachineListResponseItemRuntimesItemStatus = "blocked"
-
-func (v MachineListResponseItemRuntimesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineListResponseItemRuntimesItemStatus", variants: []string{"online", "offline", "blocked"}}
-}
-
-func (v *MachineListResponseItemRuntimesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponseItemRuntimesItemHere struct {
-	Visible bool    `json:"visible"`
-	As      *string `json:"as,omitzero"`
-	Note    *string `json:"note,omitzero"`
-}
-
-func (v MachineListResponseItemRuntimesItemHere) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineListResponseItemRuntimesItemHere) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponseItemRuntimesItem struct {
-	Kind   string                                    `json:"kind"`
-	Status MachineListResponseItemRuntimesItemStatus `json:"status"`
-	Reason *string                                   `json:"reason,omitzero"`
-	Here   MachineListResponseItemRuntimesItemHere   `json:"here"`
-}
-
-func (v MachineListResponseItemRuntimesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineListResponseItemRuntimesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponseItemNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-	At      Float   `json:"at"`
-}
-
-func (v MachineListResponseItemNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineListResponseItemNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponseItem struct {
-	Name        string                                `json:"name"`
-	Target      string                                `json:"target"`
-	Id          string                                `json:"id"`
-	State       MachineListResponseItemState          `json:"state"`
-	Since       Float                                 `json:"since"`
-	Why         *string                               `json:"why,omitzero"`
-	ConnectedAt Float                                 `json:"connectedAt"`
-	Vibestd     *string                               `json:"vibestd,omitzero"`
-	Version     *string                               `json:"version,omitzero"`
-	Kind        *MachineListResponseItemKind          `json:"kind,omitzero"`
-	Runtimes    []MachineListResponseItemRuntimesItem `json:"runtimes,omitzero"`
-	RuntimesAt  *Float                                `json:"runtimesAt,omitzero"`
-	Notes       []MachineListResponseItemNotesItem    `json:"notes,omitzero"`
-}
-
-func (v MachineListResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineListResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineListResponse = []MachineListResponseItem
+type MachineListResponse = MachinePage
 
 type MachineAddRequest struct {
 	Name   string `json:"name"`
@@ -5881,7 +6266,7 @@ func (v *MachineConnectResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpListResponse = []McpServerInfo
+type McpListResponse = McpServerPage
 
 type McpAddRequest = McpServerConfig
 
@@ -5889,7 +6274,7 @@ type McpAddResponse = McpServerInfo
 
 type McpConnectResponse = McpServerInfo
 
-type McpEventsResponse = []McpEventType
+type McpEventsResponse = McpEventPage
 
 type McpReadRequest struct {
 	Uri      string `json:"uri"`
@@ -5906,7 +6291,7 @@ func (v *McpReadRequest) UnmarshalJSON(data []byte) error {
 
 type McpReadResponse = McpReadResourceResult
 
-type McpSkillsResponse = []McpSkillEntry
+type McpSkillsResponse = McpSkillPage
 
 type McpDescribeResponse = McpToolInfo
 
@@ -5937,7 +6322,7 @@ func (v *McpToolsQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpToolsResponse = []McpToolInfo
+type McpToolsResponse = McpToolPage
 
 type McpSearchQuery struct {
 	Q string `json:"q"`
@@ -5951,45 +6336,9 @@ func (v *McpSearchQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpSearchResponse = []McpToolInfo
+type McpSearchResponse = McpToolPage
 
-type PluginListResponseItemStatus string
-
-const PluginListResponseItemStatusActive PluginListResponseItemStatus = "active"
-const PluginListResponseItemStatusFailed PluginListResponseItemStatus = "failed"
-
-func (v PluginListResponseItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "PluginListResponseItemStatus", variants: []string{"active", "failed"}}
-}
-
-func (v *PluginListResponseItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type PluginListResponseItem struct {
-	Id        string                       `json:"id"`
-	Source    string                       `json:"source"`
-	Revision  string                       `json:"revision"`
-	LoadedAt  Float                        `json:"loadedAt"`
-	Status    PluginListResponseItemStatus `json:"status"`
-	Error     *string                      `json:"error,omitzero"`
-	Calls     Float                        `json:"calls"`
-	Changed   Float                        `json:"changed"`
-	Crashed   Float                        `json:"crashed"`
-	TimedOut  Float                        `json:"timedOut"`
-	Refused   Float                        `json:"refused"`
-	LastError *string                      `json:"lastError,omitzero"`
-}
-
-func (v PluginListResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *PluginListResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type PluginListResponse = []PluginListResponseItem
+type PluginListResponse = PluginPage
 
 type ProjectListQueryAll string
 
@@ -6166,7 +6515,7 @@ func (v *ProjectSearchQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectSearchResponse = []string
+type ProjectSearchResponse = ProjectSearchPage
 
 type ProjectLocateQuery struct {
 	Directory string `json:"directory"`
@@ -6708,17 +7057,7 @@ func (v *RuntimeDoctorResponseItem) UnmarshalJSON(data []byte) error {
 
 type RuntimeDoctorResponse = []RuntimeDoctorResponseItem
 
-type SecretListResponse struct {
-	Data []SecretInfo `json:"data"`
-}
-
-func (v SecretListResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SecretListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SecretListResponse = SecretPage
 
 type SecretReadRequest struct {
 	Path string `json:"path"`
@@ -6877,22 +7216,7 @@ func (v *ServerPingResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ServerRequestsResponseItem struct {
-	Method string `json:"method"`
-	Route  string `json:"route"`
-	Status Float  `json:"status"`
-	Count  Float  `json:"count"`
-}
-
-func (v ServerRequestsResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ServerRequestsResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ServerRequestsResponse = []ServerRequestsResponseItem
+type ServerRequestsResponse = RequestCountPage
 
 type ServerStopRequest struct {
 	Instance string `json:"instance"`
@@ -8173,81 +8497,7 @@ func (v *SessionStopResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SubscriptionListResponseItemAccountKind string
-
-const SubscriptionListResponseItemAccountKindSubscription SubscriptionListResponseItemAccountKind = "subscription"
-const SubscriptionListResponseItemAccountKindApiKey SubscriptionListResponseItemAccountKind = "api-key"
-const SubscriptionListResponseItemAccountKindNone SubscriptionListResponseItemAccountKind = "none"
-
-func (v SubscriptionListResponseItemAccountKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SubscriptionListResponseItemAccountKind", variants: []string{"subscription", "api-key", "none"}}
-}
-
-func (v *SubscriptionListResponseItemAccountKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionListResponseItemAccount struct {
-	Kind     SubscriptionListResponseItemAccountKind `json:"kind"`
-	Plan     *string                                 `json:"plan,omitzero"`
-	Provider *string                                 `json:"provider,omitzero"`
-}
-
-func (v SubscriptionListResponseItemAccount) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionListResponseItemAccount) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionListResponseItemLimitsItemStatus string
-
-const SubscriptionListResponseItemLimitsItemStatusAvailable SubscriptionListResponseItemLimitsItemStatus = "available"
-const SubscriptionListResponseItemLimitsItemStatusLimited SubscriptionListResponseItemLimitsItemStatus = "limited"
-
-func (v SubscriptionListResponseItemLimitsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SubscriptionListResponseItemLimitsItemStatus", variants: []string{"available", "limited"}}
-}
-
-func (v *SubscriptionListResponseItemLimitsItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionListResponseItemLimitsItem struct {
-	Window    string                                       `json:"window"`
-	Percent   Float                                        `json:"percent"`
-	Status    SubscriptionListResponseItemLimitsItemStatus `json:"status"`
-	ResetTime *Float                                       `json:"resetTime" vibest:"nullable"`
-}
-
-func (v SubscriptionListResponseItemLimitsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionListResponseItemLimitsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionListResponseItem struct {
-	Harness   string                                   `json:"harness"`
-	Provider  string                                   `json:"provider"`
-	Machine   string                                   `json:"machine"`
-	Account   SubscriptionListResponseItemAccount      `json:"account"`
-	Limits    []SubscriptionListResponseItemLimitsItem `json:"limits"`
-	UpdatedAt Float                                    `json:"updatedAt"`
-	Error     *string                                  `json:"error,omitzero"`
-}
-
-func (v SubscriptionListResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionListResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionListResponse = []SubscriptionListResponseItem
+type SubscriptionListResponse = SubscriptionPage
 
 type WatchSubscribeEventSnapshotProjectsItemActivity string
 
@@ -9019,100 +9269,4 @@ func (v *WatchSubscribeEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState string
-
-const WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemStateClean WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState = "clean"
-const WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemStateDirty WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState = "dirty"
-const WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemStateUnsaved WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState = "unsaved"
-const WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemStateUnknown WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState = "unknown"
-
-func (v WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState", variants: []string{"clean", "dirty", "unsaved", "unknown"}}
-}
-
-func (v *WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WorktreeListResponseProjectsItemWorktreesItemRepositoriesItem struct {
-	Folder  string                                                             `json:"folder"`
-	Branch  *string                                                            `json:"branch,omitzero"`
-	Commit  *string                                                            `json:"commit,omitzero"`
-	State   WorktreeListResponseProjectsItemWorktreesItemRepositoriesItemState `json:"state"`
-	Changed *Float                                                             `json:"changed,omitzero"`
-}
-
-func (v WorktreeListResponseProjectsItemWorktreesItemRepositoriesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WorktreeListResponseProjectsItemWorktreesItemRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WorktreeListResponseProjectsItemWorktreesItemSessionsItemState string
-
-const WorktreeListResponseProjectsItemWorktreesItemSessionsItemStateLive WorktreeListResponseProjectsItemWorktreesItemSessionsItemState = "live"
-const WorktreeListResponseProjectsItemWorktreesItemSessionsItemStateArchived WorktreeListResponseProjectsItemWorktreesItemSessionsItemState = "archived"
-
-func (v WorktreeListResponseProjectsItemWorktreesItemSessionsItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorktreeListResponseProjectsItemWorktreesItemSessionsItemState", variants: []string{"live", "archived"}}
-}
-
-func (v *WorktreeListResponseProjectsItemWorktreesItemSessionsItemState) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WorktreeListResponseProjectsItemWorktreesItemSessionsItem struct {
-	SessionId string                                                         `json:"sessionId"`
-	Title     string                                                         `json:"title"`
-	State     WorktreeListResponseProjectsItemWorktreesItemSessionsItemState `json:"state"`
-}
-
-func (v WorktreeListResponseProjectsItemWorktreesItemSessionsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WorktreeListResponseProjectsItemWorktreesItemSessionsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WorktreeListResponseProjectsItemWorktreesItem struct {
-	Path         string                                                          `json:"path"`
-	Repositories []WorktreeListResponseProjectsItemWorktreesItemRepositoriesItem `json:"repositories"`
-	Sessions     []WorktreeListResponseProjectsItemWorktreesItemSessionsItem     `json:"sessions"`
-}
-
-func (v WorktreeListResponseProjectsItemWorktreesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WorktreeListResponseProjectsItemWorktreesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WorktreeListResponseProjectsItem struct {
-	Id        string                                          `json:"id"`
-	Directory string                                          `json:"directory"`
-	Worktrees []WorktreeListResponseProjectsItemWorktreesItem `json:"worktrees"`
-}
-
-func (v WorktreeListResponseProjectsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WorktreeListResponseProjectsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WorktreeListResponse struct {
-	Projects []WorktreeListResponseProjectsItem `json:"projects"`
-}
-
-func (v WorktreeListResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WorktreeListResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type WorktreeListResponse = WorktreePage

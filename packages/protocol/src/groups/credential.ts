@@ -1,16 +1,16 @@
 import { Credential, CredentialSummary, ServiceUnavailableError } from "@vibest/schema/provider"
-import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
 const credentialParam = { credentialID: Credential.ID }
 
 const endpoints = HttpApiGroup.make("server.credential").add(
   HttpApiEndpoint.get("credential.list", "/api/credential", {
-    success: Schema.Struct({ data: Schema.Array(CredentialSummary) }),
+    success: Page("CredentialPage", CredentialSummary),
     error: [Forbidden, ServiceUnavailableError],
   }).pipe(
     described("List credentials", "agent", {

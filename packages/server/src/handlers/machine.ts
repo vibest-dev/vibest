@@ -1,6 +1,7 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
+import { pageReply } from "@vibest/schema/page"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -15,7 +16,9 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
     const remote = yield* Remote.Service
 
     return handlers
-      .handle("machine.list", () => UserCaller.use(() => machines.listing))
+      .handle("machine.list", () =>
+        UserCaller.use(() => machines.listing).pipe(Effect.map((data) => pageReply({ data }))),
+      )
       .handle("machine.add", ({ payload: { name, target } }) => UserCaller.use(() => machines.add(name, target)))
       .handle("machine.load", ({ query: { machine } }) =>
         Effect.gen(function* () {
