@@ -22,9 +22,9 @@ How to run and when to force a run: [.agents/rules/turbo.md](.agents/rules/turbo
 Where E2E runs: CI (`.github/workflows/ci.yml`) runs `pnpm verify`'s E2E legs with release.yml's own commands on
 each push to main, each trusted same-repository pull request and on demand (workflow_dispatch), on GitHub-hosted
 runners with the harnesses and runtimes pinned in `.github/actions/e2e-tools`: the release archive and npm tarballs are
-built once, then one Linux job per suite of areas on the curl install and one on the npm install. The Rex job is
-skipped for now; Rex checks run only locally on demand (`pnpm e2e rex`). `.github/e2e-elsewhere` names the checks the
-Linux jobs leave out and why; release.yml reads it too. The agent tier (`pnpm e2e --tier agent`) is moving into CI too; until it is there, it runs locally. A pull request's full E2E is CI's; locally, run the checks you are changing
+built once, then one Linux job per suite of areas on the curl install, one on the npm install, and one macOS job for
+the checks that need Rex. `.github/e2e-elsewhere` names the checks the Linux jobs leave out and why; release.yml reads
+it too. The agent tier (`pnpm e2e --tier agent`) is moving into CI too; until it is there, it runs locally. A pull request's full E2E is CI's; locally, run the checks you are changing
 (`pnpm e2e <area|id>`).
 
 Unit tests run no git: they state the repository facts they need on the in-memory `FakeGit`
