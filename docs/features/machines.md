@@ -160,7 +160,9 @@ again, and its message arrives on A once.
 ## M19. Archiving a session on B
 
 `vibest archive <B>/<id>` archives the session on B, as `vibest archive <id>` does there. While B is not connected it
-fails saying so, and the session stays as it is on B.
+fails saying so, and the session stays as it is on B. A project on B is archived the same way: `project.archive` with
+the `vibest-machine` header archives it on B for the user on A (herdr-app's Archive on an mb project); a session on A
+that sends it is refused.
 
 ## M20. No handoff to another machine yet
 
