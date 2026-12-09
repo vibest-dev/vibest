@@ -4,17 +4,14 @@ import { SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
-import { TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
 const refParam = { attentionId: Schema.String }
-
-const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
 const LOOKUP_ERRORS = [Forbidden, ProjectNotFound, Attention.AttentionNotFound, Attention.AmbiguousAttention] as const
 
@@ -24,21 +21,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     payload: Attention.OpenInput,
     success: Attention.Info,
     error: [Forbidden, ProjectNotFound, Attention.InvalidAttention],
-  }).pipe(
-    described("Ask the user for a decision, review or unblock", "agent", {
-      cli: {
-        command: "attention open",
-        output: "object",
-        about:
-          "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
-        args: ["summary"],
-        fields: {
-          summary: "What the user needs to decide or do",
-          issue: "The issue it is about: its number (1 or I-1) or id (iss_…)",
-        },
-      },
-    }),
-  ),
+  }).pipe(described("Ask the user for a decision, review or unblock", "agent")),
   HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
@@ -48,51 +31,19 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
-    .pipe(
-      described("Answer an attention item's session", "user", {
-        cli: {
-          command: "attention reply",
-          output: "object",
-          about:
-            "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-          args: ["attentionId", "message"],
-          fields: { attentionId: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
-        },
-      }),
-    ),
+    .pipe(described("Answer an attention item's session", "user")),
   HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
     headers: ProjectHeaders,
     payload: Attention.ResolveInput,
     success: Schema.Array(Attention.Info),
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
-  }).pipe(
-    described("Resolve attention items", "agent", {
-      cli: {
-        command: "attention resolve",
-        output: "array",
-        about:
-          "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
-        args: ["id"],
-        fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
-      },
-    }),
-  ),
+  }).pipe(described("Resolve attention items", "agent")),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
     query: { all: Schema.optional(BooleanFromQuery), ...PageQuery },
     success: Page("AttentionPage", Attention.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
-  }).pipe(
-    described("List attention items", "agent", {
-      cli: {
-        command: "attention ls",
-        output: "page",
-        about:
-          "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-        fields: { all: { help: "Resolved items too", default: false }, ...PAGE_FIELDS },
-      },
-    }),
-  ),
+  }).pipe(described("List attention items", "agent")),
 )
 
 export type AttentionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

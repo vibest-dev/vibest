@@ -222,3 +222,68 @@ func isUUIDv4(text string) bool {
 	}
 	return true
 }
+
+func (h *harness) configCall(t *testing.T, args []string, status, body string) (outcome, testkit.Request) {
+	t.Helper()
+	out, requests := h.mockScript(t, args, ok200(pingWith("0.0.1", `"projectClone":true`)), reply(status, body))
+	if len(requests) != 2 || requests[0].Route != "/api/server/ping" {
+		t.Fatalf("want ping then one request, got %+v", requests)
+	}
+	return out, requests[1]
+}
+
+func configServe(t *testing.T, socket string, connections int, answer func(testkit.Request) (string, string, string)) chan []testkit.Request {
+	t.Helper()
+	_ = os.Remove(socket)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan []testkit.Request, 1)
+	go func() {
+		defer listener.Close()
+		var seen []testkit.Request
+		defer func() { done <- seen }()
+		_ = listener.(*net.UnixListener).SetDeadline(time.Now().Add(mockAcceptTimeout))
+		for range connections {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
+			seen = append(seen, request)
+			status, contentType, body := answer(request)
+			_ = testkit.WriteHTTP(conn, status, contentType, body)
+			_ = conn.Close()
+		}
+	}()
+	return done
+}
+
+func configField(t *testing.T, body string, path ...string) any {
+	t.Helper()
+	value, err := sock.ParseJSON([]byte(body))
+	if err != nil {
+		t.Fatalf("parse %q: %v", body, err)
+	}
+	for _, key := range path {
+		entry, ok := value.(*sock.Object)
+		if !ok {
+			t.Fatalf("%q: no object at %q", body, key)
+		}
+		value, _ = entry.Get(key)
+	}
+	return value
+}
+
+func configJSON(t *testing.T, body string, path ...string) string {
+	t.Helper()
+	return sock.JSON(configField(t, body, path...))
+}
+
+func configWant(t *testing.T, got outcome, code int, stdout, stderr string) {
+	t.Helper()
+	if got.Code != code || got.Stdout != stdout || got.Stderr != stderr {
+		t.Fatalf("got %+v, want code %d stdout %q stderr %q", got, code, stdout, stderr)
+	}
+}

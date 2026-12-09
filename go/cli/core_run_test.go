@@ -35,10 +35,10 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 	if err != nil || len(ok) != 1 || ok[0].Name != "notes.txt" || ok[0].Content != base64.StdEncoding.EncodeToString([]byte("hello\x00world")) {
 		t.Errorf("%v %v", ok, err)
 	}
-	if _, err := readAttachments(dir, []string{"subdir"}); err == nil || err.Error() != "FileInput: --file subdir is not a regular file" {
+	if _, err := readAttachments(dir, []string{"subdir"}); err == nil || err.Error() != "FileInput: --files subdir is not a regular file" {
 		t.Error(err)
 	}
-	if _, err := readAttachments(dir, []string{"missing.txt"}); err == nil || !strings.HasPrefix(err.Error(), "FileInput: cannot read --file missing.txt: ") {
+	if _, err := readAttachments(dir, []string{"missing.txt"}); err == nil || !strings.HasPrefix(err.Error(), "FileInput: cannot read --files missing.txt: ") {
 		t.Error(err)
 	}
 	big, err := os.Create(filepath.Join(dir, "big.bin"))
@@ -47,7 +47,7 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 	}
 	_ = big.Truncate(fileCap + 1)
 	_ = big.Close()
-	if _, err := readAttachments(dir, []string{"big.bin"}); err == nil || err.Error() != "FileInput: --file big.bin is larger than 10 MiB" {
+	if _, err := readAttachments(dir, []string{"big.bin"}); err == nil || err.Error() != "FileInput: --files big.bin is larger than 10 MiB" {
 		t.Error(err)
 	}
 }
@@ -65,8 +65,8 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(h.dir, "folder"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	folder := h.run(t, []string{"run", "--file", "folder", "do work"}, "VIBEST_SESSION_ID=ses_parent")
-	if folder.Code != 1 || folder.Stderr != "FileInput: --file folder is not a regular file\n" {
+	folder := h.run(t, []string{"run", "--files", "folder", "do work"}, "VIBEST_SESSION_ID=ses_parent")
+	if folder.Code != 1 || folder.Stderr != "FileInput: --files folder is not a regular file\n" {
 		t.Errorf("%+v", folder)
 	}
 	stopped := h.run(t, []string{"run", "do work"}, "VIBEST_SESSION_ID=ses_parent")
@@ -87,10 +87,10 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}`))
-	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1", " ")
+	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --files spec.bin --files=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "VIBEST_PROJECT_ID=prj_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\",\"harness\":\"claude\",\"decidedBy\":{},\"trace\":[]}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
 	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" {
@@ -196,7 +196,7 @@ finally:
 	if _, err := os.Stat(filepath.Join(dir, "mock-server.args")); err == nil {
 		t.Fatal("status started a server")
 	}
-	ls := baseCommand(dir, script, dir, "ls").run(t)
+	ls := baseCommand(dir, script, dir, "list").run(t)
 	if ls.Code != 0 || ls.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", ls)
 	}

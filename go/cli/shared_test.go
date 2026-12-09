@@ -20,21 +20,6 @@ func TestResolvePathMatchesNodePathResolve(t *testing.T) {
 	}
 }
 
-func TestIsProjectPrefixMatchesSchemaRegex(t *testing.T) {
-	for value, want := range map[string]bool{
-		"prj_12345678":                    true,
-		"prj_1234567890abcdef1234567890":  true,
-		"prj_1234567":                     false,
-		"prj_1234567890abcdef12345678901": false,
-		"prj_1234-678":                    false,
-		"./prj_12345678":                  false,
-	} {
-		if isProjectPrefix(value) != want {
-			t.Errorf("%q: want %v", value, want)
-		}
-	}
-}
-
 func TestLossyStringReplacesEachMaximalInvalidSubpart(t *testing.T) {
 	const r = "\xef\xbf\xbd"
 	for raw, want := range map[string]string{

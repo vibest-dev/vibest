@@ -7,13 +7,8 @@ func visibleCommand() *Command {
 	root.Subcommands = []*Command{
 		runCommand(),
 		apiCommand(),
-		sessionCommand(),
-		projectCommand(),
-		harnessCommand(),
-		agentCommand(),
-		mcpCommand(),
-		automationCommand(),
 		machineCommand(),
+		harnessCommand(),
 		skillCommand(),
 		statusCommand(),
 		onboardCommand(),
@@ -25,18 +20,16 @@ func visibleCommand() *Command {
 		secretCommand(),
 	}
 	for i := range Endpoints {
-		endpoint := &Endpoints[i]
-		graft(root, endpoint.Command[:len(endpoint.Command)-1], endpointCommand(endpoint))
+		root.Subcommands = append(root.Subcommands, endpointCommand(&Endpoints[i]))
 	}
 	return root
 }
 
 func rootCommand() *Command {
 	root := visibleCommand()
-	root.Subcommands = append(root.Subcommands, loginCommand(), connectCommand())
+	root.Subcommands = append(root.Subcommands, connectCommand())
 	return finish(root)
 }
-
 func finish(cmd *Command) *Command {
 	next := 1
 	for _, arg := range cmd.Args {

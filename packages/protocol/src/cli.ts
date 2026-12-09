@@ -15,9 +15,7 @@ export interface Cli {
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
   readonly hide?: ReadonlyArray<string>
-  readonly output?: "sessions" | "terminal" | "queued" | "removed" | "array" | "object" | "page"
-  readonly aliases?: ReadonlyArray<string>
-  readonly preflight?: boolean
+  readonly output?: "terminal"
 }
 
 export const TEXT_HELP = "The text, or - to read it from stdin. Put -- before it when it starts with -"

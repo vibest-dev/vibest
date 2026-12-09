@@ -480,3 +480,10 @@ func renderReport(version string, sections []doctorSection) string {
 	lines = append(lines, "", doctorVerdict(all))
 	return strings.Join(lines, "\n")
 }
+
+func modelsOf(client *api.Client, harness string, provider *string) (api.HarnessModelsResponse, error) {
+	path := strings.ReplaceAll(api.EndpointHarnessModels.Path, "{harness}", sock.EncodeURIComponent(harness))
+	var listed api.HarnessModelsResponse
+	err := client.GetJSONQuery(path, api.HarnessModelsQuery{Provider: provider}, &listed)
+	return listed, err
+}

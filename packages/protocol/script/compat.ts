@@ -57,7 +57,7 @@ export interface Operation {
     | undefined
   readonly requestBody?: Content | undefined
   readonly responses: Readonly<Record<string, Content>>
-  readonly "x-cli"?: Cli | undefined
+  readonly "x-cli"?: (Cli & { readonly aliases?: ReadonlyArray<string> }) | undefined
 }
 
 export interface Contract {

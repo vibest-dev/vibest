@@ -2336,9 +2336,9 @@
           },
           "summary": "List sessions",
           "x-cli": {
-            "command": "ls",
+            "command": "list",
             "brief": "List sessions that have not exited, as JSON",
-            "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+            "about": "Sessions that have not exited, as the API answers them: {data, cursor, machines}. Each session's agent, the issues it is on, its status and execution, the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest reply. vibest api session.get --session-id <id> has the full task",
             "fields": {
               "stopped": {
                 "help": "Include sessions that are not running, archived ones too",
@@ -2356,8 +2356,7 @@
               "cursor": {
                 "help": "Continue after the previous page: its cursor.next"
               }
-            },
-            "output": "sessions"
+            }
           }
         }
       },
@@ -3069,22 +3068,7 @@
               }
             }
           },
-          "summary": "Get session",
-          "x-cli": {
-            "command": "result",
-            "brief": "A session and its latest reply, as JSON",
-            "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
-            "args": [
-              "sessionId"
-            ],
-            "fields": {
-              "sessionId": {
-                "name": "id",
-                "help": "A session id (ses_…), or a unique prefix of one"
-              }
-            },
-            "output": "sessions"
-          }
+          "summary": "Get session"
         }
       },
       "/api/session/{sessionId}/read": {
@@ -5252,8 +5236,7 @@
             },
             "hide": [
               "by"
-            ],
-            "output": "queued"
+            ]
           }
         }
       },
@@ -5836,26 +5819,6 @@
               }
             },
             "required": true
-          },
-          "x-cli": {
-            "command": "handoff",
-            "about": "hand this session over to another harness, provider or model; the session id and conversation continue",
-            "args": [
-              "sessionId"
-            ],
-            "fields": {
-              "sessionId": {
-                "name": "id",
-                "help": "A session id (ses_…), or a unique prefix of one"
-              },
-              "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
-              "provider": "The provider. With --harness, leave it out for that harness's default",
-              "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
-              "machine": {
-                "help": "The machine the session runs on; a handoff to another machine is refused",
-                "nonEmpty": true
-              }
-            }
           }
         }
       },
@@ -10483,26 +10446,7 @@
               }
             }
           },
-          "summary": "List automations",
-          "x-cli": {
-            "command": "automation ls",
-            "output": "page",
-            "about": "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-            "fields": {
-              "status": "Filter by status: active, paused, or done",
-              "sessionId": {
-                "name": "session",
-                "help": "Filter by creating session id"
-              },
-              "limit": {
-                "help": "At most this many items (default 50, at most 500)",
-                "integer": true
-              },
-              "cursor": {
-                "help": "Continue after the previous page: its cursor.next"
-              }
-            }
-          }
+          "summary": "List automations"
         }
       },
       "/api/automation/{automationId}": {
@@ -10588,22 +10532,7 @@
               }
             }
           },
-          "summary": "Get one automation by id",
-          "x-cli": {
-            "command": "automation get",
-            "output": "object",
-            "preflight": true,
-            "about": "Show one automation as JSON",
-            "args": [
-              "automationId"
-            ],
-            "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
-            }
-          }
+          "summary": "Get one automation by id"
         },
         "patch": {
           "tags": [
@@ -10781,24 +10710,7 @@
               }
             }
           },
-          "summary": "Remove an automation",
-          "x-cli": {
-            "command": "automation remove",
-            "aliases": [
-              "rm"
-            ],
-            "output": "removed",
-            "about": "Delete an automation",
-            "args": [
-              "automationId"
-            ],
-            "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
-            }
-          }
+          "summary": "Remove an automation"
         }
       },
       "/api/automation/{automationId}/pause": {
@@ -10884,21 +10796,7 @@
               }
             }
           },
-          "summary": "Pause an automation",
-          "x-cli": {
-            "command": "automation pause",
-            "output": "object",
-            "about": "Pause an active automation",
-            "args": [
-              "automationId"
-            ],
-            "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
-            }
-          }
+          "summary": "Pause an automation"
         }
       },
       "/api/automation/{automationId}/resume": {
@@ -10991,21 +10889,7 @@
               }
             }
           },
-          "summary": "Resume a paused automation",
-          "x-cli": {
-            "command": "automation resume",
-            "output": "object",
-            "about": "Resume a paused automation",
-            "args": [
-              "automationId"
-            ],
-            "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
-            }
-          }
+          "summary": "Resume a paused automation"
         }
       },
       "/api/automation/tick": {
@@ -11161,22 +11045,7 @@
               }
             }
           },
-          "summary": "Run an automation once immediately",
-          "x-cli": {
-            "command": "automation run-now",
-            "output": "object",
-            "preflight": true,
-            "about": "Execute an automation immediately once",
-            "args": [
-              "automationId"
-            ],
-            "fields": {
-              "automationId": {
-                "name": "id",
-                "help": "Automation id (aut_...)"
-              }
-            }
-          }
+          "summary": "Run an automation once immediately"
         }
       },
       "/api/integration": {
@@ -12853,27 +12722,6 @@
               }
             },
             "required": true
-          },
-          "x-cli": {
-            "command": "issue create",
-            "output": "object",
-            "about": "Create an issue in this project; its status is todo unless --status says otherwise",
-            "args": [
-              "title"
-            ],
-            "fields": {
-              "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
-              "sessions": {
-                "name": "session",
-                "help": "A session working on it (ses_… or a unique prefix). Repeat for each",
-                "default": []
-              },
-              "artifacts": {
-                "name": "artifact",
-                "help": "An artifact of it: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
-                "default": []
-              }
-            }
           }
         },
         "get": {
@@ -12989,22 +12837,7 @@
               }
             }
           },
-          "summary": "List issues",
-          "x-cli": {
-            "command": "issue ls",
-            "output": "page",
-            "about": "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-            "fields": {
-              "status": "Only issues with this status",
-              "limit": {
-                "help": "At most this many items (default 50, at most 500)",
-                "integer": true
-              },
-              "cursor": {
-                "help": "Continue after the previous page: its cursor.next"
-              }
-            }
-          }
+          "summary": "List issues"
         }
       },
       "/api/issue/{issueId}": {
@@ -13128,43 +12961,6 @@
               }
             },
             "required": true
-          },
-          "x-cli": {
-            "command": "issue update",
-            "output": "object",
-            "about": "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
-            "args": [
-              "issueId"
-            ],
-            "fields": {
-              "issueId": {
-                "name": "issue",
-                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
-                "nonEmpty": false
-              },
-              "title": "Its new title",
-              "status": "Its new status",
-              "addSessions": {
-                "name": "add-session",
-                "help": "Link a session to it. Repeat for each",
-                "default": []
-              },
-              "removeSessions": {
-                "name": "remove-session",
-                "help": "Unlink a session from it. Repeat for each",
-                "default": []
-              },
-              "addArtifacts": {
-                "name": "add-artifact",
-                "help": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
-                "default": []
-              },
-              "removeArtifacts": {
-                "name": "remove-artifact",
-                "help": "Remove an artifact. Repeat for each",
-                "default": []
-              }
-            }
           }
         },
         "get": {
@@ -13277,22 +13073,7 @@
               }
             }
           },
-          "summary": "Get one issue and its sessions",
-          "x-cli": {
-            "command": "issue get",
-            "output": "sessions",
-            "about": "One issue, with its sessions listed as vibest ls --issue lists them",
-            "args": [
-              "issueId"
-            ],
-            "fields": {
-              "issueId": {
-                "name": "issue",
-                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
-                "nonEmpty": false
-              }
-            }
-          }
+          "summary": "Get one issue and its sessions"
         }
       },
       "/api/attention": {
@@ -13398,18 +13179,6 @@
               }
             },
             "required": true
-          },
-          "x-cli": {
-            "command": "attention open",
-            "output": "object",
-            "about": "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
-            "args": [
-              "summary"
-            ],
-            "fields": {
-              "summary": "What the user needs to decide or do",
-              "issue": "The issue it is about: its number (1 or I-1) or id (iss_…)"
-            }
           }
         },
         "get": {
@@ -13529,25 +13298,7 @@
               }
             }
           },
-          "summary": "List attention items",
-          "x-cli": {
-            "command": "attention ls",
-            "output": "page",
-            "about": "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-            "fields": {
-              "all": {
-                "help": "Resolved items too",
-                "default": false
-              },
-              "limit": {
-                "help": "At most this many items (default 50, at most 500)",
-                "integer": true
-              },
-              "cursor": {
-                "help": "Continue after the previous page: its cursor.next"
-              }
-            }
-          }
+          "summary": "List attention items"
         }
       },
       "/api/attention/{attentionId}/reply": {
@@ -13690,26 +13441,6 @@
               }
             },
             "required": true
-          },
-          "x-cli": {
-            "command": "attention reply",
-            "output": "object",
-            "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-            "args": [
-              "attentionId",
-              "message"
-            ],
-            "fields": {
-              "attentionId": {
-                "name": "id",
-                "help": "An attention item id (att_…), or a unique prefix of one",
-                "nonEmpty": false
-              },
-              "message": {
-                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
-                "stdin": true
-              }
-            }
           }
         }
       },
@@ -13829,21 +13560,6 @@
               }
             },
             "required": true
-          },
-          "x-cli": {
-            "command": "attention resolve",
-            "output": "array",
-            "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
-            "args": [
-              "id"
-            ],
-            "fields": {
-              "id": {
-                "name": "id",
-                "help": "An attention item id (att_…), or a unique prefix of one"
-              },
-              "all": "Every open item of this project (the user only)"
-            }
           }
         }
       },

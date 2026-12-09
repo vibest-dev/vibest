@@ -87,10 +87,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("List sessions", ["agent", "remote"], {
       codemode: "default",
       cli: {
-        command: "ls",
+        command: "list",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+          "Sessions that have not exited, as the API answers them: {data, cursor, machines}. Each session's agent, the issues it is on, its status and execution, the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest reply. vibest api session.get --session-id <id> has the full task",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -103,7 +103,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
           issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
           ...PAGE_FIELDS,
         },
-        output: "sessions",
       },
     }),
   ),
@@ -114,15 +113,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Get session", ["agent", "remote"], {
       codemode: "default",
-      cli: {
-        command: "result",
-        brief: "A session and its latest reply, as JSON",
-        about:
-          "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
-        args: ["sessionId"],
-        fields: { sessionId: SESSION_ID },
-        output: "sessions",
-      },
     }),
   ),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
@@ -265,7 +255,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
               "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
           },
           hide: ["by"],
-          output: "queued",
         },
       }),
     ),
@@ -320,27 +309,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(
-      described("Hand a session over to another carrier", ["owner", "remote"], {
-        cli: {
-          command: "handoff",
-          about:
-            "hand this session over to another harness, provider or model; the session id and conversation continue",
-          args: ["sessionId"],
-          fields: {
-            sessionId: SESSION_ID,
-            harness:
-              "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
-            provider: "The provider. With --harness, leave it out for that harness's default",
-            model: "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
-            machine: {
-              help: "The machine the session runs on; a handoff to another machine is refused",
-              nonEmpty: true,
-            },
-          },
-        },
-      }),
-    ),
+    .pipe(described("Hand a session over to another carrier", ["owner", "remote"])),
   HttpApiEndpoint.post("session.archive", "/api/session/:sessionId/archive", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),

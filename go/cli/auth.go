@@ -22,14 +22,6 @@ func authCommand() *Command {
 		LongAbout: "manage integrations and credentials",
 		Subcommands: []*Command{
 			{
-				Name:  "list",
-				About: "list integrations and credentials",
-				Args: []*Arg{
-					{ID: "format", Long: "format", Help: "Output format", ValueName: "FORMAT", Defaults: []string{"default"}, Choices: []string{"default", "json"}},
-				},
-				Run: authList,
-			},
-			{
 				Name:  "login",
 				About: "connect an integration",
 				Args: []*Arg{
@@ -59,25 +51,6 @@ func authCommand() *Command {
 			},
 		},
 	}
-}
-
-func loginCommand() *Command {
-	return &Command{
-		Name:  "login",
-		About: "Connect an integration (alias for auth login)",
-		Hide:  true,
-		Args: []*Arg{
-			{ID: "target", Help: "Integration ID or name", ValueName: "TARGET"},
-			{ID: "method", Long: "method", Help: "Authentication method ID", ValueName: "METHOD"},
-			{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "ANSWERS", Action: Append},
-		},
-		Run: authLogin,
-	}
-}
-
-func authList(m *Matches) int {
-	format, _ := m.Value("format")
-	return finishAuth(authListRun(format == "json"))
 }
 
 func authLogin(m *Matches) int {
@@ -207,57 +180,6 @@ func resolveIntegration(integrations []any, target string) (any, error) {
 		return nil, errors.New("Integration not found: " + target)
 	}
 	return nil, errors.New("Integration name \"" + target + "\" is ambiguous: " + idsOf(matches))
-}
-
-type integrationRow struct {
-	name, source, kind string
-}
-
-func authListRun(asJSON bool) error {
-	integrations, err := loadIntegrations()
-	if err != nil {
-		return err
-	}
-	if asJSON {
-		shown := make([]any, len(integrations))
-		for i, integration := range integrations {
-			shown[i] = sock.NewObject().
-				Set("id", fieldOrNull(integration, "id")).
-				Set("name", fieldOrNull(integration, "name")).
-				Set("methods", fieldOrNull(integration, "methods")).
-				Set("connections", fieldOrNull(integration, "connections"))
-		}
-		WriteStdoutLine(sock.PrettyJSON(shown))
-		return nil
-	}
-	var rows []integrationRow
-	for _, integration := range integrations {
-		name := stringAt(integration, "name")
-		found := connections(integration)
-		if len(found) == 0 {
-			rows = append(rows, integrationRow{name, stringAt(integration, "id"), "not connected"})
-			continue
-		}
-		for _, connection := range found {
-			if stringAt(connection, "type") == "credential" {
-				rows = append(rows, integrationRow{name, stringAt(connection, "label"), "stored"})
-			} else {
-				rows = append(rows, integrationRow{name, stringAt(connection, "name"), "environment"})
-			}
-		}
-	}
-	if len(rows) == 0 {
-		WriteStdoutLine("No integrations")
-		return nil
-	}
-	width := 0
-	for _, row := range rows {
-		width = max(width, utf8.RuneCountInString(row.name))
-	}
-	for _, row := range rows {
-		WriteStdoutLine(padRight(row.name, width+2) + padRight(row.source, 28) + row.kind)
-	}
-	return nil
 }
 
 func login(target, method *string, answers []string) error {

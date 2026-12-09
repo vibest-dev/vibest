@@ -629,15 +629,7 @@ const GO_KINDS = new Map([
   ["Bool", "KindBool"],
 ])
 
-const GO_OUTPUTS = new Map([
-  ["sessions", "OutputSessions"],
-  ["terminal", "OutputTerminal"],
-  ["queued", "OutputQueued"],
-  ["removed", "OutputRemoved"],
-  ["array", "OutputArray"],
-  ["object", "OutputObject"],
-  ["page", "OutputPage"],
-])
+const GO_OUTPUTS = new Map([["terminal", "OutputTerminal"]])
 
 interface CliField {
   readonly field: string
@@ -717,7 +709,6 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
   )
 
   const about = text(member(cli, "about"))!
-  const aliases = texts(member(cli, "aliases"))
 
   const parts = [
     `Command: ${goStrings(text(member(cli, "command"))!.split(" "))}`,
@@ -728,9 +719,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
     `Output: ${GO_OUTPUTS.get(text(member(cli, "output")) ?? "") ?? "OutputJSON"}`,
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
-    ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
     ...(scoped ? ["Project: true"] : []),
-    ...(aliases.length > 0 ? [`Aliases: ${goStrings(aliases)}`] : []),
     ...(bodyOrder.length > 0 ? [`Body: ${goStrings(bodyOrder)}`] : []),
     ...(params.length > 0 ? [`Params: []Param{${params.join(", ")}}`] : []),
   ]

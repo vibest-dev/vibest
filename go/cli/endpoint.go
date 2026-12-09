@@ -12,11 +12,6 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-var groups = map[string][2]string{
-	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
-	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON"},
-}
-
 const maxSafeInteger = 9007199254740991.0
 
 func digits(text string, allowEmpty bool) bool {
@@ -136,7 +131,6 @@ func endpointCommand(endpoint *Endpoint) *Command {
 		Name:      endpoint.Command[len(endpoint.Command)-1],
 		About:     endpoint.Brief,
 		LongAbout: endpoint.About,
-		Aliases:   endpoint.Aliases,
 		Run: func(m *Matches) int {
 			return endpointRun(endpoint, m)
 		},
@@ -145,20 +139,6 @@ func endpointCommand(endpoint *Endpoint) *Command {
 		cmd.Args = append(cmd.Args, endpointArg(param))
 	}
 	return cmd
-}
-
-func graft(parent *Command, path []string, leaf *Command) {
-	if len(path) == 0 {
-		parent.Subcommands = append(parent.Subcommands, leaf)
-		return
-	}
-	group := parent.subcommand(path[0])
-	if group == nil {
-		about := groups[path[0]]
-		group = &Command{Name: path[0], About: about[0], LongAbout: about[1]}
-		parent.Subcommands = append(parent.Subcommands, group)
-	}
-	graft(group, path[1:], leaf)
 }
 
 type endpointRequest struct {
@@ -286,129 +266,16 @@ func send(client *api.Client, endpoint *Endpoint, request endpointRequest, reque
 	return callAnswer{value, present}, err
 }
 
-func queued(path string, value any) (any, error) {
-	var sent api.SessionSendResponse
-	if err := json.Unmarshal([]byte(sock.JSON(value)), &sent); err != nil {
-		return nil, errors.New("failed to decode JSON response for " + path + ": " + err.Error())
-	}
-	out := sock.NewObject().Set("sessionId", sent.SessionId)
-	if sent.Machine != nil {
-		out.Set("machine", *sent.Machine)
-	}
-	out.Set("queued", true)
-	var notes []any
-	for _, note := range sent.Notes {
-		notes = append(notes, note.Message)
-	}
-	if len(notes) > 0 {
-		out.Set("notes", notes)
-	}
-	return out, nil
-}
-
-func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
-	if endpoint.Preflight || endpoint.Output == OutputQueued {
-		return "failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
-	}
-	return malformedResponse
-}
-
-func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got callAnswer) int {
-	if endpoint.Output == OutputRemoved {
-		var id any
-		for _, param := range endpoint.Params {
-			if param.Place == PlacePath {
-				if value, ok := m.Value(param.Field); ok {
-					id = value
-				}
-				break
-			}
-		}
-		writeJSONLine(sock.NewObject().Set("removed", id))
-		return 0
-	}
+func printEndpoint(endpoint *Endpoint, got callAnswer) int {
 	if !got.present {
-		WriteStderrLine(emptyAnswer(endpoint, request))
+		WriteStderrLine(malformedResponse)
 		return 1
 	}
-	value, ok := got.value, true
-	switch endpoint.Output {
-	case OutputArray:
-		_, ok = value.([]any)
-	case OutputObject:
-		_, ok = value.(*sock.Object)
-	case OutputPage:
-		value, ok = expectPage(value)
-	case OutputSessions:
-		value, ok = withStates(value)
-	case OutputQueued:
-		shaped, err := queued(request.path, value)
-		if err != nil {
-			WriteStderrLine(err.Error())
-			return 1
-		}
-		value = shaped
-	case OutputTerminal:
-		return printTerminal(value)
+	if endpoint.Output == OutputTerminal {
+		return printTerminal(got.value)
 	}
-	if !ok {
-		WriteStderrLine(unexpectedPayload)
-		return 1
-	}
-	writeJSONLine(value)
+	writeJSONLine(got.value)
 	return 0
-}
-
-func withStates(value any) (any, bool) {
-	object, ok := value.(*sock.Object)
-	if !ok {
-		return nil, false
-	}
-	for _, key := range []string{"data", "sessions"} {
-		if raw, found := object.Get(key); found {
-			sessions, ok := raw.([]any)
-			if !ok {
-				return nil, false
-			}
-			for _, session := range sessions {
-				if !withState(session) {
-					return nil, false
-				}
-			}
-			return object, true
-		}
-	}
-	return object, withState(object)
-}
-
-func withState(value any) bool {
-	session, ok := value.(*sock.Object)
-	if !ok {
-		return false
-	}
-	session.Set("state", sessionState(session))
-	return true
-}
-
-func sessionState(session *sock.Object) string {
-	if archivedAt, _ := session.Get("archivedAt"); archivedAt != nil {
-		return "archived"
-	}
-	if waiting, _ := session.Get("waiting"); waiting == true {
-		return "waiting for a slot"
-	}
-	startedAt, _ := session.Get("startedAt")
-	if exitedAt, _ := session.Get("exitedAt"); startedAt != nil && exitedAt == nil {
-		if execution, ok := member(session, "execution").(*sock.Object); ok {
-			if outcome, _ := execution.Get("outcome"); outcome == nil {
-				return "running"
-			}
-		}
-	}
-	if reason, _ := session.Get("exitReason"); reason == "stopped" {
-		return "stopped"
-	}
-	return "idle"
 }
 
 func terminalTarget(target *sock.Object) string {
@@ -505,7 +372,7 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	if !ok {
 		return 1
 	}
-	return printEndpoint(endpoint, request, m, got)
+	return printEndpoint(endpoint, got)
 }
 
 func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerContext) (callAnswer, bool) {
@@ -514,28 +381,6 @@ func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerCont
 		return withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (callAnswer, error) {
 			return send(client, endpoint, request, requestID)
 		})
-	case endpoint.Preflight:
-		client, _, err := connectAPI(caller)
-		if err != nil {
-			dispatchConnectError(err)
-			return callAnswer{}, false
-		}
-		got, err := send(client, endpoint, request, "")
-		if err == nil {
-			return got, true
-		}
-		if apiErr, ok := asAPIError(err); ok && apiErr.Kind == api.ErrDecode {
-			WriteStderrLine(apiErr.Error())
-		} else {
-			WriteStderrLine(rawErrorLine(err))
-		}
-		return callAnswer{}, false
-	case endpoint.Output == OutputRemoved:
-		if err := callIgnoringAnswer(caller, request.method, request.path, nil); err != nil {
-			WriteStderrLine(err.Error())
-			return callAnswer{}, false
-		}
-		return callAnswer{}, true
 	}
 	value, present, err := callAutostart(caller, request.method, request.path+request.query, request.orderedBody(endpoint, ""))
 	if err != nil {

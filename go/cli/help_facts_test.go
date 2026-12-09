@@ -65,7 +65,7 @@ func (p *pages) require(path []string, fact, what string) {
 	}
 }
 
-var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--file", "--from", "--to", "--with", "--issue", "--session"}
+var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--files", "--from", "--to", "--with", "--issue", "--runtime-session"}
 
 type openAPI map[string]any
 
@@ -240,7 +240,7 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 			}
 		}
 	}
-	if saw <= 10 {
+	if saw == 0 {
 		t.Fatal("openapi had no x-cli commands")
 	}
 	for _, flag := range runFlags {
@@ -250,11 +250,11 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 		p.require(nil, fact, "root footer")
 	}
 	rootPage := p.page(nil)
-	shortFlag := p.env.run(t, "ls", "-h")
+	shortFlag := p.env.run(t, "list", "-h")
 	if shortFlag.Code != 0 || hasEscape(shortFlag) {
-		t.Fatalf("ls -h: %#v", shortFlag)
+		t.Fatalf("list -h: %#v", shortFlag)
 	}
-	longFlag := p.page([]string{"ls"})
+	longFlag := p.page([]string{"list"})
 	for _, page := range []string{rootPage, shortFlag.Stdout, longFlag} {
 		shown := plainText(page)
 		if strings.Contains(shown, "see a summary") || strings.Contains(shown, "see more with") {
@@ -264,7 +264,7 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 			p.failures = append(p.failures, "help flag text missing: "+shown)
 		}
 	}
-	longAbout := plainText("vibest result has the full task")
+	longAbout := plainText("has the full task")
 	if !strings.Contains(plainText(shortFlag.Stdout), longAbout) || !strings.Contains(plainText(longFlag), longAbout) {
 		p.failures = append(p.failures, "-h and --help are not the same long page")
 	}

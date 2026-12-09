@@ -25,7 +25,7 @@ func defaultCommand() *Command {
 			{ID: "harness", Long: "harness", Help: "The harness for the entry session. Leave it out to keep the current one. On a project's first start, leave it out to use Claude when Claude can start", ValueName: "HARNESS"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "PROVIDER"},
 			{ID: "model", Long: "model", Help: "The model for the entry session. Used only when you pass it. Leaving it out, including with --new, does not keep the previous model", ValueName: "MODEL"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new entry conversation runs as (see vibest agent ls). Leave it out for the default. A conversation keeps the agent it started with: naming another needs --new", ValueName: "AGENT"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new entry conversation runs as (see vibest api agent.list). Leave it out for the default. A conversation keeps the agent it started with: naming another needs --new", ValueName: "AGENT"},
 			{ID: "session", Long: "session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "SESSION"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the entry session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the entry session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "RUNTIME"},

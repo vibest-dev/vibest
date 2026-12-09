@@ -1,12 +1,10 @@
 package cli
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -97,38 +95,8 @@ func resolveLexicalPath(cwd, raw string) string {
 	return filepath.Join(cwd, raw)
 }
 
-func resolveFromCwd(raw string) (string, bool) {
-	cwd, err := syscall.Getwd()
-	if err != nil {
-		return "", false
-	}
-	resolved := resolveLexicalPath(cwd, raw)
-	return resolved, utf8.ValidString(resolved)
-}
-
-func isProjectPrefix(value string) bool {
-	rest, ok := strings.CutPrefix(value, "prj_")
-	if !ok || len(rest) < 8 || len(rest) > 26 {
-		return false
-	}
-	for i := 0; i < len(rest); i++ {
-		if !isASCIIAlnum(rest[i]) {
-			return false
-		}
-	}
-	return true
-}
-
 func isASCIIAlnum(b byte) bool {
 	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
-}
-
-func stripNullFields(object *sock.Object, keys ...string) {
-	for _, key := range keys {
-		if value, ok := object.Get(key); ok && value == nil {
-			object.Remove(key)
-		}
-	}
 }
 
 func probePing(socket string) (*sock.Object, bool) {
@@ -149,40 +117,6 @@ func probePing(socket string) (*sock.Object, bool) {
 		return nil, false
 	}
 	return object, true
-}
-
-func executeMutatingVoid(method, route string, onSuccess func() bool) int {
-	caller, ok := callerFromEnv()
-	err := errors.New(noCurrentDir)
-	if ok {
-		err = callIgnoringAnswer(caller, method, route, nil)
-	}
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	if !onSuccess() {
-		return 1
-	}
-	return 0
-}
-
-type queryParam struct {
-	key   string
-	value *string
-}
-
-func buildQuery(base string, params ...queryParam) string {
-	route := base
-	sep := "?"
-	for _, param := range params {
-		if param.value == nil {
-			continue
-		}
-		route += sep + param.key + "=" + sock.EncodeURIComponent(*param.value)
-		sep = "&"
-	}
-	return route
 }
 
 func (m *Matches) Optional(id string) *string {
