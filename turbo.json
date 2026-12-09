@@ -71,10 +71,12 @@
       "cache": false
     },
     "@vibest/harness-agy#build": {
+      "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-grok#build": {
+      "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["dist/**"]
     },
