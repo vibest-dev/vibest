@@ -52,5 +52,6 @@
 6. **CLI Verb and Identifier Convention**:
    - Top-level `vibest ls` and every resource listing subcommand use `ls` with no `list` alias (`vibest project ls`, `vibest issue ls`, `vibest attention ls`, `vibest harness ls`, `vibest agent ls`, `vibest mcp ls`, `vibest automation ls`, `vibest machine ls`, `vibest skill ls`). Deletion subcommands use canonical `remove` with `rm` as convenience alias (`vibest machine remove`, `vibest mcp remove`, `vibest automation remove`). The exceptions are `vibest auth list`, `vibest secret list` and `vibest secret rm`.
    - Human, prompt and JSON surfaces show the full session id (`ses_…`, OpenCode's `Identifier`), the same id on every machine; session commands take the id alone (never `<machine>/<id>` or `--machine`), and JSON carries it alongside `machine`. Session naming is in [agents-sessions.md](agents-sessions.md) 5.
+7. **`vibest api`**: its discovery lines come from the contract, so a group or operation whose one line is not enough to choose from gets a better description or summary in `packages/protocol/src/groups/*.ts`, never wording in the CLI.
 
 Status: in force on `main` (PR #653 CLI short session IDs; PR #658 unified `HttpApi` over single `vibest.sock`; I-162 one vocabulary, protocol 36).

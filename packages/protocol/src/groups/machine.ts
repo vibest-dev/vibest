@@ -58,4 +58,9 @@ export type MachineEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const MachineGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "machine" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "machine",
+      description: "Other machines this vibestd reaches over ssh: list, add, load, connect, remove",
+    }),
+  )

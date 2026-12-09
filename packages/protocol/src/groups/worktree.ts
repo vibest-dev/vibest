@@ -21,4 +21,4 @@ export type WorktreeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const WorktreeGroup = endpoints
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "worktree" }))
+  .annotateMerge(OpenApi.annotations({ title: "worktree", description: "Git worktrees of the projects' sessions" }))

@@ -515,7 +515,7 @@
               }
             }
           },
-          "summary": "Concurrency rules"
+          "summary": "How many sessions may run at once, and problems in the concurrency rules"
         }
       },
       "/api/server/requests": {
@@ -829,7 +829,8 @@
                   "type": "object",
                   "properties": {
                     "directory": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     }
                   },
                   "required": [
@@ -852,7 +853,8 @@
               "name": "directory",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "format": "local-path"
               },
               "required": true
             }
@@ -1089,10 +1091,12 @@
                   "type": "object",
                   "properties": {
                     "from": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     },
                     "directory": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     }
                   },
                   "required": [
@@ -1263,12 +1267,14 @@
                   "type": "object",
                   "properties": {
                     "directory": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     },
                     "from": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "local-path"
                       }
                     }
                   },
@@ -1305,7 +1311,12 @@
               "name": "limit",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "At most this many items (default 50, at most 500)"
+                  }
+                ]
               },
               "required": false
             },
@@ -1313,7 +1324,8 @@
               "name": "cursor",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Continue after the previous page: its cursor.next"
               },
               "required": false
             }
@@ -1673,7 +1685,7 @@
               }
             }
           },
-          "summary": "Project info"
+          "summary": "The project folder: its directory and its preferences, notes, memory and artifacts paths"
         }
       },
       "/api/project/current/search": {
@@ -1789,7 +1801,7 @@
               }
             }
           },
-          "summary": "Search project folder"
+          "summary": "Search the project folder's memory and artifacts for text"
         }
       },
       "/api/project/clone": {
@@ -2260,7 +2272,8 @@
                     "directory": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "format": "local-path"
                         },
                         {
                           "type": "null"
@@ -2330,7 +2343,12 @@
               "name": "limit",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "At most this many items (default 50, at most 500)"
+                  }
+                ]
               },
               "required": false
             },
@@ -2338,7 +2356,8 @@
               "name": "cursor",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Continue after the previous page: its cursor.next"
               },
               "required": false
             }
@@ -2485,7 +2504,8 @@
               "name": "sessionId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "A session id (ses_…), or a unique prefix of one"
               },
               "required": true
             }
@@ -4314,7 +4334,7 @@
               }
             }
           },
-          "summary": "Launch entry session",
+          "summary": "Start a project's entry session in a new terminal pane (bare vibest)",
           "requestBody": {
             "content": {
               "application/json": {
@@ -4698,7 +4718,7 @@
               }
             }
           },
-          "summary": "Attach to entry session",
+          "summary": "Find the entry session that bare vibest attaches this terminal to",
           "requestBody": {
             "content": {
               "application/json": {
@@ -5008,7 +5028,7 @@
               }
             }
           },
-          "summary": "Claim entry session",
+          "summary": "Start the entry session in the calling terminal (bare vibest)",
           "requestBody": {
             "content": {
               "application/json": {
@@ -5781,7 +5801,8 @@
               "name": "sessionId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "A session id (ses_…), or a unique prefix of one"
               },
               "required": true
             }
@@ -5986,7 +6007,8 @@
                     "harness": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "description": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass"
                         },
                         {
                           "type": "null"
@@ -5996,7 +6018,8 @@
                     "provider": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "description": "The provider. With --harness, leave it out for that harness's default"
                         },
                         {
                           "type": "null"
@@ -6006,7 +6029,8 @@
                     "model": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "description": "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models"
                         },
                         {
                           "type": "null"
@@ -6017,7 +6041,8 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "description": "The machine the session runs on; a handoff to another machine is refused"
                         },
                         {
                           "type": "null"
@@ -10952,7 +10977,8 @@
               "name": "sessionId",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Only automations this session created"
               },
               "required": false
             },
@@ -10960,7 +10986,12 @@
               "name": "limit",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "At most this many items (default 50, at most 500)"
+                  }
+                ]
               },
               "required": false
             },
@@ -10968,7 +10999,8 @@
               "name": "cursor",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Continue after the previous page: its cursor.next"
               },
               "required": false
             }
@@ -11090,7 +11122,8 @@
               "name": "automationId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Automation id (aut_…)"
               },
               "required": true
             }
@@ -11199,7 +11232,8 @@
               "name": "automationId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Automation id (aut_…)"
               },
               "required": true
             }
@@ -11310,7 +11344,8 @@
               "name": "automationId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Automation id (aut_…)"
               },
               "required": true
             }
@@ -11416,7 +11451,8 @@
               "name": "automationId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Automation id (aut_…)"
               },
               "required": true
             }
@@ -11526,7 +11562,8 @@
               "name": "automationId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Automation id (aut_…)"
               },
               "required": true
             }
@@ -11716,7 +11753,8 @@
               "name": "automationId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Automation id (aut_…)"
               },
               "required": true
             }
@@ -13277,7 +13315,8 @@
                   "type": "object",
                   "properties": {
                     "path": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     }
                   },
                   "required": [
@@ -13408,7 +13447,8 @@
                   "type": "object",
                   "properties": {
                     "path": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "local-path"
                     },
                     "content": {
                       "type": "string"
@@ -13716,7 +13756,12 @@
               "name": "limit",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "At most this many items (default 50, at most 500)"
+                  }
+                ]
               },
               "required": false
             },
@@ -13724,7 +13769,8 @@
               "name": "cursor",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Continue after the previous page: its cursor.next"
               },
               "required": false
             }
@@ -13842,7 +13888,8 @@
               "name": "issueId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix"
               },
               "required": true
             },
@@ -14011,7 +14058,8 @@
               "name": "issueId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix"
               },
               "required": true
             },
@@ -14288,6 +14336,11 @@
                 "enum": [
                   "true",
                   "false"
+                ],
+                "allOf": [
+                  {
+                    "description": "Resolved items too"
+                  }
                 ]
               },
               "required": false
@@ -14296,7 +14349,12 @@
               "name": "limit",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "At most this many items (default 50, at most 500)"
+                  }
+                ]
               },
               "required": false
             },
@@ -14304,7 +14362,8 @@
               "name": "cursor",
               "in": "query",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "Continue after the previous page: its cursor.next"
               },
               "required": false
             }
@@ -14425,7 +14484,8 @@
               "name": "attentionId",
               "in": "path",
               "schema": {
-                "type": "string"
+                "type": "string",
+                "description": "An attention item id (att_…), or a unique prefix of one"
               },
               "required": true
             },
@@ -14553,7 +14613,8 @@
                   "type": "object",
                   "properties": {
                     "message": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The reply text; - reads it from stdin"
                     }
                   },
                   "required": [
@@ -14791,7 +14852,7 @@
               }
             }
           },
-          "summary": "List harness subscriptions"
+          "summary": "List harness subscription accounts and their usage limits"
         }
       },
       "/api/machine": {
@@ -17533,7 +17594,7 @@
               }
             }
           },
-          "summary": "Subscribe to event log"
+          "summary": "Read the stored event log, of one session or all, and optionally follow it"
         }
       },
       "/api/watch": {
@@ -19431,7 +19492,7 @@
               }
             }
           },
-          "summary": "Subscribe to live watch stream"
+          "summary": "Follow the live stream of project, session and machine changes"
         }
       },
       "/api/debug/heap-dump": {
@@ -19548,13 +19609,14 @@
                     "path": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "string",
+                          "format": "local-path"
                         },
                         {
                           "type": "null"
                         }
                       ],
-                      "description": "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
+                      "description": "Path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
                     }
                   },
                   "additionalProperties": false
@@ -21468,10 +21530,12 @@
           "type": "object",
           "properties": {
             "id": {
-              "type": "string"
+              "type": "string",
+              "description": "An attention item id (att_…), or a unique prefix of one"
             },
             "all": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "Every open item of this project (the user only)"
             }
           },
           "additionalProperties": false
@@ -21480,10 +21544,12 @@
           "type": "object",
           "properties": {
             "summary": {
-              "type": "string"
+              "type": "string",
+              "description": "What the user needs to decide or do"
             },
             "issue": {
-              "type": "string"
+              "type": "string",
+              "description": "The issue it is about: its number (1 or I-1) or id (iss_…)"
             }
           },
           "required": [
@@ -22291,7 +22357,8 @@
           "type": "object",
           "properties": {
             "title": {
-              "type": "string"
+              "type": "string",
+              "description": "Its new title"
             },
             "status": {
               "$ref": "#/components/schemas/IssueStatus"
@@ -22300,25 +22367,29 @@
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "Link a session to it. Repeat for each"
             },
             "removeSessions": {
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "Unlink a session from it. Repeat for each"
             },
             "addArtifacts": {
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
             },
             "removeArtifacts": {
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "Remove an artifact. Repeat for each"
             }
           },
           "additionalProperties": false
@@ -22327,7 +22398,8 @@
           "type": "object",
           "properties": {
             "title": {
-              "type": "string"
+              "type": "string",
+              "description": "Its title"
             },
             "status": {
               "$ref": "#/components/schemas/IssueStatus"
@@ -22336,13 +22408,15 @@
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "A session working on it (ses_… or a unique prefix). Repeat for each"
             },
             "artifacts": {
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "An artifact of it: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
             }
           },
           "required": [
@@ -28533,79 +28607,104 @@
     "security": [],
     "tags": [
       {
-        "name": "server"
+        "name": "server",
+        "description": "vibestd itself: ping, concurrency limit, recent requests, stop"
       },
       {
-        "name": "project"
+        "name": "project",
+        "description": "Projects: open, locate, create, clone, move, archive, list, its folder and search"
       },
       {
-        "name": "session"
+        "name": "session",
+        "description": "Agent sessions: start, list, read, message, interrupt, stop, hand off, archive, link"
       },
       {
-        "name": "inbox"
+        "name": "inbox",
+        "description": "A session's inbox of messages: take a batch, wait for one, subscribe to wakeups"
       },
       {
-        "name": "hook"
+        "name": "hook",
+        "description": "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard"
       },
       {
-        "name": "worktree"
+        "name": "worktree",
+        "description": "Git worktrees of the projects' sessions"
       },
       {
-        "name": "agent"
+        "name": "agent",
+        "description": "Agent definitions, and agents whose definition changed since they started"
       },
       {
-        "name": "harness"
+        "name": "harness",
+        "description": "Coding agent harnesses (claude, pi, agy, grok): which can start, their models, their setup"
       },
       {
-        "name": "runtime"
+        "name": "runtime",
+        "description": "Terminal runtimes (herdr, Rex) and their doctor checks"
       },
       {
-        "name": "plugin"
+        "name": "plugin",
+        "description": "Loaded vibest plugins"
       },
       {
-        "name": "mcp"
+        "name": "mcp",
+        "description": "MCP servers: add, connect, list and call tools, read resources and skills, list events"
       },
       {
-        "name": "codemode"
+        "name": "codemode",
+        "description": "Run JavaScript over MCP tools in the CodeMode sandbox, and its tool declarations"
       },
       {
-        "name": "automation"
+        "name": "automation",
+        "description": "Scheduled or MCP event automations that run a script or prompt a session"
       },
       {
-        "name": "integration"
+        "name": "integration",
+        "description": "Integrations and signing in to them with a key or OAuth"
       },
       {
-        "name": "credential"
+        "name": "credential",
+        "description": "Stored integration credentials: list, activate, remove"
       },
       {
-        "name": "secret"
+        "name": "secret",
+        "description": "Stored secrets: names, set, remove, reveal, and files read or written with placeholders"
       },
       {
-        "name": "generate"
+        "name": "generate",
+        "description": "Experimental: ask a decision model typed questions about some input"
       },
       {
-        "name": "issue"
+        "name": "issue",
+        "description": "Project issues: create, list, get, update status, sessions and artifacts"
       },
       {
-        "name": "attention"
+        "name": "attention",
+        "description": "Items that wait on the user: ask for a decision, review or unblock, list, answer, resolve"
       },
       {
-        "name": "subscription"
+        "name": "subscription",
+        "description": "Harness subscription accounts and their usage limits"
       },
       {
-        "name": "machine"
+        "name": "machine",
+        "description": "Other machines this vibestd reaches over ssh: list, add, load, connect, remove"
       },
       {
-        "name": "remote"
+        "name": "remote",
+        "description": "Calls between vibestd instances on different machines; not for agents or the CLI"
       },
       {
-        "name": "event"
+        "name": "event",
+        "description": "The stored event log of sessions, read or followed as a stream"
       },
       {
-        "name": "watch"
+        "name": "watch",
+        "description": "The live stream of session and project changes that UIs watch"
       },
       {
-        "name": "debug"
+        "name": "debug",
+        "description": "Diagnostics of vibestd itself, such as a heap snapshot"
       }
     ]
   }

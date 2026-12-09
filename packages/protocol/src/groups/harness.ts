@@ -72,6 +72,9 @@ const endpoints = HttpApiGroup.make("server.harness").add(
 
 export type HarnessEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const HarnessGroup = endpoints
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "harness" }))
+export const HarnessGroup = endpoints.middleware(ProtocolMiddleware).annotateMerge(
+  OpenApi.annotations({
+    title: "harness",
+    description: "Coding agent harnesses (claude, pi, agy, grok): which can start, their models, their setup",
+  }),
+)

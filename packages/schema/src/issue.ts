@@ -63,21 +63,45 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const CreateInput = Schema.Struct({
-  title: Schema.String,
+  title: Schema.String.annotate({ description: "Its title" }),
   status: Schema.optionalKey(Status),
-  sessions: Schema.optionalKey(Schema.Array(Schema.String)),
-  artifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+  sessions: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "A session working on it (ses_… or a unique prefix). Repeat for each",
+    }),
+  ),
+  artifacts: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "An artifact of it: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+    }),
+  ),
 }).annotate({ identifier: "IssueCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type
 
 export const UpdateInput = Schema.Struct({
-  title: Schema.optionalKey(Schema.String),
+  title: Schema.optionalKey(Schema.String.annotate({ description: "Its new title" })),
   status: Schema.optionalKey(Status),
-  addSessions: Schema.optionalKey(Schema.Array(Schema.String)),
-  removeSessions: Schema.optionalKey(Schema.Array(Schema.String)),
-  addArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
-  removeArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+  addSessions: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Link a session to it. Repeat for each",
+    }),
+  ),
+  removeSessions: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Unlink a session from it. Repeat for each",
+    }),
+  ),
+  addArtifacts: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+    }),
+  ),
+  removeArtifacts: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Remove an artifact. Repeat for each",
+    }),
+  ),
 }).annotate({ identifier: "IssueUpdateInput" })
 
 export type UpdateInput = typeof UpdateInput.Type

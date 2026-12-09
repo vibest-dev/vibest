@@ -108,7 +108,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
   HttpApiEndpoint.get("session.get", "/api/session/:sessionId", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
     success: SessionStatusInfo,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
@@ -202,7 +202,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Launch entry session", "user")),
+    .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", "user")),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
     payload: AttachPayload,
@@ -219,7 +219,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(UserMiddleware)
-    .pipe(described("Attach to entry session", "cli")),
+    .pipe(described("Find the entry session that bare vibest attaches this terminal to", "cli")),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
     headers: ProjectHeaders,
     payload: ClaimPayload,
@@ -242,7 +242,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
-    .pipe(described("Claim entry session", "cli")),
+    .pipe(described("Start the entry session in the calling terminal (bare vibest)", "cli")),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: SendBody,
@@ -305,7 +305,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
     payload: HandoffPayload,
     success: HandoffSuccess,
     error: [
@@ -395,4 +395,9 @@ export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const SessionGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "session" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "session",
+      description: "Agent sessions: start, list, read, message, interrupt, stop, hand off, archive, link",
+    }),
+  )
