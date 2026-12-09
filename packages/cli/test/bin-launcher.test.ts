@@ -82,9 +82,9 @@ it("bin/vibest self-heals via symlink so the platform binary resolves sibling li
     assert.strictEqual(first.stdout.trim(), "LIBEXEC_OK:status")
     assert.isTrue(fs.lstatSync(cliBin).isSymbolicLink())
 
-    const second = childProcess.spawnSync(cliBin, ["ls"], { encoding: "utf8" })
+    const second = childProcess.spawnSync(cliBin, ["list"], { encoding: "utf8" })
     assert.strictEqual(second.status, 0, second.stderr)
-    assert.strictEqual(second.stdout.trim(), "LIBEXEC_OK:ls")
+    assert.strictEqual(second.stdout.trim(), "LIBEXEC_OK:list")
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

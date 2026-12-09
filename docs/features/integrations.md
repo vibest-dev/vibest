@@ -41,7 +41,7 @@ abort writes no interruption marker, so the model is not told that the previous 
 
 ## I9. Claude's guard without settings
 
-Claude starts without a settings file; vibest's plugin guards each tool call instead. Commands refused by `vibest.guard` (`VIBEST_SESSION_ID=other vibest ls`, `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) are refused with the guard's reason and do not run, while ordinary commands (`hc --version`) and reading in its own Project folder are allowed.
+Claude starts without a settings file; vibest's plugin guards each tool call instead. Commands refused by `vibest.guard` (`VIBEST_SESSION_ID=other vibest list`, `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) are refused with the guard's reason and do not run, while ordinary commands (`hc --version`) and reading in its own Project folder are allowed.
 
 ## I11. Another vibest first on PATH
 

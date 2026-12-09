@@ -170,7 +170,10 @@ describe("runtime-herdr machines: connect", () => {
       yield* connect(herdr.cli, e)
       assert.strictEqual(adds(herdr.calls).length, 0)
       assert.include(e.notes[0]!.message, "a machine racknerd/vibest that is another one")
-      assert.strictEqual(e.notes[0]!.fix, "herdr machine rename p9 --label <another label>, then vibest machine ls")
+      assert.strictEqual(
+        e.notes[0]!.fix,
+        "herdr machine rename p9 --label <another label>, then vibest api machine.list",
+      )
     }),
   )
 

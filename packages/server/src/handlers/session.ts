@@ -698,7 +698,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             )
               return yield* new Forbidden({
                 method: "session.send",
-                message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
+                message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest api session.link`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.by) : undefined
             const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request, steer)

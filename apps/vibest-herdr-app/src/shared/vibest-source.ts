@@ -216,7 +216,7 @@ export const replyAttention = async (
   call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message }, machine, directory)
 
 export const resolveAttention = async (directory: string, id: string, machine: string): Promise<void> => {
-  await cli<object>(["attention", "resolve", id], directory, machine)
+  await cli<object>(["api", "attention.resolve", "--id", id], directory, machine)
 }
 
 export interface ProjectSnapshot {
@@ -226,11 +226,11 @@ export interface ProjectSnapshot {
 
 export const projectSnapshot = async (directory: string, machine: string): Promise<ProjectSnapshot> => {
   const [issues, attention] = await Promise.all([
-    cli<VibestIssue[]>(["issue", "ls"], directory, machine),
-    cli<VibestAttention[]>(["attention", "ls"], directory, machine),
+    cli<{ data: VibestIssue[] }>(["api", "issue.list"], directory, machine),
+    cli<{ data: VibestAttention[] }>(["api", "attention.list"], directory, machine),
   ])
 
-  return { issues: issues ?? [], attention: attention ?? [] }
+  return { issues: issues?.data ?? [], attention: attention?.data ?? [] }
 }
 
 const STATE = "vibest.state"

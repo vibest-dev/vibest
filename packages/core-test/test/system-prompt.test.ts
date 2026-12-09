@@ -68,8 +68,11 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.notInclude(prompt, "<title>")
     assert.include(prompt, "`<vibest-message>`")
     assert.include(prompt, "Text with no wrapper is from the user")
-    assert.include(prompt, "MCP servers, the CodeMode JS sandbox, and background automations run through `vibest mcp`")
-    assert.include(prompt, "and `vibest automation`")
+    assert.include(
+      prompt,
+      "MCP servers, the CodeMode JS sandbox, and background automations run through `vibest api` (`mcp.list`",
+    )
+    assert.include(prompt, "`automation.create`")
     assert.include(prompt, "read the `mcp` skill when using them.")
     assert.notInclude(prompt, "Configured MCP servers in this workspace:")
   })
@@ -84,7 +87,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
 
     assert.include(
       prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp ls <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
+      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest api mcp.tools --server <server>` or `vibest api mcp.search --q <query>`; batch multi-tool calls with `vibest api codemode.execute`).",
     )
   })
 
@@ -482,13 +485,13 @@ describe("session facts show the project board", () => {
 
     assert.include(
       prompt,
-      "- Issue: I-3 (issue 3). Keep its status current with `vibest issue update 3 --status in_progress|blocked|in_review`",
+      "- Issue: I-3 (issue 3). Keep its status current with `vibest api issue.update --issue-id 3 --status in_progress|blocked|in_review`",
     )
     assert.include(prompt, "\n  - I-3 [in_progress] issue 3\n  - I-10 [todo] issue 10\n")
     assert.include(prompt, "  - I-23 [todo] issue 23\n  - and 2 more\n")
     assert.notInclude(prompt, "I-1 ")
     assert.notInclude(prompt, "I-2 ")
-    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention ls`).")
+    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest api attention.list`).")
   })
 
   it("an empty board adds no issue, board or attention facts", () => {

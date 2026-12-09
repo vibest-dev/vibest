@@ -48,13 +48,14 @@ caller's headers so parameters, return shapes, and access control stay 100% iden
 
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
-serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
-`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`. A script's MCP servers are those of
+serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI calls them as `vibest api codemode.execute
+--code <script>` (`--code @<file>` reads a file and `--code -` stdin; `--servers` names servers; `bindings`, `state` and
+`limits` go in `--data`) and `vibest api codemode.declarations [--server <server>]`. A script's MCP servers are those of
 `~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots
 
-Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or WebAssembly blobs, `vibest mcp exec`
+Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or WebAssembly blobs, `codemode.execute`
 runs directly out of the compiled single binary with no asset extraction. `@vibest/codemode` re-exports `Runtime`,
 `Host`, `parseProgram`, `toBytes`, `fromBytes`, `SnapshotError`, and `SuspendError` so workflows can suspend a running
 program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (`runtime.resume(fromBytes(bytes)).run()`).

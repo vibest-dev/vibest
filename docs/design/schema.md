@@ -64,24 +64,24 @@ project is the one whose `directory` is that realpath, else the one with a repos
 a multi-repository project belongs to it). Not found: a new project, with an id that never changes. Two clones of one
 remote are two projects. `remote_url` is `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. A directory
 with no project is a new project, always. A checkout that moved is moved only by the user's command
-`vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
-exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
+`vibest api project.move --from <old-directory> --directory <new-directory>`: the project recorded at the old directory (which must no longer
+exist, with no project recorded at the new one) continues there (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
 folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). On start, and again
-when a session starts, vibestd folds a leftover `memories/` into `memory/` and removes it: a rename when `memory/` is absent, otherwise each file moves to the same path, an identical file is dropped, and a differing file is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`. `vibest ls` and the other
+when a session starts, vibestd folds a leftover `memories/` into `memory/` and removes it: a rename when `memory/` is absent, otherwise each file moves to the same path, an identical file is dropped, and a differing file is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`. `vibest list` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
-running `vibest project move` again repairs again (nothing left to do) before it records the move. Only worktrees under
+running `vibest api project.move` again repairs again (nothing left to do) before it records the move. Only worktrees under
 vibest's worktrees root are repaired (their `.git` file pointed at the new place, as `git worktree repair` would);
 git's own repair would rewrite every worktree of the repository, the user's included.
 
-A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest project archive`, or by
+A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest api project.archive`, or by
 vibestd once at start for a project whose directory is gone while its parent directory still exists (an unmounted volume
 is left alone) and that has no live session. Archiving pauses the project's active automations and archives any exited
 unarchived sessions first (a worktree with changes is kept); without `--force` a live session refuses it, while
 `--force` archives live sessions too. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
-and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`), `vibest project add`, creating an issue, or opening an attention item records `project.unarchived`, as does `vibest project move`. A read does not. Its paused automations stay paused.
+and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`), `vibest api project.open`, creating an issue, or opening an attention item records `project.unarchived`, as does `vibest api project.move`. A read does not. Its paused automations stay paused.
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
@@ -137,7 +137,7 @@ under the name task and renamed to issue by `20261203000000_issue`.
 changed. Issues sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
 it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention reply` included, or types into its terminal), `issue_closed` (its issue becomes done or
+user sends its session a message, `vibest api attention.reply` included, or types into its terminal), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
 that finds no living creator above its session opens an item for that session instead of being dropped. The watch
 project row carries `openAttentionCount`.
@@ -146,7 +146,7 @@ project row carries `openAttentionCount`.
 
 An inbox row is text for one recipient session (`recipient_session_id`); its id is the explicit `messageId` carried by
 its `session.inbox.enqueued` fact, so a row is named by both. A session's original delegation is the message
-named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
+named by `session.message_id`, written in the same transaction as `session.created`; `session.get` and `vibest list` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
 message. `steer` is 1 only when `vibest send --steer` queued the row while an execution was open (migration
 `20261204000000_inbox_steer`); a pending steered row is delivered alone and before every other pending row except a
@@ -308,8 +308,8 @@ manifest round-trips.
   inbox row, which Dispatch resumes as a new `process.started` on the same harness session. A refused SIGTERM writes nothing.
 - Waiting to start: local sessions not archived with pending input and no live process, by `created_at`
   (`session_waiting`).
-- `ls`: sessions by project, the first `task` row, the latest execution and live process as above. `result`: the
-  latest ended execution with its `reply`.
+- `session.list`: sessions by project, the first `task` row, the latest execution and live process as above.
+  `session.get`: the latest ended execution with its `reply`.
 
 ## Memory
 

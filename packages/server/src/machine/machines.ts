@@ -77,7 +77,7 @@ interface View {
 const NONE: ReadonlyMap<string, Runtime.Terminal> = new Map()
 
 const alreadyNamed = (name: string) =>
-  `a machine named ${name} is already added; remove it first (vibest machine remove ${name})`
+  `a machine named ${name} is already added; remove it first (vibest api machine.remove --machine ${name})`
 
 export type MachineChange = Data.TaggedEnum<{
   readonly Updated: {
@@ -259,7 +259,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.sessionId
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
+      const content = `${item.content}${item.cut ? `… (full text: vibest api session.get --session-id ${address(name, sender)})` : ""}`
       const from = { machine: name, ...(item.by ?? { session: item.sessionId }) }
 
       const outcome = yield* remoteStore.receiveRemoteItem({
@@ -290,7 +290,7 @@ const make = Effect.gen(function* () {
               client["server.session"]["session.send"]({
                 params: { sessionId: sender },
                 payload: {
-                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest api session.link\n\n${item.content}`,
                   by: { session: item.recipient },
                 },
               }),
@@ -430,7 +430,7 @@ const make = Effect.gen(function* () {
               ? `still connecting to ${name}; try again in a moment`
               : entry.state === "needs_login"
                 ? `${name} needs a login typed by a person; in a terminal: vibest machine login ${name}`
-                : `${name} is unreachable: ${entry.why ?? "the connection failed"}; vibest machine ls shows when it comes back`,
+                : `${name} is unreachable: ${entry.why ?? "the connection failed"}; vibest api machine.list shows when it comes back`,
         })
 
   const states = Effect.map(remoteStore.machines, (rows) =>

@@ -30,9 +30,11 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
                       const info = configuredByName.get(name)
 
                       if (info === undefined) {
-                        combinedWarnings.push(`mcpServers entry "${name}" is not configured in vibest mcp`)
+                        combinedWarnings.push(
+                          `mcpServers entry "${name}" is not configured in vibest (vibest api mcp.list)`,
+                        )
                       } else if (info.disabled === true) {
-                        combinedWarnings.push(`mcpServers entry "${name}" is disabled in vibest mcp`)
+                        combinedWarnings.push(`mcpServers entry "${name}" is disabled in vibest (vibest api mcp.list)`)
                       }
                     }
                   }

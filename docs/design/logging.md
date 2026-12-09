@@ -7,7 +7,7 @@ What `vibestd.log` is for, what goes in it and how the file stays bounded. The m
 
 The log is read afterwards, by a person or an agent, to work out why vibestd did or did not do something. A line
 earns its place only when it answers a question that reader will ask and that the event log, the read model or a
-command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot answer. So the log keeps:
+command (`vibest list`, `vibest api session.get`, `vibest api event.subscribe`, `vibest doctor`) cannot answer. So the log keeps:
 
 - the start and stop of vibestd: `vibestd <version> listening on <socket>` with its pid, `shutdown started` with
   the cause, and the `vibestd metrics` summary at the end; every line carries the run id of the process that wrote it;
@@ -33,8 +33,8 @@ request started or succeeded.
 ## What never goes in
 
 The log never holds message text, prompt text, terminal content, model output, tokens or secret values. A line that
-needs to point at content carries ids and sizes; `vibest read <id>` reads a terminal and `vibest result <id>` a
-reply. Request payloads and schema decoding reasons are not logged (the caller receives the reason), and the stderr
+needs to point at content carries ids and sizes; `vibest read <id>` reads a terminal and `vibest api session.get --session-id <id>`
+a reply. Request payloads and schema decoding reasons are not logged (the caller receives the reason), and the stderr
 of an MCP server is kept in memory for its connection error only. The existing redaction of secrets in harness and
 MCP output stays.
 

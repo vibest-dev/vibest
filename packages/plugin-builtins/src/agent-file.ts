@@ -21,10 +21,10 @@ const isKey = (key: string): key is Key => KEY_SET.has(key)
 const FILE_ID = /^[a-z][a-z0-9-]{0,31}$/
 
 const ANONYMOUS_INLINE_WARNING =
-  "inline mcpServers object entry is ignored; list server names configured with vibest mcp add"
+  "inline mcpServers object entry is ignored; list server names configured with vibest api mcp.add"
 
 const inlineIgnoredWarning = (name: string) =>
-  `inline mcpServers config for "${name}" is ignored; configure it centrally with vibest mcp add`
+  `inline mcpServers config for "${name}" is ignored; configure it centrally with vibest api mcp.add`
 
 interface Failed {
   readonly error: string

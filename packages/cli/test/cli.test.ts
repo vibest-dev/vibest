@@ -121,7 +121,7 @@ describe("vibest CLI without vibestd", () => {
   )
 })
 
-describe("vibest run links and vibest session link/unlink", () => {
+describe("vibest run links and vibest api session.link/unlink", () => {
   type RunCall = {
     harness?: string | null
     prompt?: string

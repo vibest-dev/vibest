@@ -81,7 +81,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
               description: "only alpha",
               system: "Scoped to alpha.",
               mcpServers: ["alpha", "missing-srv", "off-srv"],
-              warnings: ['inline mcpServers config for "alpha" is ignored; configure it centrally with vibest mcp add'],
+              warnings: [
+                'inline mcpServers config for "alpha" is ignored; configure it centrally with vibest api mcp.add',
+              ],
             })
             editor.add({
               id: "no-mcp",
@@ -121,8 +123,14 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.deepStrictEqual(scopedInfo!.mcpServers, ["alpha", "missing-srv", "off-srv"])
           assert.strictEqual(scopedInfo!.warnings?.length, 3)
           assert.include(scopedInfo!.warnings![0], 'inline mcpServers config for "alpha" is ignored')
-          assert.include(scopedInfo!.warnings![1], 'mcpServers entry "missing-srv" is not configured in vibest mcp')
-          assert.include(scopedInfo!.warnings![2], 'mcpServers entry "off-srv" is disabled in vibest mcp')
+          assert.include(
+            scopedInfo!.warnings![1],
+            'mcpServers entry "missing-srv" is not configured in vibest (vibest api mcp.list)',
+          )
+          assert.include(
+            scopedInfo!.warnings![2],
+            'mcpServers entry "off-srv" is disabled in vibest (vibest api mcp.list)',
+          )
 
           const noMcpInfo = listedAgents.data.find((a) => a.id === "no-mcp")
           assert.deepStrictEqual(noMcpInfo?.mcpServers, [])

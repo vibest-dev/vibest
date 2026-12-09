@@ -84,7 +84,7 @@ that value. It carries projects, sessions and machines, including other machines
 mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
-The Agents panel reads the shown project's issues and attention items with `vibest issue ls` and `vibest attention ls`
+The Agents panel reads the shown project's issues and attention items with `vibest api issue.list` and `vibest api attention.list`
 in the project's directory, when the shown project changes or a `Project` event for it arrives (issue and attention
 changes produce one). vibestd's interface server does not serve `issue.list`, `attention.list`, `attention.resolve`
 or `project.info` yet, which is why these go through the CLI, and why Notes and artifact links say they are not

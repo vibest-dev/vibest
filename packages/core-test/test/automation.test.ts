@@ -922,7 +922,7 @@ describe("Automation core", () => {
           [SESSION_ID],
         )
         assert.strictEqual(creatorLive.ran.length, 0)
-        assert.include(creatorLive.sent[0]!.message, `vibest automation update ${creatorLive.id}`)
+        assert.include(creatorLive.sent[0]!.message, `vibest api automation.update --automation-id ${creatorLive.id}`)
 
         const toSession = yield* pauseOnce([SESSION_ID], { sessionId: OTHER })
         assert.deepStrictEqual(

@@ -310,7 +310,11 @@ describe("vibest run --machine and remote sessions", () => {
       ])
       yield* b.db.remote.sendToLinkedRemote(onB(ran.sessionId), entryId, "x".repeat(OUTBOX_ITEM_MAX + 1))
       const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)
-      assert.include(long!.content, `(full text: vibest result ${ran.sessionId})`, "the cut hint names the address")
+      assert.include(
+        long!.content,
+        `(full text: vibest api session.get --session-id ${ran.sessionId})`,
+        "the cut hint names the address",
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

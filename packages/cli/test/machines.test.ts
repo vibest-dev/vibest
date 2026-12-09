@@ -702,7 +702,7 @@ describe("another machine's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(noProject.message, "vibest project add")
+        assert.include(noProject.message, "vibest api project.open")
         const runsBefore = b.runs.length
 
         const big = yield* Effect.flip(

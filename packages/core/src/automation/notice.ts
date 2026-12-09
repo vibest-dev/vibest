@@ -23,10 +23,10 @@ const describeTrigger = (trigger: Automation.Trigger, tz: string): string => {
 
 const repairSteps = (id: string) =>
   [
-    `- The tools its script can call now: vibest mcp ls --types`,
-    `- Its script and last output: vibest automation get ${id}`,
-    `- Replace the script with one that fits; it is checked, and the automation resumes once it passes: vibest automation update ${id} --code-file <file>`,
-    `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
+    `- The tools its script can call now: vibest api codemode.declarations`,
+    `- Its script and last output: vibest api automation.get --automation-id ${id}`,
+    `- Replace the script with one that fits; it is checked, and the automation resumes once it passes: vibest api automation.update --automation-id ${id} --code @<file>`,
+    `- Or remove it if it is no longer wanted: vibest api automation.remove --automation-id ${id}`,
   ].join("\n")
 
 export const pausedText = (info: Automation.Info, reason: string): string =>

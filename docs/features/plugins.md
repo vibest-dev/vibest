@@ -29,13 +29,13 @@ fails and prints the reason. A hook that throws instead of returning an Effect b
 
 A plugin can pick the harness for `vibest run`. The builtin plugin `vibest.harness-default` picks Claude when nothing else has
 chosen (no `--harness`, nothing to inherit) and Claude is available; with `"-vibest.harness-default"` in `plugins` and no
-plugin of one's own, such a run fails saying there is no harness to inherit. With a plugin that picks Pi, the same run starts a Pi session, `vibest ls`
-names the plugin as the one that decided the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
-run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
+plugin of one's own, such a run fails saying there is no harness to inherit. With a plugin that picks Pi, the same run starts a Pi session, `vibest list`
+names the plugin as the one that decided the harness (the `routing` field of `vibest list` and `vibest api
+session.get`; `vibest run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
 
 ## G6. A plugin changes a builtin harness
 
-A user plugin can change a builtin harness, for example the binary it runs: `vibest harness ls` shows the changed
+A user plugin can change a builtin harness, for example the binary it runs: `vibest api harness.list` shows the changed
 definition as startable, and the next `vibest run` of that harness starts that binary. Removing the plugin restores the
 builtin harness.
 
@@ -76,7 +76,7 @@ facts and the old one gets nothing more.
 ## G13. A plugin written with Promises
 
 A plugin defined as `{ id, setup }` with Promises loads like an Effect plugin: its `session.start.before` callback routes
-`vibest run -- <task>` to a real Pi and `vibest ls` names it as the decider, its `event.subscribe` iterator gets the
+`vibest run -- <task>` to a real Pi and `vibest list` names it as the decider, its `event.subscribe` iterator gets the
 agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. Editing an Effect
 plugin into the `setup` form reloads it like any edit (G2).
 

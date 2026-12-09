@@ -10,8 +10,8 @@ The vault keeps stored values out of an agent's context: no command output, endp
 message or log line an agent reads carries one. Agents use secrets by name, through placeholders; the user types values
 and signs in from a terminal of their own.
 
-It does not stop anyone from viewing a value. The user may reveal any value (`vibest secret get --reveal`), piped or
-not. Agents run as the same OS user as vibestd, so one that deliberately reads `~/.vibest/secrets.key` or unsets
+It does not stop anyone from viewing a value. The user may reveal any value (`vibest api secret.reveal --secret <name>`),
+piped or not. Agents run as the same OS user as vibestd, so one that deliberately reads `~/.vibest/secrets.key` or unsets
 `VIBEST_SESSION_ID` is not stopped; vibest only makes sure the routine paths an agent uses never hand it a value. A
 measure whose only purpose is to hide a value from a person (a TTY requirement, a confirmation before revealing) is
 out of scope.
@@ -40,9 +40,9 @@ value the runtime's own server (herdr) passes on.
 
 ## Who may do what
 
-A command is safe when no output or interaction can carry a value (`secret list|has|get|read|write`, `auth list`);
-anything that takes a value in, signs in, reveals or removes one is sensitive and belongs to the user (`secret
-set|rm|import`, `secret get --reveal`, `auth login|logout|switch`). Sensitive commands are refused twice: the CLI
+A command is safe when no output or interaction can carry a value (`vibest api secret.list|read|write`, `vibest api
+integration.list|credential.list`); anything that takes a value in, signs in, reveals or removes one is sensitive and
+belongs to the user (`vibest secret set|import`, `vibest api secret.remove|reveal`, `vibest auth login|logout|switch`). Sensitive commands are refused twice: the CLI
 refuses when `VIBEST_SESSION_ID` is set and names the command for the user to run, and the endpoints are user access,
 so a `Session` caller is refused whatever client it uses. `secret.reveal` is the only endpoint that returns a stored
 value.
@@ -50,10 +50,10 @@ value.
 ## Placeholders
 
 `<vibest-secret:NAME>`, where NAME is a user secret or `auth/<integrationID>` (the active key credential). OAuth
-tokens, client secrets and inactive keys read as UNVAULTED placeholders in files, so writing back keeps the file's own value rather than switching it to the active key. `vibest secret read` also replaces
+tokens, client secrets and inactive keys read as UNVAULTED placeholders in files, so writing back keeps the file's own value rather than switching it to the active key. `secret.read` also replaces
 unstored secret-like values (known formats, high-entropy values in assignments) with
-`<vibest-secret:UNVAULTED:sha256:HASH>`, and `vibest secret write` puts the file's own value back for each, so a
-read-modify-write round-trips. Placeholders are restored in files the agent writes through `vibest secret write` and
+`<vibest-secret:UNVAULTED:sha256:HASH>`, and `secret.write` puts the file's own value back for each, so a
+read-modify-write round-trips. Placeholders are restored in files the agent writes through `vibest api secret.write` and
 in vibestd's own config (`mcp.json` headers, `bearerToken`, `environment`, `oauth.clientSecret`; provider
 `settings` and `headers` in `vibest.json`), where the value never leaves vibestd.
 

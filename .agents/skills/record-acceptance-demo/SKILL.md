@@ -36,7 +36,7 @@ Stop every vibestd, core and server you started by PID in a `finally` block, the
 
 `player.html` lays out a top bar (scene badge and step caption, from `tape.step`), the 132x36 terminal on the left, a
 state inspector on the right (one panel per `tape.state(title, body)`, latest body wins) and a progress bar at the
-bottom. Put the evidence a viewer needs beside the terminal: `vibest.json`, `vibest ls`, the runtime session or window
+bottom. Put the evidence a viewer needs beside the terminal: `vibest.json`, `vibest list`, the runtime session or window
 tree. Fill the inspector from real commands run in the same isolated environment, never typed by hand.
 
 The terminal is rendered by `@wterm/dom` (vercel-labs/wterm, DOM text, crisp vector glyphs). It was checked on 24-bit

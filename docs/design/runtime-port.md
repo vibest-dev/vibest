@@ -74,7 +74,7 @@ How the required members map: herdr `tab.create` (env) + `pane.send_text`, `pane
 `link` is what the same runtime elsewhere needs to reach this machine's terminals, sent in `Remote.Hello`; `locate`
 gets the remote (`{ id: its name, target: its ssh target, link: what it reported }`) and each session id with the terminal id that machine reported for it, and answers `missing` when the runtime has no
 machine with the link's id, else the local terminal ids of those sessions,
-`as` (its name for the machine) and a `note` when it cannot show them. It is read-only and runs inside `vibest ls`.
+`as` (its name for the machine) and a `note` when it cannot show them. It is read-only and runs inside `session.list` (`vibest list`).
 
 herdr behaviour the in-memory fake (`packages/testkit/src/fake-runtime.ts`) models: an agent's record outlives its
 process, so `session` still answers after the harness exited while `state` answers `not_found`; a pane id handed out
@@ -255,10 +255,10 @@ every machine runs its own vibestd, and machine A reaches machine B's vibestd ov
 ([multi-machine.md](multi-machine.md)). So no member takes a machine, a `Terminal` is only its id, `reset` names no
 machine, and vibest never installs, prepares or reaches another machine through a runtime.
 
-- `vibest machine add <name> <ssh target>`, `vibest machine ls` and `vibest machine rm <name>` (user only) are core's:
+- `vibest machine add <name> <ssh target>`, `vibest api machine.list` and `vibest api machine.remove --machine <name>` (user only) are core's:
   `add` runs `Ping` and `Remote.Hello` over `ssh <target> … vibest connect` and stores the machine row. Which runtimes
   and harnesses B has is B's own `vibest.json`; nothing is copied there.
-- `status()` is the runtime on this machine. `vibest machine ls` shows B's runtimes from B's last `Remote.Hello`, which
+- `status()` is the runtime on this machine. `vibest api machine.list` shows B's runtimes from B's last `Remote.Hello`, which
   B's vibestd read from its own runtimes.
 - A runtime takes part in other machines only as an optional view of B's terminals from A: `link()` (what the same
   runtime on A needs to reach B's terminals, sent in `Remote.Hello`), `locate(remote, sessions)` (§3), and the machine hooks
@@ -277,7 +277,7 @@ machine, and vibest never installs, prepares or reaches another machine through 
   needs the `HEAD` commit there ("push first"), and makes the worktree as for a local agent; work comes back by the
   agent pushing its branch. herdr opens an agent another machine started in its default session `default` (`open`'s
   `remote`). A refusal from B is the run's own error.
-- B reports the agent's results to A's session through B's outbox; `vibest result|send|interrupt|stop|read <name>/<id>` are
+- B reports the agent's results to A's session through B's outbox; `vibest api session.get` and `vibest send|interrupt|stop|read` on `<name>/<id>` are
   forwarded to B by the address. A call to a machine that is not connected fails at once;
   nothing is queued.
 - `session.start.before` on A lists only this machine in `machines[]`, with its runtimes and their `status()`; a hook

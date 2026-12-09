@@ -1,7 +1,7 @@
 # Delivery
 
 Messages between the entry session and its sessions: tasks and sends. An execution end sends nothing; an agent sends when it
-decides to, and the reply of an execution is read with `vibest result`. Each capability below says what it is and when it
+decides to, and the reply of an execution is read with `vibest api session.get --session-id <id>`. Each capability below says what it is and when it
 counts as working.
 
 ## S2. Send while busy
@@ -67,7 +67,7 @@ A row is delivered only when a handoff report names its id. A take, a claim, lau
 terminal, or another input on the same execution do not. What those leave behind stays `delivering`: not delivered again,
 and not a failure. Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
 failure, and the two are different. An inbound transfer id is one receipt: a repeat of that inbound id does not enqueue another, also when an
-outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
+outbound row carries the same id. `session.get` and the task line follow the message recorded with the session, not `sent` and not the
 earliest inbox row.
 
 ## S11. Claude entry session inbox
