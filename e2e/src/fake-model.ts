@@ -521,6 +521,7 @@ export const claudeEnv = async (w: World, name: string, url: string, dir = path.
 type Recorded = {
   readonly request: { readonly path: string; readonly body: Schema.Json }
   readonly response: { readonly status: number; readonly contentType: string; readonly body: string }
+  readonly side?: true
 }
 
 type Cassette = { readonly version: 1; readonly metadata: Schema.JsonObject; readonly interactions: Array<Recorded> }
@@ -633,7 +634,19 @@ const upstreamKey = process.env.FX_TCPA_KEY
 
 const isCI = () => !["", "0", "false"].includes(process.env.CI ?? "")
 
-export const recordedModel = async (name: string, literals: Record<string, ReadonlyArray<string>>) => {
+type Held = {
+  readonly session: string | undefined
+  readonly request: Recorded["request"]
+  readonly mapping: Map<string, string>
+  readonly answer: PromiseWithResolvers<Response>
+  ready?: Recorded["response"]
+}
+
+export const recordedModel = async (
+  name: string,
+  literals: Record<string, ReadonlyArray<string>>,
+  quiescent: (held: ReadonlySet<string>) => boolean,
+) => {
   const file = path.join(recordings, `${name}.json`)
 
   const stored = (await Bun.file(file)
@@ -649,14 +662,44 @@ export const recordedModel = async (name: string, literals: Record<string, Reado
   const normalize = normalizer(literals)
   const interactions: Array<Recorded> = stored?.interactions ?? []
   const used = new Set<number>()
+  const held: Array<Held> = []
+  const finished: Array<Held> = []
   const misses: Array<string> = []
   const missed = Promise.withResolvers<never>()
   missed.promise.catch(() => undefined)
+  const keyOf = (request: Recorded["request"]) => JSON.stringify(request)
 
-  const unmap = (text: string, mapping: Map<string, string>) =>
-    text.replace(/<[a-z]+:\d+>/g, (placeholder) => mapping.get(placeholder) ?? placeholder)
+  const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
 
-  const record = async (req: Request, raw: string, request: Recorded["request"], mapping: Map<string, string>) => {
+  const respond = ({ status, contentType, body }: Recorded["response"], mapping: Map<string, string>) =>
+    new Response(
+      body
+        .replace(/<[a-z]+:\d+>/g, (placeholder) => mapping.get(placeholder) ?? placeholder)
+        .replace(/<[a-z]+>/g, (p) => unknown[p] ?? p),
+      { status, headers: { "content-type": contentType } },
+    )
+
+  const miss = (text: string) => {
+    misses.push(text)
+    missed.reject(new Error(`replay of ${path.relative(checkout, file)}: ${text}`))
+
+    for (const h of held.splice(0))
+      h.answer.resolve(
+        Response.json(
+          { type: "error", error: { type: "api_error", message: `recording ${name}: ${text}` } },
+          { status: 500 },
+        ),
+      )
+  }
+
+  const nearest = (expected: Recorded["request"], candidates: ReadonlyArray<Recorded["request"]>) =>
+    candidates
+      .map((c) => diffOf(expected as Schema.Json, c as Schema.Json))
+      .toSorted((a, b) => a.length - b.length)[0]
+      ?.slice(0, 12)
+      .join("\n  ") ?? "no request is held"
+
+  const forward = async (req: Request, raw: string, mapping: Map<string, string>): Promise<Recorded["response"]> => {
     const target = new URL(req.url)
 
     const answer = await fetch(
@@ -673,56 +716,78 @@ export const recordedModel = async (name: string, literals: Record<string, Reado
       },
     )
 
-    const contentType = answer.headers.get("content-type") ?? "application/json"
-    const body = await answer.text()
-    const reverse = new Map([...mapping].map(([placeholder, value]) => [value, placeholder]))
-    let normalized = body
+    let body = await answer.text()
 
-    for (const [value, placeholder] of [...reverse].toSorted(([a], [b]) => b.length - a.length))
-      normalized = normalized.replaceAll(value, placeholder)
+    for (const [placeholder, value] of [...mapping].toSorted(([, a], [, b]) => b.length - a.length))
+      body = body.replaceAll(value, placeholder)
 
-    for (const [n, value] of literalsOf(literals)) normalized = normalized.replaceAll(value, `<${n}>`)
-    interactions.push({ request, response: { status: answer.status, contentType, body: normalized } })
+    for (const [n, value] of literalsOf(literals)) body = body.replaceAll(value, `<${n}>`)
 
-    return new Response(body, { status: answer.status, headers: { "content-type": contentType } })
+    return { status: answer.status, contentType: answer.headers.get("content-type") ?? "application/json", body }
   }
 
-  const replay = (request: Recorded["request"], mapping: Map<string, string>) => {
-    const key = JSON.stringify(request)
-    const index = interactions.findIndex((r, i) => !used.has(i) && JSON.stringify(r.request) === key)
+  const side = (request: Recorded["request"], mapping: Map<string, string>) => {
+    const index = interactions.findIndex(
+      (r, i) => r.side === true && !used.has(i) && keyOf(r.request) === keyOf(request),
+    )
 
     if (index < 0) {
-      const open = interactions.flatMap((r, i) =>
-        used.has(i) ? [] : [diffOf(r.request as Schema.Json, request as Schema.Json)],
-      )
-
-      const nearest = open.toSorted((a, b) => a.length - b.length)[0]
-      misses.push(
-        nearest === undefined
-          ? `${request.path}: all ${interactions.length} recorded requests were already served`
-          : `${request.path}: no recorded request matches; nearest unused differs at\n  ${nearest.slice(0, 12).join("\n  ")}`,
-      )
-
-      missed.reject(new Error(`replay of ${path.relative(checkout, file)}: ${misses.at(-1)}`))
+      miss(`${request.path}: no recorded side request matches`)
 
       return Response.json(
-        { type: "error", error: { type: "api_error", message: `recording ${name}: ${misses.at(-1)}` } },
+        { type: "error", error: { type: "api_error", message: `recording ${name}` } },
         { status: 500 },
       )
     }
 
     used.add(index)
-    const { status, contentType, body } = interactions[index]!.response
-    const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
 
-    return new Response(
-      unmap(body, mapping).replace(/<[a-z]+>/g, (p) => unknown[p] ?? p),
-      {
-        status,
-        headers: { "content-type": contentType },
-      },
-    )
+    return respond(interactions[index]!.response, mapping)
   }
+
+  const atRest = () => {
+    try {
+      return quiescent(new Set(held.flatMap((h) => (h.session ? [h.session] : []))))
+    } catch {
+      return false
+    }
+  }
+
+  const step = () => {
+    if (held.length === 0 || misses.length > 0 || !atRest()) return
+
+    if (stored === undefined) {
+      const next = finished.shift()
+
+      if (next === undefined) return
+      held.splice(held.indexOf(next), 1)
+      interactions.push({ request: next.request, response: next.ready! })
+      next.answer.resolve(respond(next.ready!, next.mapping))
+
+      return
+    }
+
+    const index = interactions.findIndex((r, i) => r.side !== true && !used.has(i))
+    const expected = interactions[index]
+
+    if (expected === undefined)
+      return miss(`${held.length} requests held after all ${interactions.length} recorded ones were served`)
+    const match = held.find((h) => keyOf(h.request) === keyOf(expected.request))
+
+    if (match === undefined)
+      return miss(
+        `step ${used.size + 1}: the team is at rest and no held request is the recorded one; nearest held differs at\n  ${nearest(
+          expected.request,
+          held.map((h) => h.request),
+        )}`,
+      )
+
+    used.add(index)
+    held.splice(held.indexOf(match), 1)
+    match.answer.resolve(respond(expected.response, match.mapping))
+  }
+
+  const stepper = setInterval(step, 50)
 
   const server = Bun.serve({
     port: 0,
@@ -733,8 +798,26 @@ export const recordedModel = async (name: string, literals: Record<string, Reado
       const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
       const request = { path: `${url.pathname}${url.search}`, body }
+      const session = /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]
 
-      return stored === undefined ? record(req, raw, request, mapping) : replay(request, mapping)
+      if (session === undefined) {
+        if (stored !== undefined) return side(request, mapping)
+        const response = await forward(req, raw, mapping)
+        interactions.push({ request, response, side: true })
+
+        return respond(response, mapping)
+      }
+
+      const h: Held = { session, request, mapping, answer: Promise.withResolvers<Response>() }
+      held.push(h)
+
+      if (stored === undefined)
+        void forward(req, raw, mapping).then((response) => {
+          h.ready = response
+          finished.push(h)
+        })
+
+      return h.answer.promise
     },
   })
 
@@ -742,7 +825,10 @@ export const recordedModel = async (name: string, literals: Record<string, Reado
     url: `http://127.0.0.1:${server.port}`,
     mode: stored === undefined ? ("record" as const) : ("replay" as const),
     missed: missed.promise,
-    stop: () => server.stop(true),
+    stop: () => {
+      clearInterval(stepper)
+      server.stop(true)
+    },
     finish: async () => {
       if (stored === undefined) {
         const cassette: Cassette = {

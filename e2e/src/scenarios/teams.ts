@@ -28,6 +28,15 @@ const deliveredFrom = (w: World, sender: string, recipient: string) =>
     recipient,
   )?.execution ?? undefined
 
+const atRest = (w: World, held: ReadonlySet<string>) =>
+  rows<{ id: string; open: number; pending: number }>(
+    w,
+    `SELECT s.id,
+       (SELECT count(*) FROM execution e WHERE e.session_id = s.id AND e.outcome IS NULL) AS open,
+       (SELECT count(*) FROM inbox i WHERE i.recipient_session_id = s.id AND i.status IN ('pending', 'delivering')) AS pending
+     FROM session s WHERE s.ended_at IS NULL`,
+  ).every((s) => (s.open > 0 ? held.has(s.id) : s.pending === 0))
+
 const childOf = async (w: World, entry: string) => {
   await until("the entry session started a child", () => childrenOf(w, entry).length > 0, 300_000)
 
@@ -60,14 +69,18 @@ const team = async (
   await prepare(repo)
   const pi = fs.realpathSync(Bun.which("pi")!).replace(/\/dist\/.*$/, "")
 
-  const model = await recordedModel(name, {
-    home: [path.join(w.root, "home"), path.join(fs.realpathSync(w.root), "home")],
-    root: [w.root, fs.realpathSync(w.root)],
-    checkout: [checkout],
-    vibest: [binary],
-    pi: [pi],
-    scratch: [`vibest-${process.getuid!()}`],
-  })
+  const model = await recordedModel(
+    name,
+    {
+      home: [path.join(w.root, "home"), path.join(fs.realpathSync(w.root), "home")],
+      root: [w.root, fs.realpathSync(w.root)],
+      checkout: [checkout],
+      vibest: [binary],
+      pi: [pi],
+      scratch: [`vibest-${process.getuid!()}`],
+    },
+    (held) => atRest(w, held),
+  )
 
   await recordedPi(w.config.pi, model.url)
   const home = path.join(w.root, "home")
@@ -131,6 +144,25 @@ const checks: ReadonlyArray<Check> = [
           await takenAndCompleted(w, "the child's result", () => deliveredFrom(w, child.id, entry))
           const written = fs.readFileSync(path.join(directoryOf(w, child.id), "result.txt"), "utf8").trim()
           expect(written === "ORANGE", `result.txt holds ${JSON.stringify(written)}`)
+        },
+      ),
+  },
+  {
+    id: "S1-fanout",
+    tier: "agent",
+    covers: ["S45", "S39"],
+    title:
+      "recorded team (Pi entry, two Pi children, herdr-core): the entry session dispatches two agents at once; both results reach the entry session, each taken into an execution that completes, in the recorded order however they race",
+    run: (w) =>
+      team(
+        w,
+        "S1-fanout",
+        "Start two Pi agents with vibest run, both at once, each to create the file result.txt in its own worktree containing the single word ORANGE. When both have reported, tell me in one line what they reported.",
+        async (entry) => {
+          await until("the entry session started two children", () => childrenOf(w, entry).length === 2, 300_000)
+
+          for (const child of childrenOf(w, entry))
+            await takenAndCompleted(w, `the result of ${child.id}`, () => deliveredFrom(w, child.id, entry))
         },
       ),
   },

@@ -258,6 +258,8 @@ jobs:
   # The agent tier replayed: each check is one recorded multi-agent run (e2e/recordings/<id>.json, made on a developer
   # machine against the real model), replayed by the fake model server with no network and no secret. One check per
   # runner: a run is several harness processes and terminals. A missing recording, or a request it does not hold, fails.
+  # The recorder releases one model response at a time, only when the team is at rest, so the recorded order is the
+  # schedule; S1-fanout, two children racing to report, replays 20 times to show that holds.
   e2e-agent:
     name: e2e · agent ${{ matrix.check }}
     needs: e2e-build
@@ -266,7 +268,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [S1-team, S42-team, S22-team]
+        check: [S1-team, S1-fanout, S42-team, S22-team]
+        include:
+          - { check: S1-fanout, repeat: 20 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -280,10 +284,12 @@ jobs:
           name: cli-build
       - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
       - uses: ./.github/actions/e2e-tools
-      - run: >-
-          pnpm run verify --stage e2e --leg curl --jobs 1
-          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-          ${{ matrix.check }}
+      - run: |
+          for i in $(seq ${{ matrix.repeat || 1 }}); do
+            pnpm run verify --stage e2e --leg curl --jobs 1 \
+              --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm" \
+              ${{ matrix.check }} || exit 1
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
