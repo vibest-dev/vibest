@@ -83,7 +83,7 @@ export const connect = (cli: Cli, event: Event) => {
     if (holder !== undefined) {
       notes.push({
         message: `herdr here has a machine ${label} that is another one`,
-        fix: `herdr machine rename ${holder.id} --label <another label>, then vibest machine list`,
+        fix: `herdr machine rename ${holder.id} --label <another label>, then vibest machine ls`,
       })
 
       return

@@ -310,7 +310,7 @@ describe("vibest run --machine and remote sessions", () => {
       ])
       yield* b.db.remote.sendToLinkedRemote(onB(ran.sessionId), entryId, "x".repeat(OUTBOX_ITEM_MAX + 1))
       const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)
-      assert.include(long!.content, `(full text: vibest get ${ran.sessionId})`, "the cut hint names the address")
+      assert.include(long!.content, `(full text: vibest result ${ran.sessionId})`, "the cut hint names the address")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -387,7 +387,7 @@ describe("vibest run --machine and remote sessions", () => {
         )
 
       assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
-      assert.include((yield* run({ runtimeSession: "s1" })).message, "--runtime-session is not sent to another machine")
+      assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
       assert.include(
         (yield* run({ worktree: "ses_1" })).message,
         "--worktree does not go with --machine: the directory is on this machine",
@@ -541,7 +541,7 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("results written while A is away, or after machine remove, arrive once when A connects again", () =>
+  it.effect("results written while A is away, or after machine rm, arrive once when A connects again", () =>
     Effect.gen(function* () {
       const { net, a, b, entryId, asEntry } = yield* twoMachines()
 

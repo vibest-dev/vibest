@@ -155,8 +155,8 @@ const make = Effect.gen(function* () {
       return yield* new NoProject({
         message:
           input.start.repositories === undefined
-            ? `${self.name} has no checkout of ${repositoriesNamed(lacking)}: clone it there and run vibest project open in it`
-            : `${self.name} has no checkout of ${repositoriesNamed(lacking)}: clone ${lacking.length === 1 ? "it" : "them"} there beside the project's other repositories and run vibest project open in that folder`,
+            ? `${self.name} has no checkout of ${repositoriesNamed(lacking)}: clone it there and run vibest project add in it`
+            : `${self.name} has no checkout of ${repositoriesNamed(lacking)}: clone ${lacking.length === 1 ? "it" : "them"} there beside the project's other repositories and run vibest project add in that folder`,
       })
 
     const pairedIn = (own: ReadonlyArray<Checkout>) => {
@@ -236,7 +236,7 @@ const make = Effect.gen(function* () {
             ? `${self.name}'s project ${shown(scope)} does not hold exactly ${repositoriesNamed(wanted)}`
             : legacy !== undefined && candidates.length === 1
               ? `${self.name} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: its project ${shown(candidates)} holds other repositories too`
-              : `${self.name} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: open one there with vibest project open`,
+              : `${self.name} has no project whose repositories are exactly ${repositoriesNamed(wanted)}: add one there with vibest project add`,
       })
 
     if (found.length > 1)

@@ -12,27 +12,27 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 - **Session**: one instance of an agent, with one long-lived conversation, on a harness (claude, pi, agy, grok). Its id is `ses_…`; a unique prefix that starts with `ses_` works too. The id stays when `vibest handoff` moves the session to another harness, provider or model, and only `vibest archive` ends it.
 - **Entry session**: the one the user opened with bare `vibest` in a project. The user talks to it.
 - **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, the entry session or a subagent; the new session's creator is its parent, and what it sends with `vibest send` and its notices go to that creator. It has its own worktree (detached, on no branch) and cannot see its creator's conversation: the task must be self-contained.
-- **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest get` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`.
-- **Issues and attention**: your session facts list your own issue (`Issue: I-<n>`, also `$VIBEST_ISSUE_ID` when you were started with `vibest run --issue`), the project's active issues and how many attention items wait on the user, as of when your process started; `vibest issue list` and `vibest attention list` are current.
+- **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`.
+- **Issues and attention**: your session facts list your own issue (`Issue: I-<n>`, also `$VIBEST_ISSUE_ID` when you were started with `vibest run --issue`), the project's active issues and how many attention items wait on the user, as of when your process started; `vibest issue ls` and `vibest attention ls` are current.
 - **Project folder** (`$VIBEST_PROJECT_DIR`, shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memory/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in `$VIBEST_SCRATCHPAD_DIR`.
 
 ## Commands
 
-| Need                      | Command                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------ |
-| Start an agent            | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'`                 |
-| Sessions and their status | `vibest list` (`--issue <n>` for one issue, `--stopped` for exited and archived too) |
-| Message a session         | `vibest send <id> -- '<text>'`                                                       |
-| A session's latest reply  | `vibest get <id>`                                                                    |
-| A session's terminal now  | `vibest read <id>`                                                                   |
-| Stop work / end for good  | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`                   |
-| Move to another harness   | `vibest handoff <id> --harness <harness>`                                            |
-| Issues                    | `vibest issue create`, `update`, `list`, `get`                                       |
-| Ask the user              | `vibest attention open '<summary>'`                                                  |
-| Harnesses and models      | `vibest harness list`, `vibest harness models`                                       |
-| Agent definitions         | `vibest agent list`                                                                  |
-| MCP and automations       | `vibest mcp …`, `vibest codemode …`, `vibest automation …`                           |
-| Skills                    | `vibest skill list`, `vibest skill get <name>`                                       |
+| Need                     | Command                                                              |
+| ------------------------ | -------------------------------------------------------------------- |
+| Start an agent           | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'` |
+| Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--all` for archived too)  |
+| Message a session        | `vibest send <id> -- '<text>'`                                       |
+| A session's latest reply | `vibest result <id>`                                                 |
+| A session's terminal now | `vibest read <id>`                                                   |
+| Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`   |
+| Move to another harness  | `vibest handoff <id> --harness <harness>`                            |
+| Issues                   | `vibest issue create`, `update`, `ls`, `get`                         |
+| Ask the user             | `vibest attention open '<summary>'`                                  |
+| Harnesses and models     | `vibest harness ls`, `vibest harness models`                         |
+| Agent definitions        | `vibest agent ls`                                                    |
+| MCP and automations      | `vibest mcp …`, `vibest automation …`                                |
+| Skills                   | `vibest skill ls`, `vibest skill get <name>`                         |
 
 Every command has `--help` with its full flags.
 
@@ -41,7 +41,7 @@ Every command has `--help` with its full flags.
 You never see or handle secret values; the user does.
 
 - Check what exists with `vibest secret has <name>`, `vibest secret list` and `vibest auth list`. They show names, never values.
-- When a secret or a sign-in is missing, tell the user the exact command to run in a terminal of their own: `vibest secret set <name>` or `vibest auth login <integration>`. Never ask for a secret in chat; `secret set`, `reveal`, `remove`, `import` and `auth login|logout|switch` refuse in a session.
+- When a secret or a sign-in is missing, tell the user the exact command to run in a terminal of their own: `vibest secret set <name>` or `vibest auth login <integration>`. Never ask for a secret in chat; `secret set`, `get --reveal`, `rm`, `import` and `auth login|logout|switch` refuse in a session.
 - Files holding secrets (`.env`, YAML, compose files): read them with `vibest secret read <file>` and write them with `vibest secret write <file>` (content on stdin or `--content`). Values show as `<vibest-secret:NAME>`; write a placeholder where a value belongs and vibest puts the value in. Keep `<vibest-secret:UNVAULTED:…>` placeholders as they are.
 - Config that vibestd reads (`mcp.json` headers, provider settings) takes the same placeholders.
 

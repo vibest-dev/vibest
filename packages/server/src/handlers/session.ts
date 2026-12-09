@@ -432,7 +432,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           if (input.split !== undefined && input.runtimeSession !== undefined)
             return yield* new Forbidden({
               method: "session.run",
-              message: "--split does not go with --runtime-session: the pane opens in that session's runtime session",
+              message: "--split does not go with --session: the pane opens in that session's runtime session",
             })
 
           const project = yield* scope("session.run")
@@ -698,7 +698,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             )
               return yield* new Forbidden({
                 method: "session.send",
-                message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest link`,
+                message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.by) : undefined
             const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request, steer)

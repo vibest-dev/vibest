@@ -9,7 +9,7 @@ path in `memory/` when that path is free; an identical file is dropped; a file t
 one as `<name>.from-memories-<UTC timestamp><ext>`, and that name is logged. `memories/` does not remain. Each Project also gets a
 shared temporary scratchpad (`VIBEST_SCRATCHPAD_DIR`, under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
-handoffs, `--files` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
+handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
 when it counts as working.
 
 ## P7. A moved checkout
@@ -40,10 +40,10 @@ agent may not create one, and a directory that is not empty is kept as it was.
 ## P10. Issues
 
 `vibest issue create` numbers a Project's issues I-1, I-2, … with a status (`todo` unless told), the sessions working on
-them and their artifacts; `vibest issue update` changes them, from the user or from an agent, and `vibest issue list`
+them and their artifacts; `vibest issue update` changes them, from the user or from an agent, and `vibest issue ls`
 shows them by number. `vibest run --issue <n>` puts the new session on the issue as it is created; without it the new
-session is on no issue. `vibest issue get <n>` lists the issue's sessions the way `vibest list --issue <n>` does, each with
-the issues it is on, its `status` and `execution`. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
+session is on no issue. `vibest issue get <n>` lists the issue's sessions the way `vibest ls --issue <n>` does, each with
+the issues it is on and its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 The local interface, which acts for the user and has no repository of its own, names the Project by its id
 (`vibest-project-id`) to list its issues, get one or read its info (`project.info`); without an id `issue.list` lists
@@ -55,7 +55,7 @@ repository that is no Project the CLI answers `ProjectNotFound` (P14).
 An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
 so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
 user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
-becomes done or canceled, and when its agent is archived; `vibest attention list --all` shows resolved items with
+becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved.
 The local interface lists a Project's items, resolves them and replies (`attention.list`, `attention.resolve`,
 `attention.reply`) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
@@ -71,45 +71,45 @@ repository.
 
 ## S37. Listing outside a project
 
-`vibest list` outside any repository, or `vibest list --all`, lists the sessions of every project (the global view, P15). In a git repository
+`vibest ls` outside any repository lists the sessions of every project (the global view, P15). In a git repository
 that is no Project it answers `ProjectNotFound` and records nothing, and the CLI runs no git to find that out (P14).
 
 ## P13. Any characters in a path
 
 vibest works in a repository whose path has non-ASCII characters (Chinese, accented letters, emoji): `vibest project
-open` records that exact path, and commands run there find the same Project. A path travels only to find or open a
+add` records that exact path, and commands run there find the same Project. A path travels only to find or open a
 Project (`project.locate`, `project.open`); every other call names the Project by its id. vibestd reads each header
 value as UTF-8, whichever client sent it.
 
 ## P14. Only opening registers a Project
 
 A folder becomes a Project only when the user opens it: bare `vibest` there (`session.attach` and `session.claim`),
-`vibest project open` (`project.open`) or the local interface's Add project; `vibest project create` and `vibest
+`vibest project add` (`project.open`) or the local interface's Add project; `vibest project create` and `vibest
 project clone` make a new one. Every other call finds a recorded Project or answers `ProjectNotFound`, whose message
 tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
-holds for `vibest issue create|update|list|get`, `vibest attention open|reply|resolve|list`, `vibest list --issue`,
-`vibest link|unlink`, `vibest automation create`, and `project.locate`. It counts as
+holds for `vibest issue create|update|ls|get`, `vibest attention open|reply|resolve|ls`, `vibest ls --issue`,
+`vibest session link|unlink`, `vibest automation create`, and `project.locate`. It counts as
 working when each of them, run there, fails with `ProjectNotFound`, the project table is unchanged, and after `vibest
-project open` the same `vibest issue list` answers.
+project add` the same `vibest issue ls` answers.
 
 ## P15. Every call names its Project by id
 
 A call names its Project only by the `vibest-project-id` header; no endpoint takes a directory to find one. The CLI
 finds the Project of the folder it runs in (`project.locate`, which never records one) and sends its id; a session's
-call carries its own Project. A read without a Project id answers across every Project, the global view: `vibest list`,
-`vibest issue list`, `vibest attention list` and `vibest automation list` outside any repository, and `issue.get` by issue
+call carries its own Project. A read without a Project id answers across every Project, the global view: `vibest ls`,
+`vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository, and `issue.get` by issue
 id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
 automation, …) is refused without one. Every list (sessions, issues, attention items, projects, automations) answers a
 page at a time, `{data, cursor}`, with `--limit` (default 50, at most 500) and `--cursor` set to the previous page's
-`cursor.next`, so a global read never loads everything. It counts as working when `vibest issue list` in each of two
+`cursor.next`, so a global read never loads everything. It counts as working when `vibest issue ls` in each of two
 Projects lists only its own issues, outside any repository two pages of `--limit 1` list both without repeating one,
 and `vibest issue create` outside any repository is refused.
 
 ## P12. Archiving a Project
 
-`vibest project archive` hides a Project: `vibest project list` no longer shows it (`--all` does, with `archivedAt`),
+`vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session; `--force`
-archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project open` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue list`, `vibest issue get`, `vibest attention list`, `project.info` and `project.search` leave it archived and still return its data. When vibestd starts,
+archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest project info` and `vibest project search` leave it archived and still return its data. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
 agent may not archive or list Projects.

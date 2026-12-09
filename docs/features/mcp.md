@@ -8,15 +8,15 @@ working.
 ## MCP1. Configuring and listing MCP servers (Scheme A CLI)
 
 `vibest mcp add` writes a local or remote MCP server definition to `~/.vibest/mcp.json`; `vibest mcp remove <server>`
-deletes the server and stops its connection. Progressive discovery:
+(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp ls`:
 
-- `vibest mcp list`: lists configured servers with type, status, cached tool count, and supported capabilities.
-- `vibest mcp tools [--server <server>]`: lists tools with compact `renderTsShape` signatures.
-- `vibest mcp skills <server>` / `vibest mcp events <server>`: lists the server's SEP-2640 skills or SEP-3415 events.
-- `vibest mcp describe <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
+- `vibest mcp ls`: lists configured servers with type, status, cached tool count, and supported capabilities.
+- `vibest mcp ls <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
+- `vibest mcp ls <server> --skills` / `--events`: filters to only skills or only events.
+- `vibest mcp ls <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
-`skill://` or standard MCP resource URI; `vibest mcp call <server> <tool> [arguments]` calls a tool with JSON arguments.
+`skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
 `~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. No call names a folder and
 MCP takes none from its caller: a local server runs in its configured `cwd`, or in `~/.vibest` without one, whoever
 calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `cwd`
@@ -72,12 +72,12 @@ connect, on `notifications/tools/list_changed`, and once automatically when `cal
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard
 
-Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp skills <server>`,
+Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp ls <server> --skills`,
 paginated up to 20 pages) returning progressive skill frontmatter (`uri`, `frontmatter`, `resources` with optional
 `digest` and `size`). `vibest mcp read <server> <uri>` invokes `resources/read` and, whenever a `skill://` resource
 carries a `sha256:<64-hex>` digest in `skills/list`, verifies the SHA-256 hash of the returned content using
 constant-time comparison and fails closed (`McpToolCallError`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
-guard output size (2,000 lines or 50 KiB, or the caller's `maxBytes`), as `vibest codemode execute` does for CodeMode values and
+guard output size (2,000 lines or 50 KiB, or the caller's `maxBytes`), as `vibest mcp exec` does for CodeMode values and
 logs: vibestd writes the full result to the calling session's project scratchpad (`VIBEST_SCRATCHPAD_DIR`; an automation
 uses the project of the session that created it), or to `~/.vibest/tool-output` for a call with no session, and a bounded
 preview comes back with `truncated: true` and `outputFile`; binary content is always written to a file. These files,
@@ -85,6 +85,6 @@ like inbox backlog files (S70), are kept 7 days; when the file cannot be written
 
 ## MCP8. SEP-3415 MCP Events
 
-Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp events <server>`) and
+Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp ls <server> --events`) and
 `events/stream` routed by `_meta["io.modelcontextprotocol/subscriptionId"]`, with a 60-second heartbeat silence timeout,
 `active.truncated` cursor gap detection, and pool stream pinning (an extra `RcMap` reference on the pooled slot) while subscribed.

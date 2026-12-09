@@ -51,7 +51,7 @@ const refusedOnAnotherMachine = (input: RunPayload) =>
       ? "--worktree does not go with --machine: the directory is on this machine"
       : undefined,
     input.split !== undefined ? "--split does not go with --machine: its pane is on this machine" : undefined,
-    input.runtimeSession !== undefined ? "--runtime-session is not sent to another machine" : undefined,
+    input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
   ].filter((line) => line !== undefined)
 
 const LIST_BOUND = Duration.seconds(3)

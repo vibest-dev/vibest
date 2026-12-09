@@ -17,7 +17,7 @@ timers, `process`/`env`, or dynamic code evaluation (`eval`/`Function` are rejec
 Inside the VM, `tools` is exposed as a lazy `Host.namespace` (`tools.<server>.<tool>(args)` or
 `tools["server"]["tool"](args)`) returning async host functions (`{ type: "async" }`) so `Promise.all` runs MCP calls
 concurrently. MCP servers are never eagerly spawned or queried up front during execution: `vibestd` checks configured
-server eligibility (`disabled`, `codemode !== false`, optional `--servers` allowlist) and spawns/invokes only the
+server eligibility (`disabled`, `codemode !== false`, optional `--server` allowlist) and spawns/invokes only the
 specific server called at runtime. An optional host `allowTool(path)` policy hook runs before every tool invocation and
 fails with `error.kind: "ToolDenied"` on violation (uncatchable by script `try/catch`). Syntax errors fail with
 `error.kind: "ParseError"`, and `checkToolCalls(code, tools, servers)` checks a script without running it: it parses
@@ -48,13 +48,13 @@ caller's headers so parameters, return shapes, and access control stay 100% iden
 
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
-serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest codemode execute` (with
-`--file`, `--servers`, `--bindings`, `--state`, `--limits`) and `vibest codemode declarations [--server <server>]`. A script's MCP servers are those of
+serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
+`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`. A script's MCP servers are those of
 `~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots
 
-Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or WebAssembly blobs, `vibest codemode execute`
+Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or WebAssembly blobs, `vibest mcp exec`
 runs directly out of the compiled single binary with no asset extraction. `@vibest/codemode` re-exports `Runtime`,
 `Host`, `parseProgram`, `toBytes`, `fromBytes`, `SnapshotError`, and `SuspendError` so workflows can suspend a running
 program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (`runtime.resume(fromBytes(bytes)).run()`).

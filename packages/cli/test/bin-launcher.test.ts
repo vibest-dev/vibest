@@ -82,9 +82,9 @@ it("bin/vibest self-heals via symlink so the platform binary resolves sibling li
     assert.strictEqual(first.stdout.trim(), "LIBEXEC_OK:status")
     assert.isTrue(fs.lstatSync(cliBin).isSymbolicLink())
 
-    const second = childProcess.spawnSync(cliBin, ["list"], { encoding: "utf8" })
+    const second = childProcess.spawnSync(cliBin, ["ls"], { encoding: "utf8" })
     assert.strictEqual(second.status, 0, second.stderr)
-    assert.strictEqual(second.stdout.trim(), "LIBEXEC_OK:list")
+    assert.strictEqual(second.stdout.trim(), "LIBEXEC_OK:ls")
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
@@ -128,9 +128,9 @@ it("bin/vibest resolves strict pnpm directory-symlink layouts using physical pat
     assert.strictEqual(first.stdout.trim(), "PNPM_LIBEXEC_OK:status")
     assert.isFalse(fs.lstatSync(storeCliBin).isSymbolicLink())
 
-    const second = childProcess.spawnSync("/bin/sh", [invoked, "list"], { encoding: "utf8" })
+    const second = childProcess.spawnSync("/bin/sh", [invoked, "ls"], { encoding: "utf8" })
     assert.strictEqual(second.status, 0, second.stderr)
-    assert.strictEqual(second.stdout.trim(), "PNPM_LIBEXEC_OK:list")
+    assert.strictEqual(second.stdout.trim(), "PNPM_LIBEXEC_OK:ls")
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

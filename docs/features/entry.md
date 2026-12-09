@@ -5,7 +5,7 @@ capability below says what it is and when it counts as working.
 
 ## S10. Starting, resuming and moving the entry session
 
-`vibest` in a project starts its entry session, and `vibest list` lists it; in a git repository that is no Project yet, it records the Project first, one of the few calls that do (P14). From a plain terminal, in any subdirectory, it
+`vibest` in a project starts its entry session, and `vibest ls` lists it; in a git repository that is no Project yet, it records the Project first, one of the few calls that do (P14). From a plain terminal, in any subdirectory, it
 opens the entry session in a pane at the repository root (the parent workspace), with a system prompt file that names the
 Project folder. Passing `--detach` (`-d`) always opens the entry session in a new background pane without taking over or
 attaching to the current terminal, even inside an existing runtime terminal. Taking over a runtime terminal without

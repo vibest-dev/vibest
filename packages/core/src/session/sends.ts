@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
 
     if (!(yield* inboxStore.maySend(sender.sessionId, id)))
       return yield* new SendRefused({
-        message: `${id} is not linked from this session; link them with vibest link${mine === undefined || mine === id ? "" : ` (you may send to ${mine})`}`,
+        message: `${id} is not linked from this session; link them with vibest session link${mine === undefined || mine === id ? "" : ` (you may send to ${mine})`}`,
       })
     const session = yield* sessionStore.getSession(id)
     const stopped = !session || archived(session)
@@ -100,7 +100,7 @@ export const make = Effect.gen(function* () {
     if (heir === undefined)
       return yield* new SessionNotFound({
         sessionId: id,
-        message: `${id} has ended and no session above it is running; the user reads your last reply with vibest get`,
+        message: `${id} has ended and no session above it is running; the user reads your last reply with vibest result`,
       })
 
     if ("remote" in heir) {

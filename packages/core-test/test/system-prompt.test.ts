@@ -84,7 +84,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
 
     assert.include(
       prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp tools --server <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest codemode execute`).",
+      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp ls <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
     )
   })
 
@@ -488,7 +488,7 @@ describe("session facts show the project board", () => {
     assert.include(prompt, "  - I-23 [todo] issue 23\n  - and 2 more\n")
     assert.notInclude(prompt, "I-1 ")
     assert.notInclude(prompt, "I-2 ")
-    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention list`).")
+    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention ls`).")
   })
 
   it("an empty board adds no issue, board or attention facts", () => {

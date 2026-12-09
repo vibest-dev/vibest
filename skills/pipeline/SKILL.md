@@ -21,10 +21,10 @@ Show the plan in full, including open questions. Do not implement until the user
 
 ## 3. Implement
 
-Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/artifacts/pipeline-<topic>-plan.md` (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifacts artifacts/pipeline-<topic>-plan.md`. Then:
+Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/artifacts/pipeline-<topic>-plan.md` (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
 
 ```
-vibest run [<harness>] --issue <n> --title 'Implement <topic>' --files <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
+vibest run [<harness>] --issue <n> --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
 ```
 
 Its session id is `<implementer id>`. The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
@@ -54,4 +54,4 @@ One line to the user per review: the number, the verdict, what is being fixed.
 vibest send <implementer id> -- 'The review approved the change. Open a pull request against main with gh pr create. Title: <title>. Body: the plan, the change, and how it was verified. Send me the URL.'
 ```
 
-Give the user the URL, add it to the issue (`--add-artifacts <url>`), and set `--status done` once it is merged. Then `vibest archive <reviewer id>`. Keep the implementer until the user is done; follow-ups are `vibest send <implementer id> -- '<message>'`.
+Give the user the URL, add it to the issue (`--add-artifact <url>`), and set `--status done` once it is merged. Then `vibest archive <reviewer id>`. Keep the implementer until the user is done; follow-ups are `vibest send <implementer id> -- '<message>'`.

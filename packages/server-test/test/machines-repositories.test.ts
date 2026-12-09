@@ -119,7 +119,7 @@ describe("Inbound.run for a project of several repositories", () => {
         ])).refused
 
         assert.include(lacking, "has no checkout of https://example.com/o/z")
-        assert.include(lacking, "vibest project open")
+        assert.include(lacking, "vibest project add")
 
         const noCommit = (yield* syncWanted([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])).refused
         assert.include(noCommit, `${first.paths[0]} does not have fedcba9: push it and fetch it there`)

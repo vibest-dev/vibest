@@ -41,7 +41,7 @@ abort writes no interruption marker, so the model is not told that the previous 
 
 ## I9. Claude's guard without settings
 
-Claude starts without a settings file; vibest's plugin guards each tool call instead. Commands refused by `vibest.guard` (`VIBEST_SESSION_ID=other vibest list`, `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) are refused with the guard's reason and do not run, while ordinary commands (`hc --version`) and reading in its own Project folder are allowed.
+Claude starts without a settings file; vibest's plugin guards each tool call instead. Commands refused by `vibest.guard` (`VIBEST_SESSION_ID=other vibest ls`, `curl --unix-socket "$VIBEST_HOME/vibest.sock" ...`) are refused with the guard's reason and do not run, while ordinary commands (`hc --version`) and reading in its own Project folder are allowed.
 
 ## I11. Another vibest first on PATH
 
@@ -52,7 +52,7 @@ same vibest: every session starts with `VIBEST_CLI` set to it and its directory 
 
 ## I15. Built-in skills over the CLI
 
-`vibest skill list` prints the built-in skills (`core`, `delegate`, `pipeline`, `mcp`) as JSON, `vibest skill get <name>`
+`vibest skill ls` prints the built-in skills (`core`, `delegate`, `pipeline`, `mcp`) as JSON, `vibest skill get <name>`
 prints one as Markdown. They are the skills of this vibest's version: the binary embeds them at compile time from
 `skills/`. It counts as working when
 the built binary, run from a directory outside any repository with a fresh `VIBEST_HOME` and no vibestd, lists the
