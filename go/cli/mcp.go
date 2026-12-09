@@ -219,15 +219,13 @@ func mcpLs(m *Matches) int {
 	case server != nil && *server == "" || tool != nil && *tool == "":
 		return mcpConfigError("server and tool names must not be empty")
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := projectCaller()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	directory := queryParam{"directory", &caller.Cwd}
 	if types {
-		route := buildQuery("/api/codemode/declarations", directory, queryParam{"server", server})
-		return executeJSON("GET", route, nil, func(value any) bool {
+		route := buildQuery("/api/codemode/declarations", queryParam{"server", server})
+		return executeJSONAs(caller, "GET", route, nil, func(value any) bool {
 			response, _ := value.(*sock.Object)
 			declarations, _ := response.Get("declarations")
 			text, ok := declarations.(string)
@@ -238,23 +236,23 @@ func mcpLs(m *Matches) int {
 		})
 	}
 	if server == nil {
-		return executeGetJSONLine(buildQuery("/api/mcp", directory), transformServerList)
+		return executeGetJSONLineAs(caller, "/api/mcp", transformServerList)
 	}
 	encoded := sock.EncodeURIComponent(*server)
 	switch {
 	case tool != nil:
-		return executeGetJSONLine(buildQuery("/api/mcp/"+encoded+"/tools/"+sock.EncodeURIComponent(*tool), directory), transformToolInfo)
+		return executeGetJSONLineAs(caller, "/api/mcp/"+encoded+"/tools/"+sock.EncodeURIComponent(*tool), transformToolInfo)
 	case events:
-		return executeGetJSONLine(buildQuery("/api/mcp/"+encoded+"/events", directory), transformEventList)
+		return executeGetJSONLineAs(caller, "/api/mcp/"+encoded+"/events", transformEventList)
 	case skills:
-		return executeGetJSONLine(buildQuery("/api/mcp/"+encoded+"/skills", directory), transformSkillList)
+		return executeGetJSONLineAs(caller, "/api/mcp/"+encoded+"/skills", transformSkillList)
 	}
-	return mcpInspect(caller, *server, directory)
+	return mcpInspect(caller, *server)
 }
 
-func mcpInspect(caller CallerContext, server string, directory queryParam) int {
+func mcpInspect(caller CallerContext, server string) int {
 	encoded := sock.EncodeURIComponent(server)
-	body, err := requestAt(caller, "GET", buildQuery("/api/mcp/tools", queryParam{"server", &server}, directory))
+	body, err := requestAt(caller, "GET", buildQuery("/api/mcp/tools", queryParam{"server", &server}))
 	if err != nil {
 		WriteStderrLine(err.Error())
 		return 1
@@ -266,7 +264,7 @@ func mcpInspect(caller CallerContext, server string, directory queryParam) int {
 		return 1
 	}
 	optional := func(route string, transform func(any) (any, bool)) (any, bool) {
-		body, err := requestAt(caller, "GET", buildQuery(route, directory))
+		body, err := requestAt(caller, "GET", route)
 		if err != nil {
 			return []any{}, true
 		}
@@ -287,6 +285,14 @@ func mcpInspect(caller CallerContext, server string, directory queryParam) int {
 	}
 	writeJSONLine(sock.NewObject().Set("server", server).Set("tools", tools).Set("skills", skillItems).Set("events", eventItems))
 	return 0
+}
+
+func runMcp(action func(*api.Client, api.PingResult) (int, error)) int {
+	caller, ok := projectCaller()
+	if !ok {
+		return 1
+	}
+	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), action)
 }
 
 func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
@@ -350,13 +356,8 @@ func mcpRemove(m *Matches) int {
 
 func mcpSearch(m *Matches) int {
 	query, _ := m.Value("query")
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
-	params := api.McpSearchQuery{Q: query, Directory: &directory}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	params := api.McpSearchQuery{Q: query}
+	return runMcp(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.GetJSONQuery(api.EndpointMcpSearch.Path, params, &raw); err != nil {
 			return 1, err
@@ -371,14 +372,9 @@ func mcpRead(m *Matches) int {
 	if server == "" {
 		return mcpConfigError("Server name must not be empty")
 	}
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
 	route := "/api/mcp/" + sock.EncodeURIComponent(server) + "/resources/read"
-	payload := api.McpReadRequest{Uri: uri, Directory: &directory}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	payload := api.McpReadRequest{Uri: uri}
+	return runMcp(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.PostJSON(route, payload, &raw); err != nil {
 			return 1, err
@@ -436,14 +432,9 @@ func mcpCall(m *Matches) int {
 	if server == "" {
 		return mcpConfigError("Server name must not be empty")
 	}
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
 	route := "/api/mcp/" + sock.EncodeURIComponent(server) + "/tools/" + sock.EncodeURIComponent(tool) + "/call"
-	payload := api.McpCallRequest{Arguments: arguments, Directory: &directory}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	payload := api.McpCallRequest{Arguments: arguments}
+	return runMcp(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.PostJSON(route, payload, &raw); err != nil {
 			return 1, err
@@ -492,12 +483,7 @@ func mcpExec(m *Matches) int {
 	if hasTimeout && (timeout < 1 || timeout > maxCodeModeTimeoutMs) {
 		return mcpConfigError(fmt.Sprintf("--timeout must be between 1 and %d", maxCodeModeTimeoutMs))
 	}
-	directory, ok := currentDirectory()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
-	payload := api.CodeModeExecuteRequest{Code: *code, Directory: &directory, Bindings: bindings}
+	payload := api.CodeModeExecuteRequest{Code: *code, Bindings: bindings}
 	if servers := m.Values("servers"); len(servers) > 0 {
 		payload.Servers = servers
 	}
@@ -506,7 +492,7 @@ func mcpExec(m *Matches) int {
 		payload.Limits = &api.CodeModeExecutionLimits{TimeoutMs: &timeout}
 		httpTimeout = max(httpTimeout, time.Duration(timeout+30_000)*time.Millisecond)
 	}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runMcp(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.WithTimeout(httpTimeout).PostJSON(api.EndpointCodemodeExecute.Path, payload, &raw); err != nil {
 			return 1, err

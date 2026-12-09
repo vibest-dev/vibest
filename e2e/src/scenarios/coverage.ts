@@ -382,6 +382,7 @@ const codemode: ReadonlyArray<Check> = [
       "mcp exec from the binary confines the script, calls a tool only when the script does, rolls back store on failure, and leaves no wasm asset",
     run: async (w) => {
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.codemode === true, `codemode capability: ${JSON.stringify(ping.capabilities)}`)
       const declarations = JSON.stringify(await w.api("/api/codemode/declarations"))
@@ -841,13 +842,31 @@ const mcp: ReadonlyArray<Check> = [
     id: "MCP1",
     covers: ["MCP2", "MCP3", "MCP6"],
     title:
-      "mcp add, ls, call, search and remove drive a stdio server; one pool serves both calls; idle 0 drops it; its cwd cache is not the unfixed one",
+      "mcp add, ls, call, search and remove drive a stdio server; one pool serves both calls; idle 0 drops it; its cwd cache is not the unfixed one; a project's .mcp.json is read in that project and not outside any repository",
     run: async (w) => {
       const script = path.join(w.root, "stdio-mcp.mjs")
       const pooled = path.join(w.root, "pooled.pid")
       const evicted = path.join(w.root, "evicted.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
+      await w.ok(["project", "add"])
+      const projectConfig = path.join(w.repository, ".mcp.json")
+
+      await fs.writeFile(
+        projectConfig,
+        JSON.stringify({ mcpServers: { "from-project": { type: "remote", url: "http://127.0.0.1:9/mcp" } } }),
+      )
+
+      const outside = await fs.mkdtemp(path.join(w.root, "mcp1-outside-"))
+      const inProject = (JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>).map((s) => s.name)
+      const global = (JSON.parse(await w.ok(["mcp", "ls"], { cwd: outside })) as Array<ServerInfo>).map((s) => s.name)
+
+      expect(
+        inProject.includes("from-project") && !global.includes("from-project"),
+        `project .mcp.json: in the project ${JSON.stringify(inProject)}, outside ${JSON.stringify(global)}`,
+      )
+
+      await fs.rm(projectConfig)
       await w.ok(["mcp", "add", "demo", "--cwd", w.repository, "--", process.execPath, script, pooled])
       const list = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
       const demo = list.find((s) => s.name === "demo")

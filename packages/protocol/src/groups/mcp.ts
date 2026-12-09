@@ -5,13 +5,14 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { ProjectHeaders } from "../protocol.ts"
 
 const ServerPath = { server: Schema.String }
 const ServerToolPath = { server: Schema.String, tool: Schema.String }
 
 const endpoints = HttpApiGroup.make("server.mcp").add(
   HttpApiEndpoint.get("mcp.list", "/api/mcp", {
-    query: { directory: Schema.optional(Schema.String) },
+    headers: ProjectHeaders,
     success: Schema.Array(Mcp.ServerInfo),
   }).pipe(described("List configured MCP servers", "agent", { codemode: "default" })),
   HttpApiEndpoint.put("mcp.add", "/api/mcp/:server", {
@@ -30,64 +31,61 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
     .middleware(UserMiddleware)
     .pipe(described("Remove an MCP server", "user")),
   HttpApiEndpoint.post("mcp.connect", "/api/mcp/:server/connect", {
+    headers: ProjectHeaders,
     params: ServerPath,
-    payload: Schema.optional(Schema.Struct({ directory: Schema.optional(Schema.String) })),
     success: Mcp.ServerInfo,
     error: [Forbidden, Mcp.NotFoundError],
   }).pipe(described("Connect an MCP server", "agent")),
   HttpApiEndpoint.post("mcp.disconnect", "/api/mcp/:server/disconnect", {
+    headers: ProjectHeaders,
     params: ServerPath,
     success: Schema.Void,
     error: [Forbidden, Mcp.NotFoundError],
   }).pipe(described("Disconnect an MCP server", "agent")),
   HttpApiEndpoint.get("mcp.tools", "/api/mcp/tools", {
-    query: {
-      server: Schema.optional(Schema.String),
-      directory: Schema.optional(Schema.String),
-    },
+    headers: ProjectHeaders,
+    query: { server: Schema.optional(Schema.String) },
     success: Schema.Array(Mcp.ToolInfo),
     error: [Forbidden, Mcp.NotFoundError],
   }).pipe(described("List MCP tools", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.search", "/api/mcp/search", {
-    query: {
-      q: Schema.String,
-      directory: Schema.optional(Schema.String),
-    },
+    headers: ProjectHeaders,
+    query: { q: Schema.String },
     success: Schema.Array(Mcp.ToolInfo),
   }).pipe(described("Search MCP tools", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.describe", "/api/mcp/:server/tools/:tool", {
+    headers: ProjectHeaders,
     params: ServerToolPath,
-    query: { directory: Schema.optional(Schema.String) },
     success: Mcp.ToolInfo,
     error: [Forbidden, Mcp.NotFoundError, Mcp.ToolNotFoundError],
   }).pipe(described("Describe an MCP tool", "agent", { codemode: "offered" })),
   HttpApiEndpoint.post("mcp.call", "/api/mcp/:server/tools/:tool/call", {
+    headers: ProjectHeaders,
     params: ServerToolPath,
     payload: Schema.Struct({
       arguments: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
-      directory: Schema.optional(Schema.String),
       maxBytes: Schema.optional(Schema.Number),
     }),
     success: Mcp.CallResult,
     error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError, Mcp.AuthError],
   }).pipe(described("Call an MCP tool", "agent")),
   HttpApiEndpoint.get("mcp.events", "/api/mcp/:server/events", {
+    headers: ProjectHeaders,
     params: ServerPath,
-    query: { directory: Schema.optional(Schema.String) },
     success: Schema.Array(Mcp.EventType),
     error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError],
   }).pipe(described("List MCP server event types", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.skills", "/api/mcp/:server/skills", {
+    headers: ProjectHeaders,
     params: ServerPath,
-    query: { directory: Schema.optional(Schema.String) },
     success: Schema.Array(Mcp.SkillEntry),
     error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError],
   }).pipe(described("List SEP-2640 skills advertised by an MCP server", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("mcp.read", "/api/mcp/:server/resources/read", {
+    headers: ProjectHeaders,
     params: ServerPath,
     payload: Schema.Struct({
       uri: Schema.String,
-      directory: Schema.optional(Schema.String),
       maxBytes: Schema.optional(Schema.Number),
     }),
     success: Mcp.ReadResourceResult,

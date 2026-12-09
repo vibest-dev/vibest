@@ -17,6 +17,12 @@ working.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
+Which project `.mcp.json` is read follows from ids, never from a folder the caller names: a session reads the one in
+its worktree, a person reads the one in the directory of the project the call names, and a call with neither reads only
+`~/.vibest/mcp.json`. The same choice serves CodeMode and the warnings of `vibest agent ls`. It counts as working
+when `vibest mcp ls` in a project lists a server from that project's `.mcp.json` and `vibest mcp ls` outside any
+repository does not.
+
 Values starting with `!` in headers, bearer tokens, OAuth client secrets, or local environment variables are never
 executed during config read, list, or cache fingerprinting — only immediately before opening a connection (`!!` escapes
 a literal `!`).

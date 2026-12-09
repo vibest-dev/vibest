@@ -1,5 +1,5 @@
 {
-  "protocol": 30,
+  "protocol": 31,
   "generation": 3,
   "capabilities": {
     "http": true,
@@ -184,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "30"
+      "version": "31"
     },
     "paths": {
       "/api/server/ping": {
@@ -8153,6 +8153,14 @@
           "operationId": "agent.list",
           "parameters": [
             {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            },
+            {
               "name": "machine",
               "in": "query",
               "schema": {
@@ -9541,8 +9549,8 @@
           "operationId": "mcp.list",
           "parameters": [
             {
-              "name": "directory",
-              "in": "query",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
                 "type": "string"
               },
@@ -9802,6 +9810,14 @@
                 "type": "string"
               },
               "required": true
+            },
+            {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -9871,37 +9887,7 @@
               }
             }
           },
-          "summary": "Connect an MCP server",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "directory": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            },
-            "required": true
-          }
+          "summary": "Connect an MCP server"
         }
       },
       "/api/mcp/{server}/disconnect": {
@@ -9918,6 +9904,14 @@
                 "type": "string"
               },
               "required": true
+            },
+            {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -9991,15 +9985,15 @@
           "operationId": "mcp.tools",
           "parameters": [
             {
-              "name": "server",
-              "in": "query",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
                 "type": "string"
               },
               "required": false
             },
             {
-              "name": "directory",
+              "name": "server",
               "in": "query",
               "schema": {
                 "type": "string"
@@ -10088,20 +10082,20 @@
           "operationId": "mcp.search",
           "parameters": [
             {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            },
+            {
               "name": "q",
               "in": "query",
               "schema": {
                 "type": "string"
               },
               "required": true
-            },
-            {
-              "name": "directory",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
             }
           ],
           "security": [],
@@ -10194,8 +10188,8 @@
               "required": true
             },
             {
-              "name": "directory",
-              "in": "query",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
                 "type": "string"
               },
@@ -10297,6 +10291,14 @@
                 "type": "string"
               },
               "required": true
+            },
+            {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -10403,16 +10405,6 @@
                         }
                       ]
                     },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "maxBytes": {
                       "anyOf": [
                         {
@@ -10456,8 +10448,8 @@
               "required": true
             },
             {
-              "name": "directory",
-              "in": "query",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
                 "type": "string"
               },
@@ -10563,8 +10555,8 @@
               "required": true
             },
             {
-              "name": "directory",
-              "in": "query",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
                 "type": "string"
               },
@@ -10668,6 +10660,14 @@
                 "type": "string"
               },
               "required": true
+            },
+            {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -10767,16 +10767,6 @@
                     "uri": {
                       "type": "string"
                     },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "maxBytes": {
                       "anyOf": [
                         {
@@ -10813,7 +10803,16 @@
             "codemode"
           ],
           "operationId": "codemode.execute",
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
@@ -10895,8 +10894,8 @@
           "operationId": "codemode.declarations",
           "parameters": [
             {
-              "name": "directory",
-              "in": "query",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
                 "type": "string"
               },
@@ -24054,16 +24053,6 @@
           "properties": {
             "code": {
               "type": "string"
-            },
-            "directory": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
             },
             "servers": {
               "anyOf": [

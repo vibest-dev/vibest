@@ -144,6 +144,14 @@ export const make = Effect.gen(function* () {
       : Effect.succeed(Option.none()),
   )
 
+  const mcpDirectory: Effect.Effect<string | undefined, never, Caller> = Effect.flatMap(Caller, (c) =>
+    Predicate.isTagged(c, "Session")
+      ? Effect.map(sessionStore.sessionDirectory(c.sessionId), (directory) => directory || undefined)
+      : !Predicate.isTagged(c, "Remote") && c.projectId !== undefined
+        ? projectStore.projectDirectory(c.projectId)
+        : Effect.succeed(undefined),
+  )
+
   const requireMcpServer = (method: string, server: string) =>
     Effect.flatMap(mcpScope, (current) =>
       Option.isSome(current) && !current.value.allowed.has(server)
@@ -167,6 +175,7 @@ export const make = Effect.gen(function* () {
     userOnly,
     self,
     mcpScope,
+    mcpDirectory,
     requireMcpServer,
   }
 })

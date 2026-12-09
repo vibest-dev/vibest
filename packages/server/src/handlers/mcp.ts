@@ -15,20 +15,21 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
     const checks = yield* CallerChecks.Service
 
     return handlers
-      .handle("mcp.list", ({ query }) =>
+      .handle("mcp.list", () =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
-          const items = yield* mcp.list(query.directory)
+          const items = yield* mcp.list(yield* checks.mcpDirectory)
 
           return Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items
         }),
       )
       .handle("mcp.add", ({ params, payload }) => UserCaller.use(() => mcp.add(params.server, payload)))
       .handle("mcp.remove", ({ params }) => UserCaller.use(() => mcp.remove(params.server)))
-      .handle("mcp.connect", ({ params, payload }) =>
-        checks
-          .requireMcpServer("mcp.connect", params.server)
-          .pipe(Effect.andThen(mcp.connect(params.server, payload?.directory))),
+      .handle("mcp.connect", ({ params }) =>
+        checks.requireMcpServer("mcp.connect", params.server).pipe(
+          Effect.andThen(checks.mcpDirectory),
+          Effect.flatMap((directory) => mcp.connect(params.server, directory)),
+        ),
       )
       .handle("mcp.disconnect", ({ params }) =>
         checks.requireMcpServer("mcp.disconnect", params.server).pipe(Effect.andThen(mcp.disconnect(params.server))),
@@ -38,11 +39,11 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           if (query.server !== undefined) {
             yield* checks.requireMcpServer("mcp.tools", query.server)
 
-            return yield* mcp.tools(query.server, query.directory)
+            return yield* mcp.tools(query.server, yield* checks.mcpDirectory)
           }
 
           const scope = yield* checks.mcpScope
-          const tools = yield* mcp.tools(undefined, query.directory)
+          const tools = yield* mcp.tools(undefined, yield* checks.mcpDirectory)
 
           return Option.isSome(scope) ? tools.filter((tool) => scope.value.allowed.has(tool.server)) : tools
         }),
@@ -50,25 +51,22 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
       .handle("mcp.search", ({ query }) =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
-          const hits = yield* mcp.search(query.q, query.directory)
+          const hits = yield* mcp.search(query.q, yield* checks.mcpDirectory)
 
           return Option.isSome(scope) ? hits.filter((hit) => scope.value.allowed.has(hit.server)) : hits
         }),
       )
-      .handle("mcp.describe", ({ params, query }) =>
-        checks
-          .requireMcpServer("mcp.describe", params.server)
-          .pipe(Effect.andThen(mcp.describe(params.server, params.tool, query.directory))),
+      .handle("mcp.describe", ({ params }) =>
+        checks.requireMcpServer("mcp.describe", params.server).pipe(
+          Effect.andThen(checks.mcpDirectory),
+          Effect.flatMap((directory) => mcp.describe(params.server, params.tool, directory)),
+        ),
       )
       .handle("mcp.call", ({ params, payload }) =>
         checks.requireMcpServer("mcp.call", params.server).pipe(
-          Effect.andThen(
-            mcp.call({
-              server: params.server,
-              tool: params.tool,
-              args: payload.arguments,
-              directory: payload.directory,
-            }),
+          Effect.andThen(checks.mcpDirectory),
+          Effect.flatMap((directory) =>
+            mcp.call({ server: params.server, tool: params.tool, args: payload.arguments, directory }),
           ),
           Effect.flatMap((result) =>
             agentOutput.pipe(
@@ -86,25 +84,22 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           ),
         ),
       )
-      .handle("mcp.events", ({ params, query }) =>
-        checks
-          .requireMcpServer("mcp.events", params.server)
-          .pipe(Effect.andThen(mcp.events(params.server, query.directory))),
+      .handle("mcp.events", ({ params }) =>
+        checks.requireMcpServer("mcp.events", params.server).pipe(
+          Effect.andThen(checks.mcpDirectory),
+          Effect.flatMap((directory) => mcp.events(params.server, directory)),
+        ),
       )
-      .handle("mcp.skills", ({ params, query }) =>
-        checks
-          .requireMcpServer("mcp.skills", params.server)
-          .pipe(Effect.andThen(mcp.skills(params.server, query.directory))),
+      .handle("mcp.skills", ({ params }) =>
+        checks.requireMcpServer("mcp.skills", params.server).pipe(
+          Effect.andThen(checks.mcpDirectory),
+          Effect.flatMap((directory) => mcp.skills(params.server, directory)),
+        ),
       )
       .handle("mcp.read", ({ params, payload }) =>
         checks.requireMcpServer("mcp.read", params.server).pipe(
-          Effect.andThen(
-            mcp.read({
-              server: params.server,
-              uri: payload.uri,
-              directory: payload.directory,
-            }),
-          ),
+          Effect.andThen(checks.mcpDirectory),
+          Effect.flatMap((directory) => mcp.read({ server: params.server, uri: payload.uri, directory })),
           Effect.flatMap((result) =>
             agentOutput.pipe(
               Effect.flatMap(({ redact, projectId }) =>

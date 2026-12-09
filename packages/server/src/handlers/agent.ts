@@ -2,9 +2,10 @@ import { Agents } from "@vibest/core/agent/registry"
 import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
+import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { UserCaller } from "@vibest/protocol/middleware"
-import { CWD_HEADER, PROJECT_HEADER } from "@vibest/protocol/protocol"
+import { PROJECT_HEADER, SESSION_HEADER } from "@vibest/protocol/protocol"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -19,6 +20,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
     const sessions = yield* Session.Service
     const remote = yield* Remote.Service
     const projectStore = yield* ProjectStore.Service
+    const sessionStore = yield* SessionStore.Service
 
     return handlers
       .handle("agent.list", ({ query: { machine } }) =>
@@ -32,11 +34,15 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
             return yield* remote.agents(machine)
           }
 
+          const sessionId = header(SESSION_HEADER)
           const projectId = header(PROJECT_HEADER)
 
           const directory =
-            header(CWD_HEADER) ??
-            (projectId === undefined ? undefined : yield* projectStore.projectDirectory(projectId))
+            sessionId !== undefined
+              ? (yield* sessionStore.sessionDirectory(sessionId)) || undefined
+              : projectId === undefined
+                ? undefined
+                : yield* projectStore.projectDirectory(projectId)
 
           const configured = yield* mcp.list(directory)
           const configuredByName = new Map(configured.map((server) => [String(server.name), server]))

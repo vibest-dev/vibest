@@ -93,14 +93,17 @@ export const ExecutionResult = Schema.Union([ExecutionSuccess, ExecutionFailure]
 
 export type ExecutionResult = typeof ExecutionResult.Type
 
-export const ExecuteRequest = Schema.Struct({
+const executeFields = {
   code: Schema.String,
-  directory: Schema.optional(Schema.String),
   servers: Schema.optional(Schema.Array(Schema.String)),
   bindings: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   state: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   limits: Schema.optional(ExecutionLimits),
-}).annotate({ identifier: "CodeModeExecuteRequest" })
+}
+
+export const ExecuteBody = Schema.Struct(executeFields).annotate({ identifier: "CodeModeExecuteRequest" })
+
+export const ExecuteRequest = Schema.Struct({ ...executeFields, directory: Schema.optional(Schema.String) })
 
 export type ExecuteRequest = typeof ExecuteRequest.Type
 
