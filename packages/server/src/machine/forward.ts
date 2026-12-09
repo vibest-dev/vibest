@@ -4,7 +4,7 @@ import { Identity } from "@vibest/core/identity"
 import { IssueStore } from "@vibest/core/issue/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
-import { REMOTE_CALLS } from "@vibest/protocol/access"
+import { forwarded } from "@vibest/protocol/access"
 import { Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
@@ -228,7 +228,7 @@ const make = (callerOf: CallerOf) =>
               message: `${method} from another machine is not sent on to ${at.machine}`,
             })
 
-          if (!REMOTE_CALLS.has(method))
+          if (!forwarded(method))
             return yield* new Forbidden({
               method,
               message: `${method} runs only on the machine asked; it is not sent to ${at.machine}`,

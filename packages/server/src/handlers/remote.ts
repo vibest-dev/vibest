@@ -5,7 +5,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller } from "@vibest/protocol/middleware"
+import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -22,53 +22,56 @@ const remoteOf = (method: string) =>
     Predicate.isTagged(c, "Remote") ? Effect.succeed(c.remoteId) : Effect.fail(notRemote(method)),
   )
 
+const scopeOf = (
+  method: string,
+  c: Extract<CallerIdentity, { readonly _tag: "Remote" }>,
+): Effect.Effect<RemoteScope, Forbidden> => {
+  if (c.projectId === undefined)
+    return Effect.fail(
+      new Forbidden({ method, message: `${method} needs the calling project (${REMOTE_PROJECT_HEADER})` }),
+    )
+
+  return Effect.succeed({
+    remote: c.remoteId,
+    project: c.projectId,
+    ...(c.session !== undefined && { session: c.session }),
+  })
+}
+
 const remoteScope = (method: string) =>
-  Effect.flatMap(Caller, (c): Effect.Effect<RemoteScope | undefined, Forbidden> => {
-    if (!Predicate.isTagged(c, "Remote")) return Effect.succeed(undefined)
+  Effect.flatMap(Caller, (c) => (Predicate.isTagged(c, "Remote") ? scopeOf(method, c) : Effect.succeed(undefined)))
 
-    if (c.projectId === undefined)
-      return Effect.fail(
-        new Forbidden({ method, message: `${method} needs the calling project (${REMOTE_PROJECT_HEADER})` }),
-      )
+type Reached =
+  | { readonly c: undefined; readonly scope: RemoteScope }
+  | { readonly c: Exclude<CallerIdentity, { readonly _tag: "Remote" }>; readonly scope: undefined }
 
-    return Effect.succeed({
-      remote: c.remoteId,
-      project: c.projectId,
-      ...(c.session !== undefined && { session: c.session }),
-    })
+const reach = (method: CallerChecks.MethodOf<"agent" | "owner">): Effect.Effect<Reached, Forbidden, Caller> =>
+  Effect.gen(function* () {
+    const c = yield* Caller
+
+    if (Predicate.isTagged(c, "Remote")) return { c: undefined, scope: yield* scopeOf(method, c) }
+
+    return { c, scope: undefined }
   })
 
-const makeRouting = Effect.gen(function* () {
-  const deps = yield* CallerChecks.Service
+const listScope = (all: boolean | undefined) =>
+  Effect.gen(function* () {
+    const { c, scope } = yield* reach("session.list")
 
-  const reach = (method: CallerChecks.MethodOf<"agent" | "owner">) =>
-    Effect.gen(function* () {
-      const scope = yield* remoteScope(method)
+    if (c === undefined) return ListScope.Remote(scope)
 
-      if (scope !== undefined) return { c: undefined, scope }
+    if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
 
-      return { c: yield* deps.agent(method), scope }
-    })
+    return all === true || c.projectId === undefined ? ListScope.All() : ListScope.Project({ id: c.projectId })
+  })
 
-  const listScope = (all: boolean | undefined) =>
-    Effect.gen(function* () {
-      const { c, scope } = yield* reach("session.list")
+const routing = { reach, listScope }
 
-      if (c === undefined) return ListScope.Remote(scope)
-
-      if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
-
-      return all === true || c.projectId === undefined ? ListScope.All() : ListScope.Project({ id: c.projectId })
-    })
-
-  return { reach, listScope }
-})
-
-export type RoutingInterface = Effect.Success<typeof makeRouting>
+export type RoutingInterface = typeof routing
 
 export class Routing extends Context.Service<Routing, RoutingInterface>()("vibest/Routing") {}
 
-export const routingLayer = Layer.effect(Routing, makeRouting)
+export const routingLayer = Layer.succeed(Routing, routing)
 
 export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (handlers) =>
   Effect.gen(function* () {

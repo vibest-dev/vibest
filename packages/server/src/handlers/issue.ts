@@ -12,7 +12,11 @@ import * as CallerChecks from "./caller.ts"
 import { Routing } from "./remote.ts"
 
 export const actorOf = Effect.map(Caller, (caller): Sender =>
-  Predicate.isTagged(caller, "Session") ? { type: "agent", session: caller.sessionId } : { type: "user" },
+  Predicate.isTagged(caller, "Session")
+    ? { type: "agent", session: caller.sessionId }
+    : Predicate.isTagged(caller, "Remote") && caller.session !== undefined
+      ? { type: "agent", session: caller.session }
+      : { type: "user" },
 )
 
 export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>
