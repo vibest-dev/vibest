@@ -108,7 +108,9 @@ const PATH_PARAMETERS = new Set([
   "credentialId",
 ])
 
-const OLD_NOT_FOUND = /^(NoSuch|Unknown)|NotFoundError$/
+const RETIRED = new Set(["conversation", "executionState", "latest", "actor", "ids", "session", "booked", "bookedAt"])
+
+const RULES = ".agents/rules/http-api-and-naming.md"
 
 type JsonSchema = {
   readonly $ref?: string
@@ -116,6 +118,9 @@ type JsonSchema = {
   readonly properties?: Record<string, JsonSchema>
   readonly anyOf?: ReadonlyArray<JsonSchema>
   readonly enum?: ReadonlyArray<string>
+  readonly items?: JsonSchema
+  readonly additionalProperties?: JsonSchema | boolean
+  readonly oneOf?: ReadonlyArray<JsonSchema>
 }
 
 type JsonResponse = { readonly content?: Record<string, { readonly schema?: JsonSchema }> }
@@ -156,7 +161,6 @@ describe("vocabulary", () => {
               const tag = resolve(error)?.properties?._tag?.enum?.[0]
 
               if (tag === undefined) continue
-              assert.notMatch(tag, OLD_NOT_FOUND, `${where}: ${tag}`)
 
               if (status === "404") assert.match(tag, /^[A-Z][A-Za-z]*NotFound$/, `${where}: ${tag}`)
             }
@@ -179,5 +183,63 @@ describe("vocabulary", () => {
         }
       }
     }
+  })
+})
+
+describe("one spelling per concept", () => {
+  const spec = OpenApi.fromApi(VibestApi)
+  const schemas = (spec.components?.schemas ?? {}) as Record<string, JsonSchema>
+
+  const objects = (schema: JsonSchema | undefined, seen = new Set<JsonSchema>()): ReadonlyArray<JsonSchema> => {
+    if (schema === undefined || seen.has(schema)) return []
+    seen.add(schema)
+
+    const nested = [
+      ...Object.values(schema.properties ?? {}),
+      ...(schema.items === undefined ? [] : [schema.items]),
+      ...(schema.additionalProperties === undefined ||
+      schema.additionalProperties === true ||
+      schema.additionalProperties === false
+        ? []
+        : [schema.additionalProperties]),
+      ...(schema.anyOf ?? []),
+      ...(schema.oneOf ?? []),
+    ]
+
+    return [...(schema.properties === undefined ? [] : [schema]), ...nested.flatMap((inner) => objects(inner, seen))]
+  }
+
+  const all = Object.entries(schemas).flatMap(([name, schema]) => objects(schema).map((object) => ({ name, object })))
+
+  it(`uses the spellings of ${RULES} section 4, not the retired ones`, () => {
+    for (const { name, object } of all) {
+      const fields = Object.keys(object.properties ?? {})
+
+      for (const field of fields)
+        assert.isFalse(RETIRED.has(field), `${name}.${field} is a retired spelling (${RULES} section 4)`)
+
+      const execution = object.properties?.execution
+
+      if (execution !== undefined)
+        assert.notInclude(["number", "string"], execution.type, `${name}.execution is an id; spell it executionId`)
+
+      for (const value of Object.values(object.properties ?? {}))
+        assert.notInclude(value.enum ?? [], "completed", `${name}: the good end of an execution is succeeded`)
+    }
+  })
+
+  it(`lists every group in ${RULES} section 2`, () => {
+    const text = fs.readFileSync(new URL(`../../../${RULES}`, import.meta.url), "utf8")
+    const line = text.split("\n").find((entry) => entry.startsWith("2. "))
+
+    const listed = [...(line?.split("The groups:")[1] ?? "").matchAll(/`([a-z]+)`/g)]
+      .map((match) => match[1])
+      .toSorted()
+
+    const groups = Object.keys(VibestApi.groups)
+      .map((group) => group.replace(/^server\./, ""))
+      .toSorted()
+
+    assert.deepStrictEqual(listed, groups)
   })
 })

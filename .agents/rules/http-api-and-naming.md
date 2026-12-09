@@ -1,7 +1,7 @@
 # HttpApi, Transport, and Naming
 
 1. **Single Contract and Transport**: one `HttpApi.make("server")` (`effect/http-api`) in `@vibest/protocol` (OpenAPI spec at `packages/protocol/openapi.json`, regenerated via `pnpm --filter @vibest/protocol contract`, which also writes the Go client), served on `~/.vibest/vibest.sock` (`0600`) for all local CLI commands, `@vibest/client`, harness integrations (`claude`, `pi`, `agy`, `grok`), and `vibest connect` SSH tunnels, plus the `vibest-token`-authenticated loopback `127.0.0.1:<port>` listener for local UI (`Origin` rejected with `403`; every endpoint served with the `Ui` caller, so an endpoint that needs a session, a project or another vibestd refuses it by itself; `issue.list`, `issue.get`, `attention.list`, `attention.resolve`, `project.info`, `attention.reply` and `project.move` take the project as an optional `directory`, which only a user caller may give). Zero second Unix socket and zero custom JSON-RPC / NDJSON-RPC server. Clients are generated from the contract, never written by hand.
-2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `experimental`, `issue`, `attention`, `subscription`, `machine`, `remote`, `event`, `watch`, `debug`.
+2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `generate`, `issue`, `attention`, `subscription`, `machine`, `remote`, `event`, `watch`, `debug`.
 3. **Naming Convention**:
    - Group `server.<domain>` (singular lowercase noun), endpoint `<domain>.<action>` (camelCase action, as OpenCode;
      `experimental.<domain>.<action>` under `/api/experimental/`), never versioned.
@@ -11,7 +11,11 @@
      (MCP servers live under `/api/mcp/server/{server}`, so no server name collides with `/api/mcp/tool`).
    - An endpoint never changes the meaning of an existing field (input or output); a changed meaning gets a new endpoint name or a new field, so saved CodeMode scripts and other callers fail loudly instead of reading the old name wrongly.
    - Streaming: `HttpApiSchema.StreamSse({ data: Schema })` over `text/event-stream` with 15 s `: heartbeat\n\n` keepalive on long-lived fanout streams; volatile stream semantics where slow consumers fail rather than growing unbounded memory.
-   - `packages/protocol/test/openapi-patterns.test.ts` checks names, paths, path parameters, envelopes and error tags.
+   - Guards, with no overlap: the oxlint `naming` group (`tools/oxlint/naming/`, on `packages/protocol/src` and
+     `packages/schema/src`) refuses what the source shows as it is written: an `ID` suffix, a missing-entity error tag other
+     than `<Entity>NotFound`, a verb segment in a path. `packages/protocol/test/openapi-patterns.test.ts` checks what only
+     the whole contract shows: endpoint names, path parameters named after their entity, envelopes, a 404 tagged
+     `<Entity>NotFound`, no retired spelling of section 4, and the group list of section 2.
 4. **One Vocabulary**: one spelling per concept on the wire, in CLI JSON, in the plugin API and in database columns.
 
    | Concept                   | Spelling                                                                                                                                                                                                                                           | Notes                                                                                                                             |
