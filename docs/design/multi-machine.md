@@ -274,7 +274,8 @@ single-repository form; the folder is read at each run (not from A's database, s
 project is sent). A repository without a remote is refused on A, naming it. `--env` and `--session` are
 refused with it ("… is not sent to another machine"). `--worktree` is refused because the directory is on this machine, and `--split` because its pane is. The 1 MiB prompt limit is checked on A (`PromptTooLarge`).
 The caller's environment (`callerEnv`) is not forwarded: it names the caller's terminal on A (a pane id, a socket
-path), which means nothing on B. A sends a runtime kind instead. With `--runtime` it is that one; without it, the
+path), which means nothing on B. The CLI sends only the runtime variables in the contract (`CALLER_ENV_KEYS`), the same
+ones a loaded runtime declares, so the request does not carry the rest of the process environment. A sends a runtime kind instead. With `--runtime` it is that one; without it, the
 runtime of the caller's terminal when the caller runs in one, else the runtime of A's entry session. B starts the session
 in that runtime and refuses with `NoRuntime` (`<B>: the runtime "x" is not
 loaded; loaded: …`) when it does not have it. With none of the three, B's own hooks choose, as for a local run.
