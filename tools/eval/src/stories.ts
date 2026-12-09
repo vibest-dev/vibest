@@ -5,6 +5,7 @@ import path from "node:path"
 import { Automation } from "@vibest/schema/automation"
 import { Option, Predicate, Schema } from "effect"
 
+import { s5RemoteProject } from "./remote-project.ts"
 import type { CheckResult, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
@@ -920,4 +921,5 @@ export const ALL_STORIES: ReadonlyArray<StorySpec> = [
   s2Gateway504Triage,
   s3RegionalReconciliation,
   s4SilentProbeMonitor,
+  s5RemoteProject,
 ]

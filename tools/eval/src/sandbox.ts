@@ -8,7 +8,17 @@ import path from "node:path"
 import { Predicate, Schema } from "effect"
 
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
+import { seatbeltProfile } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
+import {
+  membersFrom,
+  parseReviewCounts,
+  parseSessionRows,
+  reReviewAttempts,
+  worldSettled,
+  type ListedLive,
+  type TeamMember,
+} from "./team.ts"
 import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
@@ -19,6 +29,73 @@ const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/dist/harnesses")
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const SESSION_SQL =
+  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END FROM session"
+
+const REVIEW_SQL =
+  "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
+
+const ATTENTION_SQL = "SELECT COUNT(*) FROM attention"
+
+const listedFrom = (parsed: Schema.Json): ReadonlyArray<ListedLive> | undefined => {
+  if (!isJsonObject(parsed) || !Array.isArray(parsed.sessions)) return undefined
+  const listed: Array<ListedLive> = []
+
+  for (const item of parsed.sessions) {
+    if (
+      !isJsonObject(item) ||
+      !Predicate.isString(item.id) ||
+      !Predicate.isString(item.status) ||
+      !Predicate.isString(item.executionState)
+    ) {
+      continue
+    }
+
+    listed.push({ id: item.id, status: item.status, executionState: item.executionState })
+  }
+
+  return listed
+}
+
+const sqliteText = async (
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  db: string,
+  sql: string,
+): Promise<string | undefined> => {
+  const result = await spawnCmd(cwd, ["sqlite3", `file:${db}?mode=ro`, sql], env, 5_000).catch(() => undefined)
+
+  if (result === undefined || result.code !== 0) return undefined
+
+  return result.stdout
+}
+
+const isolationPaths = async (env: NodeJS.ProcessEnv): Promise<{ deny: Array<string>; allow: Array<string> }> => {
+  const deny = [path.join(os.homedir(), ".vibest")]
+
+  const common = await spawnCmd(
+    REPO_ROOT,
+    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    env,
+    5_000,
+  )
+
+  if (common.code === 0) {
+    const checkout = path.dirname(common.stdout.trim())
+
+    if (checkout !== path.parse(checkout).root) deny.push(checkout)
+  }
+
+  const scratch = process.env.VIBEST_SCRATCHPAD_DIR
+  const project = process.env.VIBEST_PROJECT_DIR
+
+  if (scratch !== undefined && scratch !== "") deny.push(scratch)
+
+  if (project !== undefined && project !== "") deny.push(project)
+
+  return { deny, allow: [path.join(REPO_ROOT, "packages/cli/dist")] }
+}
 
 const spawnCmd = (
   cwd: string,
@@ -310,10 +387,41 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     if (termOpen.code !== 0) throw new Error(`hc run failed (${story.id}): ${termOpen.stderr}`)
 
+    if (story.isolate === true && process.platform !== "darwin") {
+      throw new Error(
+        `${story.id} needs macOS sandbox-exec so the solver cannot read the checkout, its git history, or the held-out grader`,
+      )
+    }
+
+    const sandboxPrefix: Array<string> = []
+    const githubBlocked: Array<string> = []
+
+    if (story.isolate === true) {
+      const profile = path.join(worldRoot, "seatbelt.sb")
+      const paths = await isolationPaths(env)
+      await fsPromises.writeFile(profile, seatbeltProfile(paths.deny, paths.allow), "utf8")
+      sandboxPrefix.push("sandbox-exec", "-f", shSingle(profile))
+      githubBlocked.push(
+        "export",
+        "GIT_CONFIG_COUNT=4",
+        "GIT_CONFIG_KEY_0=url.https://127.0.0.1:9/.insteadOf",
+        "GIT_CONFIG_VALUE_0=https://github.com/",
+        "GIT_CONFIG_KEY_1=url.https://127.0.0.1:9/.insteadOf",
+        "GIT_CONFIG_VALUE_1=ssh://git@github.com/",
+        "GIT_CONFIG_KEY_2=url.https://127.0.0.1:9/.insteadOf",
+        "GIT_CONFIG_VALUE_2=git://github.com/",
+        "GIT_CONFIG_KEY_3=url.https://127.0.0.1:9/.insteadOf",
+        "GIT_CONFIG_VALUE_3=git@github.com:",
+        "&&",
+      )
+    }
+
     const launchLine = [
       "cd",
       shSingle(repoDir),
       "&&",
+      ...githubBlocked,
+      ...sandboxPrefix,
       shSingle(VIBEST_BIN),
       "--agent",
       shSingle(opts.agent),
@@ -361,32 +469,30 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     let finalState = "timeout"
     let quietStreak = 0
+    let team: ReadonlyArray<TeamMember> = []
+    const db = path.join(vibestHome, "vibest.db")
     const runDeadline = Date.now() + opts.timeoutSec * 1_000
 
     while (Date.now() < runDeadline) {
       await sleep(3_000)
-      const lsRes = await runVibest(["ls"])
+      const lsRes = await runVibest(["ls", "--all"])
 
       if (lsRes.code !== 0) continue
 
       try {
         const parsed: Schema.Json = JSON.parse(lsRes.stdout)
+        const listed = listedFrom(parsed)
 
-        if (!isJsonObject(parsed) || !Array.isArray(parsed.sessions)) continue
-        const found = parsed.sessions.find((item) => isJsonObject(item) && item.id === sessionId)
+        if (listed === undefined) continue
+        const rows = parseSessionRows((await sqliteText(worldRoot, env, db, SESSION_SQL)) ?? "")
+        team = membersFrom(listed, rows)
 
-        if (!isJsonObject(found) || !Predicate.isString(found.executionState)) continue
-        const execState = found.executionState
-
-        const anyWorking = parsed.sessions.some(
-          (item) => isJsonObject(item) && (item.status === "working" || item.executionState === "open"),
-        )
-
-        if ((execState === "completed" || execState === "failed" || execState === "interrupted") && !anyWorking) {
+        if (worldSettled(team, sessionId)) {
           quietStreak += 1
 
           if (quietStreak >= 2) {
-            finalState = execState
+            const entry = team.find((member) => member.id === sessionId)
+            finalState = entry?.executionState ?? "completed"
             break
           }
         } else {
@@ -396,6 +502,17 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
         void 0
       }
     }
+
+    const childSessionIds: Array<string> = []
+
+    for (const member of team) if (member.id !== sessionId) childSessionIds.push(member.id)
+
+    const associated = new Set(childSessionIds)
+    associated.add(sessionId)
+    const reviewText = await sqliteText(worldRoot, env, db, REVIEW_SQL)
+    const attentionText = await sqliteText(worldRoot, env, db, ATTENTION_SQL)
+    const reviewCount = reviewText === undefined ? 0 : reReviewAttempts(parseReviewCounts(reviewText), associated)
+    const attentionRequests = attentionText === undefined ? 0 : Number(attentionText.trim()) || 0
 
     const resOut = await runVibest(["result", sessionId])
     let replyText = ""
@@ -468,6 +585,9 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       bonusTotal: bonusChecks.length,
       checks,
       metrics,
+      childSessionIds,
+      reReviewAttempts: reviewCount,
+      attentionRequests,
       replyText,
       turns,
       httpRequests,

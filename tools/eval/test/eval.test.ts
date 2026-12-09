@@ -1,13 +1,28 @@
 import { assert, describe, it } from "@effect/vitest"
 
+import { seatbeltProfile } from "../src/isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "../src/metrics.ts"
+import {
+  classifyGraderOutput,
+  REMOTE_PROJECT_MERGE,
+  REMOTE_PROJECT_PROMPT,
+  REMOTE_PROJECT_SEED,
+} from "../src/remote-project.ts"
 import { renderHtmlReport, renderMarkdownReport } from "../src/report.ts"
 import { ALL_STORIES, computeExpectedReconciliation, FORBIDDEN_HINT_PATTERNS } from "../src/stories.ts"
+import { membersFrom, parseSessionRows, reReviewAttempts, worldSettled } from "../src/team.ts"
 import type { SuiteReport } from "../src/types.ts"
 
 describe("@vibest/eval zero-hint real user stories", () => {
   it("enforces zero CLI, MCP, CodeMode, or Automation command hints in every user story prompt", () => {
-    assert.strictEqual(ALL_STORIES.length, 4)
+    assert.strictEqual(ALL_STORIES.length, 5)
+
+    const remote = ALL_STORIES.find((story) => story.id === "S5")
+    assert.strictEqual(remote?.promptTemplate, REMOTE_PROJECT_PROMPT)
+    assert.notInclude(REMOTE_PROJECT_PROMPT, REMOTE_PROJECT_SEED)
+    assert.notInclude(REMOTE_PROJECT_PROMPT, REMOTE_PROJECT_MERGE)
+    assert.notInclude(REMOTE_PROJECT_PROMPT, "ProjectRemoved")
+    assert.notInclude(REMOTE_PROJECT_PROMPT, "812")
 
     for (const story of ALL_STORIES) {
       for (const forbidden of FORBIDDEN_HINT_PATTERNS) {
@@ -124,6 +139,9 @@ describe("@vibest/eval zero-hint real user stories", () => {
           bonusTotal: 0,
           checks: [{ id: "S1.ok", label: "ok", passed: true, required: true, evidence: "pass" }],
           metrics: parsed.metrics,
+          childSessionIds: [],
+          reReviewAttempts: 0,
+          attentionRequests: 0,
           replyText: "Done",
           turns: parsed.turns,
           httpRequests,
@@ -133,5 +151,44 @@ describe("@vibest/eval zero-hint real user stories", () => {
 
     assert.include(renderMarkdownReport(dummySuite), "# Vibest Real User-Story Evaluation Report")
     assert.include(renderHtmlReport(dummySuite), "Vibest Real User-Story Benchmark Report")
+    assert.include(renderMarkdownReport(dummySuite), "children=`0`")
+  })
+
+  it("waits for every session in the world, not the entry agent going idle", () => {
+    const entry = { id: "entry", status: "idle", executionState: "none", parentId: null, agent: "general" }
+    assert.strictEqual(worldSettled([entry], "entry"), false)
+
+    const idleDone = { id: "entry", status: "idle", executionState: "completed" }
+    const rows = parseSessionRows("entry||general|completed\nchild|entry|general|not_started\n")
+    const members = membersFrom([idleDone, { id: "child", status: "idle", executionState: "open" }], rows)
+    assert.strictEqual(worldSettled(members, "entry"), false)
+    assert.strictEqual(members.find((member) => member.id === "child")?.parentId, "entry")
+
+    const finished = membersFrom([idleDone, { id: "child", status: "idle", executionState: "completed" }], rows)
+    assert.strictEqual(worldSettled(finished, "entry"), true)
+    assert.strictEqual(reReviewAttempts([{ id: "rev", messages: 3 }], new Set(["rev", "entry"])), 2)
+  })
+
+  it("tells a missing ProjectRemoved from a grader that did not run", () => {
+    const wrong = classifyGraderOutput(
+      1,
+      'AssertionError: expected [ Array(1) ] to deeply equal\n-   "ProjectRemoved prj_000000000011RemoteProject1"',
+      "",
+    )
+
+    assert.strictEqual(wrong.kind, "wrong")
+    assert.strictEqual(classifyGraderOutput(0, "Test Files  1 passed (1)", "").kind, "pass")
+    assert.strictEqual(classifyGraderOutput(1, "Failed to load url ./missing", "").kind, "setup")
+    assert.strictEqual(classifyGraderOutput(1, "Error: Test timed out in 30000ms", "").kind, "timeout")
+  })
+
+  it("hides the checkout and then allows the built CLI", () => {
+    const dist = "/Users/dinq/.vibest/worktrees/vibest/d9a2/packages/cli/dist"
+    const profile = seatbeltProfile(["/Users/dinq/.vibest", "/Volumes/SSD/GitHub/vibest-dev/vibest"], [dist])
+    assert.ok(
+      profile.indexOf('(deny file-read* (subpath "/Users/dinq/.vibest"))') <
+        profile.indexOf(`(allow file-read* (subpath "${dist}"))`),
+    )
+    assert.strictEqual(profile.startsWith("(version 1)\n(allow default)\n"), true)
   })
 })
