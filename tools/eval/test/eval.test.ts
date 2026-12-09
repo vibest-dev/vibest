@@ -200,23 +200,23 @@ describe("@vibest/eval zero-hint real user stories", () => {
   })
 
   it("waits for every session in the world, not the entry agent going idle", () => {
-    const entry = { sessionId: "entry", status: "idle", executionState: "none" }
+    const entry = { sessionId: "entry", status: "idle", execution: null }
 
     assert.strictEqual(worldSettled([entry], "entry"), false)
 
-    const idleDone = { sessionId: "entry", status: "idle", executionState: "completed" }
-    const openChild = { sessionId: "child", status: "idle", executionState: "open" }
+    const idleDone = { sessionId: "entry", status: "idle", execution: { outcome: "completed" } }
+    const openChild = { sessionId: "child", status: "idle", execution: { outcome: null } }
 
     assert.strictEqual(worldSettled([idleDone, openChild], "entry"), false)
 
-    const finished = [idleDone, { sessionId: "child", status: "idle", executionState: "completed" }]
+    const finished = [idleDone, { sessionId: "child", status: "idle", execution: { outcome: "completed" } }]
 
     assert.strictEqual(worldSettled(finished, "entry"), true)
     assert.strictEqual(reReviewAttempts([{ id: "rev", messages: 3 }], new Set(["rev", "entry"])), 2)
 
-    const refused = { sessionId: "child", status: "idle", executionState: "not_started" }
+    const refused = { sessionId: "child", status: "idle", execution: { outcome: "not_started" } }
 
-    assert.strictEqual(worldSettled([{ ...entry, executionState: "completed" }, refused], "entry"), true)
+    assert.strictEqual(worldSettled([{ ...entry, execution: { outcome: "completed" } }, refused], "entry"), true)
   })
 
   it("tells a missing ProjectRemoved from a grader that did not run", () => {

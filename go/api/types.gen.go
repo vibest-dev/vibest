@@ -3061,21 +3061,21 @@ func (v *IssueDetailSessionsItemStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IssueDetailSessionsItemExecutionState string
+type IssueDetailSessionsItemExitReason string
 
-const IssueDetailSessionsItemExecutionStateNone IssueDetailSessionsItemExecutionState = "none"
-const IssueDetailSessionsItemExecutionStateOpen IssueDetailSessionsItemExecutionState = "open"
-const IssueDetailSessionsItemExecutionStateCompleted IssueDetailSessionsItemExecutionState = "completed"
-const IssueDetailSessionsItemExecutionStateFailed IssueDetailSessionsItemExecutionState = "failed"
-const IssueDetailSessionsItemExecutionStateInterrupted IssueDetailSessionsItemExecutionState = "interrupted"
-const IssueDetailSessionsItemExecutionStateLost IssueDetailSessionsItemExecutionState = "lost"
-const IssueDetailSessionsItemExecutionStateNotStarted IssueDetailSessionsItemExecutionState = "not_started"
+const IssueDetailSessionsItemExitReasonExited IssueDetailSessionsItemExitReason = "exited"
+const IssueDetailSessionsItemExitReasonRestart IssueDetailSessionsItemExitReason = "restart"
+const IssueDetailSessionsItemExitReasonHandoff IssueDetailSessionsItemExitReason = "handoff"
+const IssueDetailSessionsItemExitReasonArchived IssueDetailSessionsItemExitReason = "archived"
+const IssueDetailSessionsItemExitReasonLaunchFailed IssueDetailSessionsItemExitReason = "launch_failed"
+const IssueDetailSessionsItemExitReasonSuperseded IssueDetailSessionsItemExitReason = "superseded"
+const IssueDetailSessionsItemExitReasonStopped IssueDetailSessionsItemExitReason = "stopped"
 
-func (v IssueDetailSessionsItemExecutionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IssueDetailSessionsItemExecutionState", variants: []string{"none", "open", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v IssueDetailSessionsItemExitReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "IssueDetailSessionsItemExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
 }
 
-func (v *IssueDetailSessionsItemExecutionState) UnmarshalJSON(data []byte) error {
+func (v *IssueDetailSessionsItemExitReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3170,63 +3170,64 @@ func (v *IssueDetailSessionsItemRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IssueDetailSessionsItemLatestStatus string
+type IssueDetailSessionsItemExecutionOutcome string
 
-const IssueDetailSessionsItemLatestStatusWorking IssueDetailSessionsItemLatestStatus = "working"
-const IssueDetailSessionsItemLatestStatusCompleted IssueDetailSessionsItemLatestStatus = "completed"
-const IssueDetailSessionsItemLatestStatusFailed IssueDetailSessionsItemLatestStatus = "failed"
-const IssueDetailSessionsItemLatestStatusInterrupted IssueDetailSessionsItemLatestStatus = "interrupted"
-const IssueDetailSessionsItemLatestStatusLost IssueDetailSessionsItemLatestStatus = "lost"
-const IssueDetailSessionsItemLatestStatusNotStarted IssueDetailSessionsItemLatestStatus = "not_started"
+const IssueDetailSessionsItemExecutionOutcomeCompleted IssueDetailSessionsItemExecutionOutcome = "completed"
+const IssueDetailSessionsItemExecutionOutcomeFailed IssueDetailSessionsItemExecutionOutcome = "failed"
+const IssueDetailSessionsItemExecutionOutcomeInterrupted IssueDetailSessionsItemExecutionOutcome = "interrupted"
+const IssueDetailSessionsItemExecutionOutcomeLost IssueDetailSessionsItemExecutionOutcome = "lost"
+const IssueDetailSessionsItemExecutionOutcomeNotStarted IssueDetailSessionsItemExecutionOutcome = "not_started"
 
-func (v IssueDetailSessionsItemLatestStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IssueDetailSessionsItemLatestStatus", variants: []string{"working", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v IssueDetailSessionsItemExecutionOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "IssueDetailSessionsItemExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *IssueDetailSessionsItemLatestStatus) UnmarshalJSON(data []byte) error {
+func (v *IssueDetailSessionsItemExecutionOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IssueDetailSessionsItemLatest struct {
-	Status  IssueDetailSessionsItemLatestStatus `json:"status"`
-	Summary string                              `json:"summary"`
-	EndedAt *Float                              `json:"endedAt" vibest:"nullable"`
+type IssueDetailSessionsItemExecution struct {
+	ExecutionId Float                                    `json:"executionId"`
+	Outcome     *IssueDetailSessionsItemExecutionOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string                                   `json:"summary"`
+	EndedAt     *Float                                   `json:"endedAt" vibest:"nullable"`
 }
 
-func (v IssueDetailSessionsItemLatest) MarshalJSON() ([]byte, error) {
+func (v IssueDetailSessionsItemExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IssueDetailSessionsItemLatest) UnmarshalJSON(data []byte) error {
+func (v *IssueDetailSessionsItemExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type IssueDetailSessionsItem struct {
-	SessionId      string                                `json:"sessionId"`
-	Title          string                                `json:"title"`
-	Agent          string                                `json:"agent"`
-	Issues         []string                              `json:"issues"`
-	State          SessionState                          `json:"state"`
-	Harness        string                                `json:"harness"`
-	Provider       *string                               `json:"provider" vibest:"nullable"`
-	Model          *string                               `json:"model" vibest:"nullable"`
-	Status         IssueDetailSessionsItemStatus         `json:"status"`
-	StartedAt      *Float                                `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                                `json:"exitedAt" vibest:"nullable"`
-	ExecutionState IssueDetailSessionsItemExecutionState `json:"executionState"`
-	ProjectId      string                                `json:"projectId"`
-	Runtime        string                                `json:"runtime"`
-	Terminal       *IssueDetailSessionsItemTerminal      `json:"terminal" vibest:"nullable"`
-	Worktree       string                                `json:"worktree"`
-	RepositoryRoot *string                               `json:"repositoryRoot" vibest:"nullable"`
-	Git            *IssueDetailSessionsItemGit           `json:"git" vibest:"nullable"`
-	Routing        *IssueDetailSessionsItemRouting       `json:"routing,omitzero"`
-	CreatedAt      Float                                 `json:"createdAt"`
-	LastActive     Float                                 `json:"lastActive"`
-	Task           *string                               `json:"task" vibest:"nullable"`
-	Latest         *IssueDetailSessionsItemLatest        `json:"latest" vibest:"nullable"`
-	Machine        *string                               `json:"machine,omitzero"`
-	View           *string                               `json:"view,omitzero"`
+	SessionId      string                             `json:"sessionId"`
+	Title          string                             `json:"title"`
+	Agent          string                             `json:"agent"`
+	Issues         []string                           `json:"issues"`
+	Harness        string                             `json:"harness"`
+	Provider       *string                            `json:"provider" vibest:"nullable"`
+	Model          *string                            `json:"model" vibest:"nullable"`
+	Status         IssueDetailSessionsItemStatus      `json:"status"`
+	StartedAt      *Float                             `json:"startedAt" vibest:"nullable"`
+	ExitedAt       *Float                             `json:"exitedAt" vibest:"nullable"`
+	ExitReason     *IssueDetailSessionsItemExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting        bool                               `json:"waiting"`
+	ArchivedAt     *Float                             `json:"archivedAt" vibest:"nullable"`
+	ProjectId      string                             `json:"projectId"`
+	Runtime        string                             `json:"runtime"`
+	Terminal       *IssueDetailSessionsItemTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree       string                             `json:"worktree"`
+	RepositoryRoot *string                            `json:"repositoryRoot" vibest:"nullable"`
+	Git            *IssueDetailSessionsItemGit        `json:"git" vibest:"nullable"`
+	Routing        *IssueDetailSessionsItemRouting    `json:"routing,omitzero"`
+	CreatedAt      Float                              `json:"createdAt"`
+	LastActive     Float                              `json:"lastActive"`
+	Task           *string                            `json:"task" vibest:"nullable"`
+	Execution      *IssueDetailSessionsItemExecution  `json:"execution" vibest:"nullable"`
+	Machine        *string                            `json:"machine,omitzero"`
+	View           *string                            `json:"view,omitzero"`
 }
 
 func (v IssueDetailSessionsItem) MarshalJSON() ([]byte, error) {
@@ -4602,21 +4603,21 @@ func (v *SessionPageDataItemStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPageDataItemExecutionState string
+type SessionPageDataItemExitReason string
 
-const SessionPageDataItemExecutionStateNone SessionPageDataItemExecutionState = "none"
-const SessionPageDataItemExecutionStateOpen SessionPageDataItemExecutionState = "open"
-const SessionPageDataItemExecutionStateCompleted SessionPageDataItemExecutionState = "completed"
-const SessionPageDataItemExecutionStateFailed SessionPageDataItemExecutionState = "failed"
-const SessionPageDataItemExecutionStateInterrupted SessionPageDataItemExecutionState = "interrupted"
-const SessionPageDataItemExecutionStateLost SessionPageDataItemExecutionState = "lost"
-const SessionPageDataItemExecutionStateNotStarted SessionPageDataItemExecutionState = "not_started"
+const SessionPageDataItemExitReasonExited SessionPageDataItemExitReason = "exited"
+const SessionPageDataItemExitReasonRestart SessionPageDataItemExitReason = "restart"
+const SessionPageDataItemExitReasonHandoff SessionPageDataItemExitReason = "handoff"
+const SessionPageDataItemExitReasonArchived SessionPageDataItemExitReason = "archived"
+const SessionPageDataItemExitReasonLaunchFailed SessionPageDataItemExitReason = "launch_failed"
+const SessionPageDataItemExitReasonSuperseded SessionPageDataItemExitReason = "superseded"
+const SessionPageDataItemExitReasonStopped SessionPageDataItemExitReason = "stopped"
 
-func (v SessionPageDataItemExecutionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPageDataItemExecutionState", variants: []string{"none", "open", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionPageDataItemExitReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionPageDataItemExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
 }
 
-func (v *SessionPageDataItemExecutionState) UnmarshalJSON(data []byte) error {
+func (v *SessionPageDataItemExitReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4711,63 +4712,64 @@ func (v *SessionPageDataItemRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPageDataItemLatestStatus string
+type SessionPageDataItemExecutionOutcome string
 
-const SessionPageDataItemLatestStatusWorking SessionPageDataItemLatestStatus = "working"
-const SessionPageDataItemLatestStatusCompleted SessionPageDataItemLatestStatus = "completed"
-const SessionPageDataItemLatestStatusFailed SessionPageDataItemLatestStatus = "failed"
-const SessionPageDataItemLatestStatusInterrupted SessionPageDataItemLatestStatus = "interrupted"
-const SessionPageDataItemLatestStatusLost SessionPageDataItemLatestStatus = "lost"
-const SessionPageDataItemLatestStatusNotStarted SessionPageDataItemLatestStatus = "not_started"
+const SessionPageDataItemExecutionOutcomeCompleted SessionPageDataItemExecutionOutcome = "completed"
+const SessionPageDataItemExecutionOutcomeFailed SessionPageDataItemExecutionOutcome = "failed"
+const SessionPageDataItemExecutionOutcomeInterrupted SessionPageDataItemExecutionOutcome = "interrupted"
+const SessionPageDataItemExecutionOutcomeLost SessionPageDataItemExecutionOutcome = "lost"
+const SessionPageDataItemExecutionOutcomeNotStarted SessionPageDataItemExecutionOutcome = "not_started"
 
-func (v SessionPageDataItemLatestStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPageDataItemLatestStatus", variants: []string{"working", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionPageDataItemExecutionOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionPageDataItemExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *SessionPageDataItemLatestStatus) UnmarshalJSON(data []byte) error {
+func (v *SessionPageDataItemExecutionOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPageDataItemLatest struct {
-	Status  SessionPageDataItemLatestStatus `json:"status"`
-	Summary string                          `json:"summary"`
-	EndedAt *Float                          `json:"endedAt" vibest:"nullable"`
+type SessionPageDataItemExecution struct {
+	ExecutionId Float                                `json:"executionId"`
+	Outcome     *SessionPageDataItemExecutionOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string                               `json:"summary"`
+	EndedAt     *Float                               `json:"endedAt" vibest:"nullable"`
 }
 
-func (v SessionPageDataItemLatest) MarshalJSON() ([]byte, error) {
+func (v SessionPageDataItemExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionPageDataItemLatest) UnmarshalJSON(data []byte) error {
+func (v *SessionPageDataItemExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionPageDataItem struct {
-	SessionId      string                            `json:"sessionId"`
-	Title          string                            `json:"title"`
-	Agent          string                            `json:"agent"`
-	Issues         []string                          `json:"issues"`
-	State          SessionState                      `json:"state"`
-	Harness        string                            `json:"harness"`
-	Provider       *string                           `json:"provider" vibest:"nullable"`
-	Model          *string                           `json:"model" vibest:"nullable"`
-	Status         SessionPageDataItemStatus         `json:"status"`
-	StartedAt      *Float                            `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                            `json:"exitedAt" vibest:"nullable"`
-	ExecutionState SessionPageDataItemExecutionState `json:"executionState"`
-	ProjectId      string                            `json:"projectId"`
-	Runtime        string                            `json:"runtime"`
-	Terminal       *SessionPageDataItemTerminal      `json:"terminal" vibest:"nullable"`
-	Worktree       string                            `json:"worktree"`
-	RepositoryRoot *string                           `json:"repositoryRoot" vibest:"nullable"`
-	Git            *SessionPageDataItemGit           `json:"git" vibest:"nullable"`
-	Routing        *SessionPageDataItemRouting       `json:"routing,omitzero"`
-	CreatedAt      Float                             `json:"createdAt"`
-	LastActive     Float                             `json:"lastActive"`
-	Task           *string                           `json:"task" vibest:"nullable"`
-	Latest         *SessionPageDataItemLatest        `json:"latest" vibest:"nullable"`
-	Machine        *string                           `json:"machine,omitzero"`
-	View           *string                           `json:"view,omitzero"`
+	SessionId      string                         `json:"sessionId"`
+	Title          string                         `json:"title"`
+	Agent          string                         `json:"agent"`
+	Issues         []string                       `json:"issues"`
+	Harness        string                         `json:"harness"`
+	Provider       *string                        `json:"provider" vibest:"nullable"`
+	Model          *string                        `json:"model" vibest:"nullable"`
+	Status         SessionPageDataItemStatus      `json:"status"`
+	StartedAt      *Float                         `json:"startedAt" vibest:"nullable"`
+	ExitedAt       *Float                         `json:"exitedAt" vibest:"nullable"`
+	ExitReason     *SessionPageDataItemExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting        bool                           `json:"waiting"`
+	ArchivedAt     *Float                         `json:"archivedAt" vibest:"nullable"`
+	ProjectId      string                         `json:"projectId"`
+	Runtime        string                         `json:"runtime"`
+	Terminal       *SessionPageDataItemTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree       string                         `json:"worktree"`
+	RepositoryRoot *string                        `json:"repositoryRoot" vibest:"nullable"`
+	Git            *SessionPageDataItemGit        `json:"git" vibest:"nullable"`
+	Routing        *SessionPageDataItemRouting    `json:"routing,omitzero"`
+	CreatedAt      Float                          `json:"createdAt"`
+	LastActive     Float                          `json:"lastActive"`
+	Task           *string                        `json:"task" vibest:"nullable"`
+	Execution      *SessionPageDataItemExecution  `json:"execution" vibest:"nullable"`
+	Machine        *string                        `json:"machine,omitzero"`
+	View           *string                        `json:"view,omitzero"`
 }
 
 func (v SessionPageDataItem) MarshalJSON() ([]byte, error) {
@@ -4853,22 +4855,6 @@ func (v SessionRefusedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionState string
-
-const SessionStateWaitingForASlot SessionState = "waiting for a slot"
-const SessionStateRunning SessionState = "running"
-const SessionStateIdle SessionState = "idle"
-const SessionStateStopped SessionState = "stopped"
-const SessionStateArchived SessionState = "archived"
-
-func (v SessionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionState", variants: []string{"waiting for a slot", "running", "idle", "stopped", "archived"}}
-}
-
-func (v *SessionState) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7705,21 +7691,21 @@ func (v *SessionGetResponseStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionGetResponseExecutionState string
+type SessionGetResponseExitReason string
 
-const SessionGetResponseExecutionStateNone SessionGetResponseExecutionState = "none"
-const SessionGetResponseExecutionStateOpen SessionGetResponseExecutionState = "open"
-const SessionGetResponseExecutionStateCompleted SessionGetResponseExecutionState = "completed"
-const SessionGetResponseExecutionStateFailed SessionGetResponseExecutionState = "failed"
-const SessionGetResponseExecutionStateInterrupted SessionGetResponseExecutionState = "interrupted"
-const SessionGetResponseExecutionStateLost SessionGetResponseExecutionState = "lost"
-const SessionGetResponseExecutionStateNotStarted SessionGetResponseExecutionState = "not_started"
+const SessionGetResponseExitReasonExited SessionGetResponseExitReason = "exited"
+const SessionGetResponseExitReasonRestart SessionGetResponseExitReason = "restart"
+const SessionGetResponseExitReasonHandoff SessionGetResponseExitReason = "handoff"
+const SessionGetResponseExitReasonArchived SessionGetResponseExitReason = "archived"
+const SessionGetResponseExitReasonLaunchFailed SessionGetResponseExitReason = "launch_failed"
+const SessionGetResponseExitReasonSuperseded SessionGetResponseExitReason = "superseded"
+const SessionGetResponseExitReasonStopped SessionGetResponseExitReason = "stopped"
 
-func (v SessionGetResponseExecutionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionGetResponseExecutionState", variants: []string{"none", "open", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionGetResponseExitReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionGetResponseExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
 }
 
-func (v *SessionGetResponseExecutionState) UnmarshalJSON(data []byte) error {
+func (v *SessionGetResponseExitReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7814,59 +7800,59 @@ func (v *SessionGetResponseRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionGetResponseLatestStatus string
+type SessionGetResponseExecutionOutcome string
 
-const SessionGetResponseLatestStatusWorking SessionGetResponseLatestStatus = "working"
-const SessionGetResponseLatestStatusCompleted SessionGetResponseLatestStatus = "completed"
-const SessionGetResponseLatestStatusFailed SessionGetResponseLatestStatus = "failed"
-const SessionGetResponseLatestStatusInterrupted SessionGetResponseLatestStatus = "interrupted"
-const SessionGetResponseLatestStatusLost SessionGetResponseLatestStatus = "lost"
-const SessionGetResponseLatestStatusNotStarted SessionGetResponseLatestStatus = "not_started"
+const SessionGetResponseExecutionOutcomeCompleted SessionGetResponseExecutionOutcome = "completed"
+const SessionGetResponseExecutionOutcomeFailed SessionGetResponseExecutionOutcome = "failed"
+const SessionGetResponseExecutionOutcomeInterrupted SessionGetResponseExecutionOutcome = "interrupted"
+const SessionGetResponseExecutionOutcomeLost SessionGetResponseExecutionOutcome = "lost"
+const SessionGetResponseExecutionOutcomeNotStarted SessionGetResponseExecutionOutcome = "not_started"
 
-func (v SessionGetResponseLatestStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionGetResponseLatestStatus", variants: []string{"working", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionGetResponseExecutionOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionGetResponseExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *SessionGetResponseLatestStatus) UnmarshalJSON(data []byte) error {
+func (v *SessionGetResponseExecutionOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionGetResponseLatest struct {
-	Status  SessionGetResponseLatestStatus `json:"status"`
-	Summary string                         `json:"summary"`
-	EndedAt *Float                         `json:"endedAt" vibest:"nullable"`
+type SessionGetResponseExecution struct {
+	ExecutionId Float                               `json:"executionId"`
+	Outcome     *SessionGetResponseExecutionOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string                              `json:"summary"`
+	EndedAt     *Float                              `json:"endedAt" vibest:"nullable"`
 }
 
-func (v SessionGetResponseLatest) MarshalJSON() ([]byte, error) {
+func (v SessionGetResponseExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionGetResponseLatest) UnmarshalJSON(data []byte) error {
+func (v *SessionGetResponseExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionGetResponseReplyStatus string
+type SessionGetResponseReplyOutcome string
 
-const SessionGetResponseReplyStatusCompleted SessionGetResponseReplyStatus = "completed"
-const SessionGetResponseReplyStatusFailed SessionGetResponseReplyStatus = "failed"
-const SessionGetResponseReplyStatusInterrupted SessionGetResponseReplyStatus = "interrupted"
-const SessionGetResponseReplyStatusLost SessionGetResponseReplyStatus = "lost"
-const SessionGetResponseReplyStatusNotStarted SessionGetResponseReplyStatus = "not_started"
+const SessionGetResponseReplyOutcomeCompleted SessionGetResponseReplyOutcome = "completed"
+const SessionGetResponseReplyOutcomeFailed SessionGetResponseReplyOutcome = "failed"
+const SessionGetResponseReplyOutcomeInterrupted SessionGetResponseReplyOutcome = "interrupted"
+const SessionGetResponseReplyOutcomeLost SessionGetResponseReplyOutcome = "lost"
+const SessionGetResponseReplyOutcomeNotStarted SessionGetResponseReplyOutcome = "not_started"
 
-func (v SessionGetResponseReplyStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionGetResponseReplyStatus", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionGetResponseReplyOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionGetResponseReplyOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *SessionGetResponseReplyStatus) UnmarshalJSON(data []byte) error {
+func (v *SessionGetResponseReplyOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionGetResponseReply struct {
-	ExecutionId Float                         `json:"executionId"`
-	Status      SessionGetResponseReplyStatus `json:"status"`
-	Text        *string                       `json:"text" vibest:"nullable"`
-	Failure     *string                       `json:"failure" vibest:"nullable"`
-	EndedAt     *Float                        `json:"endedAt" vibest:"nullable"`
+	ExecutionId Float                          `json:"executionId"`
+	Outcome     SessionGetResponseReplyOutcome `json:"outcome"`
+	Text        *string                        `json:"text" vibest:"nullable"`
+	Failure     *string                        `json:"failure" vibest:"nullable"`
+	EndedAt     *Float                         `json:"endedAt" vibest:"nullable"`
 }
 
 func (v SessionGetResponseReply) MarshalJSON() ([]byte, error) {
@@ -7878,32 +7864,33 @@ func (v *SessionGetResponseReply) UnmarshalJSON(data []byte) error {
 }
 
 type SessionGetResponse struct {
-	SessionId      string                           `json:"sessionId"`
-	Title          string                           `json:"title"`
-	Agent          string                           `json:"agent"`
-	Issues         []string                         `json:"issues"`
-	State          SessionState                     `json:"state"`
-	Harness        string                           `json:"harness"`
-	Provider       *string                          `json:"provider" vibest:"nullable"`
-	Model          *string                          `json:"model" vibest:"nullable"`
-	Status         SessionGetResponseStatus         `json:"status"`
-	StartedAt      *Float                           `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                           `json:"exitedAt" vibest:"nullable"`
-	ExecutionState SessionGetResponseExecutionState `json:"executionState"`
-	ProjectId      string                           `json:"projectId"`
-	Runtime        string                           `json:"runtime"`
-	Terminal       *SessionGetResponseTerminal      `json:"terminal" vibest:"nullable"`
-	Worktree       string                           `json:"worktree"`
-	RepositoryRoot *string                          `json:"repositoryRoot" vibest:"nullable"`
-	Git            *SessionGetResponseGit           `json:"git" vibest:"nullable"`
-	Routing        *SessionGetResponseRouting       `json:"routing,omitzero"`
-	CreatedAt      Float                            `json:"createdAt"`
-	LastActive     Float                            `json:"lastActive"`
-	Task           *string                          `json:"task" vibest:"nullable"`
-	Latest         *SessionGetResponseLatest        `json:"latest" vibest:"nullable"`
-	Machine        *string                          `json:"machine,omitzero"`
-	View           *string                          `json:"view,omitzero"`
-	Reply          *SessionGetResponseReply         `json:"reply,omitzero"`
+	SessionId      string                        `json:"sessionId"`
+	Title          string                        `json:"title"`
+	Agent          string                        `json:"agent"`
+	Issues         []string                      `json:"issues"`
+	Harness        string                        `json:"harness"`
+	Provider       *string                       `json:"provider" vibest:"nullable"`
+	Model          *string                       `json:"model" vibest:"nullable"`
+	Status         SessionGetResponseStatus      `json:"status"`
+	StartedAt      *Float                        `json:"startedAt" vibest:"nullable"`
+	ExitedAt       *Float                        `json:"exitedAt" vibest:"nullable"`
+	ExitReason     *SessionGetResponseExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting        bool                          `json:"waiting"`
+	ArchivedAt     *Float                        `json:"archivedAt" vibest:"nullable"`
+	ProjectId      string                        `json:"projectId"`
+	Runtime        string                        `json:"runtime"`
+	Terminal       *SessionGetResponseTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree       string                        `json:"worktree"`
+	RepositoryRoot *string                       `json:"repositoryRoot" vibest:"nullable"`
+	Git            *SessionGetResponseGit        `json:"git" vibest:"nullable"`
+	Routing        *SessionGetResponseRouting    `json:"routing,omitzero"`
+	CreatedAt      Float                         `json:"createdAt"`
+	LastActive     Float                         `json:"lastActive"`
+	Task           *string                       `json:"task" vibest:"nullable"`
+	Execution      *SessionGetResponseExecution  `json:"execution" vibest:"nullable"`
+	Machine        *string                       `json:"machine,omitzero"`
+	View           *string                       `json:"view,omitzero"`
+	Reply          *SessionGetResponseReply      `json:"reply,omitzero"`
 }
 
 func (v SessionGetResponse) MarshalJSON() ([]byte, error) {
@@ -8324,21 +8311,21 @@ func (v *WatchSubscribeEventSnapshotSessionsItemStatus) UnmarshalJSON(data []byt
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSnapshotSessionsItemExecutionState string
+type WatchSubscribeEventSnapshotSessionsItemExitReason string
 
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateNone WatchSubscribeEventSnapshotSessionsItemExecutionState = "none"
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateOpen WatchSubscribeEventSnapshotSessionsItemExecutionState = "open"
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateCompleted WatchSubscribeEventSnapshotSessionsItemExecutionState = "completed"
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateFailed WatchSubscribeEventSnapshotSessionsItemExecutionState = "failed"
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateInterrupted WatchSubscribeEventSnapshotSessionsItemExecutionState = "interrupted"
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateLost WatchSubscribeEventSnapshotSessionsItemExecutionState = "lost"
-const WatchSubscribeEventSnapshotSessionsItemExecutionStateNotStarted WatchSubscribeEventSnapshotSessionsItemExecutionState = "not_started"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonExited WatchSubscribeEventSnapshotSessionsItemExitReason = "exited"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonRestart WatchSubscribeEventSnapshotSessionsItemExitReason = "restart"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonHandoff WatchSubscribeEventSnapshotSessionsItemExitReason = "handoff"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonArchived WatchSubscribeEventSnapshotSessionsItemExitReason = "archived"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonLaunchFailed WatchSubscribeEventSnapshotSessionsItemExitReason = "launch_failed"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonSuperseded WatchSubscribeEventSnapshotSessionsItemExitReason = "superseded"
+const WatchSubscribeEventSnapshotSessionsItemExitReasonStopped WatchSubscribeEventSnapshotSessionsItemExitReason = "stopped"
 
-func (v WatchSubscribeEventSnapshotSessionsItemExecutionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotSessionsItemExecutionState", variants: []string{"none", "open", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v WatchSubscribeEventSnapshotSessionsItemExitReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSnapshotSessionsItemExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
 }
 
-func (v *WatchSubscribeEventSnapshotSessionsItemExecutionState) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSnapshotSessionsItemExitReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8433,34 +8420,34 @@ func (v *WatchSubscribeEventSnapshotSessionsItemRouting) UnmarshalJSON(data []by
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSnapshotSessionsItemLatestStatus string
+type WatchSubscribeEventSnapshotSessionsItemExecutionOutcome string
 
-const WatchSubscribeEventSnapshotSessionsItemLatestStatusWorking WatchSubscribeEventSnapshotSessionsItemLatestStatus = "working"
-const WatchSubscribeEventSnapshotSessionsItemLatestStatusCompleted WatchSubscribeEventSnapshotSessionsItemLatestStatus = "completed"
-const WatchSubscribeEventSnapshotSessionsItemLatestStatusFailed WatchSubscribeEventSnapshotSessionsItemLatestStatus = "failed"
-const WatchSubscribeEventSnapshotSessionsItemLatestStatusInterrupted WatchSubscribeEventSnapshotSessionsItemLatestStatus = "interrupted"
-const WatchSubscribeEventSnapshotSessionsItemLatestStatusLost WatchSubscribeEventSnapshotSessionsItemLatestStatus = "lost"
-const WatchSubscribeEventSnapshotSessionsItemLatestStatusNotStarted WatchSubscribeEventSnapshotSessionsItemLatestStatus = "not_started"
+const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeCompleted WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "completed"
+const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeFailed WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "failed"
+const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeInterrupted WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "interrupted"
+const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeLost WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "lost"
+const WatchSubscribeEventSnapshotSessionsItemExecutionOutcomeNotStarted WatchSubscribeEventSnapshotSessionsItemExecutionOutcome = "not_started"
 
-func (v WatchSubscribeEventSnapshotSessionsItemLatestStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotSessionsItemLatestStatus", variants: []string{"working", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v WatchSubscribeEventSnapshotSessionsItemExecutionOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSnapshotSessionsItemExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *WatchSubscribeEventSnapshotSessionsItemLatestStatus) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSnapshotSessionsItemExecutionOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSnapshotSessionsItemLatest struct {
-	Status  WatchSubscribeEventSnapshotSessionsItemLatestStatus `json:"status"`
-	Summary string                                              `json:"summary"`
-	EndedAt *Float                                              `json:"endedAt" vibest:"nullable"`
+type WatchSubscribeEventSnapshotSessionsItemExecution struct {
+	ExecutionId Float                                                    `json:"executionId"`
+	Outcome     *WatchSubscribeEventSnapshotSessionsItemExecutionOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string                                                   `json:"summary"`
+	EndedAt     *Float                                                   `json:"endedAt" vibest:"nullable"`
 }
 
-func (v WatchSubscribeEventSnapshotSessionsItemLatest) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSnapshotSessionsItemExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSnapshotSessionsItemLatest) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSnapshotSessionsItemExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8478,34 +8465,35 @@ func (v *WatchSubscribeEventSnapshotSessionsItemToItem) UnmarshalJSON(data []byt
 }
 
 type WatchSubscribeEventSnapshotSessionsItem struct {
-	SessionId      string                                                `json:"sessionId"`
-	Title          string                                                `json:"title"`
-	Agent          string                                                `json:"agent"`
-	Issues         []string                                              `json:"issues"`
-	State          SessionState                                          `json:"state"`
-	Harness        string                                                `json:"harness"`
-	Provider       *string                                               `json:"provider" vibest:"nullable"`
-	Model          *string                                               `json:"model" vibest:"nullable"`
-	Status         WatchSubscribeEventSnapshotSessionsItemStatus         `json:"status"`
-	StartedAt      *Float                                                `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                                                `json:"exitedAt" vibest:"nullable"`
-	ExecutionState WatchSubscribeEventSnapshotSessionsItemExecutionState `json:"executionState"`
-	ProjectId      string                                                `json:"projectId"`
-	Runtime        string                                                `json:"runtime"`
-	Terminal       *WatchSubscribeEventSnapshotSessionsItemTerminal      `json:"terminal" vibest:"nullable"`
-	Worktree       string                                                `json:"worktree"`
-	RepositoryRoot *string                                               `json:"repositoryRoot" vibest:"nullable"`
-	Git            *WatchSubscribeEventSnapshotSessionsItemGit           `json:"git" vibest:"nullable"`
-	Routing        *WatchSubscribeEventSnapshotSessionsItemRouting       `json:"routing,omitzero"`
-	CreatedAt      Float                                                 `json:"createdAt"`
-	LastActive     Float                                                 `json:"lastActive"`
-	Task           *string                                               `json:"task" vibest:"nullable"`
-	Latest         *WatchSubscribeEventSnapshotSessionsItemLatest        `json:"latest" vibest:"nullable"`
-	Machine        *string                                               `json:"machine,omitzero"`
-	View           *string                                               `json:"view,omitzero"`
-	ParentId       *string                                               `json:"parentId" vibest:"nullable"`
-	Finished       *Float                                                `json:"finished" vibest:"nullable"`
-	To             []WatchSubscribeEventSnapshotSessionsItemToItem       `json:"to"`
+	SessionId      string                                             `json:"sessionId"`
+	Title          string                                             `json:"title"`
+	Agent          string                                             `json:"agent"`
+	Issues         []string                                           `json:"issues"`
+	Harness        string                                             `json:"harness"`
+	Provider       *string                                            `json:"provider" vibest:"nullable"`
+	Model          *string                                            `json:"model" vibest:"nullable"`
+	Status         WatchSubscribeEventSnapshotSessionsItemStatus      `json:"status"`
+	StartedAt      *Float                                             `json:"startedAt" vibest:"nullable"`
+	ExitedAt       *Float                                             `json:"exitedAt" vibest:"nullable"`
+	ExitReason     *WatchSubscribeEventSnapshotSessionsItemExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting        bool                                               `json:"waiting"`
+	ArchivedAt     *Float                                             `json:"archivedAt" vibest:"nullable"`
+	ProjectId      string                                             `json:"projectId"`
+	Runtime        string                                             `json:"runtime"`
+	Terminal       *WatchSubscribeEventSnapshotSessionsItemTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree       string                                             `json:"worktree"`
+	RepositoryRoot *string                                            `json:"repositoryRoot" vibest:"nullable"`
+	Git            *WatchSubscribeEventSnapshotSessionsItemGit        `json:"git" vibest:"nullable"`
+	Routing        *WatchSubscribeEventSnapshotSessionsItemRouting    `json:"routing,omitzero"`
+	CreatedAt      Float                                              `json:"createdAt"`
+	LastActive     Float                                              `json:"lastActive"`
+	Task           *string                                            `json:"task" vibest:"nullable"`
+	Execution      *WatchSubscribeEventSnapshotSessionsItemExecution  `json:"execution" vibest:"nullable"`
+	Machine        *string                                            `json:"machine,omitzero"`
+	View           *string                                            `json:"view,omitzero"`
+	ParentId       *string                                            `json:"parentId" vibest:"nullable"`
+	Finished       *Float                                             `json:"finished" vibest:"nullable"`
+	To             []WatchSubscribeEventSnapshotSessionsItemToItem    `json:"to"`
 }
 
 func (v WatchSubscribeEventSnapshotSessionsItem) MarshalJSON() ([]byte, error) {
@@ -8645,21 +8633,21 @@ func (v *WatchSubscribeEventSessionSessionStatus) UnmarshalJSON(data []byte) err
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionExecutionState string
+type WatchSubscribeEventSessionSessionExitReason string
 
-const WatchSubscribeEventSessionSessionExecutionStateNone WatchSubscribeEventSessionSessionExecutionState = "none"
-const WatchSubscribeEventSessionSessionExecutionStateOpen WatchSubscribeEventSessionSessionExecutionState = "open"
-const WatchSubscribeEventSessionSessionExecutionStateCompleted WatchSubscribeEventSessionSessionExecutionState = "completed"
-const WatchSubscribeEventSessionSessionExecutionStateFailed WatchSubscribeEventSessionSessionExecutionState = "failed"
-const WatchSubscribeEventSessionSessionExecutionStateInterrupted WatchSubscribeEventSessionSessionExecutionState = "interrupted"
-const WatchSubscribeEventSessionSessionExecutionStateLost WatchSubscribeEventSessionSessionExecutionState = "lost"
-const WatchSubscribeEventSessionSessionExecutionStateNotStarted WatchSubscribeEventSessionSessionExecutionState = "not_started"
+const WatchSubscribeEventSessionSessionExitReasonExited WatchSubscribeEventSessionSessionExitReason = "exited"
+const WatchSubscribeEventSessionSessionExitReasonRestart WatchSubscribeEventSessionSessionExitReason = "restart"
+const WatchSubscribeEventSessionSessionExitReasonHandoff WatchSubscribeEventSessionSessionExitReason = "handoff"
+const WatchSubscribeEventSessionSessionExitReasonArchived WatchSubscribeEventSessionSessionExitReason = "archived"
+const WatchSubscribeEventSessionSessionExitReasonLaunchFailed WatchSubscribeEventSessionSessionExitReason = "launch_failed"
+const WatchSubscribeEventSessionSessionExitReasonSuperseded WatchSubscribeEventSessionSessionExitReason = "superseded"
+const WatchSubscribeEventSessionSessionExitReasonStopped WatchSubscribeEventSessionSessionExitReason = "stopped"
 
-func (v WatchSubscribeEventSessionSessionExecutionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionExecutionState", variants: []string{"none", "open", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v WatchSubscribeEventSessionSessionExitReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSessionSessionExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
 }
 
-func (v *WatchSubscribeEventSessionSessionExecutionState) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionSessionExitReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8754,34 +8742,34 @@ func (v *WatchSubscribeEventSessionSessionRouting) UnmarshalJSON(data []byte) er
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionLatestStatus string
+type WatchSubscribeEventSessionSessionExecutionOutcome string
 
-const WatchSubscribeEventSessionSessionLatestStatusWorking WatchSubscribeEventSessionSessionLatestStatus = "working"
-const WatchSubscribeEventSessionSessionLatestStatusCompleted WatchSubscribeEventSessionSessionLatestStatus = "completed"
-const WatchSubscribeEventSessionSessionLatestStatusFailed WatchSubscribeEventSessionSessionLatestStatus = "failed"
-const WatchSubscribeEventSessionSessionLatestStatusInterrupted WatchSubscribeEventSessionSessionLatestStatus = "interrupted"
-const WatchSubscribeEventSessionSessionLatestStatusLost WatchSubscribeEventSessionSessionLatestStatus = "lost"
-const WatchSubscribeEventSessionSessionLatestStatusNotStarted WatchSubscribeEventSessionSessionLatestStatus = "not_started"
+const WatchSubscribeEventSessionSessionExecutionOutcomeCompleted WatchSubscribeEventSessionSessionExecutionOutcome = "completed"
+const WatchSubscribeEventSessionSessionExecutionOutcomeFailed WatchSubscribeEventSessionSessionExecutionOutcome = "failed"
+const WatchSubscribeEventSessionSessionExecutionOutcomeInterrupted WatchSubscribeEventSessionSessionExecutionOutcome = "interrupted"
+const WatchSubscribeEventSessionSessionExecutionOutcomeLost WatchSubscribeEventSessionSessionExecutionOutcome = "lost"
+const WatchSubscribeEventSessionSessionExecutionOutcomeNotStarted WatchSubscribeEventSessionSessionExecutionOutcome = "not_started"
 
-func (v WatchSubscribeEventSessionSessionLatestStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionLatestStatus", variants: []string{"working", "completed", "failed", "interrupted", "lost", "not_started"}}
+func (v WatchSubscribeEventSessionSessionExecutionOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSessionSessionExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *WatchSubscribeEventSessionSessionLatestStatus) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionSessionExecutionOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionLatest struct {
-	Status  WatchSubscribeEventSessionSessionLatestStatus `json:"status"`
-	Summary string                                        `json:"summary"`
-	EndedAt *Float                                        `json:"endedAt" vibest:"nullable"`
+type WatchSubscribeEventSessionSessionExecution struct {
+	ExecutionId Float                                              `json:"executionId"`
+	Outcome     *WatchSubscribeEventSessionSessionExecutionOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string                                             `json:"summary"`
+	EndedAt     *Float                                             `json:"endedAt" vibest:"nullable"`
 }
 
-func (v WatchSubscribeEventSessionSessionLatest) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionSessionExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionLatest) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionSessionExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8799,34 +8787,35 @@ func (v *WatchSubscribeEventSessionSessionToItem) UnmarshalJSON(data []byte) err
 }
 
 type WatchSubscribeEventSessionSession struct {
-	SessionId      string                                          `json:"sessionId"`
-	Title          string                                          `json:"title"`
-	Agent          string                                          `json:"agent"`
-	Issues         []string                                        `json:"issues"`
-	State          SessionState                                    `json:"state"`
-	Harness        string                                          `json:"harness"`
-	Provider       *string                                         `json:"provider" vibest:"nullable"`
-	Model          *string                                         `json:"model" vibest:"nullable"`
-	Status         WatchSubscribeEventSessionSessionStatus         `json:"status"`
-	StartedAt      *Float                                          `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                                          `json:"exitedAt" vibest:"nullable"`
-	ExecutionState WatchSubscribeEventSessionSessionExecutionState `json:"executionState"`
-	ProjectId      string                                          `json:"projectId"`
-	Runtime        string                                          `json:"runtime"`
-	Terminal       *WatchSubscribeEventSessionSessionTerminal      `json:"terminal" vibest:"nullable"`
-	Worktree       string                                          `json:"worktree"`
-	RepositoryRoot *string                                         `json:"repositoryRoot" vibest:"nullable"`
-	Git            *WatchSubscribeEventSessionSessionGit           `json:"git" vibest:"nullable"`
-	Routing        *WatchSubscribeEventSessionSessionRouting       `json:"routing,omitzero"`
-	CreatedAt      Float                                           `json:"createdAt"`
-	LastActive     Float                                           `json:"lastActive"`
-	Task           *string                                         `json:"task" vibest:"nullable"`
-	Latest         *WatchSubscribeEventSessionSessionLatest        `json:"latest" vibest:"nullable"`
-	Machine        *string                                         `json:"machine,omitzero"`
-	View           *string                                         `json:"view,omitzero"`
-	ParentId       *string                                         `json:"parentId" vibest:"nullable"`
-	Finished       *Float                                          `json:"finished" vibest:"nullable"`
-	To             []WatchSubscribeEventSessionSessionToItem       `json:"to"`
+	SessionId      string                                       `json:"sessionId"`
+	Title          string                                       `json:"title"`
+	Agent          string                                       `json:"agent"`
+	Issues         []string                                     `json:"issues"`
+	Harness        string                                       `json:"harness"`
+	Provider       *string                                      `json:"provider" vibest:"nullable"`
+	Model          *string                                      `json:"model" vibest:"nullable"`
+	Status         WatchSubscribeEventSessionSessionStatus      `json:"status"`
+	StartedAt      *Float                                       `json:"startedAt" vibest:"nullable"`
+	ExitedAt       *Float                                       `json:"exitedAt" vibest:"nullable"`
+	ExitReason     *WatchSubscribeEventSessionSessionExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting        bool                                         `json:"waiting"`
+	ArchivedAt     *Float                                       `json:"archivedAt" vibest:"nullable"`
+	ProjectId      string                                       `json:"projectId"`
+	Runtime        string                                       `json:"runtime"`
+	Terminal       *WatchSubscribeEventSessionSessionTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree       string                                       `json:"worktree"`
+	RepositoryRoot *string                                      `json:"repositoryRoot" vibest:"nullable"`
+	Git            *WatchSubscribeEventSessionSessionGit        `json:"git" vibest:"nullable"`
+	Routing        *WatchSubscribeEventSessionSessionRouting    `json:"routing,omitzero"`
+	CreatedAt      Float                                        `json:"createdAt"`
+	LastActive     Float                                        `json:"lastActive"`
+	Task           *string                                      `json:"task" vibest:"nullable"`
+	Execution      *WatchSubscribeEventSessionSessionExecution  `json:"execution" vibest:"nullable"`
+	Machine        *string                                      `json:"machine,omitzero"`
+	View           *string                                      `json:"view,omitzero"`
+	ParentId       *string                                      `json:"parentId" vibest:"nullable"`
+	Finished       *Float                                       `json:"finished" vibest:"nullable"`
+	To             []WatchSubscribeEventSessionSessionToItem    `json:"to"`
 }
 
 func (v WatchSubscribeEventSessionSession) MarshalJSON() ([]byte, error) {

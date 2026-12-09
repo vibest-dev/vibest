@@ -8,7 +8,7 @@ const SessionPage = Schema.Struct({
     Schema.Struct({
       sessionId: SessionInfo.fields.sessionId,
       status: SessionInfo.fields.status,
-      executionState: SessionInfo.fields.executionState,
+      execution: SessionInfo.fields.execution,
       worktree: SessionInfo.fields.worktree,
     }),
   ),
@@ -35,13 +35,14 @@ export const parseAutomationPage = Schema.decodeUnknownSync(Schema.fromJsonStrin
 export interface TeamMember {
   readonly sessionId: string
   readonly status: string
-  readonly executionState: string
+  readonly execution: { readonly outcome: string | null } | null
 }
 
-const TERMINAL_EXECUTION = ["completed", "failed", "interrupted", "lost", "not_started"]
-
-export const memberSettled = (member: Pick<TeamMember, "status" | "executionState">): boolean =>
-  TERMINAL_EXECUTION.includes(member.executionState) && member.status !== "working" && member.status !== "blocked"
+export const memberSettled = (member: Pick<TeamMember, "status" | "execution">): boolean =>
+  member.execution !== null &&
+  member.execution.outcome !== null &&
+  member.status !== "working" &&
+  member.status !== "blocked"
 
 export const parseReviewCounts = (text: string): ReadonlyArray<{ id: string; messages: number }> => {
   const rows: Array<{ id: string; messages: number }> = []

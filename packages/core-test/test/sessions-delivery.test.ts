@@ -257,7 +257,7 @@ describe.concurrent("Session", () => {
         "1 second",
       )
       const reply = (yield* sessionStore.latestReply(id))!
-      assert.strictEqual(reply.status, "not_started")
+      assert.strictEqual(reply.outcome, "not_started")
       assert.include(reply.failure, "did not start working on its first message")
       assert.include(reply.failure, `Its terminal shows:\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))

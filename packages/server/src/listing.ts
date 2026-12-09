@@ -1,5 +1,5 @@
 import { type BusEvent } from "@vibest/core/bus"
-import { archived, executionStateOf, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
+import { archived, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { IssueStore } from "@vibest/core/issue/store"
@@ -14,8 +14,8 @@ import { SessionStore } from "@vibest/core/session/store"
 import {
   type ProjectRepository,
   type ProjectRow,
+  type SessionExecution,
   type SessionInfo,
-  type SessionState,
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
@@ -33,15 +33,20 @@ const LS_TASK = 500
 export const taskForLs = (task: string | null) =>
   task !== null && task.length > LS_TASK ? `${task.slice(0, LS_TASK - 1)}…` : task
 
-const stateOf = (session: SessionView, waiting: boolean): SessionState => {
-  if (archived(session)) return "archived"
+const executionOf = (session: SessionView): SessionExecution | null => {
+  if (session.openExecution !== null)
+    return { executionId: session.openExecution.id, outcome: null, summary: "", endedAt: null }
 
-  if (waiting) return "waiting for a slot"
+  const last = session.lastExecution
 
-  if (session.process !== null && session.process.endedAt === null)
-    return session.openExecution === null ? "idle" : "running"
-
-  return session.process?.endReason === "stopped" ? "stopped" : "idle"
+  return last === null
+    ? null
+    : {
+        executionId: last.id,
+        outcome: last.outcome,
+        summary: last.reply?.trim().split("\n")[0] ?? "",
+        endedAt: last.endedAt,
+      }
 }
 
 export const toInfo = (
@@ -54,14 +59,15 @@ export const toInfo = (
   title: session.name,
   agent: session.agent,
   issues,
-  state: stateOf(session, waiting),
   harness: session.choice.harness,
   provider: session.choice.provider,
   model: session.choice.model,
   status: session.status,
   startedAt: session.process?.placedAt ?? null,
   exitedAt: exitedAt(session),
-  executionState: executionStateOf(session),
+  exitReason: session.process?.endReason ?? null,
+  waiting,
+  archivedAt: session.endedAt,
   projectId: session.projectId,
   runtime: session.choice.runtime,
   terminal: terminalOf(session),
@@ -72,7 +78,7 @@ export const toInfo = (
   createdAt: session.createdAt,
   lastActive: session.lastActive,
   task: brief?.task ?? null,
-  latest: brief?.latest ?? null,
+  execution: executionOf(session),
 })
 
 type Created = { readonly createdAt: number; readonly sessionId: string }

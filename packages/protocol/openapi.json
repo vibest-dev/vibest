@@ -2412,7 +2412,7 @@
             "hide": [
               "all"
             ],
-            "output": "page"
+            "output": "sessions"
           }
         }
       },
@@ -2455,9 +2455,6 @@
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "state": {
-                        "$ref": "#/components/schemas/SessionState"
                       },
                       "harness": {
                         "type": "string"
@@ -2528,16 +2525,44 @@
                           }
                         ]
                       },
-                      "executionState": {
-                        "type": "string",
-                        "enum": [
-                          "none",
-                          "open",
-                          "completed",
-                          "failed",
-                          "interrupted",
-                          "lost",
-                          "not_started"
+                      "exitReason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "exited",
+                              "restart",
+                              "handoff",
+                              "archived",
+                              "launch_failed",
+                              "superseded",
+                              "stopped"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "waiting": {
+                        "type": "boolean"
+                      },
+                      "archivedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
                       "projectId": {
@@ -2814,20 +2839,41 @@
                           }
                         ]
                       },
-                      "latest": {
+                      "execution": {
                         "anyOf": [
                           {
                             "type": "object",
                             "properties": {
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "working",
-                                  "completed",
-                                  "failed",
-                                  "interrupted",
-                                  "lost",
-                                  "not_started"
+                              "executionId": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "Infinity",
+                                      "-Infinity",
+                                      "NaN"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "outcome": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "completed",
+                                      "failed",
+                                      "interrupted",
+                                      "lost",
+                                      "not_started"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
                                 ]
                               },
                               "summary": {
@@ -2853,7 +2899,8 @@
                               }
                             },
                             "required": [
-                              "status",
+                              "executionId",
+                              "outcome",
                               "summary",
                               "endedAt"
                             ],
@@ -2905,7 +2952,7 @@
                                   }
                                 ]
                               },
-                              "status": {
+                              "outcome": {
                                 "type": "string",
                                 "enum": [
                                   "completed",
@@ -2956,7 +3003,7 @@
                             },
                             "required": [
                               "executionId",
-                              "status",
+                              "outcome",
                               "text",
                               "failure",
                               "endedAt"
@@ -2977,14 +3024,15 @@
                       "title",
                       "agent",
                       "issues",
-                      "state",
                       "harness",
                       "provider",
                       "model",
                       "status",
                       "startedAt",
                       "exitedAt",
-                      "executionState",
+                      "exitReason",
+                      "waiting",
+                      "archivedAt",
                       "projectId",
                       "runtime",
                       "terminal",
@@ -2994,7 +3042,7 @@
                       "createdAt",
                       "lastActive",
                       "task",
-                      "latest"
+                      "execution"
                     ],
                     "additionalProperties": false
                   }
@@ -3087,7 +3135,7 @@
             "fields": {
               "id": "A session id (ses_…), or a unique prefix of one"
             },
-            "output": "object"
+            "output": "sessions"
           }
         }
       },
@@ -13816,7 +13864,7 @@
           "summary": "Get one issue and its sessions",
           "x-cli": {
             "command": "issue get",
-            "output": "object",
+            "output": "sessions",
             "about": "One issue, with its sessions listed as vibest ls --issue lists them",
             "args": [
               "ref"
@@ -17623,9 +17671,6 @@
                                           "type": "string"
                                         }
                                       },
-                                      "state": {
-                                        "$ref": "#/components/schemas/SessionState"
-                                      },
                                       "harness": {
                                         "type": "string"
                                       },
@@ -17695,16 +17740,44 @@
                                           }
                                         ]
                                       },
-                                      "executionState": {
-                                        "type": "string",
-                                        "enum": [
-                                          "none",
-                                          "open",
-                                          "completed",
-                                          "failed",
-                                          "interrupted",
-                                          "lost",
-                                          "not_started"
+                                      "exitReason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "exited",
+                                              "restart",
+                                              "handoff",
+                                              "archived",
+                                              "launch_failed",
+                                              "superseded",
+                                              "stopped"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "waiting": {
+                                        "type": "boolean"
+                                      },
+                                      "archivedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "Infinity",
+                                              "-Infinity",
+                                              "NaN"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
                                         ]
                                       },
                                       "projectId": {
@@ -17981,20 +18054,41 @@
                                           }
                                         ]
                                       },
-                                      "latest": {
+                                      "execution": {
                                         "anyOf": [
                                           {
                                             "type": "object",
                                             "properties": {
-                                              "status": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "working",
-                                                  "completed",
-                                                  "failed",
-                                                  "interrupted",
-                                                  "lost",
-                                                  "not_started"
+                                              "executionId": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "number"
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "Infinity",
+                                                      "-Infinity",
+                                                      "NaN"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "outcome": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "completed",
+                                                      "failed",
+                                                      "interrupted",
+                                                      "lost",
+                                                      "not_started"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
                                                 ]
                                               },
                                               "summary": {
@@ -18020,7 +18114,8 @@
                                               }
                                             },
                                             "required": [
-                                              "status",
+                                              "executionId",
+                                              "outcome",
                                               "summary",
                                               "endedAt"
                                             ],
@@ -18113,14 +18208,15 @@
                                       "title",
                                       "agent",
                                       "issues",
-                                      "state",
                                       "harness",
                                       "provider",
                                       "model",
                                       "status",
                                       "startedAt",
                                       "exitedAt",
-                                      "executionState",
+                                      "exitReason",
+                                      "waiting",
+                                      "archivedAt",
                                       "projectId",
                                       "runtime",
                                       "terminal",
@@ -18130,7 +18226,7 @@
                                       "createdAt",
                                       "lastActive",
                                       "task",
-                                      "latest",
+                                      "execution",
                                       "parentId",
                                       "finished",
                                       "to"
@@ -18399,9 +18495,6 @@
                                         "type": "string"
                                       }
                                     },
-                                    "state": {
-                                      "$ref": "#/components/schemas/SessionState"
-                                    },
                                     "harness": {
                                       "type": "string"
                                     },
@@ -18471,16 +18564,44 @@
                                         }
                                       ]
                                     },
-                                    "executionState": {
-                                      "type": "string",
-                                      "enum": [
-                                        "none",
-                                        "open",
-                                        "completed",
-                                        "failed",
-                                        "interrupted",
-                                        "lost",
-                                        "not_started"
+                                    "exitReason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "exited",
+                                            "restart",
+                                            "handoff",
+                                            "archived",
+                                            "launch_failed",
+                                            "superseded",
+                                            "stopped"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "waiting": {
+                                      "type": "boolean"
+                                    },
+                                    "archivedAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "Infinity",
+                                            "-Infinity",
+                                            "NaN"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
                                       ]
                                     },
                                     "projectId": {
@@ -18757,20 +18878,41 @@
                                         }
                                       ]
                                     },
-                                    "latest": {
+                                    "execution": {
                                       "anyOf": [
                                         {
                                           "type": "object",
                                           "properties": {
-                                            "status": {
-                                              "type": "string",
-                                              "enum": [
-                                                "working",
-                                                "completed",
-                                                "failed",
-                                                "interrupted",
-                                                "lost",
-                                                "not_started"
+                                            "executionId": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "Infinity",
+                                                    "-Infinity",
+                                                    "NaN"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "outcome": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "completed",
+                                                    "failed",
+                                                    "interrupted",
+                                                    "lost",
+                                                    "not_started"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
                                               ]
                                             },
                                             "summary": {
@@ -18796,7 +18938,8 @@
                                             }
                                           },
                                           "required": [
-                                            "status",
+                                            "executionId",
+                                            "outcome",
                                             "summary",
                                             "endedAt"
                                           ],
@@ -18889,14 +19032,15 @@
                                     "title",
                                     "agent",
                                     "issues",
-                                    "state",
                                     "harness",
                                     "provider",
                                     "model",
                                     "status",
                                     "startedAt",
                                     "exitedAt",
-                                    "executionState",
+                                    "exitReason",
+                                    "waiting",
+                                    "archivedAt",
                                     "projectId",
                                     "runtime",
                                     "terminal",
@@ -18906,7 +19050,7 @@
                                     "createdAt",
                                     "lastActive",
                                     "task",
-                                    "latest",
+                                    "execution",
                                     "parentId",
                                     "finished",
                                     "to"
@@ -19828,16 +19972,6 @@
             }
           ]
         },
-        "SessionState": {
-          "type": "string",
-          "enum": [
-            "waiting for a slot",
-            "running",
-            "idle",
-            "stopped",
-            "archived"
-          ]
-        },
         "ServerStoppingEncoded": {
           "type": "object",
           "properties": {
@@ -20695,9 +20829,6 @@
                       "type": "string"
                     }
                   },
-                  "state": {
-                    "$ref": "#/components/schemas/SessionState"
-                  },
                   "harness": {
                     "type": "string"
                   },
@@ -20767,16 +20898,44 @@
                       }
                     ]
                   },
-                  "executionState": {
-                    "type": "string",
-                    "enum": [
-                      "none",
-                      "open",
-                      "completed",
-                      "failed",
-                      "interrupted",
-                      "lost",
-                      "not_started"
+                  "exitReason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "exited",
+                          "restart",
+                          "handoff",
+                          "archived",
+                          "launch_failed",
+                          "superseded",
+                          "stopped"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "waiting": {
+                    "type": "boolean"
+                  },
+                  "archivedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "projectId": {
@@ -21053,20 +21212,41 @@
                       }
                     ]
                   },
-                  "latest": {
+                  "execution": {
                     "anyOf": [
                       {
                         "type": "object",
                         "properties": {
-                          "status": {
-                            "type": "string",
-                            "enum": [
-                              "working",
-                              "completed",
-                              "failed",
-                              "interrupted",
-                              "lost",
-                              "not_started"
+                          "executionId": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "Infinity",
+                                  "-Infinity",
+                                  "NaN"
+                                ]
+                              }
+                            ]
+                          },
+                          "outcome": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "completed",
+                                  "failed",
+                                  "interrupted",
+                                  "lost",
+                                  "not_started"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "summary": {
@@ -21092,7 +21272,8 @@
                           }
                         },
                         "required": [
-                          "status",
+                          "executionId",
+                          "outcome",
                           "summary",
                           "endedAt"
                         ],
@@ -21130,14 +21311,15 @@
                   "title",
                   "agent",
                   "issues",
-                  "state",
                   "harness",
                   "provider",
                   "model",
                   "status",
                   "startedAt",
                   "exitedAt",
-                  "executionState",
+                  "exitReason",
+                  "waiting",
+                  "archivedAt",
                   "projectId",
                   "runtime",
                   "terminal",
@@ -21147,7 +21329,7 @@
                   "createdAt",
                   "lastActive",
                   "task",
-                  "latest"
+                  "execution"
                 ],
                 "additionalProperties": false
               }
@@ -25740,9 +25922,6 @@
                       "type": "string"
                     }
                   },
-                  "state": {
-                    "$ref": "#/components/schemas/SessionState"
-                  },
                   "harness": {
                     "type": "string"
                   },
@@ -25812,16 +25991,44 @@
                       }
                     ]
                   },
-                  "executionState": {
-                    "type": "string",
-                    "enum": [
-                      "none",
-                      "open",
-                      "completed",
-                      "failed",
-                      "interrupted",
-                      "lost",
-                      "not_started"
+                  "exitReason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "exited",
+                          "restart",
+                          "handoff",
+                          "archived",
+                          "launch_failed",
+                          "superseded",
+                          "stopped"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "waiting": {
+                    "type": "boolean"
+                  },
+                  "archivedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "projectId": {
@@ -26098,20 +26305,41 @@
                       }
                     ]
                   },
-                  "latest": {
+                  "execution": {
                     "anyOf": [
                       {
                         "type": "object",
                         "properties": {
-                          "status": {
-                            "type": "string",
-                            "enum": [
-                              "working",
-                              "completed",
-                              "failed",
-                              "interrupted",
-                              "lost",
-                              "not_started"
+                          "executionId": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "Infinity",
+                                  "-Infinity",
+                                  "NaN"
+                                ]
+                              }
+                            ]
+                          },
+                          "outcome": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "completed",
+                                  "failed",
+                                  "interrupted",
+                                  "lost",
+                                  "not_started"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "summary": {
@@ -26137,7 +26365,8 @@
                           }
                         },
                         "required": [
-                          "status",
+                          "executionId",
+                          "outcome",
                           "summary",
                           "endedAt"
                         ],
@@ -26175,14 +26404,15 @@
                   "title",
                   "agent",
                   "issues",
-                  "state",
                   "harness",
                   "provider",
                   "model",
                   "status",
                   "startedAt",
                   "exitedAt",
-                  "executionState",
+                  "exitReason",
+                  "waiting",
+                  "archivedAt",
                   "projectId",
                   "runtime",
                   "terminal",
@@ -26192,7 +26422,7 @@
                   "createdAt",
                   "lastActive",
                   "task",
-                  "latest"
+                  "execution"
                 ],
                 "additionalProperties": false
               }

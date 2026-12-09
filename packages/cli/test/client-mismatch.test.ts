@@ -33,7 +33,7 @@ describe("vibest.sock legacy and edge cases", () => {
       )
       yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
       const got = yield* cli["server.session"]["session.get"]({ params: { id } })
-      assert.strictEqual(got.reply?.status, "lost")
+      assert.strictEqual(got.reply?.outcome, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
     }),
   )

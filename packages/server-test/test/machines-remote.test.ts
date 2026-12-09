@@ -627,11 +627,11 @@ describe("vibest run --machine and remote sessions", () => {
           Effect.map(asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query })), ({ data: sessions }) => {
             const row = sessions.find((session) => session.sessionId === id)
 
-            return { state: row?.state, issues: row?.issues, machine: row?.machine }
+            return { outcome: row?.execution?.outcome, issues: row?.issues, machine: row?.machine }
           })
 
         const unfiltered = yield* listed({ limit: 100 })
-        assert.deepStrictEqual(unfiltered, { state: "running", issues: ["I-1"], machine: "mb" })
+        assert.deepStrictEqual(unfiltered, { outcome: null, issues: ["I-1"], machine: "mb" })
         assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
 
         const onIssue = (yield* asEntry(
@@ -639,7 +639,7 @@ describe("vibest run --machine and remote sessions", () => {
         )).sessions.find((session) => session.sessionId === id)
 
         assert.deepStrictEqual(
-          { state: onIssue?.state, issues: onIssue?.issues, machine: onIssue?.machine },
+          { outcome: onIssue?.execution?.outcome, issues: onIssue?.issues, machine: onIssue?.machine },
           unfiltered,
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

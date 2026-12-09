@@ -1,5 +1,4 @@
 import { ExecutionOutcome, ProcessEndReason, type AgentFrom, type Sender } from "@vibest/schema/event"
-import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
@@ -271,17 +270,8 @@ export const toInbox = (row: InboxSql) => {
   }
 }
 
-export const isMessageStatus = Schema.is(MessageStatus)
-
 export const decodeRoutingJson = Schema.decodeSync(Schema.fromJsonString(Routing))
-
-export type MessageStatusName = typeof MessageStatus.Type
 
 export type SessionBrief = {
   readonly task: string | null
-  readonly latest: {
-    readonly status: MessageStatusName
-    readonly summary: string
-    readonly endedAt: number | null
-  } | null
 }

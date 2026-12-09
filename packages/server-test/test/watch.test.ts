@@ -99,7 +99,7 @@ describe("Watch", () => {
 
       const ran = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.executionState === "open",
+          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.execution?.outcome === null,
       )
 
       assert.strictEqual(ran.session.parentId, entryId)

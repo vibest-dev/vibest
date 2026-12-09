@@ -290,7 +290,7 @@ export const make = Effect.gen(function* () {
           }
         const last = yield* sessionStore.latestReply(id)
 
-        if (last?.executionId === execution && last.status === "interrupted")
+        if (last?.executionId === execution && last.outcome === "interrupted")
           return { message: `${id} interrupted; its terminal, worktree and session are kept` }
 
         return {

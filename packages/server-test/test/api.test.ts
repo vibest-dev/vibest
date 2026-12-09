@@ -259,12 +259,12 @@ describe("vibest.sock", () => {
 
       assert.strictEqual(execution?.reply, "grok said this")
       const reply = (yield* c["server.session"]["session.get"]({ params: { id } })).reply
-      assert.deepInclude(reply, { status: "completed", text: "grok said this", failure: null })
+      assert.deepInclude(reply, { outcome: "completed", text: "grok said this", failure: null })
     }),
   )
 
   test(
-    "List shows a long task cut and Get keeps it whole; latest is the newest message",
+    "List shows a long task cut and Get keeps it whole; execution is the newest one",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -289,7 +289,7 @@ describe("vibest.sock", () => {
 
       const cut = `${"p".repeat(499)}…`
       assert.strictEqual(listed.get(id)!.task, cut)
-      assert.deepStrictEqual(listed.get(id)!.latest, { status: "working", summary: "", endedAt: null })
+      assert.deepInclude(listed.get(id)!.execution, { outcome: null, summary: "", endedAt: null })
       assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id } })).task, prompt)
       yield* writeEnd(id, "pi", { text: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)
@@ -297,9 +297,9 @@ describe("vibest.sock", () => {
 
       const after = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data.find(
         (w) => w.sessionId === id,
-      )!.latest
+      )!.execution
 
-      assert.strictEqual(after?.status, "completed")
+      assert.strictEqual(after?.outcome, "completed")
       assert.strictEqual(after?.summary, "fixed it")
       assert.isNumber(after?.endedAt)
       yield* c["server.session"]["session.send"]({ params: { id }, payload: { message: "follow up" } })

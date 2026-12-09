@@ -1,10 +1,9 @@
-import { Event, ExecutionOutcome } from "@vibest/schema/event"
+import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { ListedMachine, MachineKind } from "@vibest/schema/machine"
-import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { ProjectActivity } from "@vibest/schema/project"
-import { AgentStatus, ExecutionState, HarnessInfo } from "@vibest/schema/session"
+import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
 
@@ -86,25 +85,29 @@ export const GitInfo = Schema.Struct({
   unknown: Schema.optional(Schema.String),
 })
 
-export const SessionState = Schema.Literals(["waiting for a slot", "running", "idle", "stopped", "archived"]).annotate({
-  identifier: "SessionState",
+export const SessionExecution = Schema.Struct({
+  executionId: Schema.Number,
+  outcome: Schema.NullOr(ExecutionOutcome),
+  summary: Schema.String,
+  endedAt: Schema.NullOr(Schema.Number),
 })
 
-export type SessionState = typeof SessionState.Type
+export type SessionExecution = typeof SessionExecution.Type
 
 export const SessionInfo = Schema.Struct({
   sessionId: SessionId,
   title: Schema.String,
   agent: Schema.String,
   issues: Schema.Array(Schema.String),
-  state: SessionState,
   harness: Schema.String,
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   status: AgentStatus,
   startedAt: Schema.NullOr(Schema.Number),
   exitedAt: Schema.NullOr(Schema.Number),
-  executionState: ExecutionState,
+  exitReason: Schema.NullOr(ProcessEndReason),
+  waiting: Schema.Boolean,
+  archivedAt: Schema.NullOr(Schema.Number),
   projectId: ProjectId,
   runtime: Schema.String,
   terminal: Schema.NullOr(Terminal),
@@ -115,13 +118,7 @@ export const SessionInfo = Schema.Struct({
   createdAt: Schema.Number,
   lastActive: Schema.Number,
   task: Schema.NullOr(Schema.String),
-  latest: Schema.NullOr(
-    Schema.Struct({
-      status: MessageStatus,
-      summary: Schema.String,
-      endedAt: Schema.NullOr(Schema.Number),
-    }),
-  ),
+  execution: Schema.NullOr(SessionExecution),
   machine: Schema.optional(MachineName),
   view: Schema.optional(Schema.String),
 })
@@ -130,7 +127,7 @@ export type SessionInfo = typeof SessionInfo.Type
 
 export const SessionReply = Schema.Struct({
   executionId: Schema.Number,
-  status: ExecutionOutcome,
+  outcome: ExecutionOutcome,
   text: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.Number),

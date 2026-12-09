@@ -22,7 +22,6 @@ import { pageLimit } from "../database/page.ts"
 import {
   archived,
   decodeRoutingJson,
-  isMessageStatus,
   SessionRow,
   type ExecutionEnd,
   type Integration,
@@ -332,41 +331,13 @@ export const sessionSql = (
     Effect.gen(function* () {
       if (ids.length === 0) return new Map<string, SessionBrief>()
 
-      const rows = yield* sql<{
-        id: string
-        task: string | null
-        executionId: number | null
-        outcome: string | null
-        endedAt: number | null
-        reply: string | null
-        owner: number | null
-      }>`SELECT s.id,
-          (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task,
-          t.id AS execution_id, t.outcome, t.ended_at, t.reply, t.owner AS owner
-        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT max(id) FROM execution WHERE session_id = s.id)
-        WHERE ${sql.in("s.id", ids)}`
+      const rows = yield* sql<{ id: string; task: string | null }>`SELECT s.id,
+          (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task
+        FROM session s WHERE ${sql.in("s.id", ids)}`
 
-      const found = new Map<string, SessionBrief>()
-
-      for (const row of rows) {
-        const raw =
-          row.executionId === null
-            ? undefined
-            : row.owner === 1 && row.outcome === null
-              ? "working"
-              : (row.outcome ?? undefined)
-
-        const status = raw !== undefined && isMessageStatus(raw) ? raw : undefined
-        found.set(row.id, {
-          task: row.task === null ? null : unwrapped(row.task),
-          latest:
-            status === undefined
-              ? null
-              : { status, summary: row.reply?.trim().split("\n")[0] ?? "", endedAt: row.endedAt ?? null },
-        })
-      }
-
-      return found
+      return new Map(
+        rows.map((row): [string, SessionBrief] => [row.id, { task: row.task === null ? null : unwrapped(row.task) }]),
+      )
     })
 
   const selectSessions = (
@@ -888,11 +859,11 @@ export const sessionSql = (
   const latestReply = (sessionId: string) =>
     sql<{
       executionId: number
-      status: typeof ExecutionOutcome.Type
+      outcome: typeof ExecutionOutcome.Type
       text: string | null
       failure: string | null
       endedAt: number | null
-    }>`SELECT id AS "executionId", outcome AS status, reply AS text, failure, ended_at FROM execution
+    }>`SELECT id AS "executionId", outcome, reply AS text, failure, ended_at FROM execution
       WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(
       Effect.map((rows) => rows[0]),
       Effect.orDie,
