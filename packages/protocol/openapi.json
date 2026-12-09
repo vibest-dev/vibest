@@ -8033,7 +8033,7 @@
                                     "items": {
                                       "type": "object",
                                       "properties": {
-                                        "id": {
+                                        "sessionId": {
                                           "type": "string"
                                         },
                                         "title": {
@@ -8048,7 +8048,7 @@
                                         }
                                       },
                                       "required": [
-                                        "id",
+                                        "sessionId",
                                         "title",
                                         "state"
                                       ],

@@ -15,7 +15,7 @@ export const WorktreeRepository = Schema.Struct({
 export type WorktreeRepository = typeof WorktreeRepository.Type
 
 export const WorktreeSession = Schema.Struct({
-  id: Schema.String,
+  sessionId: Schema.String,
   title: Schema.String,
   state: Schema.Literals(["live", "archived"]),
 })

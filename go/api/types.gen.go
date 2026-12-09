@@ -9064,9 +9064,9 @@ func (v *WorktreeListResponseProjectsItemWorktreesItemSessionsItemState) Unmarsh
 }
 
 type WorktreeListResponseProjectsItemWorktreesItemSessionsItem struct {
-	Id    string                                                         `json:"id"`
-	Title string                                                         `json:"title"`
-	State WorktreeListResponseProjectsItemWorktreesItemSessionsItemState `json:"state"`
+	SessionId string                                                         `json:"sessionId"`
+	Title     string                                                         `json:"title"`
+	State     WorktreeListResponseProjectsItemWorktreesItemSessionsItemState `json:"state"`
 }
 
 func (v WorktreeListResponseProjectsItemWorktreesItemSessionsItem) MarshalJSON() ([]byte, error) {

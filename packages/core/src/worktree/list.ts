@@ -84,8 +84,6 @@ const placesOf = Effect.fn("Worktree.places")(function* (dir: string) {
 const byPath = <A extends { readonly path: string }>(rows: Array<A>) =>
   rows.sort((a, b) => a.path.localeCompare(b.path))
 
-const byId = <A extends { readonly id: string }>(rows: Array<A>) => rows.sort((a, b) => a.id.localeCompare(b.id))
-
 export const list = Effect.fn("Worktree.list")(function* (project: string | undefined) {
   const projectStore = yield* ProjectStore.Service
   const sessionStore = yield* SessionStore.Service
@@ -120,7 +118,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     const at = yield* real(row.directory)
 
     const session = {
-      id: row.id,
+      sessionId: row.id,
       title: row.title,
       state: row.endedAt === null ? ("live" as const) : ("archived" as const),
       projectId: row.projectId,
@@ -172,10 +170,14 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
 
       for (const session of sessionsAt.get(at) ?? []) {
         if (session.projectId !== projectId) continue
-        sessions.push({ id: session.id, title: session.title, state: session.state })
+        sessions.push({ sessionId: session.sessionId, title: session.title, state: session.state })
       }
 
-      const worktree = { path: at, repositories, sessions: byId(sessions) }
+      const worktree = {
+        path: at,
+        repositories,
+        sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
+      }
       const listed = grouped.get(projectId)
 
       if (listed === undefined) grouped.set(projectId, [worktree])
