@@ -37,23 +37,13 @@ import {
   Fiber,
   Layer,
   Match,
-  Option,
   Predicate,
   PubSub,
   Scope,
   Stream,
 } from "effect"
 
-import {
-  EXIT_WAIT,
-  exitReason,
-  type Link,
-  Line,
-  type LineError,
-  MachineDown,
-  machineTransportNode,
-  unrejected,
-} from "./line.ts"
+import { type Link, Line, type LineError, MachineDown, machineTransportNode, unrejected } from "./line.ts"
 import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
@@ -64,6 +54,16 @@ const MACHINE_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
+
+declare function setTimeout(callback: () => void, ms: number): number
+declare function clearTimeout(handle: number): void
+
+const afterClose = Effect.callback<void>((resume) => {
+  const handle = setTimeout(() => resume(Effect.void), 100)
+
+  return Effect.sync(() => clearTimeout(handle))
+})
+
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
 
 export const REPAIR_PAUSE = Duration.seconds(30)
@@ -325,29 +325,14 @@ const make = Effect.gen(function* () {
       ).pipe(
         Stream.runForEach((item) => receive(row, link, item)),
         Effect.matchCauseEffect({
-          onSuccess: () => Effect.succeed(`${row.name} closed the connection`),
-          onFailure: (cause) =>
-            Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed(`${row.name} stopped answering`),
+          onSuccess: () => Effect.void,
+          onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
       )
 
-      const reason = yield* link.exited.pipe(
-        Effect.map((exit) => exitReason(row.name, exit)),
-        Effect.raceFirst(
-          outbox.pipe(
-            Effect.flatMap((fallback) =>
-              link.exited.pipe(
-                Effect.timeoutOption(EXIT_WAIT),
-                Effect.map((exit) =>
-                  Option.match(exit, { onNone: () => fallback, onSome: (e) => exitReason(row.name, e) }),
-                ),
-              ),
-            ),
-          ),
-        ),
-      )
+      yield* link.exited.pipe(Effect.raceFirst(outbox))
 
-      return yield* new MachineDown({ message: reason, held: true })
+      return yield* new MachineDown({ message: `${row.name} dropped the line`, held: true })
     }).pipe(Effect.scoped)
 
   const supervise = (name: string, first: First | undefined) =>
@@ -369,6 +354,7 @@ const make = Effect.gen(function* () {
           backoff = RETRY_FIRST
           logins = 0
           yield* set(name, { state: "connecting", kind })
+          yield* afterClose
           continue
         }
 
