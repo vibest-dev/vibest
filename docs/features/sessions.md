@@ -38,7 +38,7 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists the entry session and each session with its latest reply, its agent,
-the issues it is on and its state: `waiting for a slot`, `waiting for machine` (on another machine, until that machine confirms it), `running` (an execution is open), `idle`, `stopped` (by
+the issues it is on and its state: `waiting for a slot`, `running` (an execution is open), `idle`, `stopped` (by
 `vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
 the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
 and the other rows keep their git state. After
