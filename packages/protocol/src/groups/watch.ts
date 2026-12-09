@@ -9,7 +9,7 @@ const endpoints = HttpApiGroup.make("server.watch").add(
   HttpApiEndpoint.get("watch.subscribe", "/api/watch", {
     success: HttpApiSchema.StreamSse({ data: WatchEvent, error: WatchLagged, keepAlive: "15 seconds" }),
     error: [Forbidden, WatchLagged],
-  }).pipe(described("Follow the live stream of project, session and machine changes", ["user", "remote"])),
+  }).pipe(described("Follow the live stream of project, session and machine changes", "user")),
 )
 
 export type WatchEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

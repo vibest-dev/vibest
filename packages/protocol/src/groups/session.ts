@@ -84,7 +84,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }).annotate({ identifier: "SessionPage" }),
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
-    described("List sessions", ["agent", "remote"], {
+    described("List sessions", "agent", {
       codemode: "default",
       cli: {
         command: "ls",
@@ -112,7 +112,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     success: SessionStatusInfo,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
-    described("Get session", ["agent", "remote"], {
+    described("Get session", "agent", {
       codemode: "default",
       cli: {
         command: "result",
@@ -135,7 +135,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
     error: [Forbidden, SessionNotFound, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
   }).pipe(
-    described("Read session terminal", ["owner", "remote"], {
+    described("Read session terminal", "owner", {
       codemode: "default",
       cli: {
         command: "read",
@@ -202,7 +202,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", ["user", "remote"])),
+    .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", "user")),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
     payload: AttachPayload,
@@ -251,7 +251,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Send message to session", ["owner", "session", "remote"], {
+      described("Send message to session", ["owner", "session"], {
         cli: {
           command: "send",
           brief: "Queue a message for a session",
@@ -276,7 +276,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Interrupt session", ["owner", "remote"], {
+      described("Interrupt session", "owner", {
         cli: {
           command: "interrupt",
           brief: "Stop a session's running execution",
@@ -294,7 +294,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Stop session process", ["owner", "remote"], {
+      described("Stop session process", "owner", {
         cli: {
           command: "stop",
           brief: "End a session process; the next send resumes it",
@@ -321,7 +321,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Hand a session over to another carrier", ["owner", "remote"], {
+      described("Hand a session over to another carrier", "owner", {
         cli: {
           command: "handoff",
           about:
@@ -349,7 +349,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Archive session", ["owner", "remote"], {
+      described("Archive session", "owner", {
         cli: {
           command: "archive",
           brief: "End a session for good and remove its clean worktree",

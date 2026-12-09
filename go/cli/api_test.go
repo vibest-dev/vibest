@@ -172,9 +172,9 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	}
 }
 
-func TestApiOffersMachineOnlyWhereTheCallCanBeForwarded(t *testing.T) {
+func TestApiOffersMachineOnEveryOperationThatForwardsAndHasNoMachineFieldOfItsOwn(t *testing.T) {
 	for _, op := range Operations {
-		if op.Machine != slices.Contains([]string{"server.ping", "project.open", "project.archive", "project.clone", "session.list", "session.get", "session.read", "session.launch", "session.send", "session.interrupt", "session.stop", "session.archive", "worktree.list", "agent.list", "harness.list", "harness.get", "harness.models", "watch.subscribe"}, op.ID) {
+		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "machine.load", "session.run", "session.handoff"}, op.ID) {
 			t.Errorf("%s: Machine %v", op.ID, op.Machine)
 		}
 	}

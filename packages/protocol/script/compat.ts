@@ -65,6 +65,7 @@ export interface Contract {
   readonly generation?: number
   readonly capabilities?: Readonly<Record<string, boolean>>
   readonly access?: Readonly<Record<string, string | ReadonlyArray<string>>>
+  readonly here?: Readonly<Record<string, string>>
   readonly openapi: {
     readonly paths: Readonly<Record<string, Readonly<Record<string, Operation>>>>
     readonly components?: { readonly schemas?: Readonly<Record<string, Schema>> }
@@ -428,6 +429,14 @@ const compareResponses = (walk: Walk, old: Operation, next: Operation) => {
 const kinds = (level: string | ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
   level === undefined ? [] : [level].flat()
 
+const accessOf = (contract: Contract, endpoint: string) => {
+  const declared = kinds(contract.access?.[endpoint])
+
+  return contract.here === undefined || endpoint in contract.here || declared.includes("remote")
+    ? declared
+    : [...declared, "remote"]
+}
+
 const ADMITS = new Map([
   ["open", ["the CLI", "the UI", "any session", "a managing session", "the session itself"]],
   ["user", ["the CLI", "the UI"]],
@@ -442,8 +451,8 @@ const ADMITS = new Map([
 const admitted = (level: ReadonlyArray<string>) => new Set(level.flatMap((kind) => ADMITS.get(kind) ?? [kind]))
 
 const compareAccess = (walk: Walk) => {
-  const before = kinds(walk.old.access?.[walk.endpoint])
-  const after = kinds(walk.next.access?.[walk.endpoint])
+  const before = accessOf(walk.old, walk.endpoint)
+  const after = accessOf(walk.next, walk.endpoint)
   const now = admitted(after)
   const lost = [...admitted(before)].filter((caller) => !now.has(caller))
   const change = `from ${before.join(", ")} to ${after.join(", ")}`
@@ -553,7 +562,7 @@ export interface Verdict {
 const forbidden = (finding: Finding) =>
   STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField
 
-const remote = (contract: Contract, endpoint: string) => kinds(contract.access?.[endpoint]).includes("remote")
+const remote = (contract: Contract, endpoint: string) => accessOf(contract, endpoint).includes("remote")
 
 const betweenMachines = (old: Contract, next: Contract) => (finding: Finding) =>
   finding.breaking &&

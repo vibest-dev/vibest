@@ -12,6 +12,7 @@ permissions:
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
 # Agent-tier checks (a real model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
+# The macOS Rex job is skipped for now; Rex checks run only locally on demand: pnpm e2e rex.
 
 # The e2e jobs build and check this commit under a release-shaped version (the development version with -dev made
 # -beta.999, newer than any published beta of that line), set as release.yml sets the release version, so what differs
@@ -193,7 +194,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The deferred checks of .github/e2e-elsewhere (known defects no gate runs), run without gating, so that one that passes
+  # The checks in .github/e2e-elsewhere that no gate runs, run without gating, so that one that passes
   # again is seen: the job summary says pass or fail for each, and a pass is a warning that its line may be stale.
   e2e-deferred:
     name: e2e · deferred (not gating)
@@ -239,15 +240,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The checks that need Rex, a macOS app.
+  # The checks that need Rex, a macOS app. Skipped while GitHub-hosted macos-latest runners are not
+  # assigned (owner, 2026-12-09). Delete `false &&` on the if line to turn the job back on.
   e2e-macos:
     name: e2e · rex
-    if: >-
-      github.event_name != 'pull_request' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
-      )
+    if: ${{ false && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login))) }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:

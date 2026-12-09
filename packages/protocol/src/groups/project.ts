@@ -32,7 +32,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     }),
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("Open project", ["user", "remote"])),
+  }).pipe(described("Open project", "user")),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
     query: { directory: LocalPath },
     success: ProjectLocation,
@@ -71,7 +71,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       pausedAutomations: Schema.Array(Schema.String),
     }),
     error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
-  }).pipe(described("Archive project", ["user", "remote"])),
+  }).pipe(described("Archive project", "user")),
   HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ all: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page(
@@ -106,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     error: [Forbidden, CloneFailed],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Clone project", ["agent", "remote"])),
+    .pipe(described("Clone project", "agent")),
 )
 
 export type ProjectEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

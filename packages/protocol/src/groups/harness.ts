@@ -20,7 +20,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
     success: Page("HarnessPage", HarnessInfo),
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(
-    described("List harnesses: whether each can start and the state of its model list", ["open", "remote"], {
+    described("List harnesses: whether each can start and the state of its model list", "open", {
       codemode: "default",
     }),
   ),
@@ -28,7 +28,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
     params: Schema.Struct({ harness: Schema.String }),
     success: HarnessInfo,
     error: [Forbidden, HarnessNotFound, MachineNotFound, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("Get one harness", ["open", "remote"], { codemode: "default" })),
+  }).pipe(described("Get one harness", "open", { codemode: "default" })),
   HttpApiEndpoint.get("harness.models", "/api/harness/:harness/model", {
     params: Schema.Struct({ harness: Schema.String }),
     query: Schema.Struct({
@@ -48,7 +48,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
   }).pipe(
     described(
       "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds",
-      ["open", "remote"],
+      "open",
       { codemode: "default" },
     ),
   ),

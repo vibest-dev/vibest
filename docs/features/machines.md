@@ -165,6 +165,15 @@ fails saying so, and the session stays as it is on B. A project on B is archived
 the `vibest-machine` header archives it on B for the user on A (herdr-app's Archive on an mb project); a session on A
 that sends it is refused.
 
+## M22. Every call reaches another machine
+
+Any call a client makes to its local vibestd can name another machine with the `vibest-machine` header (or a session
+address), and is answered by that machine under its own rules for the one who made it: the user on A reads B's issues,
+attention queue and project, replies to an attention item of a session on B, marks that session seen and reads its
+events, as the user on B would. B refuses a session on A where it refuses a session of its own, as on `attention.reply`,
+which only the user runs. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
+`rm`, `connect`) are not sent on, and a call that arrived from another machine is not sent further.
+
 ## M20. No handoff to another machine yet
 
 `vibest handoff <id> --machine <other>` for a session that runs on one machine and would move to another is refused

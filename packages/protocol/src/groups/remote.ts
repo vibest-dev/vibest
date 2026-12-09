@@ -36,7 +36,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     payload: Schema.Struct({ id: Schema.String, name: Schema.String, callsMe: Schema.String }),
     success: RemoteHelloSuccess,
     error: [Forbidden],
-  }).pipe(described("Handshake remote vibestd", "remote")),
+  }).pipe(described("Handshake remote vibestd", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.run", "/api/remote/run", {
     payload: RemoteRun,
     success: RunSuccess,
@@ -58,30 +58,32 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Start a session here for the calling machine; answers with its id here", "remote")),
+    .pipe(
+      described("Start a session here for the calling machine; answers with its id here", "remote", { here: "link" }),
+    ),
   HttpApiEndpoint.get("remote.outbox", "/api/remote/outbox", {
     success: HttpApiSchema.StreamSse({ data: OutboxItem, keepAlive: "15 seconds" }),
     error: [Forbidden],
-  }).pipe(described("Stream remote outbox", "remote")),
+  }).pipe(described("Stream remote outbox", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.ack", "/api/remote/ack", {
     payload: Schema.Struct({ ids: Schema.Array(Schema.String) }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
-  }).pipe(described("Acknowledge remote outbox items", "remote")),
+  }).pipe(described("Acknowledge remote outbox items", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.link", "/api/remote/link", {
     payload: Schema.Struct({ edges: RemoteEdges }),
     success: Schema.Struct({ edges: RemoteEdges }),
     error: [Forbidden, SessionNotFound, AmbiguousSession],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Link remote sessions", "remote")),
+    .pipe(described("Link remote sessions", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.unlink", "/api/remote/unlink", {
     payload: Schema.Struct({ edges: RemoteEdges }),
     success: Schema.Struct({ edges: RemoteEdges }),
     error: [Forbidden, SessionNotFound, AmbiguousSession],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Unlink remote sessions", "remote")),
+    .pipe(described("Unlink remote sessions", "remote", { here: "link" })),
 )
 
 export type RemoteEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
