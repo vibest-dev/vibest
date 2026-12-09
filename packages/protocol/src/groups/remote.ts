@@ -91,4 +91,9 @@ export type RemoteEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const RemoteGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "remote" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "remote",
+      description: "Calls between vibestd instances on different machines; not for agents or the CLI",
+    }),
+  )

@@ -20,7 +20,11 @@ const endpoints = HttpApiGroup.make("server.server").add(
   })
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
-    .pipe(described("Concurrency rules", "open", { codemode: "offered" })),
+    .pipe(
+      described("How many sessions may run at once, and problems in the concurrency rules", "open", {
+        codemode: "offered",
+      }),
+    ),
   HttpApiEndpoint.get("server.requests", "/api/server/requests", {
     success: Page(
       "RequestCountPage",
@@ -41,4 +45,9 @@ const endpoints = HttpApiGroup.make("server.server").add(
 
 export type ServerEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const ServerGroup = endpoints.annotateMerge(OpenApi.annotations({ title: "server" }))
+export const ServerGroup = endpoints.annotateMerge(
+  OpenApi.annotations({
+    title: "server",
+    description: "vibestd itself: ping, concurrency limit, recent requests, stop",
+  }),
+)

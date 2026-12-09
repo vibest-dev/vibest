@@ -36,15 +36,27 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const OpenInput = Schema.Struct({
-  summary: Schema.String,
-  issue: Schema.optionalKey(Schema.String),
+  summary: Schema.String.annotate({ description: "What the user needs to decide or do" }),
+  issue: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The issue it is about: its number (1 or I-1) or id (iss_…)",
+    }),
+  ),
 }).annotate({ identifier: "AttentionOpenInput" })
 
 export type OpenInput = typeof OpenInput.Type
 
 export const ResolveInput = Schema.Struct({
-  id: Schema.optionalKey(Schema.String),
-  all: Schema.optionalKey(Schema.Boolean),
+  id: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "An attention item id (att_…), or a unique prefix of one",
+    }),
+  ),
+  all: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "Every open item of this project (the user only)",
+    }),
+  ),
 }).annotate({ identifier: "AttentionResolveInput" })
 
 export type ResolveInput = typeof ResolveInput.Type

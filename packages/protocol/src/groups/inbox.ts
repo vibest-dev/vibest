@@ -31,4 +31,9 @@ export type InboxEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const InboxGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "inbox" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "inbox",
+      description: "A session's inbox of messages: take a batch, wait for one, subscribe to wakeups",
+    }),
+  )

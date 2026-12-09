@@ -6,6 +6,7 @@ func visibleCommand() *Command {
 	root := defaultCommand()
 	root.Subcommands = []*Command{
 		runCommand(),
+		apiCommand(),
 		sessionCommand(),
 		projectCommand(),
 		harnessCommand(),

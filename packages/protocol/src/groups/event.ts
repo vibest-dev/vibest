@@ -18,7 +18,7 @@ const endpoints = HttpApiGroup.make("server.event").add(
     error: [Forbidden, SessionNotFound],
   })
     .middleware(UserMiddleware)
-    .pipe(described("Subscribe to event log", "user")),
+    .pipe(described("Read the stored event log, of one session or all, and optionally follow it", "user")),
 )
 
 export type EventEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
@@ -26,4 +26,9 @@ export type EventEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const EventGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "event" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "event",
+      description: "The stored event log of sessions, read or followed as a stream",
+    }),
+  )
