@@ -255,7 +255,7 @@ const checks: ReadonlyArray<Check> = [
       )
       const now = await w.api<Info>("/api/project/info", moved)
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
-      const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).data
+      const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["ls", "--stopped"], { cwd: moved })).data
       expect(
         listed.some((s) => s.worktree === moved),
         `no session at the new place: ${JSON.stringify(listed)}`,

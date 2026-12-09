@@ -2395,10 +2395,12 @@
             "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
             "fields": {
               "stopped": {
-                "name": "all",
-                "short": "a",
                 "help": "Include sessions that are not running, archived ones too",
                 "default": false
+              },
+              "all": {
+                "short": "a",
+                "help": "Every project's sessions, not only this one"
               },
               "issue": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
               "limit": {
@@ -2409,9 +2411,6 @@
                 "help": "Continue after the previous page: its cursor.next"
               }
             },
-            "hide": [
-              "all"
-            ],
             "output": "sessions"
           }
         }

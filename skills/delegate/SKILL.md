@@ -50,7 +50,7 @@ Then say what changed, the evidence, and the branch.
 
 ## Track
 
-`vibest ls` prints `{ sessions, machines }`: the sessions that have not exited, each with its issues, its state (`waiting for a slot`, `running`, `idle`, `stopped`, `refused`), machine (a session on another machine is listed as `<machine>/<id>`, the id every command takes for it), harness and model, task cut to 500 characters and latest execution, and the other machines with their connection state. `vibest ls --issue <n>` lists the sessions on one issue; `vibest ls --all` includes the rest, archived ones too. `refused` means it could not start: the notice says why. `vibest ls` is the state and `vibest result <id>` is the agent's last reply, with the task uncut; an idle agent may have finished without a word. Use these after a restart, after compaction, or when you are unsure. Do not trust memory.
+`vibest ls` prints `{ sessions, machines }`: the sessions that have not exited, each with its issues, its state (`waiting for a slot`, `running`, `idle`, `stopped`, `refused`), machine (a session on another machine is listed as `<machine>/<id>`, the id every command takes for it), harness and model, task cut to 500 characters and latest execution, and the other machines with their connection state. `vibest ls --issue <n>` lists the sessions on one issue; `vibest ls --stopped` includes the rest, archived ones too; `vibest ls --all` lists every project's sessions. `refused` means it could not start: the notice says why. `vibest ls` is the state and `vibest result <id>` is the agent's last reply, with the task uncut; an idle agent may have finished without a word. Use these after a restart, after compaction, or when you are unsure. Do not trust memory.
 
 ## Follow up
 
