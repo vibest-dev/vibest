@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { AutomationService } from "@vibest/core/automation/service"
 import { archived } from "@vibest/core/database/rows"
 import { ProjectArchive } from "@vibest/core/project/archive"
+import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { Layout } from "@vibest/schema/layout"
 import { FakeGit, makeRepository, until } from "@vibest/testkit/fakes"
@@ -22,6 +23,9 @@ const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], arch
 
 const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit) ? Option.map(Cause.findErrorOption(exit.cause), (e) => e.message) : Option.none()
+
+const failure = <A, E>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
 
 describe("project archive", () => {
   test(
@@ -141,6 +145,11 @@ describe("project archive", () => {
       const message = Option.getOrElse(failureMessage(refused), () => "")
       assert.isTrue(message.includes(entryId), message)
       assert.isFalse(message.includes(exitedChildId), message)
+      const error = failure(refused)
+      assert.strictEqual(error?._tag, "ProjectArchiveRefused")
+
+      if (error?._tag === "ProjectArchiveRefused")
+        assert.deepStrictEqual(error.reason, { type: "live-sessions", sessionIds: [entryId] })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
       assert.isFalse(archived((yield* sessionStore.getSession(exitedChildId))!))
 
@@ -153,6 +162,34 @@ describe("project archive", () => {
       assert.deepStrictEqual(forced.pausedAutomations, [automation.id])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
+    }),
+  )
+
+  test(
+    "an exited session already being archived refuses the unforced archive with that session, and archives nothing",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const repo = yield* makeRepository
+      const { cli, projectId } = yield* openProject(repo)
+      yield* asEntry(yield* client, repo)
+      const entryId = (yield* sessionStore.latestRoot(projectId))!.id
+      yield* sessionStore.endProcess(entryId, "exited")
+      yield* (yield* SessionLive.Service).stop(entryId)
+
+      const refused = yield* Effect.exit(
+        cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} }),
+      )
+
+      const error = failure(refused)
+      assert.strictEqual(error?._tag, "ProjectArchiveRefused")
+
+      if (error?._tag === "ProjectArchiveRefused") {
+        assert.deepStrictEqual(error.reason, { type: "session-archive-failed", sessionId: entryId })
+        assert.isTrue(error.message.includes(entryId), error.message)
+      }
+
+      assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
+      assert.isFalse(archived((yield* sessionStore.getSession(entryId))!))
     }),
   )
 

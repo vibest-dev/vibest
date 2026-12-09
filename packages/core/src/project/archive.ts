@@ -44,15 +44,22 @@ export const make = Effect.gen(function* () {
     if (live.length > 0 && options.force !== true)
       return yield* new ProjectArchiveRefused({
         message: `${projectId} still has live sessions: ${live.join(", ")}; archive them with vibest archive <id>, or pass --force to archive them with the project`,
+        reason: { type: "live-sessions", sessionIds: live },
       })
 
     const archivedSessions = unarchived.map((row) => row.id)
     const keptWorktrees: Array<string> = []
 
     for (const id of archivedSessions) {
-      const outcome = yield* sessions
-        .archive(id)
-        .pipe(Effect.mapError((e) => new ProjectArchiveRefused({ message: `archiving ${id} failed: ${e.message}` })))
+      const outcome = yield* sessions.archive(id).pipe(
+        Effect.mapError(
+          (e) =>
+            new ProjectArchiveRefused({
+              message: `archiving ${id} failed: ${e.message}`,
+              reason: { type: "session-archive-failed", sessionId: id },
+            }),
+        ),
+      )
 
       if (outcome?.worktree === "kept") keptWorktrees.push(outcome.path)
     }
