@@ -81,6 +81,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
             return yield* new Forbidden({
               method: "server.stop",
               message: "only the user stops vibestd (vibest server restart); an agent may not",
+              actionBy: "user",
             })
 
           if (instance !== identity.instance)

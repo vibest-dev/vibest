@@ -1835,17 +1835,23 @@
                                           "Forbidden"
                                         ]
                                       },
-                                      "method": {
+                                      "message": {
                                         "type": "string"
                                       },
-                                      "message": {
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "actionBy": {
+                                        "$ref": "#/components/schemas/Error.ActionBy"
+                                      },
+                                      "method": {
                                         "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
-                                      "method",
-                                      "message"
+                                      "message",
+                                      "method"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -1860,6 +1866,12 @@
                                       },
                                       "message": {
                                         "type": "string"
+                                      },
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "actionBy": {
+                                        "$ref": "#/components/schemas/Error.ActionBy"
                                       }
                                     },
                                     "required": [
@@ -1877,17 +1889,23 @@
                                           "SessionNotFound"
                                         ]
                                       },
-                                      "sessionId": {
+                                      "message": {
                                         "type": "string"
                                       },
-                                      "message": {
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "actionBy": {
+                                        "$ref": "#/components/schemas/Error.ActionBy"
+                                      },
+                                      "sessionId": {
                                         "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
-                                      "sessionId",
-                                      "message"
+                                      "message",
+                                      "sessionId"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -1900,6 +1918,15 @@
                                           "MachineNotFound"
                                         ]
                                       },
+                                      "message": {
+                                        "type": "string"
+                                      },
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "actionBy": {
+                                        "$ref": "#/components/schemas/Error.ActionBy"
+                                      },
                                       "machine": {
                                         "type": "string"
                                       },
@@ -1908,16 +1935,13 @@
                                         "items": {
                                           "type": "string"
                                         }
-                                      },
-                                      "message": {
-                                        "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
+                                      "message",
                                       "machine",
-                                      "machines",
-                                      "message"
+                                      "machines"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -1929,6 +1953,15 @@
                                         "enum": [
                                           "MachineUnavailable"
                                         ]
+                                      },
+                                      "message": {
+                                        "type": "string"
+                                      },
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "actionBy": {
+                                        "$ref": "#/components/schemas/Error.ActionBy"
                                       },
                                       "machine": {
                                         "type": "string"
@@ -1942,16 +1975,13 @@
                                           "needs_update",
                                           "unreachable"
                                         ]
-                                      },
-                                      "message": {
-                                        "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
+                                      "message",
                                       "machine",
-                                      "state",
-                                      "message"
+                                      "state"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -1964,17 +1994,23 @@
                                           "MachineIncompatible"
                                         ]
                                       },
-                                      "machine": {
+                                      "message": {
                                         "type": "string"
                                       },
-                                      "message": {
+                                      "action": {
+                                        "type": "string"
+                                      },
+                                      "actionBy": {
+                                        "$ref": "#/components/schemas/Error.ActionBy"
+                                      },
+                                      "machine": {
                                         "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
-                                      "machine",
-                                      "message"
+                                      "message",
+                                      "machine"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -18277,6 +18313,12 @@
                                   },
                                   "message": {
                                     "type": "string"
+                                  },
+                                  "action": {
+                                    "type": "string"
+                                  },
+                                  "actionBy": {
+                                    "$ref": "#/components/schemas/Error.ActionBy"
                                   }
                                 },
                                 "required": [
@@ -18540,19 +18582,32 @@
                 "SessionNotFound"
               ]
             },
-            "sessionId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "sessionId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "sessionId",
-            "message"
+            "message",
+            "sessionId"
           ],
           "additionalProperties": false
+        },
+        "Error.ActionBy": {
+          "type": "string",
+          "enum": [
+            "caller",
+            "user"
+          ]
         },
         "ForbiddenEncoded": {
           "type": "object",
@@ -18563,17 +18618,23 @@
                 "Forbidden"
               ]
             },
-            "method": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "method": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "method",
-            "message"
+            "message",
+            "method"
           ],
           "additionalProperties": false
         },
@@ -18586,17 +18647,23 @@
                 "InvalidCaller"
               ]
             },
-            "method": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "method": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "method",
-            "message"
+            "message",
+            "method"
           ],
           "additionalProperties": false
         },
@@ -18609,21 +18676,27 @@
                 "HeapSnapshotUnwritable"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "path": {
               "type": "string"
             },
             "cause": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "path",
-            "cause",
-            "message"
+            "cause"
           ],
           "additionalProperties": false
         },
@@ -18635,6 +18708,15 @@
               "enum": [
                 "ProtocolRejected"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "protocol": {
               "anyOf": [
@@ -18654,12 +18736,6 @@
             "version": {
               "type": "string"
             },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
             "method": {
               "type": "string"
             },
@@ -18676,10 +18752,10 @@
           },
           "required": [
             "_tag",
-            "protocol",
-            "version",
             "message",
             "action",
+            "protocol",
+            "version",
             "method",
             "callerProtocol"
           ],
@@ -18694,17 +18770,23 @@
                 "HeapSnapshotExists"
               ]
             },
-            "path": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "path": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "path",
-            "message"
+            "message",
+            "path"
           ],
           "additionalProperties": false
         },
@@ -18719,6 +18801,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "kind": {
               "anyOf": [
@@ -18758,6 +18846,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -18989,6 +19083,15 @@
                 "ServerStopping"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "method": {
               "type": "string"
             }
@@ -19007,6 +19110,15 @@
               "enum": [
                 "AmbiguousSession"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "prefix": {
               "type": "string"
@@ -19034,17 +19146,23 @@
                 "RuntimeIncompatible"
               ]
             },
-            "sessionId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "sessionId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "sessionId",
-            "message"
+            "message",
+            "sessionId"
           ],
           "additionalProperties": false
         },
@@ -19056,6 +19174,15 @@
               "enum": [
                 "AgentNotFound"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "agent": {
               "type": "string"
@@ -19108,6 +19235,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -19125,17 +19258,23 @@
                 "RuntimeUnreachable"
               ]
             },
-            "sessionId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "sessionId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "sessionId",
-            "message"
+            "message",
+            "sessionId"
           ],
           "additionalProperties": false
         },
@@ -19147,6 +19286,15 @@
               "enum": [
                 "PluginsNotActive"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "plugins": {
               "type": "array",
@@ -19172,6 +19320,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -19188,6 +19342,15 @@
               "enum": [
                 "NoCallingSession"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -19203,6 +19366,15 @@
               "enum": [
                 "NoHarnessChosen"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "runnable": {
               "type": "array",
@@ -19226,10 +19398,16 @@
                 "HarnessUnavailable"
               ]
             },
-            "harness": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "harness": {
               "type": "string"
             },
             "status": {
@@ -19238,8 +19416,8 @@
           },
           "required": [
             "_tag",
-            "harness",
-            "message"
+            "message",
+            "harness"
           ],
           "additionalProperties": false
         },
@@ -19251,6 +19429,15 @@
               "enum": [
                 "PromptTooLarge"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "bytes": {
               "anyOf": [
@@ -19285,6 +19472,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -19304,6 +19497,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -19320,6 +19519,15 @@
               "enum": [
                 "SessionRefused"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "plugin": {
               "type": "string"
@@ -19344,6 +19552,15 @@
                 "MachineNotFound"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "machine": {
               "type": "string"
             },
@@ -19352,16 +19569,13 @@
               "items": {
                 "type": "string"
               }
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "machine",
-            "machines",
-            "message"
+            "machines"
           ],
           "additionalProperties": false
         },
@@ -19374,17 +19588,23 @@
                 "MachineIncompatible"
               ]
             },
-            "machine": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "machine": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "machine",
-            "message"
+            "message",
+            "machine"
           ],
           "additionalProperties": false
         },
@@ -19396,6 +19616,15 @@
               "enum": [
                 "MachineUnavailable"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "machine": {
               "type": "string"
@@ -19409,16 +19638,13 @@
                 "needs_update",
                 "unreachable"
               ]
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "machine",
-            "state",
-            "message"
+            "state"
           ],
           "additionalProperties": false
         },
@@ -19430,6 +19656,15 @@
               "enum": [
                 "AlreadyAdded"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "machine": {
               "type": "string"
@@ -19456,6 +19691,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -19929,6 +20170,15 @@
                 "InvalidCursor"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "cursor": {
               "type": "string"
             }
@@ -19947,6 +20197,15 @@
               "enum": [
                 "ProjectNotFound"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "project": {
               "type": "string"
@@ -20091,6 +20350,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -20107,6 +20372,15 @@
               "enum": [
                 "AmbiguousAttention"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "prefix": {
               "type": "string"
@@ -20133,6 +20407,15 @@
               "enum": [
                 "AttentionNotFound"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "ref": {
               "type": "string"
@@ -20182,6 +20465,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -20198,6 +20487,15 @@
               "enum": [
                 "AmbiguousIssue"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "prefix": {
               "type": "string"
@@ -20224,6 +20522,15 @@
               "enum": [
                 "IssueNotFound"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "ref": {
               "type": "string"
@@ -21018,6 +21325,12 @@
             "message": {
               "type": "string"
             },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "service": {
               "anyOf": [
                 {
@@ -21044,6 +21357,15 @@
                 "ProviderRequestError"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "providerId": {
               "type": "string"
             },
@@ -21057,9 +21379,6 @@
                 "overloaded",
                 "provider"
               ]
-            },
-            "message": {
-              "type": "string"
             },
             "status": {
               "anyOf": [
@@ -21088,9 +21407,9 @@
           },
           "required": [
             "_tag",
+            "message",
             "providerId",
-            "reason",
-            "message"
+            "reason"
           ],
           "additionalProperties": false
         },
@@ -21103,6 +21422,15 @@
                 "UnsupportedModelError"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "providerId": {
               "type": "string"
             },
@@ -21111,17 +21439,14 @@
             },
             "capability": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "providerId",
             "modelId",
-            "capability",
-            "message"
+            "capability"
           ],
           "additionalProperties": false
         },
@@ -21134,21 +21459,27 @@
                 "ModelNotFound"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "providerId": {
               "type": "string"
             },
             "modelId": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "providerId",
-            "modelId",
-            "message"
+            "modelId"
           ],
           "additionalProperties": false
         },
@@ -21665,17 +21996,23 @@
                 "SecretNotFound"
               ]
             },
-            "name": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "name": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "name",
-            "message"
+            "message",
+            "name"
           ],
           "additionalProperties": false
         },
@@ -21802,21 +22139,27 @@
                 "IntegrationAttemptNotFound"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "integrationId": {
               "type": "string"
             },
             "attemptId": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "integrationId",
-            "attemptId",
-            "message"
+            "attemptId"
           ],
           "additionalProperties": false
         },
@@ -22061,21 +22404,27 @@
                 "IntegrationMethodNotFound"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "integrationId": {
               "type": "string"
             },
             "methodId": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "integrationId",
-            "methodId",
-            "message"
+            "methodId"
           ],
           "additionalProperties": false
         },
@@ -22088,17 +22437,23 @@
                 "IntegrationNotFound"
               ]
             },
-            "integrationId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "integrationId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "integrationId",
-            "message"
+            "message",
+            "integrationId"
           ],
           "additionalProperties": false
         },
@@ -22945,6 +23300,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -22962,17 +23323,23 @@
                 "AutomationNotFound"
               ]
             },
-            "automationId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "automationId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "automationId",
-            "message"
+            "message",
+            "automationId"
           ],
           "additionalProperties": false
         },
@@ -23849,10 +24216,16 @@
                 "McpAuthError"
               ]
             },
-            "server": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "server": {
               "type": "string"
             },
             "requiredScope": {
@@ -23868,8 +24241,8 @@
           },
           "required": [
             "_tag",
-            "server",
-            "message"
+            "message",
+            "server"
           ],
           "additionalProperties": false
         },
@@ -23882,21 +24255,27 @@
                 "McpToolCallError"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "server": {
               "type": "string"
             },
             "tool": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "server",
-            "tool",
-            "message"
+            "tool"
           ],
           "additionalProperties": false
         },
@@ -23909,17 +24288,23 @@
                 "McpServerNotFound"
               ]
             },
-            "server": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "server": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "server",
-            "message"
+            "message",
+            "server"
           ],
           "additionalProperties": false
         },
@@ -24300,21 +24685,27 @@
                 "McpToolNotFound"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "server": {
               "type": "string"
             },
             "tool": {
               "type": "string"
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "server",
-            "tool",
-            "message"
+            "tool"
           ],
           "additionalProperties": false
         },
@@ -24705,6 +25096,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -25455,14 +25852,20 @@
                 "HarnessListingFailed"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "harness": {
               "type": "string"
             },
             "reason": {
               "$ref": "#/components/schemas/Harness.ListingReason"
-            },
-            "message": {
-              "type": "string"
             },
             "listedAt": {
               "type": "integer",
@@ -25477,9 +25880,9 @@
           },
           "required": [
             "_tag",
+            "message",
             "harness",
             "reason",
-            "message",
             "listedAt",
             "retryAt"
           ],
@@ -25494,6 +25897,15 @@
                 "HarnessNotFound"
               ]
             },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
             "harness": {
               "type": "string"
             },
@@ -25502,16 +25914,13 @@
               "items": {
                 "type": "string"
               }
-            },
-            "message": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
+            "message",
             "harness",
-            "harnesses",
-            "message"
+            "harnesses"
           ],
           "additionalProperties": false
         },
@@ -25974,17 +26383,23 @@
                 "SessionBusy"
               ]
             },
-            "sessionId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "sessionId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "sessionId",
-            "message"
+            "message",
+            "sessionId"
           ],
           "additionalProperties": false
         },
@@ -25997,17 +26412,23 @@
                 "HandoffRefused"
               ]
             },
-            "sessionId": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "sessionId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "sessionId",
-            "message"
+            "message",
+            "sessionId"
           ],
           "additionalProperties": false
         },
@@ -26022,6 +26443,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -26038,6 +26465,15 @@
               "enum": [
                 "NotInRepository"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "path": {
               "type": "string"
@@ -26670,6 +27106,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -26760,6 +27202,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -26779,6 +27227,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -26798,6 +27252,12 @@
             },
             "message": {
               "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             }
           },
           "required": [
@@ -26815,17 +27275,23 @@
                 "NoSuchSession"
               ]
             },
-            "id": {
+            "message": {
               "type": "string"
             },
-            "message": {
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "id": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "id",
-            "message"
+            "message",
+            "id"
           ],
           "additionalProperties": false
         },
@@ -26837,6 +27303,15 @@
               "enum": [
                 "ServerBusy"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "blockers": {
               "type": "array",
@@ -26872,6 +27347,15 @@
               "enum": [
                 "WrongInstance"
               ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
             },
             "expected": {
               "type": "string"

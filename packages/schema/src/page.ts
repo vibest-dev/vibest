@@ -1,15 +1,17 @@
 import { Effect, Option, Result, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 
-export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
+import { GuidedError } from "./error.ts"
+
+export class InvalidCursor extends GuidedError<InvalidCursor>()(
   "InvalidCursor",
   { cursor: Schema.String },
-  { httpApiStatus: 400 },
-) {
-  override get message() {
-    return `cursor ${this.cursor} is not one this list gave; start again without it`
-  }
-}
+  400,
+  (e) => ({
+    message: `cursor ${e.cursor} is not one this list gave`,
+    action: "List again without the cursor and page with the cursor that answer gives.",
+  }),
+) {}
 
 export const DEFAULT_LIMIT = 50
 

@@ -416,7 +416,7 @@ describe("cross-machine directed session graph", () => {
 
         if (Predicate.isTagged(ambigLink, "AmbiguousSession")) {
           assert.deepStrictEqual([...ambigLink.matches].sort(), [r1Id, r2Id].sort())
-          assert.include(ambigLink.message, "retry with more characters of the session id")
+          assert.include(ambigLink.action, "Retry with more characters of the session id")
         }
 
         const linked1 = yield* asEntry(

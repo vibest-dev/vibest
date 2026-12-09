@@ -427,7 +427,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const input = { ...payload, prompt: secrets.redact(payload.prompt) }
           const c = yield* Caller
 
-          if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession()
+          if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession({})
 
           if (input.split !== undefined && input.runtimeSession !== undefined)
             return yield* new Forbidden({

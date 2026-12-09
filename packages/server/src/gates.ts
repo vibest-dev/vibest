@@ -146,7 +146,6 @@ const generationMismatch = (read: Read, version: string) => {
       protocol: GENERATION,
       version,
       message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
-      action: "vibest update",
     },
   }
 }
@@ -373,7 +372,11 @@ export const CallerGuardsLive = Layer.mergeAll(
         if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp"))
           return yield* Effect.provideService(effect, UserCaller, c)
 
-        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
+        return yield* new Forbidden({
+          method: endpoint.identifier,
+          message: userRefused(endpoint.identifier),
+          actionBy: "user",
+        })
       }),
     ),
   ),

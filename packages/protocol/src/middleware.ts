@@ -1,3 +1,4 @@
+import { GuidedError } from "@vibest/schema/error"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
@@ -48,13 +49,14 @@ export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware
   },
 ) {}
 
-export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
+export class NoSuchSession extends GuidedError<NoSuchSession>()(
   "NoSuchSession",
   {
     id: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  () => ({ action: "Run `vibest ls --stopped` and use a listed session id." }),
 ) {}
 
 export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCallerMiddleware, { provides: Caller }>()(

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
 import { PositiveInt } from "./event.ts"
 import { ProjectId, SessionId } from "./id.ts"
 
@@ -80,28 +81,21 @@ export const UpdateInput = Schema.Struct({
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class IssueNotFound extends Schema.TaggedError<IssueNotFound>()(
-  "IssueNotFound",
-  { ref: Schema.String },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    return `no issue ${this.ref} in this project`
-  }
-}
+export class IssueNotFound extends GuidedError<IssueNotFound>()("IssueNotFound", { ref: Schema.String }, 404, (e) => ({
+  message: `no issue ${e.ref} in this project`,
+  action: "Run `vibest issue ls` and use a listed reference.",
+})) {}
 
-export class AmbiguousIssue extends Schema.TaggedError<AmbiguousIssue>()(
+export class AmbiguousIssue extends GuidedError<AmbiguousIssue>()(
   "AmbiguousIssue",
   { prefix: Schema.String, matches: Schema.Array(Schema.String) },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the issue id`
-  }
-}
-
-export class InvalidIssue extends Schema.TaggedError<InvalidIssue>()(
-  "InvalidIssue",
-  { message: Schema.String },
-  { httpApiStatus: 422 },
+  409,
+  (e) => ({
+    message: `${e.prefix} matches ${e.matches.join(", ")}`,
+    action: "Retry with more characters of the issue id.",
+  }),
 ) {}
+
+export class InvalidIssue extends GuidedError<InvalidIssue>()("InvalidIssue", { message: Schema.String }, 422, () => ({
+  action: "Fix the input as the message says and retry; nothing was recorded.",
+})) {}

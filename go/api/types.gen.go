@@ -272,10 +272,13 @@ func (v *AgentNotFoundEncodedKnownItem) UnmarshalJSON(data []byte) error {
 }
 
 type AgentNotFoundEncoded struct {
-	Tag     string                          `json:"_tag"`
-	Agent   string                          `json:"agent"`
-	Known   []AgentNotFoundEncodedKnownItem `json:"known"`
-	Invalid *string                         `json:"invalid,omitzero"`
+	Tag      string                          `json:"_tag"`
+	Message  *string                         `json:"message,omitzero"`
+	Action   *string                         `json:"action,omitzero"`
+	ActionBy *ErrorActionBy                  `json:"actionBy,omitzero"`
+	Agent    string                          `json:"agent"`
+	Known    []AgentNotFoundEncodedKnownItem `json:"known"`
+	Invalid  *string                         `json:"invalid,omitzero"`
 }
 
 func (v AgentNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -336,8 +339,10 @@ func (v *AgentPage) UnmarshalJSON(data []byte) error {
 }
 
 type AllocationFailedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v AllocationFailedEncoded) MarshalJSON() ([]byte, error) {
@@ -349,9 +354,12 @@ func (v *AllocationFailedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AlreadyAddedEncoded struct {
-	Tag     string `json:"_tag"`
-	Machine string `json:"machine"`
-	Id      string `json:"id"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Machine  string         `json:"machine"`
+	Id       string         `json:"id"`
 }
 
 func (v AlreadyAddedEncoded) MarshalJSON() ([]byte, error) {
@@ -363,9 +371,12 @@ func (v *AlreadyAddedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AmbiguousAttentionEncoded struct {
-	Tag     string   `json:"_tag"`
-	Prefix  string   `json:"prefix"`
-	Matches []string `json:"matches"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Prefix   string         `json:"prefix"`
+	Matches  []string       `json:"matches"`
 }
 
 func (v AmbiguousAttentionEncoded) MarshalJSON() ([]byte, error) {
@@ -377,9 +388,12 @@ func (v *AmbiguousAttentionEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AmbiguousIssueEncoded struct {
-	Tag     string   `json:"_tag"`
-	Prefix  string   `json:"prefix"`
-	Matches []string `json:"matches"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Prefix   string         `json:"prefix"`
+	Matches  []string       `json:"matches"`
 }
 
 func (v AmbiguousIssueEncoded) MarshalJSON() ([]byte, error) {
@@ -391,9 +405,12 @@ func (v *AmbiguousIssueEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AmbiguousSessionEncoded struct {
-	Tag     string   `json:"_tag"`
-	Prefix  string   `json:"prefix"`
-	Matches []string `json:"matches"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Prefix   string         `json:"prefix"`
+	Matches  []string       `json:"matches"`
 }
 
 func (v AmbiguousSessionEncoded) MarshalJSON() ([]byte, error) {
@@ -426,8 +443,11 @@ func (v *AttentionInfo) UnmarshalJSON(data []byte) error {
 }
 
 type AttentionNotFoundEncoded struct {
-	Tag string `json:"_tag"`
-	Ref string `json:"ref"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Ref      string         `json:"ref"`
 }
 
 func (v AttentionNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -621,8 +641,10 @@ func (v *AutomationInfo) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationInvalidErrorEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v AutomationInvalidErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -634,9 +656,11 @@ func (v *AutomationInvalidErrorEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationNotFoundEncoded struct {
-	Tag          string `json:"_tag"`
-	AutomationId string `json:"automationId"`
-	Message      string `json:"message"`
+	Tag          string         `json:"_tag"`
+	Message      string         `json:"message"`
+	Action       *string        `json:"action,omitzero"`
+	ActionBy     *ErrorActionBy `json:"actionBy,omitzero"`
+	AutomationId string         `json:"automationId"`
 }
 
 func (v AutomationNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -1290,10 +1314,25 @@ func (v *CredentialPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ErrorActionBy string
+
+const ErrorActionByCaller ErrorActionBy = "caller"
+const ErrorActionByUser ErrorActionBy = "user"
+
+func (v ErrorActionBy) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ErrorActionBy", variants: []string{"caller", "user"}}
+}
+
+func (v *ErrorActionBy) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ForbiddenEncoded struct {
-	Tag     string `json:"_tag"`
-	Method  string `json:"method"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Method   string         `json:"method"`
 }
 
 func (v ForbiddenEncoded) MarshalJSON() ([]byte, error) {
@@ -2266,9 +2305,11 @@ func (v *GenerateUsage) UnmarshalJSON(data []byte) error {
 }
 
 type HandoffRefusedEncoded struct {
-	Tag       string `json:"_tag"`
-	SessionId string `json:"sessionId"`
-	Message   string `json:"message"`
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
 }
 
 func (v HandoffRefusedEncoded) MarshalJSON() ([]byte, error) {
@@ -2481,9 +2522,11 @@ func (v *HarnessStatus) UnmarshalJSON(data []byte) error {
 
 type HarnessListingFailedEncoded struct {
 	Tag      string               `json:"_tag"`
+	Message  string               `json:"message"`
+	Action   *string              `json:"action,omitzero"`
+	ActionBy *ErrorActionBy       `json:"actionBy,omitzero"`
 	Harness  string               `json:"harness"`
 	Reason   HarnessListingReason `json:"reason"`
-	Message  string               `json:"message"`
 	ListedAt int64                `json:"listedAt"`
 	RetryAt  int64                `json:"retryAt"`
 }
@@ -2510,10 +2553,12 @@ func (v *HarnessModelPage) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessNotFoundEncoded struct {
-	Tag       string   `json:"_tag"`
-	Harness   string   `json:"harness"`
-	Harnesses []string `json:"harnesses"`
-	Message   string   `json:"message"`
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	Harness   string         `json:"harness"`
+	Harnesses []string       `json:"harnesses"`
 }
 
 func (v HarnessNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -2567,10 +2612,12 @@ func (v *HarnessSetupPage) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessUnavailableEncoded struct {
-	Tag     string         `json:"_tag"`
-	Harness string         `json:"harness"`
-	Message string         `json:"message"`
-	Status  *HarnessStatus `json:"status,omitzero"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Harness  string         `json:"harness"`
+	Status   *HarnessStatus `json:"status,omitzero"`
 }
 
 func (v HarnessUnavailableEncoded) MarshalJSON() ([]byte, error) {
@@ -2582,9 +2629,11 @@ func (v *HarnessUnavailableEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type HeapSnapshotExistsEncoded struct {
-	Tag     string `json:"_tag"`
-	Path    string `json:"path"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Path     string         `json:"path"`
 }
 
 func (v HeapSnapshotExistsEncoded) MarshalJSON() ([]byte, error) {
@@ -2596,10 +2645,12 @@ func (v *HeapSnapshotExistsEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type HeapSnapshotUnwritableEncoded struct {
-	Tag     string `json:"_tag"`
-	Path    string `json:"path"`
-	Cause   string `json:"cause"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Path     string         `json:"path"`
+	Cause    string         `json:"cause"`
 }
 
 func (v HeapSnapshotUnwritableEncoded) MarshalJSON() ([]byte, error) {
@@ -3024,10 +3075,12 @@ func (v *IntegrationOAuthMethod) UnmarshalJSON(data []byte) error {
 }
 
 type IntegrationAttemptNotFoundEncoded struct {
-	Tag           string `json:"_tag"`
-	IntegrationId string `json:"integrationId"`
-	AttemptId     string `json:"attemptId"`
-	Message       string `json:"message"`
+	Tag           string         `json:"_tag"`
+	Message       string         `json:"message"`
+	Action        *string        `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
+	IntegrationId string         `json:"integrationId"`
+	AttemptId     string         `json:"attemptId"`
 }
 
 func (v IntegrationAttemptNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3039,10 +3092,12 @@ func (v *IntegrationAttemptNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type IntegrationMethodNotFoundEncoded struct {
-	Tag           string `json:"_tag"`
-	IntegrationId string `json:"integrationId"`
-	MethodId      string `json:"methodId"`
-	Message       string `json:"message"`
+	Tag           string         `json:"_tag"`
+	Message       string         `json:"message"`
+	Action        *string        `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
+	IntegrationId string         `json:"integrationId"`
+	MethodId      string         `json:"methodId"`
 }
 
 func (v IntegrationMethodNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3054,9 +3109,11 @@ func (v *IntegrationMethodNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type IntegrationNotFoundEncoded struct {
-	Tag           string `json:"_tag"`
-	IntegrationId string `json:"integrationId"`
-	Message       string `json:"message"`
+	Tag           string         `json:"_tag"`
+	Message       string         `json:"message"`
+	Action        *string        `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
+	IntegrationId string         `json:"integrationId"`
 }
 
 func (v IntegrationNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3081,8 +3138,10 @@ func (v *IntegrationPage) UnmarshalJSON(data []byte) error {
 }
 
 type InvalidAttentionEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v InvalidAttentionEncoded) MarshalJSON() ([]byte, error) {
@@ -3094,9 +3153,11 @@ func (v *InvalidAttentionEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type InvalidCallerEncoded struct {
-	Tag     string `json:"_tag"`
-	Method  string `json:"method"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Method   string         `json:"method"`
 }
 
 func (v InvalidCallerEncoded) MarshalJSON() ([]byte, error) {
@@ -3108,8 +3169,11 @@ func (v *InvalidCallerEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type InvalidCursorEncoded struct {
-	Tag    string `json:"_tag"`
-	Cursor string `json:"cursor"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Cursor   string         `json:"cursor"`
 }
 
 func (v InvalidCursorEncoded) MarshalJSON() ([]byte, error) {
@@ -3121,8 +3185,10 @@ func (v *InvalidCursorEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type InvalidIssueEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v InvalidIssueEncoded) MarshalJSON() ([]byte, error) {
@@ -3134,10 +3200,12 @@ func (v *InvalidIssueEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type InvalidRequestErrorEncoded struct {
-	Tag     string  `json:"_tag"`
-	Message string  `json:"message"`
-	Kind    *string `json:"kind,omitzero"`
-	Field   *string `json:"field,omitzero"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Kind     *string        `json:"kind,omitzero"`
+	Field    *string        `json:"field,omitzero"`
 }
 
 func (v InvalidRequestErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -3399,8 +3467,11 @@ func (v *IssueInfo) UnmarshalJSON(data []byte) error {
 }
 
 type IssueNotFoundEncoded struct {
-	Tag string `json:"_tag"`
-	Ref string `json:"ref"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Ref      string         `json:"ref"`
 }
 
 func (v IssueNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3460,8 +3531,10 @@ func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
 }
 
 type LaunchFailedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v LaunchFailedEncoded) MarshalJSON() ([]byte, error) {
@@ -3473,8 +3546,10 @@ func (v *LaunchFailedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type MachineFailedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v MachineFailedEncoded) MarshalJSON() ([]byte, error) {
@@ -3486,9 +3561,11 @@ func (v *MachineFailedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type MachineIncompatibleEncoded struct {
-	Tag     string `json:"_tag"`
-	Machine string `json:"machine"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Machine  string         `json:"machine"`
 }
 
 func (v MachineIncompatibleEncoded) MarshalJSON() ([]byte, error) {
@@ -3500,10 +3577,12 @@ func (v *MachineIncompatibleEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type MachineNotFoundEncoded struct {
-	Tag      string   `json:"_tag"`
-	Machine  string   `json:"machine"`
-	Machines []string `json:"machines"`
-	Message  string   `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Machine  string         `json:"machine"`
+	Machines []string       `json:"machines"`
 }
 
 func (v MachineNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3660,10 +3739,12 @@ func (v *MachineUnavailableEncodedState) UnmarshalJSON(data []byte) error {
 }
 
 type MachineUnavailableEncoded struct {
-	Tag     string                         `json:"_tag"`
-	Machine string                         `json:"machine"`
-	State   MachineUnavailableEncodedState `json:"state"`
-	Message string                         `json:"message"`
+	Tag      string                         `json:"_tag"`
+	Message  string                         `json:"message"`
+	Action   *string                        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy                 `json:"actionBy,omitzero"`
+	Machine  string                         `json:"machine"`
+	State    MachineUnavailableEncodedState `json:"state"`
 }
 
 func (v MachineUnavailableEncoded) MarshalJSON() ([]byte, error) {
@@ -3675,10 +3756,12 @@ func (v *MachineUnavailableEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type McpAuthErrorEncoded struct {
-	Tag           string  `json:"_tag"`
-	Server        string  `json:"server"`
-	Message       string  `json:"message"`
-	RequiredScope *string `json:"requiredScope,omitzero"`
+	Tag           string         `json:"_tag"`
+	Message       string         `json:"message"`
+	Action        *string        `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
+	Server        string         `json:"server"`
+	RequiredScope *string        `json:"requiredScope,omitzero"`
 }
 
 func (v McpAuthErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -3783,8 +3866,10 @@ func (v *McpCallResult) UnmarshalJSON(data []byte) error {
 }
 
 type McpConfigErrorEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v McpConfigErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -4122,9 +4207,11 @@ func (v *McpServerInfo) UnmarshalJSON(data []byte) error {
 type McpServerName = string
 
 type McpServerNotFoundEncoded struct {
-	Tag     string `json:"_tag"`
-	Server  string `json:"server"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Server   string         `json:"server"`
 }
 
 func (v McpServerNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4392,10 +4479,12 @@ func (v *McpTimeoutConfig) UnmarshalJSON(data []byte) error {
 }
 
 type McpToolCallErrorEncoded struct {
-	Tag     string `json:"_tag"`
-	Server  string `json:"server"`
-	Tool    string `json:"tool"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Server   string         `json:"server"`
+	Tool     string         `json:"tool"`
 }
 
 func (v McpToolCallErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -4426,10 +4515,12 @@ func (v *McpToolInfo) UnmarshalJSON(data []byte) error {
 }
 
 type McpToolNotFoundEncoded struct {
-	Tag     string `json:"_tag"`
-	Server  string `json:"server"`
-	Tool    string `json:"tool"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Server   string         `json:"server"`
+	Tool     string         `json:"tool"`
 }
 
 func (v McpToolNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4468,10 +4559,12 @@ func (v *ModelRef) UnmarshalJSON(data []byte) error {
 }
 
 type ModelNotFoundEncoded struct {
-	Tag        string `json:"_tag"`
-	ProviderId string `json:"providerId"`
-	ModelId    string `json:"modelId"`
-	Message    string `json:"message"`
+	Tag        string         `json:"_tag"`
+	Message    string         `json:"message"`
+	Action     *string        `json:"action,omitzero"`
+	ActionBy   *ErrorActionBy `json:"actionBy,omitzero"`
+	ProviderId string         `json:"providerId"`
+	ModelId    string         `json:"modelId"`
 }
 
 func (v ModelNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4485,8 +4578,10 @@ func (v *ModelNotFoundEncoded) UnmarshalJSON(data []byte) error {
 type MoneyUSD = Float
 
 type MoveRefusedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v MoveRefusedEncoded) MarshalJSON() ([]byte, error) {
@@ -4498,7 +4593,10 @@ func (v *MoveRefusedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NoCallingSessionEncoded struct {
-	Tag string `json:"_tag"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v NoCallingSessionEncoded) MarshalJSON() ([]byte, error) {
@@ -4510,8 +4608,10 @@ func (v *NoCallingSessionEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NoCommitEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v NoCommitEncoded) MarshalJSON() ([]byte, error) {
@@ -4523,8 +4623,11 @@ func (v *NoCommitEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NoHarnessChosenEncoded struct {
-	Tag      string   `json:"_tag"`
-	Runnable []string `json:"runnable"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Runnable []string       `json:"runnable"`
 }
 
 func (v NoHarnessChosenEncoded) MarshalJSON() ([]byte, error) {
@@ -4536,8 +4639,10 @@ func (v *NoHarnessChosenEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NoProjectEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v NoProjectEncoded) MarshalJSON() ([]byte, error) {
@@ -4549,8 +4654,10 @@ func (v *NoProjectEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NoRuntimeEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v NoRuntimeEncoded) MarshalJSON() ([]byte, error) {
@@ -4562,9 +4669,11 @@ func (v *NoRuntimeEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NoSuchSessionEncoded struct {
-	Tag     string `json:"_tag"`
-	Id      string `json:"id"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Id       string         `json:"id"`
 }
 
 func (v NoSuchSessionEncoded) MarshalJSON() ([]byte, error) {
@@ -4576,8 +4685,11 @@ func (v *NoSuchSessionEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type NotInRepositoryEncoded struct {
-	Tag  string `json:"_tag"`
-	Path string `json:"path"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Path     string         `json:"path"`
 }
 
 func (v NotInRepositoryEncoded) MarshalJSON() ([]byte, error) {
@@ -4680,8 +4792,11 @@ func (v *PluginPage) UnmarshalJSON(data []byte) error {
 }
 
 type PluginsNotActiveEncoded struct {
-	Tag     string   `json:"_tag"`
-	Plugins []string `json:"plugins"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Plugins  []string       `json:"plugins"`
 }
 
 func (v PluginsNotActiveEncoded) MarshalJSON() ([]byte, error) {
@@ -4693,8 +4808,10 @@ func (v *PluginsNotActiveEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectArchiveRefusedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v ProjectArchiveRefusedEncoded) MarshalJSON() ([]byte, error) {
@@ -4706,8 +4823,10 @@ func (v *ProjectArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectCloneFailedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v ProjectCloneFailedEncoded) MarshalJSON() ([]byte, error) {
@@ -4719,8 +4838,10 @@ func (v *ProjectCloneFailedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectCreateFailedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v ProjectCreateFailedEncoded) MarshalJSON() ([]byte, error) {
@@ -4732,8 +4853,11 @@ func (v *ProjectCreateFailedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectNotFoundEncoded struct {
-	Tag     string `json:"_tag"`
-	Project string `json:"project"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Project  string         `json:"project"`
 }
 
 func (v ProjectNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4787,8 +4911,11 @@ func (v *ProjectSearchPage) UnmarshalJSON(data []byte) error {
 type PromptBase64 = string
 
 type PromptTooLargeEncoded struct {
-	Tag   string `json:"_tag"`
-	Bytes Float  `json:"bytes"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Bytes    Float          `json:"bytes"`
 }
 
 func (v PromptTooLargeEncoded) MarshalJSON() ([]byte, error) {
@@ -4800,13 +4927,14 @@ func (v *PromptTooLargeEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProtocolRejectedEncoded struct {
-	Tag            string  `json:"_tag"`
-	Protocol       Float   `json:"protocol"`
-	Version        string  `json:"version"`
-	Message        string  `json:"message"`
-	Action         string  `json:"action"`
-	Method         string  `json:"method"`
-	CallerProtocol *string `json:"callerProtocol" vibest:"nullable"`
+	Tag            string         `json:"_tag"`
+	Message        string         `json:"message"`
+	Action         string         `json:"action"`
+	ActionBy       *ErrorActionBy `json:"actionBy,omitzero"`
+	Protocol       Float          `json:"protocol"`
+	Version        string         `json:"version"`
+	Method         string         `json:"method"`
+	CallerProtocol *string        `json:"callerProtocol" vibest:"nullable"`
 }
 
 func (v ProtocolRejectedEncoded) MarshalJSON() ([]byte, error) {
@@ -4838,9 +4966,11 @@ func (v *ProviderRequestErrorEncodedReason) UnmarshalJSON(data []byte) error {
 
 type ProviderRequestErrorEncoded struct {
 	Tag          string                            `json:"_tag"`
+	Message      string                            `json:"message"`
+	Action       *string                           `json:"action,omitzero"`
+	ActionBy     *ErrorActionBy                    `json:"actionBy,omitzero"`
 	ProviderId   string                            `json:"providerId"`
 	Reason       ProviderRequestErrorEncodedReason `json:"reason"`
-	Message      string                            `json:"message"`
 	Status       *int64                            `json:"status,omitzero"`
 	RetryAfterMs *int64                            `json:"retryAfterMs,omitzero"`
 }
@@ -4882,9 +5012,11 @@ func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
 }
 
 type RuntimeIncompatibleEncoded struct {
-	Tag       string `json:"_tag"`
-	SessionId string `json:"sessionId"`
-	Message   string `json:"message"`
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
 }
 
 func (v RuntimeIncompatibleEncoded) MarshalJSON() ([]byte, error) {
@@ -4896,9 +5028,11 @@ func (v *RuntimeIncompatibleEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type RuntimeUnreachableEncoded struct {
-	Tag       string `json:"_tag"`
-	SessionId string `json:"sessionId"`
-	Message   string `json:"message"`
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
 }
 
 func (v RuntimeUnreachableEncoded) MarshalJSON() ([]byte, error) {
@@ -4926,9 +5060,11 @@ func (v *SecretInfo) UnmarshalJSON(data []byte) error {
 type SecretName = string
 
 type SecretNotFoundEncoded struct {
-	Tag     string `json:"_tag"`
-	Name    string `json:"name"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Name     string         `json:"name"`
 }
 
 func (v SecretNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4967,6 +5103,9 @@ func (v *ServerBusyEncodedBlockersItem) UnmarshalJSON(data []byte) error {
 
 type ServerBusyEncoded struct {
 	Tag      string                          `json:"_tag"`
+	Message  *string                         `json:"message,omitzero"`
+	Action   *string                         `json:"action,omitzero"`
+	ActionBy *ErrorActionBy                  `json:"actionBy,omitzero"`
 	Blockers []ServerBusyEncodedBlockersItem `json:"blockers"`
 }
 
@@ -4979,8 +5118,11 @@ func (v *ServerBusyEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ServerStoppingEncoded struct {
-	Tag    string `json:"_tag"`
-	Method string `json:"method"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Method   string         `json:"method"`
 }
 
 func (v ServerStoppingEncoded) MarshalJSON() ([]byte, error) {
@@ -4992,9 +5134,11 @@ func (v *ServerStoppingEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ServiceUnavailableErrorEncoded struct {
-	Tag     string  `json:"_tag"`
-	Message string  `json:"message"`
-	Service *string `json:"service,omitzero"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Service  *string        `json:"service,omitzero"`
 }
 
 func (v ServiceUnavailableErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -5006,9 +5150,11 @@ func (v *ServiceUnavailableErrorEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type SessionBusyEncoded struct {
-	Tag       string `json:"_tag"`
-	SessionId string `json:"sessionId"`
-	Message   string `json:"message"`
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
 }
 
 func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
@@ -5020,9 +5166,11 @@ func (v *SessionBusyEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type SessionNotFoundEncoded struct {
-	Tag       string `json:"_tag"`
-	SessionId string `json:"sessionId"`
-	Message   string `json:"message"`
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
 }
 
 func (v SessionNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -5291,9 +5439,12 @@ func (v *SessionPage) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRefusedEncoded struct {
-	Tag    string `json:"_tag"`
-	Plugin string `json:"plugin"`
-	Reason string `json:"reason"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Plugin   string         `json:"plugin"`
+	Reason   string         `json:"reason"`
 }
 
 func (v SessionRefusedEncoded) MarshalJSON() ([]byte, error) {
@@ -5392,11 +5543,13 @@ func (v *SubscriptionPage) UnmarshalJSON(data []byte) error {
 }
 
 type UnsupportedModelErrorEncoded struct {
-	Tag        string `json:"_tag"`
-	ProviderId string `json:"providerId"`
-	ModelId    string `json:"modelId"`
-	Capability string `json:"capability"`
-	Message    string `json:"message"`
+	Tag        string         `json:"_tag"`
+	Message    string         `json:"message"`
+	Action     *string        `json:"action,omitzero"`
+	ActionBy   *ErrorActionBy `json:"actionBy,omitzero"`
+	ProviderId string         `json:"providerId"`
+	ModelId    string         `json:"modelId"`
+	Capability string         `json:"capability"`
 }
 
 func (v UnsupportedModelErrorEncoded) MarshalJSON() ([]byte, error) {
@@ -5408,8 +5561,10 @@ func (v *UnsupportedModelErrorEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type WatchLaggedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 }
 
 func (v WatchLaggedEncoded) MarshalJSON() ([]byte, error) {
@@ -5520,9 +5675,12 @@ func (v *WorktreePage) UnmarshalJSON(data []byte) error {
 }
 
 type WrongInstanceEncoded struct {
-	Tag      string  `json:"_tag"`
-	Expected string  `json:"expected"`
-	Actual   *string `json:"actual" vibest:"nullable"`
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Expected string         `json:"expected"`
+	Actual   *string        `json:"actual" vibest:"nullable"`
 }
 
 func (v WrongInstanceEncoded) MarshalJSON() ([]byte, error) {

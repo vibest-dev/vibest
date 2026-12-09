@@ -1,0 +1,49 @@
+import { Effect, Schema } from "effect"
+import type { Cause } from "effect"
+
+export const ActionBy = Schema.Literals(["caller", "user"]).annotate({ identifier: "Error.ActionBy" })
+
+export type ActionBy = typeof ActionBy.Type
+
+export interface Guide {
+  readonly message?: string
+  readonly action: string
+  readonly actionBy?: ActionBy
+}
+
+const guidance = {
+  message: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  action: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  actionBy: ActionBy.pipe(Schema.withDecodingDefaultKey(Effect.succeed("caller"))),
+}
+
+type Guidance = typeof guidance
+
+type Merged<Fields extends Schema.Struct.Fields> = Omit<Guidance, keyof Fields> & Fields
+
+type Own<Fields extends Schema.Struct.Fields> = Omit<Fields, "action" | "actionBy">
+
+type Erased = new (input: Given<Schema.Struct.Fields>, options?: Schema.MakeOptions) => Cause.YieldableError
+
+type Given<Fields extends Schema.Struct.Fields> = Schema.Struct.Type<Own<Fields>> & { readonly actionBy?: ActionBy }
+
+export const GuidedError =
+  <Self>() =>
+  <const Tag extends string, const Fields extends Schema.Struct.Fields>(
+    tag: Tag,
+    fields: Fields,
+    httpApiStatus: number,
+    guide: (error: Given<Fields>) => "message" extends keyof Fields ? Guide : Guide & { readonly message: string },
+  ): Omit<Schema.Class<Self, Schema.TaggedStruct<Tag, Merged<Fields>>, Cause.YieldableError>, never> &
+    (new (
+      input: Schema.Struct.MakeIn<Own<Fields>> & { readonly actionBy?: ActionBy },
+      options?: Schema.MakeOptions,
+    ) => Schema.TaggedStruct<Tag, Merged<Fields>>["Type"] & Cause.YieldableError) => {
+    const Base: Erased = Schema.TaggedError<never>()(tag, { ...guidance, ...fields }, { httpApiStatus }) as never
+
+    return class extends Base {
+      constructor(input: Given<Fields>, options?: Schema.MakeOptions) {
+        super({ actionBy: "caller", ...guide(input), ...input }, options)
+      }
+    } as never
+  }

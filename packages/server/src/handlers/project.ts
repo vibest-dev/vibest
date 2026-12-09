@@ -92,6 +92,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
             return yield* new Forbidden({
               method: "project.archive",
               message: "project.archive from another machine is the user's own, not a session's",
+              actionBy: "user",
             })
           const target = yield* byId(params.projectId)
 

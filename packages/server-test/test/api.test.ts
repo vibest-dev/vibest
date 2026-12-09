@@ -7,7 +7,7 @@ import { Session } from "@vibest/core/session"
 import { PRESENT_TIMEOUT } from "@vibest/core/session/entry"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
+import { sessionHeaders } from "@vibest/protocol/protocol"
 import { PROTOCOL } from "@vibest/schema/version"
 import { authed, FakeRuntime, makeRepository, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
@@ -30,10 +30,7 @@ describe("vibest.sock", () => {
         }),
       )
 
-      assert.include(
-        String(Exit.isFailure(newer) && Cause.pretty(newer.cause)),
-        `vibestd is older (${VERSION}); run ${MISMATCH_ACTION}`,
-      )
+      assert.include(String(Exit.isFailure(newer) && Cause.pretty(newer.cause)), `vibestd is older (${VERSION})`)
 
       for (const headers of [
         protocolHeaders(),
@@ -131,7 +128,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(ambiguous._tag, "AmbiguousSession")
       assert.include(ambiguous.message, id)
       assert.include(ambiguous.message, twinWithSameFirst20)
-      assert.include(ambiguous.message, "retry with more characters of the session id")
+      assert.include("action" in ambiguous ? ambiguous.action : "", "Retry with more characters of the session id")
       assert.strictEqual(
         (yield* c["server.session"]["session.get"]({ params: { sessionId: id.slice(0, 21) } })).sessionId,
         id,

@@ -11,11 +11,7 @@ import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
-  [
-    `an agent may not run vibest ${command}; ask the user to.`,
-    `This shell carries agent session ${sessionId}.`,
-    `If you are the user, run it as env -u VIBEST_SESSION_ID vibest ${command}, or open a terminal that was not started from an agent.`,
-  ].join(" ")
+  `an agent may not run vibest ${command}; this shell carries agent session ${sessionId}`
 
 const userOnly = (command: string) =>
   Config.option(Config.String("VIBEST_SESSION_ID")).pipe(
@@ -24,7 +20,9 @@ const userOnly = (command: string) =>
       const sessionId = Option.getOrUndefined(value) || undefined
 
       return sessionId !== undefined
-        ? Effect.fail(new Forbidden({ method: command, message: userOnlyRefusal(command, sessionId) }))
+        ? Effect.fail(
+            new Forbidden({ method: command, message: userOnlyRefusal(command, sessionId), actionBy: "user" }),
+          )
         : Effect.void
     }),
   )

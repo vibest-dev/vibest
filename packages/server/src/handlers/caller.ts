@@ -126,7 +126,7 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(Caller, (c) =>
       Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp")
         ? Effect.succeed(c)
-        : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
+        : Effect.fail(new Forbidden({ method, message: userRefused(method), actionBy: "user" })),
     )
 
   const self = (method: MethodOf<"self">, id: string) =>

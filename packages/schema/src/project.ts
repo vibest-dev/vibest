@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { SessionNotFound } from "./session.ts"
 
@@ -21,12 +22,13 @@ export const ProjectActivity = Schema.Literals(["blocked", "done", "working", "i
 
 export type ProjectActivity = typeof ProjectActivity.Type
 
-export class ProjectCloneFailed extends Schema.TaggedError<ProjectCloneFailed>()(
+export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 500 },
+  500,
+  () => ({ action: "Fix the cause the message names (address, access or target folder) and clone again." }),
 ) {}
 
 export const CloneFailed = Schema.Union([
@@ -47,30 +49,32 @@ export const CloneStep = Schema.Union([
   Schema.Struct({ projectId: Schema.String, directory: Schema.String }),
 ])
 
-export class ProjectCreateFailed extends Schema.TaggedError<ProjectCreateFailed>()(
+export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
   "ProjectCreateFailed",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 500 },
+  500,
+  () => ({ action: "Fix the cause the message names and create the project again." }),
 ) {}
 
-export class ProjectArchiveRefused extends Schema.TaggedError<ProjectArchiveRefused>()(
+export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
   "ProjectArchiveRefused",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 409 },
+  409,
+  () => ({ action: "Resolve what the message names, then archive again; the project was not archived." }),
 ) {}
 
-export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
+export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
   "ProjectNotFound",
   {
     project: Schema.String,
   },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    return `no project ${this.project} on this machine; run vibest in its folder to start one`
-  }
-}
+  404,
+  (e) => ({
+    message: `no project ${e.project} on this machine`,
+    action: "Run `vibest project ls` and use a listed project id; do not create a project for a stale id.",
+  }),
+) {}

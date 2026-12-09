@@ -273,7 +273,7 @@ export const make = Effect.gen(function* () {
       yield* migrateProjectMemory(fs, layout.project(input.projectId))
       const senderId = input.parentSessionId ?? input.origin?.reportTo
 
-      if (senderId === undefined) return yield* new NoCallingSession()
+      if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
 
       const parent =
