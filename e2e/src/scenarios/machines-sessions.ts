@@ -328,7 +328,15 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
         await s.okB(["issue", "create", "fix the login on mb"])
         const id = await s.run("asksattn")
-        await until("the first notice", () => s!.notices(id, "asksattn") === 1, 120_000)
+
+        const asked = () =>
+          s!.bDb<{ n: number }>(
+            "SELECT count(*) AS n FROM attention WHERE session_id = ? AND summary LIKE ?",
+            local(id),
+            "%pick a or b%",
+          )?.n ?? 0
+
+        await until("the session on mb opens its attention item", () => asked() === 1, 120_000)
 
         const project = s.bDb<{ projectId: string }>(
           "SELECT project_id AS projectId FROM session WHERE id = ?",
