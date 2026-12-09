@@ -120,7 +120,6 @@ const git = async (cwd: string, args: ReadonlyArray<string>): Promise<string> =>
 }
 
 export const exportCommitTree = async (commit: string, dest: string): Promise<string> => {
-  await fs.rm(dest, { recursive: true, force: true })
   await fs.mkdir(dest, { recursive: true })
   const tar = path.join(dest, ".archive.tar")
   const archived = await spawn(REPO_ROOT, ["git", "archive", "--format=tar", "-o", tar, commit], 60_000)
