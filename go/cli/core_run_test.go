@@ -55,11 +55,11 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	h := newHarness(t, false)
 	noSession := h.run(t, []string{"run", "do work"})
-	if noSession.Code != 1 || noSession.Stderr != "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal\n" || h.sentinelRan() {
+	if noSession.Code != 1 || noSession.Stderr != noCallingSession+"\n" || h.sentinelRan() {
 		t.Errorf("%+v", noSession)
 	}
 	empty := h.run(t, []string{"run", "   "}, "VIBEST_SESSION_ID=ses_parent")
-	if empty.Code != 1 || empty.Stderr != "EmptyInput: the prompt is empty\n" {
+	if empty.Code != 1 || empty.Stderr != "EmptyInput: the prompt is empty\nNext: Give the prompt; nothing was sent.\n" {
 		t.Errorf("%+v", empty)
 	}
 	if err := os.Mkdir(filepath.Join(h.dir, "folder"), 0o755); err != nil {
@@ -77,7 +77,7 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(list))
 	guard := h.run(t, []string{"run", "claude"}, "VIBEST_SESSION_ID=ses_parent")
 	reqs := server.wait(t)
-	if len(reqs) != 2 || reqs[1].Route != "/api/harness" || guard.Code != 1 || guard.Stderr != "EmptyInput: the prompt is missing: claude is a harness; give the prompt after it\n" || h.sentinelRan() {
+	if len(reqs) != 2 || reqs[1].Route != "/api/harness" || guard.Code != 1 || guard.Stderr != "EmptyInput: the prompt is missing: claude is a harness\nNext: Give the prompt after it: `vibest run claude -- <prompt>`; nothing was started.\n" || h.sentinelRan() {
 		t.Errorf("%+v %+v", guard, reqs)
 	}
 }

@@ -91,7 +91,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 		{"project", "archive"},
 	} {
 		out := h.run(t, args, "VIBEST_SESSION_ID=ses_agent1")
-		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+";") {
+		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+".") {
 			t.Fatalf("%v: %+v", args, out)
 		}
 	}
@@ -168,7 +168,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	h := newHarness(t, false)
 	refused := h.run(t, []string{"project", "ls"}, "VIBEST_SESSION_ID=ses_blocked")
-	configWant(t, refused, 1, "", "Forbidden: an agent may not run vibest project ls; ask the user to. This shell carries agent session ses_blocked. If you are the user, run it as env -u VIBEST_SESSION_ID vibest project ls, or open a terminal that was not started from an agent.\n")
+	configWant(t, refused, 1, "", userOnlyRefusal("project ls", "ses_blocked")+"\n")
 
 	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)

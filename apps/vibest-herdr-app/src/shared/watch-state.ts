@@ -1,4 +1,5 @@
 import type { ProjectRow, WatchEvent, WatchSession } from "@vibest/protocol/schemas"
+import type { ActionBy } from "@vibest/schema/guided-error"
 
 import { harnessChanged, withoutHarnessList } from "./harness-list.ts"
 import {
@@ -21,9 +22,16 @@ type WireTerminal = WatchSession["terminal"]
 
 type Handlers = { readonly [T in Tag]: (state: WatchedState, event: EventOf[T], now: number) => WatchedState }
 
+export interface Failure {
+  readonly _tag?: string
+  readonly message?: string
+  readonly action?: string
+  readonly actionBy?: ActionBy
+}
+
 export interface WatchFrame {
   readonly result?: readonly WatchEvent[]
-  readonly error?: { readonly _tag?: string; readonly message?: string }
+  readonly error?: Failure
   readonly exit?: object
 }
 

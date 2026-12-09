@@ -44,7 +44,11 @@
    carries `conversation` and `execution`); the projector maps them to the columns above.
 
 5. **Errors and Middleware**:
-   - Every protocol error is a `Schema.TaggedError` with an explicit `{ httpApiStatus }` annotation.
+   - An error's guide (`GuidedError` in `packages/schema/src/guided-error.ts`) says what happened and what is known
+     about its side effects (nothing was done, it may have run, unknown); its action names the next safe step, and
+     `actionBy` is `user` when only the user can take it. Never advise a workaround of a guard (clearing the caller's
+     identity, retrying a write whose outcome is unknown).
+   - A definite cause is a typed field the guide branches on, not a sentence written at the failure site.
 6. **CLI Verb and Identifier Convention**:
    - Top-level `vibest ls` and every resource listing subcommand use `ls` with no `list` alias (`vibest project ls`, `vibest issue ls`, `vibest attention ls`, `vibest harness ls`, `vibest agent ls`, `vibest mcp ls`, `vibest automation ls`, `vibest machine ls`, `vibest skill ls`). Deletion subcommands use canonical `remove` with `rm` as convenience alias (`vibest machine remove`, `vibest mcp remove`, `vibest automation remove`). The exceptions are `vibest auth list`, `vibest secret list` and `vibest secret rm`.
    - Human, prompt and JSON surfaces show the full session id (`ses_…`, OpenCode's `Identifier`), the same id on every machine; session commands take the id alone (never `<machine>/<id>` or `--machine`), and JSON carries it alongside `machine`. Session naming is in [agents-sessions.md](agents-sessions.md) 5.

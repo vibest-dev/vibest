@@ -103,7 +103,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {
     payload: Schema.Struct(CloneRequest),
     success: HttpApiSchema.StreamSse({ data: CloneStep, error: Schema.Union([Forbidden, CloneFailed]) }),
-    error: [Forbidden, CloneFailed],
+    error: [Forbidden, ...CloneFailed.members],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Clone project", "agent")),

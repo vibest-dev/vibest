@@ -12,6 +12,7 @@ import type { ServeError } from "effect/http/HttpServerError"
 
 import {
   AdmissionLive,
+  DefectLive,
   CallerGuardsLive,
   CallerMiddlewareLive,
   ProtocolMiddlewareLive,
@@ -95,6 +96,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(CallerGuardsLive),
   Layer.provide(CallerMiddlewareLive),
   Layer.provide(AdmissionLive),
+  Layer.provide(DefectLive),
   Layer.provide(ProtocolMiddlewareLive),
   Layer.provide(RemoteCallsLive),
   Layer.provide(schemaErrorLayer),

@@ -7,6 +7,7 @@ import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
+  DefectMiddleware,
   AgentCaller,
   AgentMiddleware,
   Caller,
@@ -131,6 +132,11 @@ export const admit = <A, E, R, A2, E2>(
     (leave) => leave ?? Effect.void,
   )
 
+export const DefectLive = Layer.succeed(
+  DefectMiddleware,
+  DefectMiddleware.of((effect) => effect),
+)
+
 export const AdmissionLive = Layer.effect(
   AdmissionMiddleware,
   Effect.gen(function* () {
@@ -201,7 +207,6 @@ const generationMismatch = (read: Read, version: string) => {
       protocol: GENERATION,
       version,
       message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
-      action: "vibest update",
     },
   }
 }
@@ -409,7 +414,11 @@ export const CallerGuardsLive = Layer.mergeAll(
         if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || forwardedUser(c))
           return yield* Effect.provideService(effect, UserCaller, c)
 
-        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
+        return yield* new Forbidden({
+          method: endpoint.identifier,
+          message: userRefused(endpoint.identifier),
+          actionBy: "user",
+        })
       }),
     ),
   ),

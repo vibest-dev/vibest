@@ -13,6 +13,7 @@ import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
 import {
   AdmissionMiddleware,
+  DefectMiddleware,
   Caller,
   CallerMiddleware,
   ProtocolMiddleware,
@@ -168,6 +169,7 @@ const fakeRemoteSocket = (options: {
       Layer.succeed(AdmissionMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(DefectMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(CallerMiddleware, (httpEffect) =>
         Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
       ),

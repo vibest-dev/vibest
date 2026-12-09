@@ -1,9 +1,17 @@
+import { GuidedError } from "@vibest/schema/error"
 import type { Declared } from "@vibest/schema/event"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
-import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
+import {
+  ServerStopping,
+  Forbidden,
+  InvalidCaller,
+  InvalidRequestError,
+  ProtocolRejected,
+  UnknownError,
+} from "./errors.ts"
 
 export type CallerIdentity =
   | { readonly _tag: "Cli"; readonly projectId?: string; readonly declared?: Declared }
@@ -52,13 +60,14 @@ export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware
   },
 ) {}
 
-export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
+export class NoSuchSession extends GuidedError<NoSuchSession>()(
   "NoSuchSession",
   {
     id: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  () => ({ action: "Run `vibest ls --stopped` and use a listed session id." }),
 ) {}
 
 export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCallerMiddleware, { provides: Caller }>()(
@@ -81,6 +90,10 @@ export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMidd
     error: [ServerStopping],
   },
 ) {}
+
+export class DefectMiddleware extends HttpApiMiddleware.Service<DefectMiddleware>()("vibest/DefectMiddleware", {
+  error: [UnknownError],
+}) {}
 
 export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaErrorMiddleware>()(
   "vibest/SchemaErrorMiddleware",

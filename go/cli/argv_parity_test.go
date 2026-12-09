@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -20,6 +21,8 @@ import (
 )
 
 const parityFixture = "testdata/argv_parity.jsonl"
+
+var updateParity = flag.Bool("update", false, "rewrite the expected stdout and stderr of testdata/argv_parity.jsonl with what the binary prints")
 
 type route struct {
 	method  string
@@ -128,6 +131,7 @@ func answer(method, target, version string, reply *string) string {
 }
 
 type parityCase struct {
+	Line   string          `json:"-"`
 	Test   string          `json:"test"`
 	Argv   []string        `json:"argv"`
 	Agent  bool            `json:"agent"`
@@ -436,7 +440,7 @@ func readParityCases(t *testing.T) []*parityCase {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		var c parityCase
+		c := parityCase{Line: line}
 		if err := json.Unmarshal([]byte(line), &c); err != nil {
 			t.Fatalf("%v: %s", err, line)
 		}
@@ -486,7 +490,12 @@ func TestRemovedUnitTestArgvKeepTheirBehaviour(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-limit }()
-			differences := parityDifferences(c, runParity(t, version, c))
+			got := runParity(t, version, c)
+			if *updateParity {
+				c.Line = updatedStreams(c, got)
+				return
+			}
+			differences := parityDifferences(c, got)
 			if len(differences) > 0 {
 				mu.Lock()
 				failures = append(failures, fmt.Sprintf("%s (%q):\n  %s", c.Test, c.Argv, strings.Join(differences, "\n  ")))
@@ -495,10 +504,38 @@ func TestRemovedUnitTestArgvKeepTheirBehaviour(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	if *updateParity {
+		lines := make([]string, len(cases))
+		for i, c := range cases {
+			lines[i] = c.Line
+		}
+		if err := os.WriteFile(parityFixture, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	t.Logf("argv parity: %d cases", ran)
 	if len(failures) > 0 {
 		t.Errorf("%d of %d failed:\n%s", len(failures), ran, strings.Join(failures, "\n"))
 	}
+}
+
+func updatedStreams(c *parityCase, got parityResult) string {
+	line := c.Line
+	for i, want := range []json.RawMessage{c.Stdout, c.Stderr} {
+		if len(want) == 0 || want[0] != '"' || sameOutput(decodeString(want), []string{got.stdout, got.stderr}[i]) {
+			continue
+		}
+		key := []string{"\"stdout\":", "\"stderr\":"}[i]
+		line = strings.Replace(line, key+string(want), key+compactJSON([]string{got.stdout, got.stderr}[i]), 1)
+	}
+	return line
+}
+
+func decodeString(raw json.RawMessage) string {
+	var text string
+	_ = json.Unmarshal(raw, &text)
+	return text
 }
 
 func codeText(code *int) string {

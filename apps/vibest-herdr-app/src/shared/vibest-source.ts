@@ -11,7 +11,7 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
-import { type RefusalBody, refusalFrom, VibestdError } from "./refusal.ts"
+import { refusalFrom, VibestdError } from "./refusal.ts"
 import { SseResponse } from "./sse.ts"
 import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
 import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STATE, VibestFeed } from "./vibest-feed.ts"
@@ -114,9 +114,11 @@ const call = async <T>(
 
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
-  const reply: (T & RefusalBody) | null = text === "" ? null : JSON.parse(text)
 
-  if (!response.ok) throw refusalFrom(response.status, reply)
+  if (!response.ok)
+    throw refusalFrom(response.status, text.startsWith("{") ? JSON.parse(text) : text === "" ? null : { message: text })
+
+  const reply: T | null = text === "" ? null : JSON.parse(text)
 
   return reply
 }

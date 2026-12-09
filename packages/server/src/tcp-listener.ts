@@ -1,7 +1,7 @@
 import { App } from "@vibest/core/app"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { VibestApi } from "@vibest/protocol/api"
-import { ProtocolRejected, UnauthorizedError } from "@vibest/protocol/errors"
+import { Forbidden, ProtocolRejected, ServerStopping, UnauthorizedError } from "@vibest/protocol/errors"
 import {
   Caller,
   CallerMiddleware,
@@ -21,7 +21,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
-import { AdmissionLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
+import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
 import * as Listing from "./listing.ts"
 import { Forward } from "./machine/forward.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
@@ -155,12 +155,21 @@ const listener = Layer.unwrap(
     const authLayer = HttpRouter.middleware(
       (effect) =>
         Effect.gen(function* () {
-          if (closing) return HttpServerResponse.jsonUnsafe({ error: "server shutting down" }, { status: 503 })
-
           const request = yield* HttpServerRequest.HttpServerRequest
 
+          if (closing)
+            return HttpServerResponse.jsonUnsafe(new ServerStopping({ method: `${request.method} ${request.url}` }), {
+              status: 503,
+            })
+
           if (Option.isSome(Headers.get(request.headers, "origin")))
-            return HttpServerResponse.jsonUnsafe({ error: "browser origin refused" }, { status: 403 })
+            return HttpServerResponse.jsonUnsafe(
+              new Forbidden({
+                method: `${request.method} ${request.url}`,
+                message: "a request from a browser page (it sent Origin) is refused",
+              }),
+              { status: 403 },
+            )
 
           const provided = bearerToken(Option.getOrUndefined(Headers.get(request.headers, AUTHORIZATION_HEADER)))
 
@@ -194,6 +203,7 @@ const listener = Layer.unwrap(
       Layer.provide(CallerMiddlewareLive),
       Layer.provide(ProtocolMiddlewareLive),
       Layer.provide(AdmissionLive),
+      Layer.provide(DefectLive),
       Layer.provide(RemoteCallsLive),
       Layer.provide(schemaErrorLayer),
       Layer.merge(authLayer),

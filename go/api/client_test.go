@@ -225,9 +225,9 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 	path, listener := listen(t)
 	responses := [][2]string{
 		{"404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_missing","message":"no session ses_missing"}`},
-		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`},
+		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"],"message":"ses_a matches ses_a1, ses_a2","action":"Retry with more characters of the session id.","actionBy":"caller"}`},
 		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
-		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}]}`},
+		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}],"message":"vibestd was not stopped; still in use by:\n  ses_1: running","action":"Let the listed work finish or stop it, then stop vibestd again.","actionBy":"user"}`},
 		{"426 Upgrade Required", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
 		{"500 Internal Server Error", `{"message":"boom"}`},
 	}
@@ -243,10 +243,10 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		rejected bool
 	}{
 		{404, "SessionNotFound: no session ses_missing", false},
-		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id", false},
-		{409, "ProtocolRejected: mismatch", true},
-		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running", false},
-		{426, "ProtocolRejected: upgrade required", true},
+		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2\nNext: Retry with more characters of the session id.", false},
+		{409, "ProtocolRejected: mismatch\nNext: vibest update", true},
+		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again.", false},
+		{426, "ProtocolRejected: upgrade required\nNext: vibest update", true},
 		{500, "boom", false},
 	}
 	for i, c := range cases {

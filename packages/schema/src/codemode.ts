@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
+
 export { decodeJsonOption, deepEqualJson, isJsonObject } from "./json.ts"
 
 export * as CodeMode from "./codemode.ts"
@@ -112,10 +114,11 @@ export const DeclarationsResult = Schema.Struct({
 
 export type DeclarationsResult = typeof DeclarationsResult.Type
 
-export class UnavailableError extends Schema.TaggedError<UnavailableError>()(
+export class UnavailableError extends GuidedError<UnavailableError>()(
   "CodeModeUnavailableError",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 503 },
+  503,
+  () => ({ action: "Retry once CodeMode is ready (`vibest doctor` shows why it is not); nothing ran." }),
 ) {}

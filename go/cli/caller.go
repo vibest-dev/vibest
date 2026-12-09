@@ -162,7 +162,7 @@ func userOnlyRefusal(command, sessionID string) string {
 	if command != "" {
 		run = "vibest " + command
 	}
-	return "Forbidden: an agent may not run " + run + "; ask the user to. This shell carries agent session " + sessionID + ". If you are the user, run it as env -u VIBEST_SESSION_ID " + run + ", or open a terminal that was not started from an agent."
+	return guidance("Forbidden", "an agent may not run "+run+". This shell carries agent session "+sessionID, "Ask the user to run `"+run+"`. If you are the user, run it as `env -u VIBEST_SESSION_ID "+run+"`, or open a terminal that was not started from an agent.", "user")
 }
 
 func checkUserOnly(command string) error {
@@ -184,7 +184,7 @@ func refuseToAgent(command, run string) error {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
 		return nil
 	}
-	return errors.New("Forbidden: " + command + " is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  " + run)
+	return errors.New(guidance("Forbidden", command+" is for the user, and agents never handle secret values", "Ask the user to run `"+run+"` in a terminal of their own.", "user"))
 }
 
 func commandLine(command string, args ...*string) string {

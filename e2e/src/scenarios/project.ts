@@ -332,7 +332,9 @@ const checks: ReadonlyArray<Check> = [
       for (const argv of calls) {
         const ran = await w.vibest(argv, cwd)
         expect(
-          ran.code !== 0 && ran.stderr.includes("ProjectNotFound") && ran.stderr.includes("run vibest in its folder"),
+          ran.code !== 0 &&
+            ran.stderr.includes("ProjectNotFound") &&
+            ran.stderr.includes("Next (the user): Ask the user to add it (`vibest project add "),
           `vibest ${argv.join(" ")} in a repository that is no project: ${ran.code} ${ran.stderr}${ran.stdout}`,
         )
       }

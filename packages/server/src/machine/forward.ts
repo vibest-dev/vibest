@@ -13,7 +13,7 @@ import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import { HandoffRefused, SessionNotFound } from "@vibest/schema/session"
-import { Data, Effect, Option, Predicate, Schema, Stream } from "effect"
+import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
 import {
   HttpBody,
   HttpClientRequest,
@@ -36,7 +36,7 @@ const ADDRESS = /^([^/\s]+)\/(ses_[0-9A-Za-z]{1,26})$/
 
 const STREAMED = /text\/event-stream|ndjson/
 
-const Refusal = Schema.Union([
+const REFUSALS = [
   Forbidden,
   InvalidCaller,
   ProtocolRejected,
@@ -45,22 +45,18 @@ const Refusal = Schema.Union([
   MachineUnavailable,
   MachineIncompatible,
   HandoffRefused,
-])
+]
+
+const Refusal = Schema.Union(REFUSALS)
 
 type Refusal = typeof Refusal.Type
 
-const STATUS: Record<Refusal["_tag"], number> = {
-  Forbidden: 403,
-  InvalidCaller: 403,
-  ProtocolRejected: 426,
-  SessionNotFound: 404,
-  MachineNotFound: 404,
-  MachineUnavailable: 503,
-  MachineIncompatible: 409,
-  HandoffRefused: 422,
-}
+const STATUS = new Map(
+  REFUSALS.map((refusal) => [refusal.identifier, SchemaAST.resolveAt<number>("httpApiStatus")(refusal.ast) ?? 500]),
+)
 
-const refused = (e: Refusal) => HttpServerResponse.schemaJson(Refusal)(e, { status: STATUS[e._tag] }).pipe(Effect.orDie)
+const refused = (e: Refusal) =>
+  HttpServerResponse.schemaJson(Refusal)(e, { status: STATUS.get(e._tag) ?? 500 }).pipe(Effect.orDie)
 
 const decoded = Option.liftThrowable(decodeURIComponent)
 

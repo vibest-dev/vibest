@@ -312,5 +312,5 @@ func savedTarget(client *api.Client, name string) (string, error) {
 			return machine.Target, nil
 		}
 	}
-	return "", bridgeError("MachineNotFound: unknown machine " + strconv.Quote(name) + "; vibest machine ls lists them")
+	return "", bridgeError(guidance("MachineNotFound", "unknown machine "+strconv.Quote(name), "Run `vibest machine ls` and use a listed name.", "caller"))
 }

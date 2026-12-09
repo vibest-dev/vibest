@@ -135,11 +135,11 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 		agent  bool
 		prefix string
 	}{
-		{[]string{"project", "create", "/tmp/c", "--from", "/a"}, true, "Forbidden: an agent may not run vibest project create;"},
-		{[]string{"project", "add"}, true, "Forbidden: an agent may not run vibest project add;"},
-		{[]string{"project", "move", "/old"}, true, "Forbidden: an agent may not run vibest project move;"},
-		{[]string{"project", "archive"}, true, "Forbidden: an agent may not run vibest project archive;"},
-		{[]string{"machine", "add", "mini", "user@host"}, true, "Forbidden: an agent may not run vibest machine add;"},
+		{[]string{"project", "create", "/tmp/c", "--from", "/a"}, true, "Forbidden: an agent may not run vibest project create."},
+		{[]string{"project", "add"}, true, "Forbidden: an agent may not run vibest project add."},
+		{[]string{"project", "move", "/old"}, true, "Forbidden: an agent may not run vibest project move."},
+		{[]string{"project", "archive"}, true, "Forbidden: an agent may not run vibest project archive."},
+		{[]string{"machine", "add", "mini", "user@host"}, true, "Forbidden: an agent may not run vibest machine add."},
 		{[]string{"mcp", "add", "srv"}, false, "McpConfigError: Provide either --url or a local command"},
 		{[]string{"mcp", "call", "srv"}, false, "McpConfigError: Specify <server> <tool> [json] or <server.tool> [json]"},
 		{[]string{"mcp", "exec"}, false, "McpConfigError: Provide JavaScript code or --file <script.js>"},

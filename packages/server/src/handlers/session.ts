@@ -11,7 +11,7 @@ import { SessionLaunch } from "@vibest/core/session/entry"
 import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden } from "@vibest/protocol/errors"
+import { Forbidden, type UnknownError } from "@vibest/protocol/errors"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
@@ -220,6 +220,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       | MachineNotFound
       | MachineUnavailable
       | MachineIncompatible
+      | UnknownError
     > =>
       Effect.gen(function* () {
         const parsed = parseAddress(given.sessionId)
@@ -427,7 +428,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const input = { ...payload, prompt: secrets.redact(payload.prompt) }
           const c = yield* Caller
 
-          if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession()
+          if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession({})
 
           if (input.split !== undefined && input.runtimeSession !== undefined)
             return yield* new Forbidden({

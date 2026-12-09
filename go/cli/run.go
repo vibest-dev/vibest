@@ -40,10 +40,9 @@ func runCommand() *Command {
 	}
 }
 
-const (
-	fileCap          = 10 * 1024 * 1024
-	noCallingSession = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal"
-)
+const fileCap = 10 * 1024 * 1024
+
+var noCallingSession = guidance("NoCallingSession", "vibest run is run by an agent in a session, and this caller is not one", "To start working, run `vibest` in a terminal.", "user")
 
 func runRun(m *Matches) int {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
@@ -186,7 +185,7 @@ func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api
 		}
 		for _, choice := range choices.Data {
 			if choice.Id == prompt {
-				return ran, validationError("EmptyInput: the prompt is missing: " + prompt + " is a harness; give the prompt after it")
+				return ran, validationError(guidance("EmptyInput", "the prompt is missing: "+prompt+" is a harness", "Give the prompt after it: `vibest run "+prompt+" -- <prompt>`; nothing was started.", "caller"))
 			}
 		}
 	}

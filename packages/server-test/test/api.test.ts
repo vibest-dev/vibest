@@ -127,7 +127,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(ambiguous._tag, "AmbiguousSession")
       assert.include(ambiguous.message, id)
       assert.include(ambiguous.message, twinWithSameFirst20)
-      assert.include(ambiguous.message, "retry with more characters of the session id")
+      assert.include("action" in ambiguous ? ambiguous.action : "", "Retry with more characters of the session id")
       assert.strictEqual(
         (yield* c["server.session"]["session.get"]({ params: { sessionId: id.slice(0, 21) } })).sessionId,
         id,

@@ -20,24 +20,12 @@ func TestHTTP426WithTaggedBodyIsProtocolRejected(t *testing.T) {
 	}
 }
 
-func TestFormatsDomainTaggedErrors(t *testing.T) {
+func TestUntaggedRepliesKeepStatusAndBody(t *testing.T) {
 	cases := []struct {
 		status int
 		body   string
 		want   string
 	}{
-		{403, `{"_tag":"SessionRefused","plugin":"vibest.guard","reason":"branch locked"}`, "SessionRefused: refused by vibest.guard: branch locked"},
-		{503, `{"_tag":"PluginsNotActive","plugins":[]}`, "PluginsNotActive: plugins still loading"},
-		{503, `{"_tag":"PluginsNotActive","plugins":["vibest.claude","vibest.pi"]}`, "PluginsNotActive: plugins still loading: vibest.claude, vibest.pi"},
-		{422, `{"_tag":"NoCallingSession"}`, "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal"},
-		{404, `{"_tag":"AgentNotFound","agent":"ops","known":[{"id":"general","description":"does work"},{"id":"reviewer","description":"reviews"}]}`, "AgentNotFound: no agent definition ops; registered: general (does work); reviewer (reviews)"},
-		{404, `{"_tag":"AgentNotFound","agent":"ops","known":[]}`, "AgentNotFound: no agent definition ops; registered: none"},
-		{404, `{"_tag":"AgentNotFound","agent":"ops","known":[],"invalid":"missing frontmatter"}`, "AgentNotFound: agent definition ops is invalid: missing frontmatter"},
-		{422, `{"_tag":"NoHarnessChosen","runnable":[]}`, "NoHarnessChosen: no harness to inherit: name one, for example `vibest run claude -- <prompt>`"},
-		{422, `{"_tag":"NoHarnessChosen","runnable":["claude","pi"]}`, "NoHarnessChosen: no harness to inherit: name one, for example `vibest run claude -- <prompt>`; this machine can run: claude, pi"},
-		{409, `{"_tag":"AlreadyAdded","machine":"mini","id":"123456789abcdef0"}`, "AlreadyAdded: this is the vibestd already added as mini (12345678); use that name"},
-		{422, `{"_tag":"PromptTooLarge","bytes":2000000}`, "PromptTooLarge: the prompt is 2000000 bytes; another machine takes at most 1048576 bytes (1 MiB)"},
-		{409, `{"_tag":"WrongInstance","expected":"a"}`, "WrongInstance: vibestd instance unknown answers, not a; nothing was stopped"},
 		{500, "<html>x</html", "HTTP 500: <html>x</html"},
 		{502, "", "HTTP 502"},
 	}

@@ -157,6 +157,7 @@
       "files": [
         "packages/util/src/layer-node-erased.ts",
         "packages/schema/src/event-fact.ts",
+        "packages/schema/src/guided-error.ts",
         "packages/herdr-sdk/src/herdr-result.ts"
       ],
       "rules": {

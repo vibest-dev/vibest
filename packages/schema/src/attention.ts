@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
 import { ProjectId, SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
 
@@ -61,28 +62,29 @@ export const ResolveInput = Schema.Struct({
 
 export type ResolveInput = typeof ResolveInput.Type
 
-export class AttentionNotFound extends Schema.TaggedError<AttentionNotFound>()(
+export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
   "AttentionNotFound",
   { ref: Schema.String },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    return `no attention item ${this.ref} in this project`
-  }
-}
+  404,
+  (e) => ({
+    message: `no attention item ${e.ref} in this project`,
+    action: "Run `vibest attention ls` and use a listed id.",
+  }),
+) {}
 
-export class AmbiguousAttention extends Schema.TaggedError<AmbiguousAttention>()(
+export class AmbiguousAttention extends GuidedError<AmbiguousAttention>()(
   "AmbiguousAttention",
   { prefix: Schema.String, matches: Schema.Array(Schema.String) },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the attention id`
-  }
-}
+  409,
+  (e) => ({
+    message: `${e.prefix} matches ${e.matches.join(", ")}`,
+    action: "Retry with more characters of the attention id.",
+  }),
+) {}
 
-export class InvalidAttention extends Schema.TaggedError<InvalidAttention>()(
+export class InvalidAttention extends GuidedError<InvalidAttention>()(
   "InvalidAttention",
   { message: Schema.String },
-  { httpApiStatus: 422 },
+  422,
+  () => ({ action: "Fix the input as the message says and retry; nothing was recorded." }),
 ) {}

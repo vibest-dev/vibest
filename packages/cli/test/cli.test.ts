@@ -23,7 +23,10 @@ describe("vibest CLI without vibestd", () => {
         const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
         const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
-        assert.match(r.stderr, /^ServerUnavailable: vibestd is unreachable on .*; ask the user to check it/)
+        assert.match(
+          r.stderr,
+          /^ServerUnavailable: vibestd is unreachable on .*\nNext \(the user\): Ask the user to check it/,
+        )
         assert.isFalse(yield* fs.exists(vibestHome))
 
         for (const dir of [".claude", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
