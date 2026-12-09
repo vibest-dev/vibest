@@ -9,7 +9,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
-import type { RemoteSessionSync, RemoteSessionSyncSuccess } from "@vibest/protocol/payloads"
+import type { RemoteRun } from "@vibest/protocol/payloads"
 import {
   NoCommit,
   NoProject,
@@ -19,10 +19,8 @@ import {
   PromptTooLarge,
 } from "@vibest/schema/machine"
 import { MachineEvent } from "@vibest/schema/machine-event"
-import type { Routing } from "@vibest/schema/plugin"
 import { NoRuntime, NoSuchSession } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
-import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Queue, Stream } from "effect"
 
@@ -113,7 +111,7 @@ const make = Effect.gen(function* () {
     remote: string,
     project: string,
     reportTo: string | undefined,
-    input: RemoteSessionSync,
+    input: RemoteRun,
   ) {
     const bytes = new TextEncoder().encode(input.prompt).length
 
@@ -258,7 +256,6 @@ const make = Effect.gen(function* () {
 
     const ran = yield* sessions
       .run({
-        id: input.session,
         machine: { id: "local" },
         root: target.directory,
         projectId: target.id,
@@ -269,7 +266,7 @@ const make = Effect.gen(function* () {
         provider: input.provider,
         model: input.model,
         runtime: input.runtime,
-        request: input.session,
+        request: `${remote}:${input.request}`,
         ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
           ? { commit: target.pairs[0]!.wanted.commit }
           : { folders: target.pairs.map(pinned) }),
@@ -283,102 +280,11 @@ const make = Effect.gen(function* () {
         Effect.catchTags({ NoSuchIssue: Effect.die, AmbiguousIssue: Effect.die }),
       )
 
-    const links = (input.links ?? []).filter((link) => !(link.session === reportTo && link.remote === remote))
-
-    if (links.length > 0)
-      yield* sessionStore.linkSessions(
-        links.map((link) => ({
-          from: ran.id,
-          to: link.session,
-          ...(link.remote !== self.id && { remote: link.remote }),
-        })),
-      )
-
     return ran
   })
 
-  const choiceOf = (choice: {
-    readonly harness: string
-    readonly provider?: string | null | undefined
-    readonly model?: string | null | undefined
-    readonly decidedBy?: Routing["decidedBy"] | undefined
-    readonly trace?: Routing["trace"] | undefined
-  }) => ({
-    choice: {
-      harness: choice.harness,
-      ...(choice.provider != null && { provider: choice.provider }),
-      ...(choice.model != null && { model: choice.model }),
-      decidedBy: choice.decidedBy ?? {},
-      trace: choice.trace ?? [],
-    },
-  })
-
-  const refusal = (e: Error): RemoteSessionSyncSuccess => ({ refused: e.message })
-
-  const syncLock = yield* KeyedMutex.make<string>()
-
   return {
-    sync: Effect.fn("Inbound.sync")(
-      (remote: string, project: string, reportTo: string | undefined, input: RemoteSessionSync) =>
-        syncLock.withLock(input.session)(
-          Effect.gen(function* () {
-            const existing = yield* sessionStore.getSession(input.session)
-
-            if (existing === undefined) {
-              if (input.archived === true) return {}
-
-              if (input.handoff !== undefined) return { refused: `${self.name} has no session ${input.session}` }
-
-              return yield* place(remote, project, reportTo, input).pipe(
-                Effect.map(choiceOf),
-                Effect.catch((e) => Effect.succeed(refusal(e))),
-              )
-            }
-
-            if ((yield* sessionStore.originRemote(input.session)) !== remote)
-              return { refused: `${self.name} already has another session ${input.session}` }
-
-            if (input.archived === true)
-              return archived(existing)
-                ? {}
-                : yield* sessions.archive(input.session).pipe(
-                    Effect.as({}),
-                    Effect.catch((e) => Effect.succeed(refusal(e))),
-                  )
-
-            if (archived(existing)) return { archived: true }
-
-            if (input.handoff === undefined) return choiceOf(existing.choice)
-            const machine = yield* remoteStore.nameForRemote(remote)
-
-            return yield* sessions
-              .handoff(
-                input.session,
-                { harness: input.handoff.harness, provider: input.handoff.provider, model: input.handoff.model },
-                reportTo === undefined
-                  ? { type: "user" }
-                  : { type: "agent", session: reportTo, ...(machine !== undefined && { machine }) },
-              )
-              .pipe(
-                Effect.map((handed) => ({ ...choiceOf(handed), message: handed.message })),
-                Effect.catch((e) => Effect.succeed(refusal(e))),
-              )
-          }),
-        ),
-    ),
-
-    reconcile: Effect.fn("Inbound.reconcile")(function* (remote: string, kept: ReadonlyArray<string>) {
-      const keep = new Set(kept)
-
-      for (const id of yield* sessionStore.replicasFrom(remote))
-        if (!keep.has(id))
-          yield* sessions.archive(id).pipe(
-            Effect.ignore,
-            Effect.catchDefect((defect) =>
-              Effect.logWarning(`could not archive session ${id}, which ${remote} no longer keeps: ${String(defect)}`),
-            ),
-          )
-    }),
+    run: place,
 
     outbox: (remote: string): Stream.Stream<OutboxItem> =>
       Stream.unwrap(

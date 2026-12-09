@@ -6,10 +6,10 @@ One machine's vibestd (A) can run agents on another machine (B) over ssh. Design
 ## M1. Adding a machine and running on it
 
 `vibest machine add` records B, B records A as a remote, and a second name for the same B is refused. `vibest run
---machine`, run by A's session, records the session on A as running on B and starts it on B under the same session id;
-A's session gets one message (`<session-id>` session id and `<machine>` tag) with what the session sent, and nothing stays
-waiting on B. `send`, `result`, `read`, `interrupt` and `stop` take the session id alone and reach the session on B;
-`ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
+--machine <B>`, run by A's session, starts the session on B, which answers with its own id; the run prints the session's
+address `<B>/<id>`. A's session gets one message (`<session-id>` with the address and `<machine>` tag) with what the session sent, and
+nothing stays waiting on B. `send`, `result`, `read`, `interrupt`, `stop` and `archive` take the address and reach
+the session on B; `ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
 both machines (the GitHub CLI default, then `upstream`, then `origin`, then the others by name; network URLs only),
 and the same repository matches across URL forms and ssh aliases for any host; a checkout with no such remote is refused
 naming it.
@@ -21,11 +21,9 @@ When an execution ends on B without the session sending anything, B queues nothi
 
 ## M2. Messages survive a lost connection
 
-A message sent while A's vibestd is stopped, and one sent while the ssh connection is down, each arrive once;
-meanwhile `vibest ls` shows the machine as not connected. When a held message's target session was archived on B
-meanwhile, A finds that out on reconnection, before it sends what it held: that message is dropped and its sender gets
-one notice naming it and saying the session was archived, and the messages held for other sessions still arrive on B
-once, on the same connection; nothing stays held.
+A message a session on B sends to A while A's vibestd is stopped, and one sent while the ssh connection is down, each
+arrive once after A connects again; meanwhile `vibest ls` shows the machine as not connected. A message to a session on
+B while B is not connected is not kept on A: the send fails at once saying so, and the sender sends it again later.
 
 ## M3. Two machines on one B
 
@@ -77,9 +75,8 @@ Machines connect when their vibest has the same generation, whatever their relea
 `needs_update` in `vibest machine ls`, with a `why` naming B's release and the side to update: `run vibest machine
 update <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
 releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
-keeps the others. A `vibest run --machine` to an incompatible B answers with the session id and that note; `vibest ls`
-on A shows the session `waiting for machine`, and B starts nothing. A keeps trying such a B, and once B runs
-a release of the same generation A connects again by itself and the waiting session starts there.
+keeps the others. A `vibest run --machine` to an incompatible B fails with that note and B starts nothing. A keeps
+trying such a B, and once B runs a release of the same generation A connects again by itself.
 
 ## M21. Updating B from A
 
@@ -133,50 +130,39 @@ typed there gives one message notice; `vibest ls` adds a removed entry back and 
 
 Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
 
-## M16. One session id on both machines
+## M16. A session lives on the machine that runs it
 
-`vibest run --machine <B>` writes A's session row (on machine B, with the commit and folders to start from), its links
-and its first input in one step, then sends the session to B, which keeps a copy under the same id; `--issue` puts the
-session on A's issue as it does here, and A's `vibest issue get` and `vibest ls --issue` list it with its machine. When B created the session but the connection dropped before A heard back, or A's vibestd stopped while
-sending it, the run (or A's next start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
-it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
-A `vibest run --machine` while B is not connected is accepted the same way: the run answers with the session id and a
-note, `vibest ls` shows `waiting for machine` (the machine's `why` is under `machines`), and A sends it when B is
-connected again. A `vibest send` to a session on B while B is not connected, or before A has sent B the sessions
-waiting for it after a reconnect, is accepted and kept on A: the send answers with a note that it is held for B,
-`vibest ls` counts it under `held` on the session's row, and A sends it on the next connection, after the sessions
-waiting for B, under the same request id: B admits it once. Messages to one session reach B in the order they were
-sent; a later send to a session with a held message waits behind it. A held message that one session cannot take now
-(busy, no runtime) does not hold up the others; it is tried again with the next send to B or the next connection. When
-B refuses a held message (no such session, not allowed), or the session is archived, or `vibest machine remove` drops
-it (the command says how many messages to which sessions), the sending session gets a notice that it was not
-delivered, with the message; a message the user sent from a terminal has no session to tell, so its refusal is
-written to A's vibestd log and the session's `held` count goes down. A held message skipped because its session
-could not take it waits on A until the next send to B or the next connection, nothing retries it in between. When
-B refuses one of the sessions A sends it after a reconnect, that session is marked refused and A goes on with the
-others and the held messages. `send --steer`,
-`interrupt`, `read`, `result` and `stop` are about now: they fail while B is not connected (after waiting up to 30 s for
-a B being dialed). A machine whose target now answers as a different vibestd is `unreachable`, saying so, and is
-treated like any machine that is not connected; removing it and adding it again reaches the new vibestd. `vibest ls`
-gives each machine 3 s: a machine that does not answer in time adds none of its own rows and is listed with the state
-of its line.
+A session on B belongs wholly to B: A keeps no row of it. A names it by its address `<B>/<id>`, B's own id behind B's
+name, and every call naming that address (`send`, `send --steer`, `result`, `read`, `interrupt`, `stop`, `archive`,
+reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
+the session on B and, with `run --issue`, the address on A's issue, so A's `vibest issue get` and `vibest ls --issue`
+list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
+`vibest-machine` header and the whole request is answered by B.
+
+A run or a call to a B that is not connected fails at once (after waiting up to 30 s for a B being dialed), saying so,
+and nothing is written on either machine to be sent later. B admits a run or a send with the same request id once, so
+sending it again after an answer was lost is safe: the run answers with the same id and the message arrives once. An
+id prefix without a machine names only this machine's sessions; a session on another machine is reached by its
+address. A machine whose target now answers as a different vibestd is `unreachable`, saying so, and is treated like
+any machine that is not connected; removing it and adding it again reaches the new vibestd. `vibest ls` gives each
+machine 3 s: a machine that does not answer in time adds none of its own rows and is listed with the state of its line.
 
 ## M17. B refuses a session
 
-When B refuses a session (a missing commit or repository, no project, an unknown agent, a runtime it lacks), A marks
-the session's first input failed with B's reason, the session that ran `vibest run` gets one notice saying so, and
-`vibest ls` shows the session as `refused`. A does not send it to B again; it can be archived.
+When B refuses a session (a missing commit or repository, no project, an unknown agent, a runtime it lacks), `vibest
+run --machine` fails with B's reason and nothing is recorded on A or started on B.
 
 ## M18. B restarts with a session waiting
 
 A session on B that waits to start (for a slot) when B's vibestd restarts starts after B is back, without A sending it
 again, and its message arrives on A once.
 
-## M19. Archiving while B is away
+## M19. Archiving a session on B
 
-`vibest archive <id>` for a session on B works while B is not connected: A archives it at once and, when B connects,
-B archives its copy. On each connection A also sends the ids of its sessions on B, and B archives any copy from A
-that A no longer has on B.
+`vibest archive <B>/<id>` archives the session on B, as `vibest archive <id>` does there. While B is not connected it
+fails saying so, and the session stays as it is on B. A project on B is archived the same way: `project.archive` with
+the `vibest-machine` header archives it on B for the user on A (herdr-app's Archive on an mb project); a session on A
+that sends it is refused.
 
 ## M20. No handoff to another machine yet
 

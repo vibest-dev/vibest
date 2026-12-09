@@ -1,12 +1,24 @@
-import { OutboxItem } from "@vibest/schema/machine"
-import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
+import { NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
+import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
+import {
+  AllocationFailed,
+  AmbiguousSession,
+  HarnessUnavailable,
+  NoCallingSession,
+  NoHarnessChosen,
+  NoRuntime,
+  NoSuchSession,
+  RuntimeIncompatible,
+  RuntimeUnreachable,
+  UnknownAgent,
+} from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
-import { RemoteHelloSuccess, RemoteSessionSync, RemoteSessionSyncSuccess } from "../payloads.ts"
+import { RemoteHelloSuccess, RemoteRun, RunSuccess } from "../payloads.ts"
 
 export const RemoteEdge = Schema.Struct({
   from: Schema.String,
@@ -25,20 +37,28 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     success: RemoteHelloSuccess,
     error: [Forbidden],
   }).pipe(described("Handshake remote vibestd", "remote")),
-  HttpApiEndpoint.post("remote.sessionSync", "/api/remote/session/sync", {
-    payload: RemoteSessionSync,
-    success: RemoteSessionSyncSuccess,
-    error: [Forbidden],
+  HttpApiEndpoint.post("remote.run", "/api/remote/run", {
+    payload: RemoteRun,
+    success: RunSuccess,
+    error: [
+      Forbidden,
+      NoProject,
+      NoCommit,
+      PromptTooLarge,
+      NoRuntime,
+      AllocationFailed,
+      HarnessUnavailable,
+      NoHarnessChosen,
+      NoCallingSession,
+      SessionRefused,
+      PluginsNotActive,
+      UnknownAgent,
+      RuntimeUnreachable,
+      RuntimeIncompatible,
+    ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Create or update a session from its machine", "remote")),
-  HttpApiEndpoint.post("remote.sessionReconcile", "/api/remote/session/reconcile", {
-    payload: Schema.Struct({ sessions: Schema.Array(Schema.String) }),
-    success: HttpApiSchema.NoContent,
-    error: [Forbidden],
-  })
-    .middleware(AdmissionMiddleware)
-    .pipe(described("Archive sessions from the caller that it no longer runs here", "remote")),
+    .pipe(described("Start a session here for the calling machine; answers with its id here", "remote")),
   HttpApiEndpoint.get("remote.outbox", "/api/remote/outbox", {
     success: HttpApiSchema.StreamSse({ data: OutboxItem, keepAlive: "15 seconds" }),
     error: [Forbidden],

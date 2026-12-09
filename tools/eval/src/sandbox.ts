@@ -8,13 +8,11 @@ import path from "node:path"
 import { Predicate, Schema } from "effect"
 
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
-import { GITHUB_GIT_CONFIG, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
+import { GITHUB_GIT_CONFIG, isolationProfile, seatbeltCommand } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {
-  membersFrom,
   parseReviewCounts,
   parseSessionPage,
-  parseSessionRows,
   reReviewAttempts,
   storyPassed,
   worldSettled,
@@ -30,9 +28,6 @@ const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/dist/harnesses")
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-const SESSION_SQL =
-  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END FROM session"
 
 const REVIEW_SQL =
   "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
@@ -50,34 +45,6 @@ const sqliteText = async (
   if (result === undefined || result.code !== 0) return undefined
 
   return result.stdout
-}
-
-const isolationPaths = async (env: NodeJS.ProcessEnv): Promise<{ deny: Array<string>; allow: Array<string> }> => {
-  const common = await spawnCmd(
-    REPO_ROOT,
-    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-    env,
-    5_000,
-  )
-
-  const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
-
-  const deny = isolationDeny({
-    homeVibest: path.join(os.homedir(), ".vibest"),
-    ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
-    repoRoot: REPO_ROOT,
-    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
-      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
-    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
-      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
-  })
-
-  const canonical = async (dir: string): Promise<string> => fsPromises.realpath(dir).catch(() => path.resolve(dir))
-  const denyCanonical: Array<string> = []
-
-  for (const dir of deny) denyCanonical.push(await canonical(dir))
-
-  return { deny: denyCanonical, allow: [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))] }
 }
 
 const spawnCmd = (
@@ -324,7 +291,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     let cursor: string | undefined
 
     do {
-      const res = await runVibest(["ls", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])])
+      const res = await runVibest(["ls", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])], worldRoot)
 
       if (res.code !== 0) return undefined
       const page = parseSessionPage(res.stdout)
@@ -374,8 +341,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       }
 
       const profile = path.join(worldRoot, "seatbelt.sb")
-      const paths = await isolationPaths(env)
-      await fsPromises.writeFile(profile, seatbeltProfile(paths.deny, paths.allow), "utf8")
+      await fsPromises.writeFile(profile, await isolationProfile(env), "utf8")
       seatbelt = profile
 
       for (const [key, value] of Object.entries(GITHUB_GIT_CONFIG)) env[key] = value
@@ -458,8 +424,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       if (listed === undefined) continue
 
       for (const session of listed) worktrees.add(session.worktree)
-      const rows = parseSessionRows((await sqliteText(worldRoot, env, db, SESSION_SQL)) ?? "")
-      team = membersFrom(listed, rows)
+      team = listed
 
       if (worldSettled(team, sessionId)) {
         quietStreak += 1

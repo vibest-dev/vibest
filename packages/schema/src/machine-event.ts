@@ -48,6 +48,7 @@ export const RemoteSeen = Event.durable({
   schema: {
     remoteId: Text,
     name: Text,
+    callsMe: optional(Text),
   },
 })
 

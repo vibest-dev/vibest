@@ -8,7 +8,7 @@ export const ProjectId = Schema.String.check(Schema.isStartingWith("prj_"))
 
 export type ProjectId = typeof ProjectId.Type
 
-export const SessionId = Schema.String.check(Schema.isStartingWith("ses_"))
+export const SessionId = Schema.String.check(Schema.isPattern(/^(?:[^/\s]+\/)?ses_/))
 
 export type SessionId = typeof SessionId.Type
 
@@ -17,6 +17,14 @@ export const MachineName = Schema.NonEmptyString
 export type MachineName = typeof MachineName.Type
 
 export const SessionPrefix = /^ses_[0-9A-Za-z]{1,26}$/
+
+export const address = (machine: string, id: string) => `${machine}/${id}`
+
+export const parseAddress = (ref: string): { readonly machine?: string; readonly id: string } => {
+  const at = ref.indexOf("/")
+
+  return at <= 0 ? { id: ref } : { machine: ref.slice(0, at), id: ref.slice(at + 1) }
+}
 
 export const ProjectPrefix = /^prj_[0-9A-Za-z]{8,26}$/
 

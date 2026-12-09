@@ -13,7 +13,7 @@ import {
   HarnessUnavailable,
   type HarnessId,
 } from "@vibest/schema/session"
-import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
@@ -48,7 +48,6 @@ import { Git } from "../worktree/git.ts"
 import { Admission } from "./admission.ts"
 import { HandoffPort } from "./handoff-port.ts"
 import * as HandoffFlow from "./handoff.ts"
-import { RemotePort } from "./remote-port.ts"
 import * as Start from "./start.ts"
 import type { Attachment } from "./start.ts"
 
@@ -97,28 +96,6 @@ export interface RunInput {
   readonly with?: ReadonlyArray<string> | undefined
   readonly issue?: string | undefined
   readonly id?: string | undefined
-}
-
-export interface AwayInput {
-  readonly machine: string
-  readonly remote: string
-  readonly start: SessionStart
-  readonly projectId: string
-  readonly root: string
-  readonly name: string
-  readonly prompt: string
-  readonly agent?: string | undefined
-  readonly harness?: string | undefined
-  readonly provider?: string | undefined
-  readonly model?: string | undefined
-  readonly runtime: string
-  readonly parentSessionId: string
-  readonly request?: string | undefined
-  readonly files?: ReadonlyArray<Attachment> | undefined
-  readonly from?: ReadonlyArray<string> | undefined
-  readonly to?: ReadonlyArray<string> | undefined
-  readonly with?: ReadonlyArray<string> | undefined
-  readonly issue?: string | undefined
 }
 
 export interface Accepted extends Routing {
@@ -552,88 +529,6 @@ export const make = Effect.gen(function* () {
     provided,
   )
 
-  const runAway = Effect.fn("Dispatch.runAway")(
-    function* (input: AwayInput) {
-      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
-      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
-      const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
-      const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
-      const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
-
-      const retried =
-        input.request === undefined ? undefined : yield* sessionStore.runByRequest(input.projectId, input.request)
-
-      if (retried !== undefined) return retried.id
-
-      const id = yield* sessionStore.newSessionId
-      const { files, owned } = yield* attach(input.projectId, id, input.files ?? [])
-
-      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
-      const prompt = secrets.redact(input.prompt)
-      const { root, parentSessionId } = input
-
-      const agent = input.agent ?? (yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues }))
-
-      const now = yield* Clock.currentTimeMillis
-
-      const draft: Omit<NewSession, "projectId"> = {
-        id,
-        agent,
-        name: input.name,
-        harnessId: input.harness ?? "",
-        provider: input.provider ?? null,
-        model: input.model ?? null,
-        harnessSessionId: null,
-        runtime: input.runtime,
-        terminal: null,
-        status: "unknown",
-        startedAt: null,
-        exitedAt: null,
-        executionState: "none",
-        executionPromptedAt: 0,
-        createdAt: now,
-        lastActive: now,
-      }
-
-      const inserted = yield* transaction(
-        Effect.gen(function* () {
-          const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
-            task: input.prompt,
-            parentSessionId: input.parentSessionId,
-            request: input.request,
-            links: { from: fromLinks, to: toLinks, with: withLinks },
-            away: { machine: input.machine, remote: input.remote, start: input.start },
-          })
-
-          if (inserted === true && boundIssue !== undefined)
-            yield* issueStore
-              .update(
-                input.projectId,
-                boundIssue.id,
-                { addSessions: [id] },
-                { type: "agent", session: input.parentSessionId },
-              )
-              .pipe(Effect.orDie)
-
-          return inserted
-        }),
-      ).pipe(Effect.catchTag("SqlError", Effect.die))
-
-      if (inserted === "parent-ended")
-        return yield* new NoSuchSession({
-          id: input.parentSessionId,
-          message: `${input.parentSessionId} has ended and can no longer start sessions`,
-        })
-
-      if (inserted !== true) return inserted.id
-      yield* Ref.set(owned, true)
-
-      return id
-    },
-    Effect.scoped,
-    provided,
-  )
-
   const handoff = yield* HandoffFlow.make(start)
 
   yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
@@ -645,7 +540,7 @@ export const make = Effect.gen(function* () {
 
   yield* handoffPort.bind(handoff)
 
-  return { run, runAway, handoff }
+  return { run, handoff }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -667,7 +562,6 @@ export const node = LayerNode.make({
     Delivery.node,
     Executions.node,
     HandoffPort.node,
-    RemotePort.node,
     ProjectStore.node,
     Identity.node,
     Drain.node,

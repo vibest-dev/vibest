@@ -72,7 +72,6 @@ export type SessionColumns = {
   readonly cProvider: string | null
   readonly cModel: string | null
   readonly cRuntime: string
-  readonly cMachine: string
   readonly pId: number | null
   readonly harness: string | null
   readonly provider: string | null
@@ -179,7 +178,6 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
     provider: row.cProvider,
     model: row.cModel,
     runtime: row.cRuntime,
-    machine: row.cMachine,
   },
   process: processOf(row),
   openExecution: openExecutionOf(row),
@@ -315,7 +313,7 @@ export const sessionSql = (
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
-        s.machine AS c_machine, p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
+        p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
         p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
         p.ended_at AS p_ended, p.end_reason AS p_end_reason,
         o.id AS o_id, o.process_id AS o_process, o.booked_at AS o_booked, o.started_at AS o_at,

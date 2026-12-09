@@ -18,6 +18,7 @@ type CallerContext struct {
 	Harness   string
 	Runtime   string
 	Process   string
+	Machine   string
 }
 
 func callerFromEnv() (CallerContext, bool) {
@@ -39,7 +40,7 @@ func (c CallerContext) isSession() bool {
 
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
-		return sock.VibestHeaders{Caller: "cli", ProjectID: c.ProjectID}.ToHeaders()
+		return sock.VibestHeaders{Caller: "cli", ProjectID: c.ProjectID, Machine: c.Machine}.ToHeaders()
 	}
 	return sock.VibestHeaders{
 		Caller:    "session",
@@ -49,6 +50,7 @@ func (c CallerContext) headers() sock.Headers {
 		Runtime:   c.Runtime,
 		Process:   c.Process,
 		Cwd:       c.Cwd,
+		Machine:   c.Machine,
 	}.ToHeaders()
 }
 
@@ -61,9 +63,12 @@ func optional(value string) *string {
 
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
-		return api.CLIHeaders(optional(c.ProjectID))
+		headers := api.CLIHeaders(optional(c.ProjectID))
+		headers.Machine = optional(c.Machine)
+		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID, optional(c.ProjectID))
+	headers.Machine = optional(c.Machine)
 	headers.Harness = optional(c.Harness)
 	headers.Cwd = new(c.Cwd)
 	headers.Runtime = optional(c.Runtime)

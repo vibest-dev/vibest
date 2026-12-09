@@ -72,7 +72,6 @@ export const carrierSql = (
           ...(start.provider && { provider: start.provider }),
           ...(start.model && { model: start.model }),
           runtime: start.runtime,
-          machine: "",
           ...(start.routing && { routing: start.routing }),
           by: { type: "user" },
         },

@@ -1,4 +1,3 @@
-import { MachineName } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
 import { AgentListing } from "@vibest/schema/session"
 import { Schema } from "effect"
@@ -10,7 +9,6 @@ import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middlew
 
 const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.list", "/api/agent", {
-    query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: AgentListing,
     error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
   }).pipe(described("List agent definitions", ["open", "remote"], { codemode: "default" })),

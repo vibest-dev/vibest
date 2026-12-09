@@ -41,7 +41,7 @@ runtime only when one arrives, and once at start and on a reset), and on termina
 beside the placement (`project`, `cwd`, `argv`, `env`, `label`) carries `near` (beside that terminal when possible),
 `split` (a split beside `near` instead of a tab of its own, `vibest run --split`), `focus` (the user is waiting to
 see it), `target` (where the caller sits in this runtime, the value its own `caller.target` gave; herdr: the
-caller's herdr session or socket) and `remote` (another machine's vibestd started the agent, `remote.sessionSync`; herdr then opens it in its default
+caller's herdr session or socket) and `remote` (another machine's vibestd started the agent, `remote.run`; herdr then opens it in its default
 session `default` and ignores `near`); each is the runtime's to honor as it can. `splits` is the dispatch-time side of
 that `split` input: set, the runtime can open beside another pane; left unset, dispatch refuses `--split <id>: <runtime> has no split`
 before a session row or worktree exists. A refusal from `open` would come after both. herdr and rex set it; hc does not, and
@@ -268,17 +268,17 @@ machine, and vibest never installs, prepares or reaches another machine through 
 
 ## 7. Running an Agent on another machine
 
-- `vibest run --machine <name>` (a session, the entry session included) writes the session on A with B as its
-  machine, then pushes `remote.sessionSync` to B's vibestd: the same session id, the project's repository identity, its
+- `vibest run --machine <name>` (a session, the entry session included) calls `remote.run` on B's vibestd, which
+  makes the session under its own id; A shows it as `<name>/<id>` and keeps no row of it. The call carries the project's repository identity, its
   `HEAD`, and a runtime kind: `--runtime`, else the runtime of the caller's terminal, else that of A's entry session.
   The caller's environment is not sent; it names a terminal on A.
-- B creates a replica with that id and starts it as a local start in its own runtime of that kind (`NoRuntime` when it
+- B creates the session and starts it as a local start in its own runtime of that kind (`NoRuntime` when it
   has none), as the agent A chose with its `session.agent` hooks, with its own `session.start.before` hooks. B finds its checkout of the project by repository identity,
   needs the `HEAD` commit there ("push first"), and makes the worktree as for a local agent; work comes back by the
   agent pushing its branch. herdr opens an agent another machine started in its default session `default` (`open`'s
-  `remote`). A refusal from B is recorded on A as the first input failing.
-- B reports the agent's results to A's session through B's outbox; `vibest result|send|interrupt|stop|read <id>` are
-  forwarded to B by the session id, which A knows runs there. A call to a machine that is not connected fails at once;
+  `remote`). A refusal from B is the run's own error.
+- B reports the agent's results to A's session through B's outbox; `vibest result|send|interrupt|stop|read <name>/<id>` are
+  forwarded to B by the address. A call to a machine that is not connected fails at once;
   nothing is queued.
 - `session.start.before` on A lists only this machine in `machines[]`, with its runtimes and their `status()`; a hook
   that returns another `machine` does not move the start there. Core checks after the chain that the chosen runtime is

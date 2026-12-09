@@ -8,8 +8,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-herdr/",
+    "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint packages/runtime-herdr"
   },
   "dependencies": {

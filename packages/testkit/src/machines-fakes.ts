@@ -14,6 +14,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
+import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Line } from "@vibest/server/machine/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
@@ -328,23 +329,20 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         })
       })
 
-    const sync = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
-      Effect.map(
-        call(
-          raw["server.remote"]["remote.sessionSync"]({
-            payload: {
-              session,
-              agent: "general",
-              name: "do it",
-              start: { repository: REMOTE, commit: COMMIT },
-              prompt: "do it",
-            },
-          }),
-        ),
-        (answer) => ({ ...answer, session }),
+    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
+      call(
+        raw["server.remote"]["remote.run"]({
+          payload: {
+            agent: "general",
+            name: "do it",
+            start: { repository: REMOTE, commit: COMMIT },
+            prompt: "do it",
+            request,
+          },
+        }),
       )
 
-    return { run, db, raw, cli, as, sync, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
+    return { run, db, raw, cli, as, start, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
 
 export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>

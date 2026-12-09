@@ -28,7 +28,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
         return Stream.unwrap(
           Effect.gen(function* () {
             const localChanges = yield* watchFeed.subscribe
-            const sessionRows = yield* watched(yield* listed(ListScope.All(), false, new Map(), true))
+            const sessionRows = yield* watched(yield* listed(ListScope.All(), false, true))
             const localProjects = yield* snapshotProjects(sessionRows)
 
             if (Predicate.isTagged(caller, "Remote")) {

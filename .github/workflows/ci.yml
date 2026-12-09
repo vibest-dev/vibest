@@ -38,38 +38,25 @@ jobs:
     # GitHub-hosted: free for this public repository, and a fresh VM each run.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
+    # turbo get the token: check, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
+    # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
+    # Without the token (a fork's pull request) turbo says "Remote caching disabled" and uses its local cache only.
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26.13.0
-          cache: pnpm
-      # Turborepo's local cache, carried between runs (a run saves under its commit, restores the newest earlier one). Each job
-      # has its own key prefix: a key is saved once, so a job sharing check's key and ending first would keep check's
-      # typecheck and test results out of it.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-check-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-check-${{ runner.os }}-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.work
-          cache-dependency-path: go/go.sum
+      - uses: ./.github/actions/setup
 
       - name: Confirm Linux x86_64
         run: |
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
 
-      - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm run build
       - run: pnpm run typecheck
       - run: bun packages/protocol/script/compat.ts
@@ -86,6 +73,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -99,11 +89,6 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ steps.version.outputs.version }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-e2e-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-e2e-build-${{ runner.os }}-
       - run: pnpm run build
       - name: The gate checks the Linux e2e jobs leave out
         run: |
@@ -323,13 +308,13 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ steps.version.outputs.version }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-e2e-macos-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-e2e-macos-${{ runner.os }}-
+      # The build alone holds the Remote Cache token; the E2E step after it runs harness binaries without it.
+      - run: pnpm run build
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex S62-pipeline
+      - run: pnpm run verify --stage archive,e2e --leg curl --jobs 1 rex H19-rex S62-pipeline
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
