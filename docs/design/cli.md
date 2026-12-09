@@ -40,6 +40,20 @@ commands are declared in the command tree in `go/cli/tree.go`, each with its han
 `packages/cli/test/help-and-skills.test.ts` checks the root page (`connect` hidden since another machine's vibestd
 runs it, the paths and the agent section last).
 
+## vibest api
+
+`vibest api <operationId>` calls any vibestd operation the CLI or an agent may call and prints its answer unchanged,
+as JSON (a stream as one JSON line per event). It is generated from `packages/protocol/openapi.json` into `Groups` and
+`Operations` in `go/cli/endpoints.gen.go`: path and scalar fields are flags in kebab case, an array is a repeated flag,
+nested values go in `--data '<json object>'`, which the flags override; a string flag or `--data` takes `@path` or
+`-`. A path field (`format: local-path`) is resolved from the caller's directory, except with `--machine`, which
+forwards the call to another machine where the operation can be forwarded and has no `machine` field of its own. The
+call carries the same caller headers as every vibest command. Discovery has four levels, all from the contract:
+`vibest api` lists the groups with their operation count and description, `vibest api <group>` lists its operations
+one line each, `vibest api <operationId> --help` shows the description, the fields and one example, and
+`vibest api --search '<words>'` lists the operations whose id or description holds every word. Exit codes: 0 success,
+1 the call failed, 2 the command line is wrong. The hand-written commands below stay as they are.
+
 ## Lifecycle
 
 Three levels, three verbs. Each leaves more of the session in place than the one below it.
