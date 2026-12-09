@@ -43,8 +43,8 @@ try {
   await settle(w, work.repo)
   await meter.sample("entry session")
 
-  await w.ok(["harness", "list"], { cwd: work.repo, timeoutMs: 120_000 })
-  await meter.sample("harness list (model cache)")
+  await w.ok(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 })
+  await meter.sample("harness ls (model cache)")
 
   const script = path.join(w.root, "stdio-mcp.mjs")
   await fs.writeFile(script, stdioMcpSource)
@@ -79,12 +79,12 @@ try {
     const listing = await treePeak(
       (await w.serverPid())!,
       Promise.all([
-        w.ok(["harness", "list"], { cwd: work.repo, timeoutMs: 120_000 }),
+        w.ok(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 }),
         w.ok(["harness", "models"], { cwd: work.repo, timeoutMs: 120_000 }),
       ]),
     )
 
-    console.log(`cycle ${c}: harness list and models, vibestd and its children peak at ${mb(listing.peak)} MB`)
+    console.log(`cycle ${c}: harness ls and models, vibestd and its children peak at ${mb(listing.peak)} MB`)
 
     if (!values.hold) await work.archive(ids)
     await settle(w, work.repo)

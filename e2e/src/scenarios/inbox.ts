@@ -284,7 +284,7 @@ const heldSubagent = async (w: World) => {
       timeoutMs: 60_000,
     })
 
-    const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("held")], {
+    const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("held")], {
       cwd: repo,
       timeoutMs: 60_000,
     })
@@ -527,11 +527,11 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const entryRows = async () =>
-          (await w.json<{ data: Array<Entry> }>(["list"], { cwd: repo }).then((l) => l.data)).filter(
+          (await w.json<{ data: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.data)).filter(
             (e) => e.agent === "coordinator",
           )
 
-        await until("the entry session in vibest list", async () => (await entryRows()).length === 1, 30_000)
+        await until("the entry session in vibest ls", async () => (await entryRows()).length === 1, 30_000)
 
         const reached = (what: string, marker: string) =>
           until(
@@ -668,7 +668,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S20",
     title:
-      "ids: vibest run answers a session id, get takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
+      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -687,7 +687,7 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("ids")], {
+        const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("ids")], {
           cwd: repo,
           timeoutMs: 60_000,
         })
@@ -705,7 +705,7 @@ const checks: ReadonlyArray<Check> = [
         expect(unknown.code !== 0 && /SessionNotFound/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
         const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
-        const bare = await w.vibest(["get", "ses_"], { cwd: repo })
+        const bare = await w.vibest(["result", "ses_"], { cwd: repo })
         expect(bare.code !== 0 && bare.stderr.includes("a session id (ses_…)"), `ses_: ${bare.code} ${bare.stderr}`)
       } finally {
         model.stop()
@@ -742,7 +742,7 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("confirm")], {
+        const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("confirm")], {
           cwd: repo,
           timeoutMs: 60_000,
         })

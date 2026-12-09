@@ -26,7 +26,7 @@ const checks: ReadonlyArray<Check> = [
         const repository = await fs.realpath(w.repository)
 
         const projects = (
-          JSON.parse(await w.ok(["project", "list"])) as { data: ReadonlyArray<{ id: string; directory: string }> }
+          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ id: string; directory: string }> }
         ).data
 
         const project = projects.find((p) => p.directory === repository || p.directory === w.repository)
@@ -35,7 +35,7 @@ const checks: ReadonlyArray<Check> = [
 
         for (const args of [
           ["mcp", "call", "echo", "big", "{}"],
-          ["codemode", "execute", "return await tools.echo.big({})"],
+          ["mcp", "exec", "return await tools.echo.big({})"],
         ]) {
           const out = await w.okViaEntry(args)
           const file = outputFile(out)
@@ -67,7 +67,7 @@ const checks: ReadonlyArray<Check> = [
         await start(w, UNREACHABLE)
         await saveKey(w, "local")
 
-        const off = await w.vibest(["codemode", "execute", `return await ${decisionCall}`])
+        const off = await w.vibest(["mcp", "exec", `return await ${decisionCall}`])
         expect(
           off.code !== 0 || !off.stdout.includes("0.875"),
           `experimental_generate_decisions without opt-in: ${off.stdout}`,
@@ -79,13 +79,7 @@ const checks: ReadonlyArray<Check> = [
 
         await w.stopServer()
         await start(w, UNREACHABLE)
-
-        const on = await w.ok([
-          "codemode",
-          "execute",
-          `const r = await ${decisionCall}; return r.answers[0].probability`,
-        ])
-
+        const on = await w.ok(["mcp", "exec", `const r = await ${decisionCall}; return r.answers[0].probability`])
         expect(on.includes("0.875"), `experimental_generate_decisions with opt-in: ${on}`)
       } finally {
         decisions.stop()

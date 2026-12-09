@@ -182,7 +182,7 @@ const checks: ReadonlyArray<Check> = [
             const at = Date.now()
 
             const listed = await w
-              .json<{ data: Array<Entry> }>(["list"], { cwd: repo })
+              .json<{ data: Array<Entry> }>(["ls"], { cwd: repo })
               .then((l) => l.data)
               .catch(() => [] as Array<Entry>)
 
@@ -768,7 +768,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
       const reply_ = async (id: string, want: string) =>
-        (await w.json<{ reply: { text: string | null } | null }>(["get", id])).reply?.text?.includes(want) === true
+        (await w.json<{ reply: { text: string | null } | null }>(["result", id])).reply?.text?.includes(want) === true
 
       const failing = async (what: string, e: Error) => {
         const log = await fs.readFile(`${w.vibestHome}/vibestd.log`, "utf8").catch(() => "")

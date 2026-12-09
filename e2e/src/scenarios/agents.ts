@@ -6,7 +6,7 @@ import { ask, fakePi } from "../fake-model.ts"
 import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 
 type Listed = {
-  data: Array<{
+  agents: Array<{
     id: string
     description: string
     plugin: string
@@ -46,12 +46,12 @@ const writeAgent = async (w: World, name: string, text: string) => {
   return file
 }
 
-const listing = (w: World) => w.json<Listed>(["agent", "list"])
+const listing = (w: World) => w.json<Listed>(["agent", "ls"])
 
 const listed = (w: World, what: string, ok: (l: Listed) => boolean) =>
   until(what, async () => ok(await listing(w)), 20_000)
 
-const sessions = (w: World) => w.json<{ data: Array<Entry> }>(["list", "--stopped"]).then((l) => l.data)
+const sessions = (w: World) => w.json<{ data: Array<Entry> }>(["ls", "--all"]).then((l) => l.data)
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 
@@ -134,7 +134,7 @@ const invalidOverrideRefuses = async (w: World) => {
   await listed(
     w,
     "general invalid and not listed",
-    (l) => l.invalid.some((a) => a.id === "general") && l.data.every((a) => a.id !== "general"),
+    (l) => l.invalid.some((a) => a.id === "general") && l.agents.every((a) => a.id !== "general"),
   )
   const plain = await w.viaEntry(["run", "pi", "--", ask("plaingone")])
   expect(
@@ -142,7 +142,7 @@ const invalidOverrideRefuses = async (w: World) => {
     `a plain run with an invalid general.md: ${plain.code} ${plain.stdout}`,
   )
   await fs.rm(file)
-  await listed(w, "builtin general back", (l) => l.data.some((a) => a.id === "general"))
+  await listed(w, "builtin general back", (l) => l.agents.some((a) => a.id === "general"))
 }
 
 const extendsRefuses = async (w: World) => {
@@ -157,7 +157,7 @@ const extendsRefuses = async (w: World) => {
     "general with extends is invalid and not listed",
     (l) =>
       l.invalid.some((a) => a.id === "general" && a.error.includes("unknown key extends")) &&
-      l.data.every((a) => a.id !== "general"),
+      l.agents.every((a) => a.id !== "general"),
   )
   const plain = await w.viaEntry(["run", "pi", "--", ask("extendsgone")])
   expect(
@@ -165,7 +165,7 @@ const extendsRefuses = async (w: World) => {
     `a plain run with extends: general: ${plain.code} ${plain.stdout}`,
   )
   await fs.rm(file)
-  await listed(w, "builtin general back after extends", (l) => l.data.some((a) => a.id === "general"))
+  await listed(w, "builtin general back after extends", (l) => l.agents.some((a) => a.id === "general"))
 }
 
 const unreadableFolderReported = async (w: World) => {
@@ -176,7 +176,7 @@ const unreadableFolderReported = async (w: World) => {
     await listed(
       w,
       "the unreadable folder reported, its agents kept",
-      (l) => l.invalid.some((a) => a.source === folder) && l.data.some((a) => a.id === "fine"),
+      (l) => l.invalid.some((a) => a.source === folder) && l.agents.some((a) => a.id === "fine"),
     )
   } finally {
     await fs.chmod(folder, 0o755)
@@ -187,7 +187,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S60",
     title:
-      "a file in ~/.vibest/agents defines an agent on its own: vibest agent list shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
+      "a file in ~/.vibest/agents defines an agent on its own: vibest agent ls shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "file")
@@ -202,7 +202,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await listed(w, "reviewer listed", (l) =>
-          l.data.some((a) => a.id === "reviewer" && a.plugin === "vibest.agent-files"),
+          l.agents.some((a) => a.id === "reviewer" && a.plugin === "vibest.agent-files"),
         )
         expect((await w.serverPid()) === pid, "vibestd restarted to list the file")
         const id = await runId(w, ["--agent", "reviewer", "pi", "--", ask("reviewer")])
@@ -212,7 +212,7 @@ const checks: ReadonlyArray<Check> = [
         expect(ownPrompt(system, "REVIEWER-MARK"), "the prompt is not the file's own text")
         expect(system.includes("reviewer (reviews a change for real bugs)"), "the session facts do not list reviewer")
         await fs.rm(file)
-        await listed(w, "reviewer gone", (l) => l.data.every((a) => a.id !== "reviewer"))
+        await listed(w, "reviewer gone", (l) => l.agents.every((a) => a.id !== "reviewer"))
         await registersWhatIsOnDisk(w)
       } finally {
         model.stop()
@@ -234,7 +234,7 @@ const checks: ReadonlyArray<Check> = [
         await listed(
           w,
           "fine listed, broken and Planner invalid",
-          (l) => l.data.some((a) => a.id === "fine") && l.invalid.length === 2,
+          (l) => l.agents.some((a) => a.id === "fine") && l.invalid.length === 2,
         )
         const { invalid } = await listing(w)
         const brokenEntry = invalid.find((a) => a.id === "broken")
@@ -267,7 +267,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S62",
     title:
-      "an agent file's harness, provider and model start a run that names no harness, and vibest list names the agent as their decider; a run that names the harness does not take them",
+      "an agent file's harness, provider and model start a run that names no harness, and vibest ls names the agent as their decider; a run that names the harness does not take them",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "launch")
@@ -278,7 +278,7 @@ const checks: ReadonlyArray<Check> = [
           "astra.md",
           "---\ndescription: reviews on the second provider\nharness: pi\nprovider: second\nmodel: m2\n---\nASTRA-MARK\n",
         )
-        await listed(w, "astra listed", (l) => l.data.some((a) => a.id === "astra" && a.harness === "pi"))
+        await listed(w, "astra listed", (l) => l.agents.some((a) => a.id === "astra" && a.harness === "pi"))
         const ownId = await runId(w, ["--agent", "astra", "--", ask("own")])
         const own = await entry(w, ownId)
         expect(
@@ -315,14 +315,14 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await listed(w, "general from the file", (l) =>
-          l.data.some((a) => a.id === "general" && a.plugin === "vibest.agent-files"),
+          l.agents.some((a) => a.id === "general" && a.plugin === "vibest.agent-files"),
         )
         const id = await runId(w, ["pi", "--", ask("plain")])
         await resultOf(w, id, "plain")
         expect(ownPrompt(model.systemOf("plain") ?? "", "GENERAL-PLUS-MARK"), "plain run's prompt")
         await fs.rm(file)
         await listed(w, "builtin general back", (l) =>
-          l.data.some((a) => a.id === "general" && a.plugin === "vibest.agent"),
+          l.agents.some((a) => a.id === "general" && a.plugin === "vibest.agent"),
         )
       } finally {
         model.stop()
@@ -345,7 +345,7 @@ const checks: ReadonlyArray<Check> = [
           "---\ndescription: leads the work\nharness: pi\nprovider: first\n---\nLEAD-MARK\n",
         )
         await w.freshServer({ env })
-        await listed(w, "lead listed", (l) => l.data.some((a) => a.id === "lead"))
+        await listed(w, "lead listed", (l) => l.agents.some((a) => a.id === "lead"))
         await w.startEntry({ extra: ["--agent", "lead"], env, timeoutMs: 90_000 })
         let lead: Entry | undefined
         await until(
@@ -391,7 +391,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S65",
     title:
-      "a home plugin registers an agent read from a Claude Code style .claude/agents/<name>.md file: vibest agent list names the plugin and vibest run --agent starts it with the file's prompt",
+      "a home plugin registers an agent read from a Claude Code style .claude/agents/<name>.md file: vibest agent ls names the plugin and vibest run --agent starts it with the file's prompt",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "claudefmt")
@@ -407,9 +407,9 @@ const checks: ReadonlyArray<Check> = [
         await fs.mkdir(path.dirname(plugin), { recursive: true })
         await fs.writeFile(plugin, claudeAgentsPlugin(folder))
         await listed(w, "code-reviewer from the plugin", (l) =>
-          l.data.some((a) => a.id === "code-reviewer" && a.plugin === "claude-agents"),
+          l.agents.some((a) => a.id === "code-reviewer" && a.plugin === "claude-agents"),
         )
-        const mapped = (await listing(w)).data.find((a) => a.id === "code-reviewer")
+        const mapped = (await listing(w)).agents.find((a) => a.id === "code-reviewer")
         expect(
           mapped?.description === "Reviews code for quality" && mapped.harness === undefined,
           `only vibest fields are taken from the Claude file: ${JSON.stringify(mapped)}`,
@@ -503,8 +503,8 @@ rl.on("line", (line) => {
           ].join("\n"),
         )
 
-        await listed(w, "scoped agent listed with warnings", (l) => l.data.some((a) => a.id === "scoped"))
-        const scoped = (await listing(w)).data.find((a) => a.id === "scoped")
+        await listed(w, "scoped agent listed with warnings", (l) => l.agents.some((a) => a.id === "scoped"))
+        const scoped = (await listing(w)).agents.find((a) => a.id === "scoped")
         expect(
           JSON.stringify(scoped?.mcpServers) === JSON.stringify(["alpha", "ghost"]) &&
             (scoped?.warnings ?? []).some((m) => m.includes('inline mcpServers config for "ghost" is ignored')) &&
@@ -523,9 +523,9 @@ rl.on("line", (line) => {
         const projectId = path.basename((await w.api<{ directory: string }>("/api/project/current")).directory)
         const sessionEnv = { VIBEST_SESSION_ID: id, VIBEST_PROJECT_ID: projectId }
 
-        const mcpListed = await w.vibest(["mcp", "list"], { env: sessionEnv })
-        expect(mcpListed.code === 0, `scoped mcp list: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)
-        const visibleNames = (JSON.parse(mcpListed.stdout) as { data: Array<{ name: string }> }).data.map((s) => s.name)
+        const mcpListed = await w.vibest(["mcp", "ls"], { env: sessionEnv })
+        expect(mcpListed.code === 0, `scoped mcp ls: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)
+        const visibleNames = (JSON.parse(mcpListed.stdout) as Array<{ name: string }>).map((s) => s.name)
         expect(JSON.stringify(visibleNames) === JSON.stringify(["alpha"]), `visible servers: ${mcpListed.stdout}`)
 
         const alphaOk = await w.vibest(["mcp", "call", "alpha", "ping", "{}"], { env: sessionEnv })

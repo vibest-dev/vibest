@@ -42,7 +42,7 @@ const checks: ReadonlyArray<Check> = [
         const address = async () =>
           (
             await w
-              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["list"], {
+              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["ls"], {
                 cwd: c!.repo,
                 env: install.env,
               })

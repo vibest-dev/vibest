@@ -28,10 +28,7 @@ const checks: ReadonlyArray<Check> = [
         await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
         await failed(["machine", "add", "m", "refused-host"], "Connection refused")
         await failed(["machine", "add", "m", "self-host"], "m is this vibestd")
-        expect(
-          (JSON.parse(await s.okA(["machine", "list"])) as { data: Array<Machine> }).data.length === 0,
-          "a failed add was recorded",
-        )
+        expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
 
         await s.okA(["machine", "add", "mb", "b-host"])
 
@@ -60,7 +57,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb needs_login",
           async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "list"])) as { data: Array<Machine> }).data[0]
+            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
 
             return (
               m?.state === "needs_login" && m.why === "b-host wants a login typed by a person (a password or a code)"
@@ -69,7 +66,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         await failed(
-          ["harness", "list", "--machine", "mb"],
+          ["harness", "ls", "--machine", "mb"],
           "mb needs a login typed by a person; in a terminal: vibest machine login mb",
         )
 
@@ -86,7 +83,7 @@ const checks: ReadonlyArray<Check> = [
           loggedIn.code === 0 && loggedIn.stdout.includes("logged in to mb: connected"),
           `machine login: ${loggedIn.code} ${loggedIn.stderr}${loggedIn.stdout}`,
         )
-        expect((await s.machineState()) === "connected", "machine list after machine login")
+        expect((await s.machineState()) === "connected", "machine ls after machine login")
 
         await fs.writeFile(path.join(w.root, "down"), "")
         await stopVibestd(s.bEnv.VIBEST_HOME)
@@ -96,13 +93,13 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb unreachable: a different vibestd",
           async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "list"])) as { data: Array<Machine> }).data[0]
+            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
 
             return m?.state === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
           },
           60_000,
         )
-        await failed(["harness", "list", "--machine", "mb"], "mb is unreachable: a different vibestd answers there")
+        await failed(["harness", "ls", "--machine", "mb"], "mb is unreachable: a different vibestd answers there")
       } finally {
         await s?.stop()
       }

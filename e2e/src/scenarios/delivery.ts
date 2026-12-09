@@ -46,7 +46,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
   await runId(
     w,
-    ["pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
     { cwd: repo, timeoutMs: 90_000 },
   )
 
@@ -239,7 +239,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const out = await fs.readFile(refused, "utf8")
         expect(
           out.includes(
-            `${siblingId} is not linked from this session; link them with vibest link (you may send to ${entryIdOf(w)})`,
+            `${siblingId} is not linked from this session; link them with vibest session link (you may send to ${entryIdOf(w)})`,
           ),
           `vibest send printed: ${out}`,
         )
@@ -308,7 +308,7 @@ const sendChecks: ReadonlyArray<Check> = [
             `${foreign} belongs to another project; a message goes only to an agent of your own project`,
           ) &&
             written.includes(
-              `${archived} is not linked from this session; link them with vibest link (you may send to ${entryIdOf(w)})`,
+              `${archived} is not linked from this session; link them with vibest session link (you may send to ${entryIdOf(w)})`,
             ),
           `missing a Forbidden refusal: ${written}`,
         )
@@ -786,7 +786,7 @@ const checks: ReadonlyArray<Check> = [
           [
             "run",
             "pi",
-            "--runtime-session",
+            "--session",
             session,
             "--model",
             "no-such-model-e2e",
@@ -906,9 +906,9 @@ const checks: ReadonlyArray<Check> = [
           return fs.readFile(file, "utf8")
         }
 
-        const refusedHere = await typed(`${binary} project open`, hinted)
+        const refusedHere = await typed(`${binary} machine ls`, hinted)
         expect(refusedHere.includes(`session=${id}`), `the new terminal did not inherit the identity: ${refusedHere}`)
-        const wayOut = "env -u VIBEST_SESSION_ID vibest project open"
+        const wayOut = "env -u VIBEST_SESSION_ID vibest machine ls"
         expect(
           refusedHere.includes("Forbidden") &&
             refusedHere.includes(`This shell carries agent session ${id}`) &&

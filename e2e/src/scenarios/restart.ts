@@ -122,15 +122,11 @@ const usageLimited = async (
     const env = { PI_CODING_AGENT_DIR: agentDir }
     await w.entry({ cwd: repo, session, processEnv: env })
 
-    const id = await runId(
-      w,
-      ["pi", "--provider", "first", "--model", "m", "--runtime-session", session, ask("limit")],
-      {
-        cwd: repo,
-        env,
-        timeoutMs: 120_000,
-      },
-    )
+    const id = await runId(w, ["pi", "--provider", "first", "--model", "m", "--session", session, ask("limit")], {
+      cwd: repo,
+      env,
+      timeoutMs: 120_000,
+    })
 
     const read = <A>(sql: string) => rows<A>(w, sql, id)
 
@@ -206,7 +202,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const zero = (
-          JSON.parse(await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("zero")])) as {
+          JSON.parse(await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("zero")])) as {
             sessionId: string
           }
         ).sessionId
@@ -234,12 +230,12 @@ const checks: ReadonlyArray<Check> = [
         const address = async () =>
           (
             await w
-              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["list"], { cwd: repo, env })
+              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
               .then((l) => l.data)
           ).find((e) => e.sessionId === before.id)?.terminal
 
         const addressBefore = await address()
-        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
+        await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("slow")])
         await until("the entry session's held execution", () => model.held() > 0, 120_000)
 
         await point(binary)
@@ -335,7 +331,7 @@ const checks: ReadonlyArray<Check> = [
             m.some((x) => x.includes("done-zero")) &&
             m.some((x) => x.includes("done-slow")),
         )
-        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
+        await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("after")])
         await reached("the entry session's execution on a message after the update", result("done-after"))
 
         for (const id of [before.id, zero]) {
@@ -392,15 +388,7 @@ const checks: ReadonlyArray<Check> = [
 
         const id = (
           JSON.parse(
-            await viaEntry([
-              "run",
-              "pi",
-              "--runtime-session",
-              session,
-              "--env",
-              `PI_CODING_AGENT_DIR=${agentDir}`,
-              ask("one"),
-            ]),
+            await viaEntry(["run", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`, ask("one")]),
           ) as { sessionId: string }
         ).sessionId
 
@@ -546,15 +534,7 @@ const checks: ReadonlyArray<Check> = [
         const id = (
           JSON.parse(
             await w.okViaEntry(
-              ensureRuntime([
-                "run",
-                "claude",
-                "--runtime-session",
-                session,
-                ...envArgs(claudeVars),
-                "--",
-                `Work on ${TASK}.`,
-              ]),
+              ensureRuntime(["run", "claude", "--session", session, ...envArgs(claudeVars), "--", `Work on ${TASK}.`]),
               { cwd: repo, env, bin: wrapper },
             ),
           ) as { sessionId: string }

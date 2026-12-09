@@ -184,7 +184,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
     title: "a refusing session.start.before blocks run with its reason, before any worktree",
     entry: true,
     run: async (w) => {
-      const sessions = () => w.json<{ data: Array<unknown> }>(["list", "--stopped"]).then((l) => l.data.length)
+      const sessions = () => w.json<{ data: Array<unknown> }>(["ls", "--all"]).then((l) => l.data.length)
       const sessionsBefore = await sessions()
       await write(
         path.join(w.vibestHome, "plugins", "refuse.ts"),
@@ -193,11 +193,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await until("the refusing plugin active", async () => (await w.activePlugins()).includes("refuse"))
       const worktrees = path.join(w.vibestHome, "worktrees")
       const before = await fs.readdir(worktrees).catch(() => [])
-
-      const r = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
-        timeoutMs: 60_000,
-      })
-
+      const r = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], { timeoutMs: 60_000 })
       expect(r.code !== 0, `run exited 0: ${r.stdout}`)
       expect(r.stderr.includes("e2e says no"), `reason not shown: ${r.stderr}`)
       expect((await fs.readdir(worktrees).catch(() => [])).length === before.length, "a worktree was created")
@@ -213,7 +209,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       )
       await until("the throwing plugin active", async () => (await w.activePlugins()).includes("throw"))
 
-      const thrown = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
+      const thrown = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], {
         timeoutMs: 60_000,
       })
 
@@ -435,7 +431,7 @@ export default Plugin.define({
 
       const entry = (
         await w
-          .json<{ data: Array<{ sessionId: string; projectId: string; harness: string }> }>(["list"])
+          .json<{ data: Array<{ sessionId: string; projectId: string; harness: string }> }>(["ls"])
           .then((l) => l.data)
       )[0]!
 
@@ -480,7 +476,7 @@ export default Plugin.define({
         return body.deny ?? body.agent_message ?? body.reason
       }
 
-      const builtinIdentity = await guard("Shell", { command: "VIBEST_SESSION_ID=other vibest list" })
+      const builtinIdentity = await guard("Shell", { command: "VIBEST_SESSION_ID=other vibest ls" })
       expect(
         builtinIdentity ===
           "vibest runs with the agent's own VIBEST_SESSION_ID; a command that changes or clears it is refused.",
