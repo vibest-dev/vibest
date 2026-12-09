@@ -3,7 +3,6 @@ package cli
 import (
 	"testing"
 
-	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -21,31 +20,6 @@ func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
 		if got != want[name] || present != (want[name] != "") {
 			t.Errorf("%s: got %q present=%v", name, got, present)
 		}
-	}
-}
-
-func TestCLICallerSendsTheHarnessItRunsIn(t *testing.T) {
-	ctx := CallerContext{Cwd: "/tmp/repo", Declared: declaredHarness([]string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=session-1", "CONDUCTOR_SESSION_ID=c-1", "PATH=/usr/bin"})}
-	headers := ctx.headers()
-	for name, want := range map[string]string{
-		"vibest-caller":             "cli",
-		"vibest-harness":            "claude",
-		"vibest-harness-session-id": "session-1",
-		"vibest-host":               "conductor",
-		"vibest-host-session-id":    "c-1",
-	} {
-		if got := headerOf(headers, name); got != want {
-			t.Errorf("%s: got %q want %q", name, got, want)
-		}
-	}
-}
-
-func TestSessionCallerDetectsNoHarness(t *testing.T) {
-	t.Setenv("VIBEST_SESSION_ID", "ses_abc")
-	t.Setenv("CLAUDECODE", "1")
-	ctx, ok := callerFromEnv()
-	if !ok || ctx.Declared != (harnessdetect.Result{}) {
-		t.Errorf("a session caller declared %+v", ctx.Declared)
 	}
 }
 

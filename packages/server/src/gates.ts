@@ -23,8 +23,6 @@ import {
   CALLER_HEADER,
   HARNESS_HEADER,
   HARNESS_SESSION_HEADER,
-  HOST_HEADER,
-  HOST_SESSION_HEADER,
   PLUGIN_VERSION_HEADER,
   PROCESS_HEADER,
   PROJECT_HEADER,
@@ -38,7 +36,6 @@ import {
   REMOTE_PROJECT_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
-import type { CallerHarness, Sender } from "@vibest/schema/event"
 import { ID, SessionPrefix } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
@@ -178,27 +175,6 @@ export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, 
     }
   })
 
-const declaredOf = (read: Read) => {
-  const harness = read(HARNESS_HEADER)
-  const harnessSessionId = read(HARNESS_SESSION_HEADER)
-  const host = read(HOST_HEADER)
-  const hostSessionId = read(HOST_SESSION_HEADER)
-
-  const declared: CallerHarness = {
-    ...(harness && { harness }),
-    ...(harnessSessionId && { harnessSessionId }),
-    ...(host && { host }),
-    ...(hostSessionId && { hostSessionId }),
-  }
-
-  return Object.keys(declared).length === 0 ? {} : { declared }
-}
-
-export const userSender = (caller: CallerIdentity): Sender => ({
-  type: "user",
-  ...((Predicate.isTagged(caller, "Cli") || Predicate.isTagged(caller, "Remote")) && caller.declared),
-})
-
 export const userProject = (read: Read) => {
   const projectId = read(PROJECT_HEADER)
 
@@ -245,14 +221,14 @@ export const resolveCaller = (
       return Callers.Remote({
         remoteId: remote,
         ...(project !== undefined && { projectId: project }),
-        ...(by !== undefined && by !== REMOTE_BY_USER ? { session: by } : declaredOf(read)),
+        ...(by !== undefined && by !== REMOTE_BY_USER && { session: by }),
       })
     }
 
     if (kind.value === "cli") {
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims cli and a session id`)
 
-      return Callers.Cli({ ...userProject(read), ...declaredOf(read) })
+      return Callers.Cli(userProject(read))
     }
 
     if (kind.value === "session") {

@@ -9,8 +9,6 @@ const HeaderSessionId = "vibest-session-id"
 const HeaderProjectId = "vibest-project-id"
 const HeaderHarnessSessionId = "vibest-harness-session-id"
 const HeaderHarness = "vibest-harness"
-const HeaderHost = "vibest-host"
-const HeaderHostSessionId = "vibest-host-session-id"
 const HeaderCwd = "vibest-cwd"
 const HeaderRuntime = "vibest-runtime"
 const HeaderPluginVersion = "vibest-plugin-version"
@@ -5863,12 +5861,7 @@ func (v *InboxTakeResponseDetailItemSenderVibest) UnmarshalJSON(data []byte) err
 	return serdeUnmarshal(data, v)
 }
 
-type InboxTakeResponseDetailItemSenderUser struct {
-	Harness          *string `json:"harness,omitzero"`
-	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
-	Host             *string `json:"host,omitzero"`
-	HostSessionId    *string `json:"hostSessionId,omitzero"`
-}
+type InboxTakeResponseDetailItemSenderUser struct{}
 
 func (v InboxTakeResponseDetailItemSenderUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)

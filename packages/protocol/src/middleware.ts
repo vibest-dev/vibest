@@ -1,4 +1,3 @@
-import type { CallerHarness } from "@vibest/schema/event"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
@@ -6,19 +5,19 @@ import { HttpApiMiddleware } from "effect/http-api"
 import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
 
 export type CallerIdentity =
-  | ({ readonly _tag: "Cli"; readonly projectId?: string } & { readonly declared?: CallerHarness })
+  | { readonly _tag: "Cli"; readonly projectId?: string }
   | { readonly _tag: "Tcp"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
       readonly sessionId: string
       readonly projectId: string
     }
-  | ({
+  | {
       readonly _tag: "Remote"
       readonly remoteId: string
       readonly projectId?: string
       readonly session?: string
-    } & { readonly declared?: CallerHarness })
+    }
 
 export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Caller") {}
 

@@ -13,8 +13,6 @@ type CallerHeaders struct {
 	ProjectID        *string
 	Harness          *string
 	HarnessSessionID *string
-	Host             *string
-	HostSessionID    *string
 	Cwd              *string
 	Runtime          *string
 	PluginVersion    *string
@@ -57,8 +55,6 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{HeaderProjectId, h.ProjectID},
 		{HeaderHarness, h.Harness},
 		{HeaderHarnessSessionId, h.HarnessSessionID},
-		{HeaderHost, h.Host},
-		{HeaderHostSessionId, h.HostSessionID},
 		{HeaderCwd, h.Cwd},
 		{HeaderRuntime, h.Runtime},
 		{HeaderPluginVersion, h.PluginVersion},

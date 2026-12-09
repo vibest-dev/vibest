@@ -4,13 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
-	"strings"
 	"syscall"
 	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/api"
-	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -22,7 +19,6 @@ type CallerContext struct {
 	Runtime   string
 	Process   string
 	Machine   string
-	Declared  harnessdetect.Result
 }
 
 func callerFromEnv() (CallerContext, bool) {
@@ -35,31 +31,7 @@ func callerFromEnv() (CallerContext, bool) {
 	harness, _ := sock.NonEmptyEnv("VIBEST_HARNESS")
 	runtime, _ := sock.NonEmptyEnv("VIBEST_RUNTIME")
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS")
-	caller := CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Runtime: runtime, Process: process}
-	if !caller.isSession() {
-		caller.Declared = declaredHarness(os.Environ())
-	}
-	return caller, true
-}
-
-func declaredHarness(entries []string) harnessdetect.Result {
-	env := map[string]string{}
-	for _, entry := range entries {
-		if key, value, ok := strings.Cut(entry, "="); ok {
-			env[key] = value
-		}
-	}
-	found := harnessdetect.Detect(env)
-	found.HarnessSessionID = headerValue(found.HarnessSessionID)
-	found.HostSessionID = headerValue(found.HostSessionID)
-	return found
-}
-
-func headerValue(value string) string {
-	if len(value) > 256 || !utf8.ValidString(value) {
-		return ""
-	}
-	return value
+	return CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Runtime: runtime, Process: process}, true
 }
 
 func (c CallerContext) isSession() bool {
@@ -68,15 +40,7 @@ func (c CallerContext) isSession() bool {
 
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
-		return sock.VibestHeaders{
-			Caller:           "cli",
-			ProjectID:        c.ProjectID,
-			Machine:          c.Machine,
-			Harness:          c.Declared.Harness,
-			HarnessSessionID: c.Declared.HarnessSessionID,
-			Host:             c.Declared.Host,
-			HostSessionID:    c.Declared.HostSessionID,
-		}.ToHeaders()
+		return sock.VibestHeaders{Caller: "cli", ProjectID: c.ProjectID, Machine: c.Machine}.ToHeaders()
 	}
 	return sock.VibestHeaders{
 		Caller:    "session",
@@ -101,10 +65,6 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
 		headers := api.CLIHeaders(optional(c.ProjectID))
 		headers.Machine = optional(c.Machine)
-		headers.Harness = optional(c.Declared.Harness)
-		headers.HarnessSessionID = optional(c.Declared.HarnessSessionID)
-		headers.Host = optional(c.Declared.Host)
-		headers.HostSessionID = optional(c.Declared.HostSessionID)
 		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID, optional(c.ProjectID))
