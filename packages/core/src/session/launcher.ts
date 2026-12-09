@@ -337,7 +337,10 @@ export const make = Effect.gen(function* () {
   const undoOnFailure = <A, E, R, R2>(
     acquire: Effect.Effect<A, E, R>,
     undo: (a: A) => Effect.Effect<unknown, unknown, R2>,
-  ) => Effect.acquireRelease(acquire, (a, exit) => (Exit.isFailure(exit) ? undo(a).pipe(Effect.ignore) : Effect.void))
+  ) =>
+    Effect.acquireRelease(acquire, (a, exit) =>
+      Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause) ? undo(a).pipe(Effect.ignore) : Effect.void,
+    )
 
   const nearCreator = (session: SessionRow, kind: string) =>
     Effect.gen(function* () {
