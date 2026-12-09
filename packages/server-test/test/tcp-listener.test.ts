@@ -19,24 +19,11 @@ import {
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { ServerHandlers } from "@vibest/server/handlers/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { makeRepository, testLayer, until } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
-import {
-  ConfigProvider,
-  Deferred,
-  Duration,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Option,
-  Predicate,
-  Schema,
-  Scope,
-} from "effect"
+import { ConfigProvider, Duration, Effect, Exit, FileSystem, Layer, Option, Predicate, Schema, Scope } from "effect"
 
 const listenerDeps = Layer.merge(
   Layer.succeed(TcpListener.ListenerLayer, (port) =>
@@ -347,23 +334,6 @@ describe("the TCP listener", () => {
         }
 
         assert.isTrue(sawDelta, "expected live Project or Session delta over SSE")
-      }),
-    ).pipe(Effect.provide(servedWithListener())),
-  )
-
-  it.live("ends the Watch stream with ServerStopping when vibestd is asked to stop", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* TcpListener.Service)
-
-        const sse = yield* openSse(info.port, "/api/watch", {
-          [TOKEN_HEADER]: info.token,
-          [PROTOCOL_HEADER]: String(PROTOCOL),
-        })
-
-        assert.isTrue(Predicate.isTagged(yield* sse.nextEvent("snapshot"), "Snapshot"))
-        yield* Deferred.succeed(yield* ServerHandlers.Shutdown, undefined)
-        assert.isTrue(Predicate.isTagged(yield* sse.nextEvent("stopping"), "ServerStopping"))
       }),
     ).pipe(Effect.provide(servedWithListener())),
   )

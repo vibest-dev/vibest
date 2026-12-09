@@ -9230,16 +9230,6 @@ func (v *WatchSubscribeEventHarness) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventServerStopping struct{}
-
-func (v WatchSubscribeEventServerStopping) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventServerStopping) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WatchSubscribeEvent struct {
 	Snapshot       *WatchSubscribeEventSnapshot
 	Project        *WatchSubscribeEventProject
@@ -9249,7 +9239,6 @@ type WatchSubscribeEvent struct {
 	Machine        *WatchSubscribeEventMachine
 	MachineRemoved *WatchSubscribeEventMachineRemoved
 	Harness        *WatchSubscribeEventHarness
-	ServerStopping *WatchSubscribeEventServerStopping
 }
 
 func (v WatchSubscribeEvent) MarshalJSON() ([]byte, error) {
@@ -9270,14 +9259,12 @@ func (v WatchSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("_tag", "MachineRemoved", v.MachineRemoved)
 	case v.Harness != nil:
 		return marshalTagged("_tag", "Harness", v.Harness)
-	case v.ServerStopping != nil:
-		return marshalTagged("_tag", "ServerStopping", v.ServerStopping)
 	}
 	return nil, emptyEnum("WatchSubscribeEvent")
 }
 
 func (v WatchSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEvent", tag: "_tag", variants: []string{"Snapshot", "Project", "ProjectRemoved", "Session", "SessionEnded", "Machine", "MachineRemoved", "Harness", "ServerStopping"}}
+	return serdeEnum{name: "WatchSubscribeEvent", tag: "_tag", variants: []string{"Snapshot", "Project", "ProjectRemoved", "Session", "SessionEnded", "Machine", "MachineRemoved", "Harness"}}
 }
 
 func (v *WatchSubscribeEvent) UnmarshalJSON(data []byte) error {

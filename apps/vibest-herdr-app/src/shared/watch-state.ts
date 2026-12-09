@@ -127,7 +127,6 @@ const apply: Handlers = {
     machines: state.machines.filter((m) => m.name !== event.name),
   }),
   Harness: (state, event) => harnessChanged(state, event.machine ?? LOCAL, event.harness),
-  ServerStopping: (state) => ({ ...state, note: RECONNECTING }),
 }
 
 const dispatch = <T extends Tag>(state: WatchedState, tag: T, event: EventOf[T], now: number): WatchedState =>

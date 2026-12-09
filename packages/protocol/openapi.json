@@ -18240,21 +18240,6 @@
                                 "harness"
                               ],
                               "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "_tag": {
-                                  "type": "string",
-                                  "enum": [
-                                    "ServerStopping"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "_tag"
-                              ],
-                              "additionalProperties": false
                             }
                           ]
                         }
