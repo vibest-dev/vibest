@@ -351,7 +351,7 @@ export function register(on: On) {
   const takeRetyped = (text: string) => {
     const taken = retyped
 
-    if (taken === undefined || !text.trimEnd().endsWith(taken.content.trim())) return undefined
+    if (taken === undefined || !text.includes(taken.content.trim())) return undefined
     retyped = undefined
 
     return taken
@@ -500,7 +500,7 @@ export function register(on: On) {
       if (own && taken === undefined) return next(event)
 
       if (taken !== undefined) {
-        const entered = event.text.trimEnd().endsWith(taken.content.trim())
+        const entered = event.text.includes(taken.content.trim())
           ? event
           : { ...event, context: [...(event.context ?? []), taken.content] }
 

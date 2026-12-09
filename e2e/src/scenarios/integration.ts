@@ -415,11 +415,20 @@ const checks: ReadonlyArray<Check> = [
     id: "I7",
     covers: ["I4", "R7", "S4"],
     title:
-      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working, and a send right after `vibest interrupt` is exactly one turn; I4: vibest's plugin loads beside a plugin the user installed",
+      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working, and a send right after `vibest interrupt` is exactly one turn; a message of many lines sent after the Esc, which Claude refuses from the plugin and vibestd pastes into the pane, is delivered into one execution; I4: vibest's plugin loads beside a plugin the user installed",
     run: async (w) => {
       needs("herdr", "claude")
       const HOLD = "Keep working on this until you are stopped."
       const BACKGROUND = "Start a background shell, then keep working until you are stopped."
+
+      const PASTED = [
+        HOLD,
+        ...Array.from(
+          { length: 8 },
+          (_, n) => `Line ${n}: a message of many lines, as an agent's message is, which vibestd pastes.`,
+        ),
+      ].join("\n")
+
       let held = 0
 
       const model = fakeAnthropic((r) => {
@@ -477,7 +486,7 @@ const checks: ReadonlyArray<Check> = [
               id,
             )?.n
 
-          await w.ok(["send", id, HOLD])
+          await w.ok(["send", id, PASTED])
           await until("the second held execution at the model", () => held === 2, 60_000)
           await until("the second held execution open", settled("open"), 60_000)
           await until("the message after the Esc delivered", delivered, 30_000)
