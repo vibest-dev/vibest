@@ -1,8 +1,8 @@
 import { EditorState, TextView, v_flex } from "gpui-base"
 import { type Color, type Element } from "gpui-kit"
-import { settings, theme } from "herdr"
+import { theme } from "herdr"
 
-import { fontSize } from "./text-size.ts"
+import { terminalFont, terminalFontSize } from "./text-size.ts"
 
 export interface Loaded {
   state: EditorState | null
@@ -17,9 +17,7 @@ export interface EditorStateOptions {
   readonly languageOverride?: string
 }
 
-export const codeFont = (): string => String(settings().font_family ?? "")
-
-export const markdownView = (id: string, text: string, color: Color): Element =>
+export const markdownView = (id: string, text: string, color: Color, size: number): Element =>
   v_flex()
     .id(`${id}-scroll`)
     .size_full()
@@ -27,7 +25,7 @@ export const markdownView = (id: string, text: string, color: Color): Element =>
     .overflow_y_scrollbar()
     .px(20)
     .py(16)
-    .text_size(fontSize())
+    .text_size(size)
     .text_color(color)
     .child(TextView.markdown(id, text).selectable(true))
 
@@ -63,8 +61,8 @@ export const editorState = (path: string, text: string, options?: EditorStateOpt
   return EditorState.new({
     language,
     readonly: true,
-    font_family: codeFont(),
-    font_size: fontSize(),
+    font_family: terminalFont(),
+    font_size: terminalFontSize(),
     value: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n… (file truncated)` : text,
     soft_wrap: options?.softWrap ?? true,
     syntax: {

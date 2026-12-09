@@ -7,9 +7,10 @@ import {
   parsePanelFocus,
   updatePanelFocus,
 } from "./panel-focus-state.ts"
+import { SIGNAL } from "./view-state-slots.ts"
 
-const FOCUS_KEY = "vibest.panel-focus"
-const CLOSED_AT_KEY = "vibest.panel-close-at"
+const FOCUS_KEY = SIGNAL.panelFocus
+const CLOSED_AT_KEY = SIGNAL.panelClosedAt
 
 const readFocusMap = (): PanelFocusMap => parsePanelFocus(String(shared(FOCUS_KEY) ?? ""))
 

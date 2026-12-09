@@ -12,6 +12,7 @@ import {
   type PanelTabContextTarget,
   panelTabContextItems,
   projectContextItems,
+  replySelectionItems,
   type TopbarContextTab,
   topbarTabContextItems,
 } from "./context-menu-items.ts"
@@ -31,15 +32,22 @@ import {
 import type { ProjectGroup } from "./project-groups.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import { entryTabKey, isClosableEntry, projectTabList } from "./project-tabs.ts"
-import { closeCurrentProjectTab, openProjectNewMenu, requestNewTerminal, showTabs } from "./session-ui.ts"
-import type { VibestSession } from "./vibest-model.ts"
+import { closeCurrentProjectTab, openProjectNewMenu, showTabs } from "./session-ui.ts"
+import { LOCAL, type VibestSession } from "./vibest-model.ts"
+import { SIGNAL } from "./view-state-slots.ts"
 
-const CONTEXT_ACTION_KEY = "vibest.context-action"
-const FILES_ACTION_KEY = "vibest.files-action"
-const ARCHIVE_ACTION_KEY = "vibest.project-archive-action"
+const CONTEXT_ACTION_KEY = SIGNAL.contextAction
+const FILES_ACTION_KEY = SIGNAL.filesAction
+const QUOTE_ACTION_KEY = SIGNAL.quoteAction
+const ARCHIVE_ACTION_KEY = SIGNAL.projectArchiveAction
 const MENU_WIDTH = 210
 
-export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
+export interface MenuPlace {
+  readonly x: number
+  readonly y: number
+}
+
+export const openContextMenu = (items: readonly ContextMenuItem[], at: MenuPlace | null = null): void => {
   if (items.length === 0) return
 
   openOverlay({
@@ -47,7 +55,7 @@ export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
     kind: "popup",
     width: MENU_WIDTH,
     height: contextMenuHeight(items),
-    at: "pointer",
+    at: at ?? "pointer",
     props: { items },
   })
 }
@@ -88,15 +96,7 @@ export const openTopbarTabContextMenu = (
   group: ProjectGroup | null,
   spaceTabCount = 0,
 ): void => {
-  let otherClosableCount = 0
-
-  if (tab.kind === "terminal") {
-    const list = projectTabList(readProjectTabs(), tab.projectKey)
-
-    otherClosableCount = list.entries.filter((entry) => isClosableEntry(entry) && entryTabKey(entry) !== tab.key).length
-  }
-
-  openContextMenu(topbarTabContextItems({ tab, group, otherClosableCount, spaceTabCount }))
+  openContextMenu(topbarTabContextItems({ tab, group, spaceTabCount }))
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
@@ -120,6 +120,20 @@ export const openFileToolbarContextMenu = (input: Omit<FileToolbarContextInput, 
   openContextMenu(fileToolbarContextItems({ ...input, isMac }))
 }
 
+export const openReplySelectionMenu = (text: string, end: MenuPlace | null): void => {
+  openContextMenu(replySelectionItems(text), end)
+}
+
+export const consumeQuoteAction = (): string | null => {
+  const raw = String(shared(QUOTE_ACTION_KEY) ?? "")
+
+  if (raw === "") return null
+
+  setShared(QUOTE_ACTION_KEY, null)
+
+  return raw
+}
+
 export const consumeFilesAction = (): "files-toggle-md" | "files-toggle-wrap" | null => {
   const raw = shared(FILES_ACTION_KEY)
 
@@ -136,8 +150,9 @@ const queueContextAction = (action: ContextMenuAction): void => {
 
 export const executeContextAction = (action: ContextMenuAction): void => {
   switch (action.kind) {
-    case "new-terminal":
-      requestNewTerminal(action.projectKey, action.label, action.place)
+    case "open-space":
+      showTabs()
+      run("space.new", { folder: action.directory, machine: action.machine === LOCAL ? "" : action.machine })
 
       return
 
@@ -234,6 +249,11 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "files-toggle-md":
     case "files-toggle-wrap":
       setShared(FILES_ACTION_KEY, action.kind)
+
+      return
+
+    case "quote-reply":
+      setShared(QUOTE_ACTION_KEY, action.text)
 
       return
 

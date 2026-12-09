@@ -144,8 +144,8 @@ export class Folder {
 
         this.error = null
         this.watch(where, spawned)
-      } catch (e) {
-        if (this.current(where)) this.error = String(e)
+      } catch {
+        if (this.current(where)) this.error = "Can't read this folder"
       } finally {
         if (this.where === where) this.loading = false
         spawned.notify()
@@ -203,8 +203,8 @@ export class Folder {
           if (!this.current(where)) return
           await this.loadFolder(folder, where)
         }
-      } catch (e) {
-        if (this.current(where)) this.error = String(e)
+      } catch {
+        if (this.current(where)) this.error = "Can't read this folder"
       } finally {
         if (this.where === where) {
           for (const folder of missing) this.pending.delete(folder)
@@ -259,8 +259,8 @@ export class Folder {
         cx.spawn(async (spawned) => {
           try {
             await this.loadFolder(path, where)
-          } catch (e) {
-            if (this.current(where)) this.error = String(e)
+          } catch {
+            if (this.current(where)) this.error = "Can't read this folder"
           } finally {
             if (this.where === where) this.pending.delete(path)
             spawned.notify()

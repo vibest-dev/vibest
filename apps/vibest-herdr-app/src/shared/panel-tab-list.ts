@@ -1,12 +1,15 @@
-import type { PanelFile } from "./file-view.ts"
+import type { PanelFile } from "./panel-file.ts"
 
-export type InspectorTab = "agents" | "issues" | "notes"
+export type InspectorTab = "overview" | "agents" | "issues" | "notes"
 
 export type PanelTab = InspectorTab | "files" | "changes"
 
-export const ALL_TABS: readonly PanelTab[] = ["agents", "issues", "notes", "files", "changes"]
+export const PINNED_TAB: PanelTab = "overview"
+
+export const ALL_TABS: readonly PanelTab[] = ["overview", "agents", "issues", "notes", "files", "changes"]
 
 export const PANEL_LABELS = {
+  overview: "Overview",
   agents: "Agents",
   issues: "Issues",
   notes: "Notes",
@@ -15,6 +18,7 @@ export const PANEL_LABELS = {
 } as const satisfies Record<PanelTab, string>
 
 export const PANEL_ICONS = {
+  overview: "monitor",
   agents: "layers",
   issues: "circle-check",
   notes: "file-text",
@@ -22,7 +26,12 @@ export const PANEL_ICONS = {
   changes: "git-compare",
 } as const satisfies Record<PanelTab, string>
 
-const DEFAULT_OPEN: readonly PanelTab[] = ["agents", "changes"]
+const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "changes"]
+
+const pinnedFirst = (open: readonly PanelTab[]): readonly PanelTab[] => [
+  PINNED_TAB,
+  ...open.filter((tab) => tab !== PINNED_TAB),
+]
 
 export const parseOpenTabs = (raw: string): readonly PanelTab[] => {
   if (raw === "") return DEFAULT_OPEN
@@ -30,13 +39,13 @@ export const parseOpenTabs = (raw: string): readonly PanelTab[] => {
   const saved: readonly string[] = JSON.parse(raw)
   const open = saved.flatMap((name, at) => ALL_TABS.filter((tab) => tab === name && saved.indexOf(name) === at))
 
-  return open.length > 0 ? open : DEFAULT_OPEN
+  return open.length > 0 ? pinnedFirst(open) : DEFAULT_OPEN
 }
 
 export const moveTab = (open: readonly PanelTab[], tab: PanelTab, onto: PanelTab): readonly PanelTab[] => {
   const to = open.indexOf(onto)
 
-  if (to < 0 || tab === onto || !open.includes(tab)) return open
+  if (to < 0 || tab === onto || !open.includes(tab) || tab === PINNED_TAB || onto === PINNED_TAB) return open
 
   const rest = open.filter((other) => other !== tab)
 
@@ -51,7 +60,7 @@ export interface Closed {
 export const closeTab = (open: readonly PanelTab[], tab: PanelTab): Closed => {
   const at = open.indexOf(tab)
 
-  if (at < 0 || open.length < 2) return { open, next: null }
+  if (at < 0 || open.length < 2 || tab === PINNED_TAB) return { open, next: null }
 
   const rest = open.filter((other) => other !== tab)
 

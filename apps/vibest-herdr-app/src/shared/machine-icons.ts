@@ -1,24 +1,15 @@
-import { exec, setShared, shared } from "herdr"
+import { exec } from "herdr"
 
 import { icon } from "./icon-button.ts"
 import { type MachineKind, machineKind, PROBE } from "./machine-kind.ts"
 import { LOCAL } from "./vibest-model.ts"
+import type { MachineKinds } from "./view-state-slots.ts"
+import { viewState } from "./view-state.ts"
 
-const KINDS = "vibest.machine-kinds"
-const CHOSEN = "vibest.machine-icons"
+export const machineKinds = (): MachineKinds => viewState.machineKinds.get()
 
-type Kinds = Readonly<Record<string, MachineKind>>
-
-const parsed = (key: string): Kinds => {
-  const raw = String(shared(key) ?? "")
-
-  return raw === "" ? {} : JSON.parse(raw)
-}
-
-export const machineKinds = (): Kinds => parsed(KINDS)
-
-export const publishKinds = (kinds: Kinds): void => {
-  setShared(KINDS, JSON.stringify(kinds))
+export const publishKinds = (kinds: MachineKinds): void => {
+  viewState.machineKinds.set(kinds)
 }
 
 export const probeMachine = async (machine: string): Promise<MachineKind | null> => {
@@ -51,19 +42,13 @@ export const KIND_LABELS: Readonly<Record<MachineKind, string>> = {
   "mac-studio": "Workstation",
 }
 
-export const chosenKinds = (): Kinds => parsed(CHOSEN)
-
-export const restoreChosenKinds = (): void => {
-  setShared(CHOSEN, localStorage.getItem(CHOSEN) ?? "")
-}
+export const chosenKinds = (): MachineKinds => viewState.machineIcons.get()
 
 export const chooseKind = (machine: string | null, kind: MachineKind | null): void => {
   const name = machine ?? LOCAL
   const rest = Object.entries(chosenKinds()).filter(([key]) => key !== name)
-  const raw = JSON.stringify(Object.fromEntries(kind ? [...rest, [name, kind]] : rest))
 
-  localStorage.setItem(CHOSEN, raw)
-  setShared(CHOSEN, raw)
+  viewState.machineIcons.set(Object.fromEntries(kind ? [...rest, [name, kind]] : rest))
 }
 
 export const kindIcon = (kind: MachineKind): string => icon(ICONS[kind])

@@ -2,12 +2,16 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, image, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
 
+import { harnessView } from "../../shared/harness-list.ts"
+import { SMALL_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { requestNewAgent, requestNewTerminal, type StartPlace } from "../../shared/session-ui.ts"
+import { requestNewAgent, type StartPlace } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { CLEAR, RADIUS } from "../../shared/tokens.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { type HarnessChoice, harnesses } from "../../shared/vibest-source.ts"
+import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { CACHE } from "../../shared/view-state-slots.ts"
 import {
   type KnownAgent,
   menuHarnessRows,
@@ -17,10 +21,8 @@ import {
   spaceMenuHeight,
 } from "./menu-data.ts"
 
-const HARNESS_CACHE = "vibest.new-menu.harnesses"
-const AGENT_CACHE = "vibest.new-menu.agents"
+const AGENT_CACHE = CACHE.newMenuAgents
 const ROW_H = 31
-const CLEAR = "#00000000"
 
 interface NewMenuProps {
   readonly mode?: "project" | "space"
@@ -37,26 +39,6 @@ interface MenuAction {
 }
 
 const shortMachineLabel = (machine: string): string => (machine === LOCAL ? "Local" : machine)
-
-const readHarnessCache = (): Record<string, readonly HarnessChoice[]> => {
-  const raw = shared(HARNESS_CACHE)
-
-  if (!raw) return {}
-
-  try {
-    const parsed: Record<string, readonly HarnessChoice[]> = JSON.parse(String(raw))
-
-    return parsed ?? {}
-  } catch {
-    return {}
-  }
-}
-
-const writeHarnessCache = (machine: string, list: readonly HarnessChoice[]): void => {
-  const next = { ...readHarnessCache(), [machine]: list }
-
-  setShared(HARNESS_CACHE, JSON.stringify(next))
-}
 
 const readAgentCache = (): Record<string, readonly KnownAgent[]> => {
   const raw = shared(AGENT_CACHE)
@@ -82,7 +64,7 @@ export default class VibestNewMenu extends View {
   handle: FocusHandle
   machine: string
   hovered: string | null
-  choices: readonly HarnessChoice[]
+  feed: SharedVibestState
   known: readonly KnownAgent[]
   loading: boolean
   error: string
@@ -101,7 +83,7 @@ export default class VibestNewMenu extends View {
     this.handle = cx.focus_handle()
     this.machine = initial
     this.hovered = null
-    this.choices = []
+    this.feed = new SharedVibestState()
     this.known = []
     this.loading = false
     this.error = ""
@@ -112,8 +94,7 @@ export default class VibestNewMenu extends View {
 
     this.handle.focus()
 
-    if (spaceMode) this.loadSpace(initial)
-    else this.load(initial)
+    this.load(initial)
   }
 
   menuProps(): NewMenuProps {
@@ -135,48 +116,6 @@ export default class VibestNewMenu extends View {
   }
 
   load(machine: string): void {
-    this.loadedMachine = machine
-    this.choices = readHarnessCache()[machine] ?? []
-    this.known = readAgentCache()[machine] ?? []
-    this.loading = this.choices.length === 0
-    this.error = ""
-
-    this.cx.spawn(async (task) => {
-      try {
-        const fetched = await harnesses(machine)
-
-        if (this.loadedMachine !== machine) return
-
-        this.choices = fetched
-        this.loading = false
-        this.error = ""
-        writeHarnessCache(machine, fetched)
-      } catch (err) {
-        if (this.loadedMachine !== machine) return
-
-        this.loading = false
-        this.error = err instanceof Error ? err.message : String(err)
-      }
-
-      task.notify()
-    })
-
-    this.cx.spawn(async (task) => {
-      try {
-        const agents = await knownAgents({ on: machine === LOCAL ? null : machine })
-
-        if (this.loadedMachine !== machine) return
-
-        this.known = agents
-        writeAgentCache(machine, agents)
-        task.notify()
-      } catch {
-        return
-      }
-    })
-  }
-
-  loadSpace(machine: string): void {
     this.loadedMachine = machine
     this.known = readAgentCache()[machine] ?? []
     this.loading = this.known.length === 0
@@ -207,15 +146,6 @@ export default class VibestNewMenu extends View {
     const overlay = this.menuProps().overlay
 
     if (overlay) closeOverlay(overlay)
-  }
-
-  startTerminal(): void {
-    const menuProps = this.menuProps()
-    const place = this.activePlace()
-
-    this.close()
-
-    if (menuProps.projectKey && place) requestNewTerminal(menuProps.projectKey, menuProps.label ?? "", place)
   }
 
   startAgent(harness: string): void {
@@ -289,7 +219,7 @@ export default class VibestNewMenu extends View {
     },
     cx: Context,
     items: readonly MenuAction[],
-    onTerminal: () => void,
+    onTerminal: (() => void) | null,
     shortcuts: readonly (() => void)[],
   ): void {
     if (e.key === "escape") {
@@ -319,7 +249,7 @@ export default class VibestNewMenu extends View {
       return
     }
 
-    if (e.key === "t" || e.key === "T") {
+    if (onTerminal !== null && (e.key === "t" || e.key === "T")) {
       onTerminal()
 
       return
@@ -349,7 +279,7 @@ export default class VibestNewMenu extends View {
       .h(ROW_H)
       .px(9)
       .gap(10)
-      .rounded(7)
+      .rounded(RADIUS)
       .items_center()
       .flex_none()
       .text_color(enabled ? t.foreground : t.dim)
@@ -366,7 +296,7 @@ export default class VibestNewMenu extends View {
       .child(lead)
       .child(div().flex_1().min_w(0).truncate().child(name))
       .when(hint !== "", (el) =>
-        el.child(div().flex_none().max_w(96).truncate().text_size(SMALL()).text_color(t.dim).child(hint)),
+        el.child(div().flex_none().max_w(128).truncate().text_size(SMALL()).text_color(t.dim).child(hint)),
       )
   }
 
@@ -379,7 +309,7 @@ export default class VibestNewMenu extends View {
       .p(2)
       .mb(4)
       .gap(2)
-      .rounded(8)
+      .rounded(RADIUS)
       .bg(t.chrome)
       .border(1)
       .border_color(t.border)
@@ -398,7 +328,7 @@ export default class VibestNewMenu extends View {
             .h_full()
             .px(6)
             .gap(6)
-            .rounded(6)
+            .rounded(RADIUS)
             .items_center()
             .justify_center()
             .border(1)
@@ -411,7 +341,7 @@ export default class VibestNewMenu extends View {
             .on_click((_e, cx) => this.pickMachine(place.machine, cx))
             .child(
               svg(machineIcon(place.machine))
-                .size(12)
+                .size(SMALL_ICON)
                 .flex_none()
                 .text_color(active || hovered ? t.foreground : t.dim),
             )
@@ -550,25 +480,23 @@ export default class VibestNewMenu extends View {
 
     const places = this.menuProps().places ?? []
     const hasMachinePicker = places.length > 1
-    const rows = menuHarnessRows(this.choices, this.known)
+    const listed = harnessView(this.feed.state, this.feed.harnesses, this.machine)
+    const rows = menuHarnessRows(listed.harnesses, this.known)
     const usable = rows.filter((r) => r.enabled)
 
-    let statusLine = this.error
+    let statusLine = listed.failed ? "Couldn't load harnesses" : ""
 
     if (statusLine === "") {
-      if (this.loading) statusLine = "Checking harnesses…"
+      if (listed.loading) statusLine = "Checking harnesses…"
       else if (rows.length === 0) statusLine = "No harnesses found"
     }
 
     const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker)
 
-    const items: MenuAction[] = [
-      { id: "new-menu-terminal", trigger: () => this.startTerminal() },
-      ...usable.map((row) => ({
-        id: `new-menu-harness-${row.harness}`,
-        trigger: () => this.startAgent(row.harness),
-      })),
-    ]
+    const items: MenuAction[] = usable.map((row) => ({
+      id: `new-menu-harness-${row.harness}`,
+      trigger: () => this.startAgent(row.harness),
+    }))
 
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
@@ -581,19 +509,9 @@ export default class VibestNewMenu extends View {
       .p(5)
       .text_size(TEXT())
       .track_focus(this.handle)
-      .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startTerminal(), shortcuts))
+      .on_key_down((e, cx) => this.handleKey(e, cx, items, null, shortcuts))
       .when(hasMachinePicker, (el) => el.child(this.machineBar(t, places)).child(div().h(1).mx(4).my(5).bg(t.border)))
-      .child(
-        this.row(
-          t,
-          "new-menu-terminal",
-          svg("icons/shell.svg").size(16).flex_none().text_color(t.foreground),
-          "Terminal",
-          () => this.startTerminal(),
-          "T",
-        ),
-      )
-      .child(div().px(9).pt(8).pb(4).text_size(SMALL()).text_color(t.dim).child("Start an agent"))
+      .child(div().px(9).pt(4).pb(4).text_size(SMALL()).text_color(t.dim).child("Start an agent"))
       .child(
         v_flex()
           .id("new-menu-agents")
@@ -624,7 +542,7 @@ export default class VibestNewMenu extends View {
                 .px(9)
                 .py(6)
                 .text_size(SMALL())
-                .text_color(this.error ? t.blocked : t.dim)
+                .text_color(listed.failed ? t.blocked : t.dim)
                 .child(statusLine),
             ),
           ),
