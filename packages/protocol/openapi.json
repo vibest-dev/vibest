@@ -7056,6 +7056,22 @@
                                       "enum": [
                                         "user"
                                       ]
+                                    },
+                                    "harness": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "harnessSessionId": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "app": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "appSessionId": {
+                                      "type": "string",
+                                      "minLength": 1
                                     }
                                   },
                                   "required": [

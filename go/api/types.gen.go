@@ -5892,7 +5892,12 @@ func (v *InboxTakeResponseDetailItemSenderVibest) UnmarshalJSON(data []byte) err
 	return serdeUnmarshal(data, v)
 }
 
-type InboxTakeResponseDetailItemSenderUser struct{}
+type InboxTakeResponseDetailItemSenderUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
 
 func (v InboxTakeResponseDetailItemSenderUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
