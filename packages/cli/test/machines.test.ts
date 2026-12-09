@@ -752,7 +752,7 @@ describe("another machine's vibestd runs agents here", () => {
       for (const call of [
         b.raw["server.session"]["session.get"]({ params: { id: session } }),
         b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "x" } }),
-        b.raw["server.session"]["session.peek"]({ params: { id: session }, query: {} }),
+        b.raw["server.session"]["session.read"]({ params: { id: session }, query: {} }),
         b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
         b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
@@ -816,7 +816,7 @@ describe("another machine's vibestd runs agents here", () => {
         for (const call of [
           b.raw["server.session"]["session.get"]({ params: { id: session } }),
           b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "pretending" } }),
-          b.raw["server.session"]["session.peek"]({ params: { id: session }, query: {} }),
+          b.raw["server.session"]["session.read"]({ params: { id: session }, query: {} }),
           b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
           b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)

@@ -121,11 +121,11 @@ const checks: ReadonlyArray<Check> = [
         for (const who of ["pi", "claude", "main"])
           await until(`the ${who} agent's execution on the folder`, () => answered(who), 180_000).catch(
             async (e: Error) => {
-              const peek =
-                who === "main" ? undefined : await w.vibest(["peek", subs[who as "pi" | "claude"]], { cwd: repo })
+              const read =
+                who === "main" ? undefined : await w.vibest(["read", subs[who as "pi" | "claude"]], { cwd: repo })
 
               throw new Error(
-                `${e.message}; tool results ${JSON.stringify(results)}; folders ${JSON.stringify(dirs)}${peek ? `; its screen:\n${peek.stdout}` : ""}`,
+                `${e.message}; tool results ${JSON.stringify(results)}; folders ${JSON.stringify(dirs)}${read ? `; its screen:\n${read.stdout}` : ""}`,
               )
             },
           )

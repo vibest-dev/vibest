@@ -91,7 +91,7 @@ arrives once the execution it interrupted ends; delivery continues after `vibest
 
 ## S18. A long first execution keeps its terminal
 
-A session whose first execution is still running already has its terminal: no false exit is recorded, `vibest peek`
+A session whose first execution is still running already has its terminal: no false exit is recorded, `vibest read`
 reads it, and its reply can be read.
 
 ## S19. Pi under herdr's own Pi hook

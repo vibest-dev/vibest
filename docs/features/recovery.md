@@ -12,7 +12,7 @@ does not list is refused before any pane opens, naming the model, and no session
 
 When a session's pane is killed mid-execution, the execution fails with its failure, the session's process ends (the session stays, and nothing restarts it until
 its next input), and its creator gets one notice that carries the failure, how to
-peek and resume it, and the text of every send that was queued for it and not delivered; the time it took is recorded.
+read its terminal and resume it, and the text of every send that was queued for it and not delivered; the time it took is recorded.
 
 ## S22. Harness killed
 
@@ -57,4 +57,4 @@ archived and keeps its worktree.
 
 When a session's pane is killed while it is idle, its process ends and nothing restarts it until its next input, its
 completed execution stays completed, and its creator
-gets exactly one notice that it exited, saying how to peek and resume it.
+gets exactly one notice that it exited, saying how to read its terminal and resume it.

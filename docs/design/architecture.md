@@ -87,7 +87,7 @@ manages it. Items marked planned are not built.
 - **One kind of session**, described by an **agent definition**: `{ name, rules, tools (inspect | full),
   skills, can { run, message (report-only | children | project) }, entry? }`, registered by plugins with
   `context.agent.define`. What a caller may do comes from its definition, not from the database: Run needs
-  `can.run`; Send's recipient must be inside `can.message`; Interrupt, Remove and Peek need the user or an
+  `can.run`; Send's recipient must be inside `can.message`; Interrupt, Remove and Read need the user or an
   ancestor of the target (along `parent_session_id`); Report is a message to the caller's reply target; the
   guard reads `tools`. Built today: the definition's text and guard; a send is allowed along directed `session_edge` links (initialized bidirectionally with the creator and managed via `vibest run --from/--to/--with` and `vibest session link/unlink`), and management belongs to the nearest living creator.
 - **An addressable inbox per session** (planned): every row has a recipient (a session, or the **user**) and a
@@ -295,7 +295,7 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
 **Idle:** vibest does not model the CLI agent's internal loop. herdr's `idle` is the status. A piece of work ends
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
 that is when the execution ends and the next Message is delivered. For a harness with an integration, herdr reporting idle with no hook result for
-10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text). Every harness
+10 s makes the Message `lost` (a reason and the `vibest read <id>` command, never screen text). Every harness
 reports its execution end; none is ended by the runtime's idle alone. A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
 queued messages by typing, like any other session of that harness.
@@ -350,8 +350,8 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   queued messages that resume a session with no process); pull and type are only for a process already running.
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state
   sequence must move or the agent must be working; otherwise press Enter and wait 8 s; otherwise paste once more
-  and wait 8 s; otherwise `not_started` with a notice naming `vibest peek <id>` (CAO #479, #496, #566). No screen text is ever
-  pushed to an agent: a entry session reads a terminal on demand with `vibest peek <id> [--lines N]`; vibestd.log never holds terminal content (see logging.md).
+  and wait 8 s; otherwise `not_started` with a notice naming `vibest read <id>` (CAO #479, #496, #566). No screen text is ever
+  pushed to an agent: a entry session reads a terminal on demand with `vibest read <id> [--lines N]`; vibestd.log never holds terminal content (see logging.md).
 - **Failure.** A Message that cannot be delivered is finalized `failed` and its text returned to the sender as a
   notice, once. A Message found `delivering` after a restart is finalized as "may have been delivered": never
   replayed blindly. herdr unreachable before handover leaves it `pending`.
@@ -383,7 +383,7 @@ below it and subscribing to the events it handles itself:
 | `entry.ts` (`EntrySession`)    | starting and resuming the entry session                                                    |
 
 `packages/core/src/session.ts` (`Session`) is the facade the server and the CLI call: it delegates to these modules and
-to Dispatch, and itself only reads (`get`, `list`, `peek`, and `view`, which adds a session's directory and git state).
+to Dispatch, and itself only reads (`get`, `list`, `read`, and `view`, which adds a session's directory and git state).
 
 Starting, queueing and handing off live in `packages/core/src/dispatch/`, above the session modules:
 
@@ -408,7 +408,7 @@ How these modules keep the rules:
   the session removes the previous one); any other once the runtime's state is idle, working or blocked. While neither (a
   harness starting, or a startup dialog such as Claude's folder trust) the harness's startup step answers it, polled
   every 500 ms because a drawn dialog has no event. A runtime without `state` and a harness without a report are
-  ready when `open` returned. What the terminal showed is not logged; `vibest peek <id>` reads it.
+  ready when `open` returned. What the terminal showed is not logged; `vibest read <id>` reads it.
 - Handing over an execution: the execution opens after the wait for ready, right before the text goes, so a session
   that never gets ready leaves no execution and takes no rows; one already open when the lock was taken is reused, and
   one a prompt typed during the wait opened is not, so the text waits for it to end. The execution is open, and the
@@ -1157,7 +1157,7 @@ remote there; the start commit must be pushed). An offline machine's Agents show
 A session on another machine has one id on both ends: A (where `vibest run --machine B` ran) writes the session with
 `machine = B` and pushes it with `remote.session.sync`, at the run, on every connect to B and on a handoff or archive;
 B keeps a replica under the same id and dispatches it itself. `send`, `result`, `interrupt`, `stop`, `archive`,
-`peek` and `session link` take no `--machine`: A knows where each session runs and forwards by that id. Details are in
+`read` and `session link` take no `--machine`: A knows where each session runs and forwards by that id. Details are in
 [multi-machine.md](multi-machine.md).
 
 ## 13. Surfaces and protocol
@@ -1225,7 +1225,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   harness and provider the session ran on before resumes that harness session.
 - `Send` queues and returns; vibestd delivers once the session is idle, and failures reach its entry session as
   notices. An `id` is a session id or a unique prefix of it that starts with `ses_`, and the answer names the full id.
-- `Archive`: only the session's own entry session or the user's command line. `Get` never waits. `Peek` reads the last
+- `Archive`: only the session's own entry session or the user's command line. `Get` never waits. `Read` returns the last
   `lines` (default 30) of the terminal when asked: screen text is never pushed to an agent, so a entry session looks
   there itself when an execution ended without a reply. `Report` goes to the caller's own entry session.
   `Inbox.Subscribe` streams the entry session's inbox batches (the Pi extension) instead of the runtime's prompt.

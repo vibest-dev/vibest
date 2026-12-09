@@ -131,7 +131,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     handoff: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    peek: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
+    read: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     list: () => Effect.succeed([]),
     check: () => Effect.void,

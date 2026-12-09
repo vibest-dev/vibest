@@ -139,7 +139,7 @@ var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/
 var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{id}/archive", SSE: false}
 var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{id}/handoff", SSE: false}
 var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{id}/interrupt", SSE: false}
-var EndpointSessionPeek = Endpoint{ID: "session.peek", Method: "GET", Path: "/api/session/{id}/peek", SSE: false}
+var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{id}/read", SSE: false}
 var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{id}/seen", SSE: false}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{id}/send", SSE: false}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{id}/stop", SSE: false}
@@ -250,7 +250,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionArchive,
 	EndpointSessionHandoff,
 	EndpointSessionInterrupt,
-	EndpointSessionPeek,
+	EndpointSessionRead,
 	EndpointSessionSeen,
 	EndpointSessionSend,
 	EndpointSessionStop,
@@ -8161,43 +8161,43 @@ func (v *SessionInterruptResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPeekQuery struct {
+type SessionReadQuery struct {
 	Lines *string `json:"lines,omitzero"`
 }
 
-func (v SessionPeekQuery) MarshalJSON() ([]byte, error) {
+func (v SessionReadQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionPeekQuery) UnmarshalJSON(data []byte) error {
+func (v *SessionReadQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPeekResponseTerminal struct {
+type SessionReadResponseTerminal struct {
 	Runtime string            `json:"runtime"`
 	Machine *string           `json:"machine,omitzero"`
 	Target  map[string]string `json:"target"`
 }
 
-func (v SessionPeekResponseTerminal) MarshalJSON() ([]byte, error) {
+func (v SessionReadResponseTerminal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionPeekResponseTerminal) UnmarshalJSON(data []byte) error {
+func (v *SessionReadResponseTerminal) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPeekResponse struct {
+type SessionReadResponse struct {
 	Text     string                       `json:"text"`
-	Terminal *SessionPeekResponseTerminal `json:"terminal,omitzero"`
+	Terminal *SessionReadResponseTerminal `json:"terminal,omitzero"`
 	View     *string                      `json:"view,omitzero"`
 }
 
-func (v SessionPeekResponse) MarshalJSON() ([]byte, error) {
+func (v SessionReadResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionPeekResponse) UnmarshalJSON(data []byte) error {
+func (v *SessionReadResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

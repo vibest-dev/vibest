@@ -8,7 +8,7 @@ One machine's vibestd (A) can run agents on another machine (B) over ssh. Design
 `vibest machine add` records B, B records A as a remote, and a second name for the same B is refused. `vibest run
 --machine`, run by A's session, records the session on A as running on B and starts it on B under the same session id;
 A's session gets one message (`<session-id>` session id and `<machine>` tag) with what the session sent, and nothing stays
-waiting on B. `send`, `result`, `peek`, `interrupt` and `stop` take the session id alone and reach the session on B;
+waiting on B. `send`, `result`, `read`, `interrupt` and `stop` take the session id alone and reach the session on B;
 `ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
 both machines (the GitHub CLI default, then `upstream`, then `origin`, then the others by name; network URLs only),
 and the same repository matches across URL forms and ssh aliases for any host; a checkout with no such remote is refused
@@ -155,7 +155,7 @@ written to A's vibestd log and the session's `held` count goes down. A held mess
 could not take it waits on A until the next send to B or the next connection, nothing retries it in between. When
 B refuses one of the sessions A sends it after a reconnect, that session is marked refused and A goes on with the
 others and the held messages. `send --steer`,
-`interrupt`, `peek`, `result` and `stop` are about now: they fail while B is not connected (after waiting up to 30 s for
+`interrupt`, `read`, `result` and `stop` are about now: they fail while B is not connected (after waiting up to 30 s for
 a B being dialed). A machine whose target now answers as a different vibestd is `unreachable`, saying so, and is
 treated like any machine that is not connected; removing it and adding it again reaches the new vibestd. `vibest ls`
 gives each machine 3 s: a machine that does not answer in time adds none of its own rows and is listed with the state

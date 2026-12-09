@@ -46,9 +46,9 @@ the ordinary RPC protocol (`packages/client/src/pipe.ts`: a socket over the chil
 Every request on the pipe carries `vibest-caller: remote`, `vibest-remote: <A's identity id>` and, when it acts for a
 project, `vibest-remote-project: <A's project id>`. B refuses every remote request except `Ping` and `Remote.Hello` until
 that id has a `remote` row, and refuses every method not in `REMOTE_CALLS` (`packages/protocol/src/access.ts`). A forwarded
-call (`FORWARDED_CALLS`: `List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Peek`) also carries `vibest-remote-by`, which is
+call (`FORWARDED_CALLS`: `List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`) also carries `vibest-remote-by`, which is
 `user` or the id of the session on A that made the call, and B refuses it without that header. A session `X` reaches
-on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Peek`), and what it
+on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
 sends them is signed with `X`; `user` reaches every session A's project started there. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.
 
@@ -228,7 +228,7 @@ the remote's rows in `seq` order, then each new one after its commit; an item ov
 same request id finds it and queues nothing. Archiving a remote session (`session.archived`) deletes its unacknowledged
 rows.
 
-`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive` and `Peek` from a remote resolve a session id only among sessions whose
+`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive` and `Read` from a remote resolve a session id only among sessions whose
 origin has that remote and that project; any other session is `NoSuchSession`.
 
 ## Cloning a project
@@ -318,8 +318,8 @@ to B, which hands its replica over on B as a local handoff does; on B's answer A
 choice B made. A handoff to another machine (`--machine` naming a machine other than the one the session runs on) is
 refused: a session stays on the machine it was started on.
 
-Every command on a session id goes where A's row says the session runs. `vibest result|send|interrupt|stop|peek <id>`
-on a session on another machine forward `Get`, `Send`, `Interrupt`, `Stop` and `Peek` to that machine with the same
+Every command on a session id goes where A's row says the session runs. `vibest result|send|interrupt|stop|read <id>`
+on a session on another machine forward `Get`, `Send`, `Interrupt`, `Stop` and `Read` to that machine with the same
 id, `vibest-remote-project` set to the caller's project and `vibest-remote-by` set to the calling session, or `user`.
 None takes `--machine`. A forwarded call to a machine that is not connected fails (after waiting up to 30 s for one being dialed); nothing is queued.
 `vibest send --steer` to a session on another machine is refused. `vibest session link` takes ids alone: A resolves
@@ -382,10 +382,10 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   or a plugin load's `connect` for that machine. A plugin that registers only machine hooks (no runtime definition) and loads after the machines are connected
   gets no `connect` for them until the next reconnect, because only a runtime registry commit triggers the catch-up.
 - **`ensure`: check and repair at the moment of use.** Before `List` and `Get` rewrite a remote row of runtime kind
-  `k`, before `Peek` names the terminal, before `machine ls` shows "here", and before `run --machine` writes a
+  `k`, before `Read` names the terminal, before `machine ls` shows "here", and before `run --machine` writes a
   session with runtime `k`, A asks its runtime of kind `k` with `locate` where B's terminals are. `missing` (the
   runtime has no machine with the link's id) fires `connect` for that runtime and asks again. Still missing: the
-  note is kept for 30 s, during which `ls`, `Get`, `Peek` and `machine ls` show it without trying again; `run
+  note is kept for 30 s, during which `ls`, `Get`, `Read` and `machine ls` show it without trying again; `run
   --machine` always tries, and still starts the agent, answering the note in `notes`. The pause starts when the
   repair gives up, so a hook that hangs to its 30 s bound is not run again by the next `ls`.
 - **Which runtime B uses.** The forwarding rule of `run --machine` is unchanged by the view (A: remote sessions):
@@ -395,7 +395,7 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   runs before that write only when A's runtime of the forwarded kind has `locate`.
 - **The address.** A remote row's `address` becomes A's view: found, `{machine: "local", id: <the terminal id A's
   runtime takes>}` (hc: `mb/t7@<A's socket>`); not found, `{machine: <name>, id: ""}` and `view` says why (the
-  runtime's note, a failed repair, or `<name>'s <kind> agents cannot be shown here; vibest peek <id> reads them` when A has no runtime of that kind with `locate`). `vibest peek` prints `terminal here: <address>` or `not
+  runtime's note, a failed repair, or `<name>'s <kind> agents cannot be shown here; vibest read <id> reads them` when A has no runtime of that kind with `locate`). `vibest read` prints `terminal here: <address>` or `not
   shown here: <view>` on stderr. `Machine.Add` also answers that core note for each kind of B's that A cannot show.
 - **`machine ls`** gives per machine the runtimes of its last Hello (`runtimes`, `runtimesAt`), each with `here:
   {visible, as?, note?}` from `ensure`, the last hook notes per plugin with their time (`notes`), and `load`
@@ -425,7 +425,7 @@ Each session comes with the terminal id B reported for it (`<B session>/<pane>/<
 `<B terminal>@<label of the profile for that terminal's herdr session>` without reaching B; a terminal in a herdr
 session A has no enabled profile for gets a note. A's herdr server never holds B's panes, so
 such an id is only a place to look in the herdr sidebar: `parseTerminal` refuses an id with `@`, and every runtime
-member called with one fails `not_found` ("a pane on <label>; vibest peek and send reach it through vibest"). There
+member called with one fails `not_found` ("a pane on <label>; vibest read and send reach it through vibest"). There
 is no `focus` onto a remote herdr pane; herdr has no way to switch a TUI to a machine from outside.
 The plugin asks a herdr server over its socket API wherever that API has the answer (`ping` for the version). It runs
 the herdr CLI only where the API has none: saved machines are a client-side catalog with no server method

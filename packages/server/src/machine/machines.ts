@@ -69,7 +69,7 @@ export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.m
 export const REPAIR_PAUSE = Duration.seconds(30)
 
 const cannotShow = (name: string, kind: string) =>
-  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> reads them`
+  `${name}'s ${kind} agents cannot be shown here; vibest read <id> reads them`
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind

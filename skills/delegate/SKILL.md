@@ -15,7 +15,7 @@ Split independent pieces. Research and review run in parallel. One writing subag
 vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-contained task>'
 ```
 
-`vibest run` prints `{"id":"..."}` (plus `"machine"` when it runs on another machine). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `handoff`, `session link/unlink`, `run --worktree/--split/--from/--to/--with`), on this machine or another. If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
+`vibest run` prints `{"id":"..."}` (plus `"machine"` when it runs on another machine). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `read`, `interrupt`, `stop`, `archive`, `handoff`, `session link/unlink`, `run --worktree/--split/--from/--to/--with`), on this machine or another. If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
 
 - `--env KEY=VALUE` goes to this start only and is never saved: a run that would wait for a free slot is refused, and a later resume starts without it. Use `vibest secret` placeholders for anything the session needs again.
 - `--agent <id>`: pick the agent whose description fits the piece of work (your session facts list them; `vibest agent ls` is the current list). Without it the session is `general`.
@@ -44,7 +44,7 @@ An `<vibest-agent-message>` carries `<session-id>{session id, ses_…}</session-
 
 - The message asks a question → `vibest send <id> -- '<the answer>'` (with `<id>` as the `<session-id>`), or ask the user. If it is waiting for the user's approval of an action, do not send the approval back: start a fresh agent with the approved action, quoting the user's words.
 - A notice that an execution ended with an error, a message that reports a failure, or your check fails → `vibest send <id> -- '<the failure and what to fix>'`. It keeps its context. If a second correction fails, start a new `vibest run` or tell the user.
-- A notice that says the execution ended without its execution-end hook or that the session is reported blocked by its terminal runtime carries no screen text; one that says the harness exited or the execution did not start includes the last lines its terminal showed, when there were any. When you need to see why, run `vibest peek <id>` (`--lines N`, default 30): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
+- A notice that says the execution ended without its execution-end hook or that the session is reported blocked by its terminal runtime carries no screen text; one that says the harness exited or the execution did not start includes the last lines its terminal showed, when there were any. When you need to see why, run `vibest read <id>` (`--lines N`, default 30): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
 
 Then say what changed, the evidence, and the branch.
 

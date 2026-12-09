@@ -240,7 +240,7 @@ export const alive = Effect.fn("Runtimes.alive")((h: Runtime, terminal: Terminal
   ),
 )
 
-export const peekHint = (id: string) => `to see its terminal, run: vibest peek ${id}`
+export const readHint = (id: string) => `to see its terminal, run: vibest read ${id}`
 
 export const paneTail = Effect.fn("Runtimes.paneTail")((h: Runtime, terminal: Terminal | undefined, lines = 30) =>
   terminal
@@ -269,7 +269,7 @@ export const screenTail = (h: Runtime, terminal: Terminal | undefined, lines = T
   Effect.map(paneTail(h, terminal, lines), (text) => shownTail(text, lines))
 
 export const terminalShows = (id: string, tail: string) =>
-  tail === "" ? `; ${peekHint(id)}` : `\n\nIts terminal shows:\n\n${tail}`
+  tail === "" ? `; ${readHint(id)}` : `\n\nIts terminal shows:\n\n${tail}`
 
 export const runtimesHere = Effect.fn("Runtimes.runtimesHere")((runtimes: RuntimesDomain) =>
   Effect.flatMap(runtimes.statuses, (rows) =>

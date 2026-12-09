@@ -25,7 +25,7 @@ type Routed =
   | "session.handoff"
   | "session.archive"
   | "session.get"
-  | "session.peek"
+  | "session.read"
 
 type Local<A, E, R> = (id: string) => Effect.Effect<A, E, R>
 
@@ -205,9 +205,9 @@ const makeRouting = Effect.gen(function* () {
         ),
       get: <A, E, R2>(id: string, local: Local<A, E, R2>) =>
         routed("session.get", id, local, (at, project, by) => remote.get(at, project, by)),
-      peek: <A, E, R2>(id: string, lines: number | undefined, local: Local<A, E, R2>) =>
-        routed("session.peek", id, local, (at, project, by) =>
-          remote.peek(at, project, by, { ...(lines !== undefined && { lines }) }),
+      read: <A, E, R2>(id: string, lines: number | undefined, local: Local<A, E, R2>) =>
+        routed("session.read", id, local, (at, project, by) =>
+          remote.read(at, project, by, { ...(lines !== undefined && { lines }) }),
         ),
     },
 

@@ -811,14 +811,14 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    peek: Effect.fn("Remote.peek")(function* (
+    read: Effect.fn("Remote.read")(function* (
       at: At,
       project: string,
       by: string,
       p: { readonly lines?: number | undefined },
     ) {
-      const { text } = yield* relay(at, project, by, "session.peek", (c, { id }) =>
-        c["server.session"]["session.peek"]({
+      const { text } = yield* relay(at, project, by, "session.read", (c, { id }) =>
+        c["server.session"]["session.read"]({
           params: { id },
           query: p.lines !== undefined ? { lines: p.lines } : {},
         }),

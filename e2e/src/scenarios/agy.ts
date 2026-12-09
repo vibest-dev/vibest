@@ -117,7 +117,7 @@ const untilShown = async (
   try {
     await until(what, ok, 300_000)
   } catch (error) {
-    const screen = await w.run(w.repository, [compiled, "peek", id])
+    const screen = await w.run(w.repository, [compiled, "read", id])
     const listing = await w.run(w.repository, [compiled, "ls"])
     await w.writeEvidence(path.join(evidence, "agy-screen.txt"), `${what}\n${listing.stdout}\n${screen.stdout}`)
     throw error
@@ -192,12 +192,12 @@ const checks: ReadonlyArray<Check> = [
               "") !== "",
           30_000,
         )
-        const screen = await w.ok(["peek", id])
+        const screen = await w.ok(["read", id])
         expect(screen.includes("PONG-AGY-1"), `agy's screen after the first task: ${screen.slice(-800)}`)
 
         await w.ok(["send", id, PONG(2)])
         await untilShown(w, id, evidence, "the second execution completed", () => completed(w, id) === 2)
-        expect((await w.ok(["peek", id])).includes("PONG-AGY-2"), "agy's screen after the send")
+        expect((await w.ok(["read", id])).includes("PONG-AGY-2"), "agy's screen after the send")
 
         const pane = (
           await w.json<{ data: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
@@ -219,7 +219,7 @@ const checks: ReadonlyArray<Check> = [
         await untilShown(w, id, evidence, "the resumed execution completed", () => completed(w, id) === 3)
         const after = row<{ c: string }>(w, `SELECT harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, id)!.c
         expect(after === before, `the conversation changed: ${before} -> ${after}`)
-        const resumed = await w.ok(["peek", id])
+        const resumed = await w.ok(["read", id])
         expect(resumed.includes("WORD-COBALT-PINE"), `the resumed agy lost the word: ${resumed.slice(-800)}`)
       })
     },
