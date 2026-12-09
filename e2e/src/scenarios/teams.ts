@@ -134,6 +134,7 @@ const team = async (
   const core = await isolatedCore(w, w.config.pi, "team", {
     HOME: home,
     PATH: harnessPath(w),
+    PI_OFFLINE: "1",
     ...FIXED_DATES,
     CLAUDE_CONFIG_DIR: claude,
     ANTHROPIC_BASE_URL: model.url,
@@ -220,7 +221,7 @@ const checks: ReadonlyArray<Check> = [
       team(
         w,
         "S1-fanout",
-        "Start two Pi agents with vibest run, both at once, each to create the file result.txt in its own worktree containing the single word ORANGE. When both have reported, tell me in one line what they reported.",
+        "Start two Pi agents with vibest run, both at once: one to create the file result.txt in its own worktree containing the single word ORANGE, the other the same with the word LEMON. When both have reported, tell me in one line what they reported.",
         async (entry) => {
           await until("the entry session started two children", () => childrenOf(w, entry).length === 2, 300_000)
 
