@@ -22,11 +22,12 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
-import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { PROJECT_HEADER, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
 import type { AgentFrom } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
-import { MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -60,7 +61,6 @@ export type At = {
 export type ListScope =
   | { readonly _tag: "All" }
   | { readonly _tag: "Project"; readonly id: string }
-  | { readonly _tag: "Nothing" }
   | ({ readonly _tag: "Remote" } & RemoteScope)
 
 export const ListScope = Data.taggedEnum<ListScope>()
@@ -90,6 +90,12 @@ const refusedOnAnotherMachine = (input: RunPayload) =>
   ].filter((line) => line !== undefined)
 
 const LIST_BOUND = Duration.seconds(3)
+
+type Away = {
+  readonly machine: ListedMachine
+  readonly sessions: ReadonlyArray<SessionInfo>
+  readonly end?: SessionInfo | undefined
+}
 
 const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
@@ -745,46 +751,103 @@ const make = Effect.gen(function* () {
     ),
     worktrees: Effect.fn("Remote.worktrees")((machine: string, project: string | undefined) =>
       machines.ask(machine, "worktree.list", (client) =>
-        client["server.worktree"]["worktree.list"]({ query: project === undefined ? {} : { project } }),
+        client["server.worktree"]["worktree.list"]({
+          query: {},
+          headers: project === undefined ? {} : { [PROJECT_HEADER]: project },
+        }),
       ),
     ),
 
-    list: Effect.fn("Remote.list")(function* (scope: ListScope, stopped: boolean | undefined) {
-      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [] }
+    list: Effect.fn("Remote.list")(function* (
+      scope: ListScope,
+      stopped: boolean | undefined,
+      page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
+    ) {
+      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [], ends: [] }
 
       const each = yield* Effect.forEach(
         yield* machines.states,
-        (info) =>
+        (info): Effect.Effect<Away> =>
           !Predicate.isTagged(scope, "Project")
-            ? Effect.succeed([])
-            : machines
-                .ask(
-                  info.name,
-                  "session.list",
-                  (client) =>
-                    client["server.session"]["session.list"]({ query: stopped === undefined ? {} : { stopped } }),
-                  { project: scope.id, by: REMOTE_BY_USER },
-                )
-                .pipe(
-                  Effect.map((rows) => rows.sessions),
-                  Effect.timeoutOption(LIST_BOUND),
-                  Effect.map(Option.getOrElse(() => [])),
-                  Effect.orElseSucceed(() => []),
-                  Effect.flatMap((rows) => view(info.name, rows)),
+            ? Effect.succeed({ machine: info, sessions: [] })
+            : Effect.gen(function* () {
+                const rows: Array<SessionInfo> = []
+                let cursor = page?.cursor
+
+                while (true) {
+                  const got = yield* machines.ask(
+                    info.name,
+                    "session.list",
+                    (client) =>
+                      client["server.session"]["session.list"]({
+                        headers: {},
+                        query: {
+                          ...(stopped !== undefined && { stopped }),
+                          limit: page?.limit ?? MAX_LIMIT,
+                          ...(cursor !== undefined && { cursor }),
+                        },
+                      }),
+                    { project: scope.id, by: REMOTE_BY_USER },
+                  )
+
+                  rows.push(...got.data)
+                  cursor = got.cursor.next
+
+                  if (cursor === undefined || page !== undefined) return { rows, more: cursor !== undefined }
+                }
+              }).pipe(
+                Effect.timeoutOption(LIST_BOUND),
+                Effect.orElseSucceed(() => Option.none<{ rows: Array<SessionInfo>; more: boolean }>()),
+                Effect.flatMap((got): Effect.Effect<Away> =>
+                  Option.isNone(got)
+                    ? Effect.succeed({ machine: info, sessions: [] })
+                    : Effect.map(view(info.name, got.value.rows), (sessions) => ({
+                        machine: info,
+                        sessions,
+                        end: got.value.more ? sessions.at(-1) : undefined,
+                      })),
                 ),
+              ),
         { concurrency: "unbounded" },
       )
 
-      return { sessions: each.flat(), machines: yield* machines.states }
+      return {
+        sessions: each.flatMap((e) => e.sessions),
+        machines: yield* machines.states,
+        ends: each.flatMap((e) => (e.end === undefined ? [] : [e.end])),
+      }
     }),
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {
-      return (yield* machines
-        .ask(machine, "session.list", (client) => client["server.session"]["session.list"]({ query: {} }), {
-          project,
-          by: REMOTE_BY_USER,
-        })
-        .pipe(Effect.catchTags({ NoSuchIssue: Effect.die, AmbiguousIssue: Effect.die }))).sessions
+      const found: Array<SessionInfo> = []
+      let cursor: string | undefined
+
+      do {
+        const page = yield* machines
+          .ask(
+            machine,
+            "session.list",
+            (client) =>
+              client["server.session"]["session.list"]({
+                headers: {},
+                query: { limit: MAX_LIMIT, ...(cursor !== undefined && { cursor }) },
+              }),
+            { project, by: REMOTE_BY_USER },
+          )
+          .pipe(
+            Effect.catchTags({
+              NoSuchIssue: Effect.die,
+              AmbiguousIssue: Effect.die,
+              InvalidIssue: Effect.die,
+              InvalidCursor: Effect.die,
+            }),
+          )
+
+        found.push(...page.data)
+        cursor = page.cursor.next
+      } while (cursor !== undefined)
+
+      return found
     }),
 
     get: Effect.fn("Remote.get")((at: At, project: string, by: string) =>

@@ -225,7 +225,7 @@ const checks: ReadonlyArray<Check> = [
         const second = await s.run("mqueued")
 
         const stateOnB = async () =>
-          (JSON.parse(await s!.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) => r.id === second)?.state
+          (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.id === second)?.state
 
         await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
 

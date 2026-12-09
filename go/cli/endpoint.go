@@ -337,6 +337,8 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		_, ok = value.([]any)
 	case OutputObject:
 		_, ok = value.(*sock.Object)
+	case OutputPage:
+		value, ok = expectPage(value)
 	case OutputTitled:
 		value, ok = titled(value)
 	case OutputSessions:
@@ -383,7 +385,11 @@ func titleSessions(value any) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	raw, _ := object.Get("sessions")
+	key := "sessions"
+	if _, paged := object.Get("data"); paged {
+		key = "data"
+	}
+	raw, _ := object.Get(key)
 	sessions, ok := raw.([]any)
 	if !ok {
 		return nil, false
@@ -394,7 +400,7 @@ func titleSessions(value any) (any, bool) {
 			return nil, false
 		}
 	}
-	object.Set("sessions", renamed)
+	object.Set(key, renamed)
 	return object, true
 }
 
@@ -483,6 +489,9 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	caller, ok := callerFromEnv()
 	if !ok {
 		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	if endpoint.Project && !caller.locateProject() {
 		return 1
 	}
 	got, ok := endpointCall(endpoint, request, caller)

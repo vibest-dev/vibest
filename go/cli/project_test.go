@@ -107,7 +107,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 
 	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x"}`)
 	configWant(t, out, 0, "{\"projectId\":\"prj_12345678\",\"directory\":\"/x\"}\n", "")
-	if req.Method != "POST" || req.Route != "/api/project/open" || req.Body != "{}" || req.Headers["vibest-repository"] != canonical+"/sub/repo" {
+	if req.Method != "POST" || req.Route != "/api/project/open" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
 		t.Fatalf("add request %+v", req)
 	}
 
@@ -170,7 +170,7 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	refused := h.run(t, []string{"project", "ls"}, "VIBEST_SESSION_ID=ses_blocked")
 	configWant(t, refused, 1, "", "Forbidden: an agent may not run vibest project ls; ask the user to. This shell carries agent session ses_blocked. If you are the user, run it as env -u VIBEST_SESSION_ID vibest project ls, or open a terminal that was not started from an agent.\n")
 
-	list := `[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}]`
+	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
 	if req.Route != "/api/project/list?all=true" {

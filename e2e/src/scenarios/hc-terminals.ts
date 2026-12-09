@@ -63,7 +63,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit starts again in the terminal the exit left at its shell, opening no second one, and vibest archive closes the terminal of a session whose harness already exited",
+      "herdr-core runtime: a terminal belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, a terminal vibest opened closes when its harness exits, a resume after an exit opens a new terminal on the same conversation, and vibest archive closes the terminal of a running session",
     run: async (w) => {
       needs("pi", "hc")
       const model = holdsSlowMessageModel()
@@ -123,10 +123,20 @@ const checks: ReadonlyArray<Check> = [
           90_000,
         ).catch((e: Error) => failing("start", e))
         const first = terminalOf(a)
-        const name = (await core.get(first)).name
+
+        const conversation = () =>
+          row<{ c: string | null }>(
+            w,
+            "SELECT harness_session_id AS c FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            a,
+          )?.c ?? null
+
+        await until("the subagent's conversation recorded", () => conversation() !== null, 30_000)
+        const before = conversation()
         await exitOf(a)
-        expect(await live(first), `the exited harness left no shell in ${first}, so nothing here reproduces`)
-        const terminals = (await core.terminals()).length
+        await until(`the terminal ${first} closed with its harness`, async () => !(await live(first)), 30_000).catch(
+          (e: Error) => failing("close", e),
+        )
 
         await w.okViaEntry(["send", a, "--", ask("two")], { cwd: repo })
         await until(
@@ -139,19 +149,14 @@ const checks: ReadonlyArray<Check> = [
           90_000,
         ).catch((e: Error) => failing("resume", e))
         const second = terminalOf(a)
-        expect(second === first, `the resume moved from ${first} to ${second}`)
-        const after = (await core.terminals()).length
-        expect(after === terminals, `the resume left ${after} terminals, not ${terminals}`)
-        const renamed = (await core.get(second)).name
-        expect(renamed === name, `the resumed terminal is named ${renamed}, not ${name}`)
+        expect(second !== first && (await live(second)), `the resume did not open a new terminal: ${first}, ${second}`)
+        expect(conversation() === before, `the resume changed the conversation: ${before} -> ${conversation()}`)
 
-        await exitOf(a)
-        expect(await live(second), `the exited harness left no shell in ${second}, so nothing here reproduces`)
         const worktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", a)?.d ?? ""
         const archived = await w.vibest(["archive", a], { cwd: repo, timeoutMs: 60_000 })
         const said = `${archived.stdout}${archived.stderr}`
         expect(archived.code === 0, `vibest archive exited ${archived.code}: ${said}`)
-        expect(!(await live(second)), `vibest archive left the terminal ${second} of exited ${a}: ${said}`)
+        expect(!(await live(second)), `vibest archive left the terminal ${second} of ${a}: ${said}`)
         expect(
           !(await fs.stat(worktree).then(
             () => true,
@@ -296,9 +301,9 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             entry = await w.entryOf(repo)
 
-            const listed = await w.json<{ sessions: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })
+            const listed = await w.json<{ data: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })
 
-            return entry !== undefined && listed.sessions.some((s) => s.id === entry && s.status === "idle")
+            return entry !== undefined && listed.data.some((s) => s.id === entry && s.status === "idle")
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

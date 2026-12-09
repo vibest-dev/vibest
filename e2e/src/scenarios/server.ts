@@ -177,7 +177,6 @@ const checks: ReadonlyArray<Check> = [
               "content-type": "application/json",
               "vibest-protocol": String(PROTOCOL),
               "vibest-caller": "cli",
-              "vibest-repository": w.repository,
             },
             body: JSON.stringify({ instance: info.instance }),
           })
@@ -289,7 +288,7 @@ const checks: ReadonlyArray<Check> = [
       )
       const tailAt = after.indexOf("TAIL-LOG-TRIM-MARKER")
       expect(after.indexOf("level=", tailAt) > tailAt, "vibestd wrote nothing after the kept tail")
-      await w.ok(["ls"])
+      await w.ok(["status"])
       await w.stopServer()
       const segment = (await logOf(w)).slice((await logOf(w)).indexOf("TAIL-LOG-TRIM-MARKER"))
       expect(!/http\.url=\S+ http\.status=2/.test(segment), "vibestd logged a request it answered")
@@ -300,7 +299,7 @@ const checks: ReadonlyArray<Check> = [
     title: "D14 vibest doctor shows the requests vibestd answered since it started, with method, route and status",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["ls"])
+      await w.ok(["status"])
       const doctor = await w.vibest(["doctor"])
       const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
       expect(/\d+ {2}GET \/api\/server\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)

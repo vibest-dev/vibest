@@ -87,6 +87,10 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 				if err != nil {
 					return
 				}
+				if request.Route == "/api/project/open" {
+					_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"prj_1","directory":"/repo/root"}`)
+					return
+				}
 				status, payload := handler(request.Method, request.Route, request.Body)
 				_ = testkit.WriteJSONResponse(conn, statusLine(status), payload)
 			}()
@@ -96,7 +100,7 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 }
 
 func onboardClient(socket string) *api.Client {
-	return api.UnixWithHeaders(socket, api.CLIHeaders("/tmp/repo"))
+	return api.UnixWithHeaders(socket, api.CLIHeaders(nil))
 }
 
 func onboardEnvIn(dir, releasesURL string) OnboardEnv {
@@ -354,7 +358,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			_ = conn.Close()
 		}
 	}()
-	client, ping, err := connectServerAt(socket, api.CLIHeaders("/tmp/my-repo"), false)
+	client, ping, err := connectServerAt(socket, api.CLIHeaders(new("prj_1")), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,12 +378,12 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 	if _, ok := recorded[0].Headers["vibest-protocol"]; !ok {
 		t.Fatal("ping without vibest-protocol")
 	}
-	for _, name := range []string{"vibest-caller", "vibest-repository"} {
+	for _, name := range []string{"vibest-caller", "vibest-project-id"} {
 		if _, ok := recorded[0].Headers[name]; ok {
 			t.Fatalf("ping carries %s", name)
 		}
 	}
-	if recorded[1].Headers["vibest-caller"] != "cli" || recorded[1].Headers["vibest-repository"] != "/tmp/my-repo" {
+	if recorded[1].Headers["vibest-caller"] != "cli" || recorded[1].Headers["vibest-project-id"] != "prj_1" {
 		t.Fatalf("%+v", recorded[1].Headers)
 	}
 
@@ -387,7 +391,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 	failing := startOnboardServer(t, errDir, func(_, _, _ string) (int, string) {
 		return 500, `{"message":"ping exploded"}`
 	})
-	if _, _, err := connectServerAt(failing, api.CLIHeaders("/tmp/repo"), true); err == nil || !strings.Contains(err.Error(), "ping exploded") {
+	if _, _, err := connectServerAt(failing, api.CLIHeaders(nil), true); err == nil || !strings.Contains(err.Error(), "ping exploded") {
 		t.Fatalf("500 ping: %v", err)
 	}
 	_, err = api.Unix(filepath.Join(errDir, "missing.sock")).Ping()

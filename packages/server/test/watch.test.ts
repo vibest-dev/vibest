@@ -22,7 +22,7 @@ import {
   until,
   type TestServices,
 } from "@vibest/testkit/fakes"
-import { client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { asCli, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, Layer, Option, Predicate, Queue, type Scope, Stream } from "effect"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
@@ -52,7 +52,7 @@ const withEntry = Effect.gen(function* () {
 const watching = (repo: string) =>
   Effect.gen(function* () {
     const events = yield* Queue.unbounded<WatchEvent>()
-    const c = authed(yield* client, cliHeaders(repo))
+    const c = yield* asCli(yield* client, repo)
     yield* c["server.watch"]["watch.subscribe"]({}).pipe(
       Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
       Effect.forkScoped,
@@ -107,7 +107,10 @@ describe("Watch", () => {
       assert.strictEqual(ran.session.task, "do it")
 
       const other = yield* makeRepository
-      const opened = yield* authed(yield* client, cliHeaders(other))["server.project"]["project.open"]({ payload: {} })
+
+      const opened = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
+        payload: { directory: other },
+      })
 
       const seen = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
@@ -496,8 +499,8 @@ describe("Watch", () => {
       const single = yield* makeRepository
       yield* fakeGit.update(single, { origin: "git@github.com:Org/App.git" })
 
-      const openedSingle = yield* authed(yield* client, cliHeaders(single))["server.project"]["project.open"]({
-        payload: {},
+      const openedSingle = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
+        payload: { directory: single },
       })
 
       const parent = yield* tempDirectory("vibest-multi-")
@@ -517,8 +520,8 @@ describe("Watch", () => {
 
       assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/Org/App" }])
 
-      const openedMulti = yield* authed(yield* client, cliHeaders(parent))["server.project"]["project.open"]({
-        payload: {},
+      const openedMulti = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
+        payload: { directory: parent },
       })
 
       const multiEvent = yield* next(
@@ -561,7 +564,7 @@ describe("Watch", () => {
     "WatchSession.to reflects running edges in Snapshot and live Session deltas on Session.Link and Session.Unlink",
     Effect.gen(function* () {
       const { repo, entryId, entryClient } = yield* withEntry
-      const cli = authed(yield* client, cliHeaders(repo))
+      const cli = yield* asCli(yield* client, repo)
 
       const a = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "a" },
@@ -580,6 +583,7 @@ describe("Watch", () => {
       assert.deepStrictEqual(snapB?.to, [{ id: entryId }])
 
       yield* cli["server.session"]["session.link"]({
+        headers: {},
         payload: { spec: EdgeDirected.make({ from: [{ id: a.id }], to: [{ id: b.id }] }) },
       })
 
@@ -591,6 +595,7 @@ describe("Watch", () => {
       assert.deepStrictEqual(linked.session.to.map((t) => t.id).sort(), [b.id, entryId].sort())
 
       yield* cli["server.session"]["session.unlink"]({
+        headers: {},
         payload: { spec: EdgeDirected.make({ from: [{ id: a.id }], to: [{ id: b.id }] }) },
       })
 

@@ -86,9 +86,9 @@ const checks: ReadonlyArray<Check> = [
 
         const listed = (
           JSON.parse(await w.okViaEntry(["ls", "--all"], { cwd: repo })) as {
-            sessions: Array<{ id: string; exitedAt: number | null; state: string; worktree: string }>
+            data: Array<{ id: string; exitedAt: number | null; state: string; worktree: string }>
           }
-        ).sessions.find((s) => s.id === id)
+        ).data.find((s) => s.id === id)
 
         expect(
           listed?.exitedAt != null && listed.state === "stopped",

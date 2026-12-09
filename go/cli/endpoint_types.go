@@ -27,6 +27,7 @@ const (
 	OutputRemoved
 	OutputArray
 	OutputObject
+	OutputPage
 )
 
 type Endpoint struct {
@@ -39,6 +40,7 @@ type Endpoint struct {
 	HasBody   bool
 	RequestID bool
 	Preflight bool
+	Project   bool
 	Aliases   []string
 	Body      []string
 	Params    []Param

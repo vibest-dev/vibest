@@ -1,6 +1,8 @@
 import { Automation } from "@vibest/core/automation"
+import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Caller } from "@vibest/protocol/middleware"
+import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -10,32 +12,47 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
   Effect.gen(function* () {
     const automation = yield* Automation.Service
     const checks = yield* CallerChecks.Service
+    const sessions = yield* Session.Service
 
     return handlers
       .handle("automation.create", ({ payload }) =>
         Effect.gen(function* () {
           const caller = yield* Caller
+          const project = yield* checks.project("automation.create")
 
-          if (Predicate.isTagged(caller, "Session")) {
-            if (payload.trigger.type === "event") {
-              yield* checks.requireMcpServer("automation.create", payload.trigger.server)
-            }
+          if (!Predicate.isTagged(caller, "Session"))
+            return yield* automation.create({ ...payload, projectId: project.id, directory: project.directory })
 
-            return yield* automation.create({
-              ...payload,
-              sessionId: caller.sessionId,
-              projectId: caller.projectId,
-            })
+          if (payload.trigger.type === "event") {
+            yield* checks.requireMcpServer("automation.create", payload.trigger.server)
           }
 
-          return yield* automation.create(payload)
+          const worktree = yield* sessions.get(caller.sessionId).pipe(
+            Effect.map((view) => view.worktree),
+            Effect.orElseSucceed(() => ""),
+          )
+
+          return yield* automation.create({
+            ...payload,
+            sessionId: caller.sessionId,
+            projectId: project.id,
+            directory: worktree === "" ? project.directory : worktree,
+          })
         }),
       )
       .handle("automation.list", ({ query }) =>
-        automation.list({
-          ...(query.projectId !== undefined && { projectId: query.projectId }),
-          ...(query.sessionId !== undefined && { sessionId: query.sessionId }),
-          ...(query.status !== undefined && { status: query.status }),
+        Effect.gen(function* () {
+          const project = yield* checks.readProject("automation.list")
+          const page = yield* pageRequest(query)
+
+          const rows = yield* automation.list({
+            ...(project !== undefined && { projectId: project.id }),
+            ...(query.sessionId !== undefined && { sessionId: query.sessionId }),
+            ...(query.status !== undefined && { status: query.status }),
+            page,
+          })
+
+          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.id]))
         }),
       )
       .handle("automation.get", ({ params }) => automation.get(params.id))

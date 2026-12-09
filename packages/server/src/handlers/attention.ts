@@ -3,6 +3,7 @@ import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Caller } from "@vibest/protocol/middleware"
 import { Attention } from "@vibest/schema/attention"
+import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -11,7 +12,7 @@ import { actorOf } from "./issue.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { scope, knownAt, userDirectory } = yield* CallerChecks.Service
+    const { project: scope, readProject } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const sessions = yield* Session.Service
 
@@ -27,7 +28,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.reply", ({ params, payload }) =>
         Effect.gen(function* () {
-          const project = yield* knownAt(yield* userDirectory("attention.reply", payload.directory))
+          const project = yield* scope("attention.reply")
           const item = yield* attention.get(project.id, params.ref)
 
           if (item.resolvedAt !== null)
@@ -42,16 +43,20 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
-          const { directory, ...input } = payload
-          const project = yield* scope("attention.resolve", directory)
+          const project = yield* scope("attention.resolve")
 
-          return yield* attention.resolve(project.id, input, yield* actorOf)
+          return yield* attention.resolve(project.id, payload, yield* actorOf)
         }),
       )
       .handle("attention.list", ({ query }) =>
-        scope("attention.list", query.directory).pipe(
-          Effect.flatMap((project) => attention.list(project.id, query.all === true)),
-        ),
+        Effect.gen(function* () {
+          const project = yield* readProject("attention.list")
+          const page = yield* pageRequest(query)
+
+          const rows = yield* attention.list(project?.id, query.all === true, page)
+
+          return pageReply(pageOf(rows, page.limit, (item) => [item.updatedAt, item.id]))
+        }),
       )
   }),
 )

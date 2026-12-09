@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
-	base := automationCreateOptions{name: "job", directory: "/repo", prompt: new("ping")}
+	base := automationCreateOptions{name: "job", prompt: new("ping")}
 	refusals := []struct {
 		change func(*automationCreateOptions)
 		want   string
@@ -36,7 +36,7 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"name":"job","trigger":{"type":"event","server":"gh","event":"push","args":{"repo":"a/b"}},"action":{"type":"code","code":"return { send: { prompt: 'hi' } };","args":[1,2],"to":{"agent":"general"}},"directory":"/repo","sessionId":"ses_9","expires":"in 1 hour"}`
+	want := `{"name":"job","trigger":{"type":"event","server":"gh","event":"push","args":{"repo":"a/b"}},"action":{"type":"code","code":"return { send: { prompt: 'hi' } };","args":[1,2],"to":{"agent":"general"}},"sessionId":"ses_9","expires":"in 1 hour"}`
 	if got := sock.JSON(built); got != want {
 		t.Fatalf("got %s", got)
 	}

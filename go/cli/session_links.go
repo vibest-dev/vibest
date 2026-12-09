@@ -1,6 +1,10 @@
 package cli
 
-import "github.com/vibest-dev/vibest/go/sock"
+import (
+	"errors"
+
+	"github.com/vibest-dev/vibest/go/sock"
+)
 
 func sessionCommand() *Command {
 	return &Command{
@@ -103,8 +107,26 @@ func sessionLinks(route string, m *Matches) int {
 		WriteStderrLine("EmptyInput: session id must not be empty")
 		return 1
 	}
-	return executeJSON("POST", route, payload, func(value any) bool {
-		shaped, ok := transformEdgesResponse(value)
-		return ok && writeJSONLine(shaped)
-	})
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	if !caller.locateProject() {
+		return 1
+	}
+	value, present, err := callAutostart(caller, "POST", route, payload)
+	if err == nil && !present {
+		err = errors.New(malformedResponse)
+	}
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	shaped, ok := transformEdgesResponse(value)
+	if !ok || !writeJSONLine(shaped) {
+		WriteStderrLine(unexpectedPayload)
+		return 1
+	}
+	return 0
 }

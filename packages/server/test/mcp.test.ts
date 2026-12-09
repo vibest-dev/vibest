@@ -4,10 +4,9 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { connect } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import { authed } from "@vibest/testkit/fakes"
-import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect, Exit } from "effect"
 
@@ -103,7 +102,7 @@ describe("vibestd /api/mcp endpoints", () => {
 
         try {
           const rawClient = yield* connect(layout.socket)
-          const client = authed(rawClient, cliHeaders(workDir))
+          const client = yield* asCli(rawClient, workDir)
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.mcp, true)

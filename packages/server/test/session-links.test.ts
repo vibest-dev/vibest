@@ -15,10 +15,10 @@ describe("Session graph links RPC", () => {
       const base = yield* client
       const repo = yield* makeRepository
       const otherRepo = yield* makeRepository
-      const cli = asCli(base, repo)
-      const otherCli = asCli(base, otherRepo)
-      const opened = yield* cli["server.project"]["project.open"]({ payload: {} })
-      const otherOpened = yield* otherCli["server.project"]["project.open"]({ payload: {} })
+      const cli = yield* asCli(base, repo)
+      const otherCli = yield* asCli(base, otherRepo)
+      const opened = yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })
+      const otherOpened = yield* otherCli["server.project"]["project.open"]({ payload: { directory: otherRepo } })
       const fromEntry = yield* asEntry(base, repo)
       const fromOtherEntry = yield* asEntry(base, otherRepo)
 
@@ -95,6 +95,7 @@ describe("Session graph links RPC", () => {
       )
 
       const mutual = yield* cli["server.session"]["session.link"]({
+        headers: {},
         payload: { spec: EdgeMutual.make({ ids: [refA, refD] }) },
       })
 
@@ -106,6 +107,7 @@ describe("Session graph links RPC", () => {
       yield* fromA["server.session"]["session.send"]({ params: { id: d.id }, payload: { message: "a-to-d-now" } })
 
       const idem = yield* cli["server.session"]["session.link"]({
+        headers: {},
         payload: { spec: EdgeMutual.make({ ids: [refA, refD] }) },
       })
 
@@ -115,6 +117,7 @@ describe("Session graph links RPC", () => {
       ])
 
       const chain = yield* cli["server.session"]["session.link"]({
+        headers: {},
         payload: { spec: EdgeChain.make({ ids: [refD, refB, refA] }) },
       })
 
@@ -125,6 +128,7 @@ describe("Session graph links RPC", () => {
       yield* fromB["server.session"]["session.send"]({ params: { id: a.id }, payload: { message: "b-to-a-chained" } })
 
       yield* cli["server.session"]["session.unlink"]({
+        headers: {},
         payload: { spec: EdgeDirected.make({ from: [refD], to: [refA] }) },
       })
       assert.strictEqual(
@@ -139,7 +143,10 @@ describe("Session graph links RPC", () => {
       })
 
       const selfLoop = yield* Effect.flip(
-        cli["server.session"]["session.link"]({ payload: { spec: EdgeDirected.make({ from: [refA], to: [refA] }) } }),
+        cli["server.session"]["session.link"]({
+          headers: {},
+          payload: { spec: EdgeDirected.make({ from: [refA], to: [refA] }) },
+        }),
       )
 
       assert.strictEqual(selfLoop._tag, "Forbidden")
@@ -148,6 +155,7 @@ describe("Session graph links RPC", () => {
 
       const crossProject = yield* Effect.flip(
         cli["server.session"]["session.link"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [refA], to: [{ id: otherChild.id }] }) },
         }),
       )
@@ -174,6 +182,7 @@ describe("Session graph links RPC", () => {
 
       const remoteLink = yield* Effect.flip(
         remote["server.session"]["session.link"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [refA], to: [refB] }) },
         }),
       )
@@ -182,6 +191,7 @@ describe("Session graph links RPC", () => {
 
       const remoteUnlink = yield* Effect.flip(
         remote["server.session"]["session.unlink"]({
+          headers: {},
           payload: { spec: EdgeDirected.make({ from: [refA], to: [refB] }) },
         }),
       )
@@ -189,7 +199,7 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(remoteUnlink._tag, "InvalidCaller")
 
       const singleUnlink = yield* Effect.flip(
-        cli["server.session"]["session.unlink"]({ payload: { spec: EdgeMutual.make({ ids: [refA] }) } }),
+        cli["server.session"]["session.unlink"]({ headers: {}, payload: { spec: EdgeMutual.make({ ids: [refA] }) } }),
       )
 
       assert.strictEqual(singleUnlink._tag, "Forbidden")
@@ -204,6 +214,7 @@ describe("Session graph links RPC", () => {
       assert.include(promptBefore, `vibest send ${entryId.slice(0, 8)}`)
 
       yield* cli["server.session"]["session.unlink"]({
+        headers: {},
         payload: { spec: EdgeDirected.make({ from: [refA], to: [{ id: entryId }] }) },
       })
 
