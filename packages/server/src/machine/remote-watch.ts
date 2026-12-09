@@ -9,6 +9,7 @@ import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Stream } from
 
 import * as Listing from "../listing.ts"
 import { watchFanout } from "../watch-feed.ts"
+import { Line } from "./line.ts"
 import { Machines } from "./machines.ts"
 
 export * as RemoteWatch from "./remote-watch.ts"
@@ -17,17 +18,17 @@ const WATCH_RETRY = Host.reconnectSchedule({ first: Machines.RETRY_FIRST, max: D
 
 interface Mirror {
   machine: ListedMachine
-  link: Machines.Link | undefined
+  link: Line.Link | undefined
   projects: Map<string, ProjectRow>
   sessions: Map<string, WatchSession>
 }
 
-const listedFor = (machine: ListedMachine, link: Machines.Link | undefined): ListedMachine =>
+const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
   machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
-        state: "incompatible",
-        reason: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
+        state: "needs_update",
+        why: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
 
@@ -138,7 +139,7 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const watchRemote = (name: string, mirror: Mirror, link: Machines.Link) =>
+  const watchRemote = (name: string, mirror: Mirror, link: Line.Link) =>
     link
       .stream(Stream.unwrap(withHeaders(link.client["server.watch"]["watch.subscribe"](), remoteHeaders(self.id))))
       .pipe(
@@ -153,7 +154,7 @@ const make = Effect.gen(function* () {
         Effect.asVoid,
       )
 
-  const syncMachine = (rawMachine: ListedMachine, link: Machines.Link | undefined) =>
+  const syncMachine = (rawMachine: ListedMachine, link: Line.Link | undefined) =>
     Effect.gen(function* () {
       const shown = listedFor(rawMachine, link)
       const existing = mirrors.get(shown.name)

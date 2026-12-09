@@ -34,8 +34,8 @@ import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { HeapDump } from "@vibest/server/heap-dump"
 import { Kind } from "@vibest/server/machine/kind"
+import { Line } from "@vibest/server/machine/line"
 import { Load } from "@vibest/server/machine/load"
-import { Machines } from "@vibest/server/machine/machines"
 import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as Ui from "@vibest/server/ui"
@@ -386,7 +386,7 @@ const hostId = readHostId(
 
 const theExitSaysWhyTheLineEnded = () => undefined
 
-const transport: Machines.MachineTransport["Service"] = (argv) =>
+const transport: Line.MachineTransport["Service"] = (argv) =>
   Effect.acquireRelease(
     Effect.try({
       try: () => Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env } }),
@@ -442,7 +442,7 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Machines.machineTransportNode.replace(Layer.succeed(Machines.MachineTransport, transport)),
+  Line.machineTransportNode.replace(Layer.succeed(Line.MachineTransport, transport)),
   pluginLoaderNode.replace(Layer.sync(PluginLoader, makePluginLoader)),
   builtinsNode.replace(
     LayerNode.make({

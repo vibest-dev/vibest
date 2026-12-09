@@ -15,7 +15,7 @@ import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
-import type { Machines } from "@vibest/server/machine/machines"
+import type { Line } from "@vibest/server/machine/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
@@ -37,6 +37,7 @@ type Route = {
   exit?: { readonly code: number; readonly stderr: string }
   readonly pipes: Array<Pipes>
   rewrites?: Array<Rewrite>
+  gate?: Deferred.Deferred<void>
 }
 
 export interface Rewrite {
@@ -96,6 +97,15 @@ export class Net {
     }
   }
 
+  gate(host: string) {
+    const route = this.routes.get(host) ?? { pipes: [] }
+    const gate = Deferred.makeUnsafe<void>()
+    route.gate = gate
+    this.routes.set(host, route)
+
+    return Deferred.succeed(gate, undefined).pipe(Effect.andThen(Effect.sync(() => delete route.gate)))
+  }
+
   open(host: string) {
     return (this.routes.get(host)?.pipes ?? []).filter((p) => p.open.on).length
   }
@@ -104,7 +114,7 @@ export class Net {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
 
-  transport(_dial?: SocketConnector.Interface): Machines.MachineTransport["Service"] {
+  transport(_dial?: SocketConnector.Interface): Line.MachineTransport["Service"] {
     const { argv: seen, routes } = this
 
     return (argv) =>
@@ -112,6 +122,8 @@ export class Net {
         seen.push([...argv])
         const host = argv.at(-2)!
         const route = routes.get(host)
+
+        if (route?.gate !== undefined) yield* Deferred.await(route.gate)
 
         if (route?.socket === undefined || route.exit !== undefined) {
           const exit = route?.exit ?? { code: 255, stderr: `ssh: Could not resolve hostname ${host}` }

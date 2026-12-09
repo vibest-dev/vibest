@@ -29,7 +29,7 @@ export const protocolMismatch = (
 
 export const PROTOCOL_HEADER = "vibest-protocol"
 export const GENERATION_HEADER = "vibest-generation"
-export const GENERATION = 3
+export const GENERATION = 4
 export const TOKEN_HEADER = "vibest-token"
 export const CALLER_HEADER = "vibest-caller"
 export const SESSION_HEADER = "vibest-session-id"
