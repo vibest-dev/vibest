@@ -40,7 +40,6 @@ export const CloneFailed = Schema.Union([
 export const CloneRequest = {
   url: Schema.String,
   directory: Schema.optional(Schema.String),
-  machine: Schema.optional(Schema.String),
 }
 
 export const CloneStep = Schema.Union([
