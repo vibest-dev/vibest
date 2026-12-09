@@ -48,6 +48,13 @@ Taking a send opens no execution; the send opens one when Claude starts it. A pr
 taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
 reply. A send taken and never started ends in a `not_started` execution and is not delivered again.
 
+## S82. A taken send keeps its own hook grace
+
+A runtime can report a session idle before its harness's execution-end hook arrives; the hook grace (10 seconds) for
+that idle belongs to the execution it was seen for. A send a session takes after an earlier execution and a quiet
+period longer than the grace gets a grace of its own: when its end hook comes a few seconds after the runtime reported
+it idle, it completes with its own reply, with no lost execution and no notice to its creator on the way.
+
 ## S54. A first task is delivered once
 
 A session's original message is the one recorded with the session when it is created. It belongs to one execution, and
