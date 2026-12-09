@@ -6,7 +6,7 @@ import { buildBinaries } from "../../../packages/cli/script/build.ts"
 import { entryModel, piDir } from "../fake-model.ts"
 import { isolatedCore } from "../scenarios/hc.ts"
 import { project } from "../scenarios/inbox.ts"
-import { checkout, expect, runId, until, vibestd, type World } from "../world.ts"
+import { expect, harnesses, runId, until, vibestd, type World } from "../world.ts"
 
 export interface Sample {
   readonly label: string
@@ -32,7 +32,7 @@ type Probed = {
 export const buildProbed = async (out: string) => {
   const code = await buildBinaries([{ outfile: out }], {
     entry: path.join(import.meta.dirname, "probed-vibestd.ts"),
-    harnessesDir: path.join(checkout, "packages/cli/dist/harnesses"),
+    harnessesDir: harnesses,
     prebuiltHarnesses: true,
   })
 
