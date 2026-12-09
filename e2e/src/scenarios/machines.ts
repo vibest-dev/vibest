@@ -72,6 +72,11 @@ export const subModel = () => {
 
       if (task === undefined) return new Response(reply("ok"), { headers })
 
+      if (task.startsWith("asks") && last?.role === "user")
+        return new Response(toolCall("call-ask", "bash", { command: `${binary} attention open 'pick a or b'` }), {
+          headers,
+        })
+
       if (messages.at(-1)?.role !== "tool") {
         asked.push(task)
 

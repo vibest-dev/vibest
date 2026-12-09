@@ -22,64 +22,30 @@
     "server.concurrency": "open",
     "server.requests": "open",
     "server.stop": "cli",
-    "project.open": [
-      "user",
-      "remote"
-    ],
+    "project.open": "user",
     "project.locate": "user",
     "project.create": "user",
     "project.move": "user",
-    "project.archive": [
-      "user",
-      "remote"
-    ],
+    "project.archive": "user",
     "project.list": "user",
     "project.info": "agent",
     "project.search": "agent",
-    "project.clone": [
-      "agent",
-      "remote"
-    ],
-    "session.list": [
-      "agent",
-      "remote"
-    ],
-    "session.get": [
-      "agent",
-      "remote"
-    ],
-    "session.read": [
-      "owner",
-      "remote"
-    ],
+    "project.clone": "agent",
+    "session.list": "agent",
+    "session.get": "agent",
+    "session.read": "owner",
     "session.run": "agent",
-    "session.launch": [
-      "user",
-      "remote"
-    ],
+    "session.launch": "user",
     "session.attach": "cli",
     "session.claim": "cli",
     "session.send": [
       "owner",
-      "session",
-      "remote"
+      "session"
     ],
-    "session.interrupt": [
-      "owner",
-      "remote"
-    ],
-    "session.stop": [
-      "owner",
-      "remote"
-    ],
-    "session.handoff": [
-      "owner",
-      "remote"
-    ],
-    "session.archive": [
-      "owner",
-      "remote"
-    ],
+    "session.interrupt": "owner",
+    "session.stop": "owner",
+    "session.handoff": "owner",
+    "session.archive": "owner",
     "session.link": "agent",
     "session.unlink": "agent",
     "session.seen": "user",
@@ -90,28 +56,13 @@
     "hook.prompt": "session",
     "hook.executionEnd": "session",
     "hook.guard": "session",
-    "worktree.list": [
-      "open",
-      "remote"
-    ],
-    "agent.list": [
-      "open",
-      "remote"
-    ],
+    "worktree.list": "open",
+    "agent.list": "open",
     "agent.outdated": "user",
     "agent.restart": "user",
-    "harness.list": [
-      "open",
-      "remote"
-    ],
-    "harness.get": [
-      "open",
-      "remote"
-    ],
-    "harness.models": [
-      "open",
-      "remote"
-    ],
+    "harness.list": "open",
+    "harness.get": "open",
+    "harness.models": "open",
     "harness.setup": "user",
     "harness.install": "user",
     "runtime.doctor": "open",
@@ -166,10 +117,7 @@
     "subscription.list": "open",
     "machine.list": "user",
     "machine.add": "user",
-    "machine.load": [
-      "cli",
-      "remote"
-    ],
+    "machine.load": "cli",
     "machine.connect": "user",
     "machine.remove": "user",
     "remote.hello": "remote",
@@ -179,11 +127,21 @@
     "remote.link": "remote",
     "remote.unlink": "remote",
     "event.subscribe": "user",
-    "watch.subscribe": [
-      "user",
-      "remote"
-    ],
+    "watch.subscribe": "user",
     "debug.heapDump": "agent"
+  },
+  "here": {
+    "server.ping": "process",
+    "server.stop": "process",
+    "machine.add": "link",
+    "machine.connect": "link",
+    "machine.remove": "link",
+    "remote.hello": "link",
+    "remote.run": "link",
+    "remote.outbox": "link",
+    "remote.ack": "link",
+    "remote.link": "link",
+    "remote.unlink": "link"
   },
   "openapi": {
     "openapi": "3.1.0",
@@ -26760,6 +26718,9 @@
             },
             "message": {
               "type": "string"
+            },
+            "reason": {
+              "$ref": "#/components/schemas/ProjectArchiveReason"
             }
           },
           "required": [
@@ -26767,6 +26728,51 @@
             "message"
           ],
           "additionalProperties": false
+        },
+        "ProjectArchiveReason": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "live-sessions"
+                  ]
+                },
+                "sessionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "sessionIds"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "session-archive-failed"
+                  ]
+                },
+                "sessionId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "sessionId"
+              ],
+              "additionalProperties": false
+            }
+          ]
         },
         "MoveRefusedEncoded": {
           "type": "object",

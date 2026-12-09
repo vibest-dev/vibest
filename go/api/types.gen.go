@@ -4692,9 +4692,57 @@ func (v *PluginsNotActiveEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectArchiveReasonLiveSessions struct {
+	SessionIds []string `json:"sessionIds"`
+}
+
+func (v ProjectArchiveReasonLiveSessions) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectArchiveReasonLiveSessions) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectArchiveReasonSessionArchiveFailed struct {
+	SessionId string `json:"sessionId"`
+}
+
+func (v ProjectArchiveReasonSessionArchiveFailed) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectArchiveReasonSessionArchiveFailed) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectArchiveReason struct {
+	LiveSessions         *ProjectArchiveReasonLiveSessions
+	SessionArchiveFailed *ProjectArchiveReasonSessionArchiveFailed
+}
+
+func (v ProjectArchiveReason) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.LiveSessions != nil:
+		return marshalTagged("type", "live-sessions", v.LiveSessions)
+	case v.SessionArchiveFailed != nil:
+		return marshalTagged("type", "session-archive-failed", v.SessionArchiveFailed)
+	}
+	return nil, emptyEnum("ProjectArchiveReason")
+}
+
+func (v ProjectArchiveReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ProjectArchiveReason", tag: "type", variants: []string{"live-sessions", "session-archive-failed"}}
+}
+
+func (v *ProjectArchiveReason) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectArchiveRefusedEncoded struct {
-	Tag     string `json:"_tag"`
-	Message string `json:"message"`
+	Tag     string                `json:"_tag"`
+	Message string                `json:"message"`
+	Reason  *ProjectArchiveReason `json:"reason,omitzero"`
 }
 
 func (v ProjectArchiveRefusedEncoded) MarshalJSON() ([]byte, error) {
