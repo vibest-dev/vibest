@@ -62,9 +62,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     return handlers
       .handle("project.open", ({ payload: { directory } }) =>
         Effect.gen(function* () {
-          const caller = yield* Caller
-
-          if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("project.open")
+          yield* userOnly("project.open")
           const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
@@ -86,14 +84,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ params, payload }) =>
         Effect.gen(function* () {
-          const caller = yield* Caller
-
-          if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("project.archive")
-          else if (caller.session !== undefined)
-            return yield* new Forbidden({
-              method: "project.archive",
-              message: "project.archive from another machine is the user's own, not a session's",
-            })
+          yield* userOnly("project.archive")
           const target = yield* byId(params.projectId)
 
           return yield* archives.archive(target.id, { force: payload.force })

@@ -3,7 +3,6 @@ import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Plugins } from "@vibest/core/plugin"
-import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
@@ -12,10 +11,9 @@ import { SessionLaunch } from "@vibest/core/session/entry"
 import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden, InvalidCaller } from "@vibest/protocol/errors"
+import { Forbidden } from "@vibest/protocol/errors"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
-import { PROJECT_HEADER } from "@vibest/protocol/protocol"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
 import type { AgentFrom, AgentSender } from "@vibest/schema/event"
 import { parseAddress, SessionPrefix } from "@vibest/schema/id"
@@ -59,7 +57,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
-    const projectStore = yield* ProjectStore.Service
     const sessionStore = yield* SessionStore.Service
     const issueStore = yield* IssueStore.Service
     const plugins = yield* Plugins.Service
@@ -534,27 +531,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return ran
         }),
       )
-      .handle("session.launch", ({ payload: input, headers }) =>
+      .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
-          const caller = yield* Caller
-
-          if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("session.launch")
-
-          const project = yield* Effect.gen(function* () {
-            if (!Predicate.isTagged(caller, "Remote")) return yield* scope("session.launch")
-            const projectId = headers[PROJECT_HEADER]
-
-            if (projectId === undefined)
-              return yield* new InvalidCaller({
-                method: "session.launch",
-                message: `session.launch needs ${PROJECT_HEADER}`,
-              })
-            const directory = yield* projectStore.projectDirectory(projectId)
-
-            if (directory === undefined) return yield* new ProjectNotFound({ project: projectId })
-
-            return { id: projectId, directory }
-          })
+          const caller = yield* userOnly("session.launch")
+          const project = yield* scope("session.launch")
 
           const at =
             input.callerEnv !== undefined || input.runtimeSession !== undefined

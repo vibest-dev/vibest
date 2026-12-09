@@ -284,6 +284,16 @@ describe("contract diff: breaking beyond Appendix A's list (as implemented)", ()
 })
 
 describe("contract diff: review round 1 pairs", () => {
+  it("with a here table, every endpoint it does not name admits a remote vibestd: dropping the declared remote is no narrowing", () => {
+    const old = contract({ access: ["agent", "remote"] })
+    const next = { ...contract({ access: "agent" }), here: { "server.stop": "process" } }
+
+    assert.deepStrictEqual(breaking(old, next), [])
+    assert.deepStrictEqual(breaking(next, { ...contract({ access: "agent" }), here: { "session.run": "link" } }), [
+      "session.run access: narrowed from agent, remote to agent",
+    ])
+  })
+
   it("open does not admit a remote vibestd: dropping remote is a narrowing", () => {
     assert.deepStrictEqual(breaking(contract({ access: ["open", "remote"] }), contract({ access: "open" })), [
       "session.run access: narrowed from open, remote to open",
