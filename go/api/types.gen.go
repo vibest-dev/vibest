@@ -4852,12 +4852,26 @@ func (v *ProjectCreateFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectNotFoundEncodedReason string
+
+const ProjectNotFoundEncodedReasonUnknown ProjectNotFoundEncodedReason = "unknown"
+const ProjectNotFoundEncodedReasonNotAdded ProjectNotFoundEncodedReason = "notAdded"
+
+func (v ProjectNotFoundEncodedReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ProjectNotFoundEncodedReason", variants: []string{"unknown", "notAdded"}}
+}
+
+func (v *ProjectNotFoundEncodedReason) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectNotFoundEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Project  string         `json:"project"`
+	Tag      string                        `json:"_tag"`
+	Message  *string                       `json:"message,omitzero"`
+	Action   *string                       `json:"action,omitzero"`
+	ActionBy *ErrorActionBy                `json:"actionBy,omitzero"`
+	Project  string                        `json:"project"`
+	Reason   *ProjectNotFoundEncodedReason `json:"reason,omitzero"`
 }
 
 func (v ProjectNotFoundEncoded) MarshalJSON() ([]byte, error) {

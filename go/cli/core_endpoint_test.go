@@ -125,7 +125,7 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 	}
 	h := newHarness(t, false)
 	out := h.run(t, []string{"send", "ses_1", "   "})
-	if out.Code != 1 || out.Stderr != "EmptyInput: the message is empty\n" {
+	if out.Code != 1 || out.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
 		t.Errorf("%+v", out)
 	}
 }
@@ -201,8 +201,9 @@ func TestResultAddsStateAndFormatsErrors(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/session/ses_abc" || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_abc\",\"title\":\"Check tests\",\"agent\":\"general\",\"exitReason\":\"stopped\",\"reply\":null,\"state\":\"stopped\"}\n" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
-	out, _ = h.mockOne(t, []string{"result", "ses_a"}, "409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`)
-	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || out.Stderr != "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id\n" {
+	status, body, want := contractError(t, "AmbiguousSession")
+	out, _ = h.mockOne(t, []string{"result", "ses_a"}, status, body)
+	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || out.Stderr != want {
 		t.Errorf("%+v", out)
 	}
 }
@@ -374,7 +375,7 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 		}
 	}
 	blank := h.run(t, []string{"attention", "reply", "att_1", "   "})
-	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "EmptyInput: the message is empty\n" || h.sentinelRan() {
+	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
 		t.Errorf("%+v", blank)
 	}
 }
@@ -389,7 +390,7 @@ func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
 		t.Errorf("%+v %+v", out, req)
 	}
 	blank := h.cmd("attention", "reply", "att_1", "-").input([]byte("   \n\t")).run(t)
-	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "EmptyInput: the message is empty\n" || h.sentinelRan() {
+	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
 		t.Errorf("%+v", blank)
 	}
 }
@@ -407,15 +408,21 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	}
 }
 
+func checkContractErr(t *testing.T, h *harness, args []string, tag string) {
+	t.Helper()
+	status, body, want := contractError(t, tag)
+	checkErr(t, h, args, status, body, want)
+}
+
 func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *testing.T) {
 	h := newHarness(t, false)
 	checkErr(t, h, []string{"issue", "create", ""}, "422 Unprocessable Entity", `{"_tag":"InvalidIssue","message":"title must not be empty"}`, "InvalidIssue: title must not be empty\n")
-	checkErr(t, h, []string{"issue", "update", "I-99", "--status", "done"}, "404 Not Found", `{"_tag":"IssueNotFound","ref":"I-99"}`, "IssueNotFound: no issue I-99 in this project\n")
-	checkErr(t, h, []string{"issue", "update", "iss_a", "--status", "done"}, "409 Conflict", `{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}`, "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id\n")
-	checkErr(t, h, []string{"attention", "open", "Help"}, "422 Unprocessable Entity", `{"_tag":"NotInRepository","path":"/tmp/plain"}`, "NotInRepository: /tmp/plain is not inside a git repository\n")
+	checkContractErr(t, h, []string{"issue", "update", "I-99", "--status", "done"}, "IssueNotFound")
+	checkContractErr(t, h, []string{"issue", "update", "iss_a", "--status", "done"}, "AmbiguousIssue")
+	checkContractErr(t, h, []string{"attention", "open", "Help"}, "NotInRepository")
 	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.reply","message":"user only"}`, "Forbidden: user only\n")
-	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"attention.reply"}`, "ServerStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n")
-	checkErr(t, h, []string{"attention", "resolve", "att_9"}, "404 Not Found", `{"_tag":"AttentionNotFound","ref":"att_9"}`, "AttentionNotFound: no attention item att_9 in this project\n")
+	checkContractErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "ServerStopping")
+	checkContractErr(t, h, []string{"attention", "resolve", "att_9"}, "AttentionNotFound")
 	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
 
 	_ = os.Remove(h.sock)
@@ -520,7 +527,7 @@ func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	empty := h.run(t, []string{"send", "ses_1", "   "})
-	if empty.Code != 1 || empty.Stdout != "" || empty.Stderr != "EmptyInput: the message is empty\n" {
+	if empty.Code != 1 || empty.Stdout != "" || empty.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
 		t.Errorf("%+v", empty)
 	}
 	_ = os.Remove(h.sock)
@@ -566,13 +573,12 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		body, want string
 	}{
 		{[]string{"send", "ses_1", "hi"}, true, "404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1\n"},
-		{[]string{"send", "ses_1", "hi"}, true, "503 Service Unavailable", `{"_tag":"ServerStopping","method":"session.send"}`, "ServerStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n"},
 		{[]string{"interrupt", "ses_1"}, false, "409 Conflict", `{"_tag":"SessionBusy","sessionId":"ses_1","message":"session busy"}`, "SessionBusy: session busy\n"},
 		{[]string{"stop", "ses_1"}, false, "403 Forbidden", `{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}`, "Forbidden: not started by this session\n"},
 		{[]string{"archive", "ses_1"}, false, "503 Service Unavailable", `{"_tag":"RuntimeUnreachable","session":"ses_1","message":"herdr offline"}`, "RuntimeUnreachable: herdr offline\n"},
 		{[]string{"archive", "ses_1"}, false, "400 Bad Request", `{"_tag":"FutureTag","code":7}`, "FutureTag\n"},
 		{[]string{"send", "ses_1", "hi"}, true, "500 Internal Server Error", "plain server crash", "HTTP 500: plain server crash\n"},
-		{[]string{"stop", "ses_1"}, false, "200 OK", "not-json", "InvalidResponse: malformed JSON response\n"},
+		{[]string{"stop", "ses_1"}, false, "200 OK", "not-json", malformedResponse + "\n"},
 	}
 	for _, c := range cases {
 		h := newHarness(t, false)

@@ -35,7 +35,7 @@ func readTextInput(raw, what string) (string, bool) {
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		WriteStderrLine("EmptyInput: the " + what + " is empty")
+		WriteStderrLine(guidance("EmptyInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
 		return "", false
 	}
 	return text, true

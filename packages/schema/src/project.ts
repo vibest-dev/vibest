@@ -71,10 +71,18 @@ export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
   "ProjectNotFound",
   {
     project: Schema.String,
+    reason: Schema.optionalKey(Schema.Literals(["unknown", "notAdded"])),
   },
   404,
-  (e) => ({
-    message: `no project ${e.project} on this machine`,
-    action: "Run `vibest project ls` and use a listed project id; do not create a project for a stale id.",
-  }),
+  (e) =>
+    e.reason === "notAdded"
+      ? {
+          message: `${e.project} is a repository no project of this machine holds`,
+          action: `Ask the user to add it (\`vibest project add ${e.project}\`) or work in a project's folder; reading never adds a project.`,
+          actionBy: "user",
+        }
+      : {
+          message: `no project ${e.project} on this machine`,
+          action: "Run `vibest project ls` and use a listed project id; do not create a project for a stale id.",
+        },
 ) {}

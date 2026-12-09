@@ -21239,6 +21239,13 @@
             },
             "project": {
               "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "unknown",
+                "notAdded"
+              ]
             }
           },
           "required": [

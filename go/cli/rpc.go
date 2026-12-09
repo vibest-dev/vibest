@@ -8,7 +8,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -17,12 +16,20 @@ import (
 )
 
 const (
-	pingProbeTimeout  = time.Second
-	mismatchAction    = "vibest update"
-	malformedResponse = "InvalidResponse: malformed JSON response"
-	unexpectedPayload = "InvalidResponse: unexpected response payload"
-	noCurrentDir      = "IoError: could not determine current directory"
+	pingProbeTimeout = time.Second
+	mismatchAction   = "vibest update"
+	unknownEffect    = "It is unknown whether the call took effect: check its target before retrying a write; run `vibest server status` if it keeps failing."
+	noCurrentDir     = "IoError: could not determine current directory"
 )
+
+var (
+	malformedResponse = guidance("InvalidResponse", "vibestd answered with malformed JSON", unknownEffect, "caller")
+	unexpectedPayload = guidance("InvalidResponse", "vibestd answered with a shape this vibest does not expect", unknownEffect, "caller")
+)
+
+func guidance(tag, message, action, actionBy string) string {
+	return (&api.TaggedError{Tag: tag, Message: message, Action: action, ActionBy: actionBy}).Error()
+}
 
 type validationError string
 
@@ -62,7 +69,7 @@ func expectArray(value any) (any, bool) {
 }
 
 func serverUnreachableForAgent(socket string) string {
-	return "ServerUnavailable: vibestd is unreachable on " + socket + " (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start"
+	return guidance("ServerUnavailable", "vibestd is unreachable on "+socket+" (not running, or this process may not connect to its socket)", "Ask the user to check it (`vibest server status`) or to start it (`vibest server start`).", "user")
 }
 
 func pingHasCapability(ping api.PingResult, capability string) bool {
@@ -161,22 +168,20 @@ func formatIncompatibleServer(socket string, ping api.PingResult) string {
 		serverVer = "unknown"
 	}
 	serverDesc := described(ping)
-	var detail string
 	if known && serverProtocol > protocol {
-		detail = fmt.Sprintf("%s speaks protocol %d, older than %s on %s, which speaks %s. Run %s (again, if this was %s): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest %s instead (`vibest server restart` cannot, as vibestd refuses this older protocol): %s.",
-			selfDesc, protocol, serverDesc, socket, got, mismatchAction, mismatchAction, Version, byHand)
-	} else {
-		var mismatch string
-		if protocol > serverProtocol {
-			mismatch = "vibestd is older (" + serverVer + "); run " + mismatchAction
-		} else {
-			mismatch = fmt.Sprintf("this agent runs vibest %s (protocol %d), vibestd runs %s (protocol %d); run %s to restart this agent on it",
-				Version, protocol, serverVer, serverProtocol, mismatchAction)
-		}
-		detail = fmt.Sprintf("%s. %s on %s speaks %s; %s speaks protocol %d. If `vibest server restart` cannot replace it: %s. A package-version difference alone does not require a restart.",
-			mismatch, serverDesc, socket, got, selfDesc, protocol, byHand)
+		return guidance("IncompatibleServer",
+			fmt.Sprintf("%s speaks protocol %d, older than %s on %s, which speaks %s", selfDesc, protocol, serverDesc, socket, got),
+			fmt.Sprintf("Run `%s` (again, if this was it): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest %s instead (`vibest server restart` cannot, as vibestd refuses this older protocol): %s.", mismatchAction, Version, byHand),
+			"user")
 	}
-	return "IncompatibleServer: " + detail
+	mismatch := "vibestd is older (" + serverVer + ")"
+	if protocol <= serverProtocol {
+		mismatch = fmt.Sprintf("this agent runs vibest %s (protocol %d), vibestd runs %s (protocol %d)", Version, protocol, serverVer, serverProtocol)
+	}
+	return guidance("IncompatibleServer",
+		fmt.Sprintf("%s. %s on %s speaks %s; %s speaks protocol %d. A package-version difference alone does not require a restart", mismatch, serverDesc, socket, got, selfDesc, protocol),
+		fmt.Sprintf("Run `%s`, which restarts vibestd and the agents on one version. If `vibest server restart` cannot replace it: %s.", mismatchAction, byHand),
+		"user")
 }
 
 func probePingResult(socket string) (api.PingResult, bool) {
@@ -332,24 +337,18 @@ func dispatchConnectError(err error) int {
 }
 
 func transportFailure(err error) string {
+	cause := err.Error()
 	if errno, ok := sock.ErrnoOf(err); ok {
-		code := "EIO"
-		switch errno {
-		case syscall.ECONNRESET:
-			code = "ECONNRESET"
-		case syscall.ECONNABORTED:
-			code = "ECONNABORTED"
-		case syscall.EPIPE:
-			code = "EPIPE"
-		case syscall.EACCES, syscall.EPERM:
-			code = "EACCES"
-		case syscall.EINVAL:
-			code = "EINVAL"
-		}
-		return code + ": " + sock.ErrnoText(errno)
+		cause = sock.ErrnoText(errno)
 	}
-	return "ECONNRESET: socket hang up"
+	return guidance("ConnectionLost", "the connection to vibestd ended before its answer ("+cause+")", unknownEffect, "caller")
 }
+
+func serverSilent(socket string) string {
+	return guidance("ServerUnavailable", "vibestd did not answer on "+socket, "Run `vibest server status`; nothing was sent.", "caller")
+}
+
+var timedOut = guidance("Timeout", "vibestd did not answer in time", unknownEffect, "caller")
 
 func apiErrorLine(err error) string {
 	apiErr, ok := asAPIError(err)
@@ -359,9 +358,9 @@ func apiErrorLine(err error) string {
 	socket := socketPath()
 	switch {
 	case apiErr.IsConnectError():
-		return "ServerUnavailable: vibestd did not answer on " + socket
+		return serverSilent(socket)
 	case apiErr.Kind == api.ErrHTTP && apiErr.TimedOut:
-		return "Timeout: request timed out"
+		return timedOut
 	case apiErr.Kind == api.ErrHTTP:
 		return transportFailure(apiErr.Source)
 	case !apiErr.IsProtocolRejected():
@@ -425,11 +424,11 @@ func requestErrorLine(err error, socket string) string {
 	}
 	switch requestErr.Kind {
 	case sock.Unreachable:
-		return "ServerUnavailable: vibestd did not answer on " + socket
+		return serverSilent(socket)
 	case sock.Timeout:
-		return "Timeout: request timed out"
+		return timedOut
 	case sock.InvalidResponse:
-		return "InvalidResponse: " + requestErr.Message
+		return guidance("InvalidResponse", requestErr.Message, unknownEffect, "caller")
 	}
 	return requestErr.Code + ": " + requestErr.Message
 }

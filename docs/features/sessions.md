@@ -85,9 +85,9 @@ reason.
 
 A program started from inside an agent session (a GUI app, a terminal server) inherits that agent's `VIBEST_*`
 environment, and terminals it opens later pass it on, so `vibest` there counts as that agent. A user-only command
-refused there names the agent session the shell carries and the way out for a human: run it as
-`env -u VIBEST_SESSION_ID vibest <command>`, or open a terminal that was not started from an agent;
-that form then works. An agent that changes or clears that variable before running `vibest` is still refused.
+refused there names the agent session the shell carries and that the user runs the command in a terminal of their
+own; a terminal without that environment then runs it. An agent that changes or clears that variable before running
+`vibest` is still refused.
 
 ## S41. Who started a session
 
