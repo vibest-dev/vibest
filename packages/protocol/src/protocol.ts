@@ -21,8 +21,8 @@ export const protocolMismatch = (
   version,
   message:
     caller !== undefined && caller > server
-      ? `vibestd is older (${version})`
-      : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server})`,
+      ? `vibestd is older (${version}); run ${MISMATCH_ACTION}`
+      : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${MISMATCH_ACTION} to restart this agent on it`,
 })
 
 export const PROTOCOL_HEADER = "vibest-protocol"

@@ -589,7 +589,7 @@ const checks: ReadonlyArray<Check> = [
         const refused = await w.vibest(["run", "pi", "--", ask("s41x")], { cwd: p.repo, env: p.env })
         const said = `${refused.stdout}${refused.stderr}`
         expect(
-          refused.code !== 0 && said.includes("NoCallingSession") && said.includes("run vibest in a terminal"),
+          refused.code !== 0 && said.includes("NoCallingSession") && said.includes("run `vibest` in a terminal"),
           `a plain-terminal run exited ${refused.code}: ${said}`,
         )
         expect(

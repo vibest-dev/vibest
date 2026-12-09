@@ -134,7 +134,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           agent.code !== 0 &&
             agent.stderr.trim() ===
-              "Forbidden: vibest auth login is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  vibest auth login typesafe-ai",
+              "Forbidden: vibest auth login is for the user, and agents never handle secret values\nNext (the user): Ask the user to run `vibest auth login typesafe-ai` in a terminal of their own.",
           `login from an agent: ${agent.stderr}`,
         )
 

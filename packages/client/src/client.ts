@@ -92,7 +92,7 @@ export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()
       this.client.version,
     )
 
-    return `${mismatch.message}; run ${MISMATCH_ACTION}. ${described(this.serverVersion, this.server)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest server restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
+    return `${mismatch.message}. ${described(this.serverVersion, this.server)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest server restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
   }
 }
 

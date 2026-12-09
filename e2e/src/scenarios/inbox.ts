@@ -477,7 +477,7 @@ const checks: ReadonlyArray<Check> = [
         expect(other.status === 403, `another project's take answered ${other.status}`)
         const old = await curl(w, "/api/inbox/take", { ...who, protocol: "3" })
         expect(
-          old.status === 409 && (old.body as { action?: string }).action === "vibest update",
+          old.status === 409 && ((old.body as { action?: string }).action ?? "").includes("`vibest update`"),
           `an older protocol's take answered ${old.status}: ${JSON.stringify(old.body)}`,
         )
 

@@ -7,7 +7,7 @@ import { Session } from "@vibest/core/session"
 import { PRESENT_TIMEOUT } from "@vibest/core/session/entry"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { sessionHeaders } from "@vibest/protocol/protocol"
+import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
 import { PROTOCOL } from "@vibest/schema/version"
 import { authed, FakeRuntime, makeRepository, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
@@ -30,7 +30,10 @@ describe("vibest.sock", () => {
         }),
       )
 
-      assert.include(String(Exit.isFailure(newer) && Cause.pretty(newer.cause)), `vibestd is older (${VERSION})`)
+      assert.include(
+        String(Exit.isFailure(newer) && Cause.pretty(newer.cause)),
+        `vibestd is older (${VERSION}); run ${MISMATCH_ACTION}`,
+      )
 
       for (const headers of [
         protocolHeaders(),

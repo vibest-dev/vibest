@@ -275,7 +275,9 @@ const checks: ReadonlyArray<Check> = [
 
         const answer = (await refused.json()) as { message?: string; action?: string }
         expect(
-          refused.status === 409 && answer.action === "vibest update" && /vibest update/.test(answer.message ?? ""),
+          refused.status === 409 &&
+            (answer.action ?? "").includes("`vibest update`") &&
+            /vibest update/.test(answer.message ?? ""),
           `an old protocol's call got ${refused.status} ${JSON.stringify(answer)}`,
         )
 

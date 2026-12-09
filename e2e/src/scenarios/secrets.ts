@@ -14,7 +14,7 @@ const holdsQuoted = (text: string) =>
   [QUOTED, JSON.stringify(QUOTED).slice(1, -1), 'quoted\\\\"-secret'].some((form) => text.includes(form))
 
 const refusal = (command: string, run: string) =>
-  `Forbidden: ${command} is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  ${run}`
+  `Forbidden: ${command} is for the user, and agents never handle secret values\nNext (the user): Ask the user to run \`${run}\` in a terminal of their own.`
 
 const writeEchoMcp = (w: World, url: string) =>
   fs.writeFile(
