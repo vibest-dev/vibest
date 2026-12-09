@@ -18,7 +18,7 @@ import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
 import { RETRY_FIRST } from "@vibest/server/machine/machines"
-import { REMOTE_LINE, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/ssh"
+import { controlPath, nameProblem, REMOTE_LINE, sshArgv, targetProblem, wantsLogin } from "@vibest/server/machine/ssh"
 import { newSessionId, runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
@@ -142,11 +142,16 @@ describe("the remote caller", () => {
 })
 
 describe("machine add, ls and rm", () => {
-  it("ssh argv: options, the port as -p, the line last; bad names and targets are refused", () => {
-    const options = ["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
-    assert.deepStrictEqual(sshArgv("root@h"), [...options, "root@h", REMOTE_LINE])
-    assert.deepStrictEqual(sshArgv("root@h:2222"), [...options, "-p", "2222", "root@h", REMOTE_LINE])
-    assert.deepStrictEqual(sshArgv("racknerd"), [...options, "racknerd", REMOTE_LINE])
+  it("ssh argv: the shared login, options, the port as -p, the line last; bad names and targets are refused", () => {
+    const options = ["-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
+    const shared = ["ssh", "-S", "/c", "-o", "ControlMaster=no", ...options]
+    assert.deepStrictEqual(sshArgv("root@h", "/c"), [...shared, "root@h", REMOTE_LINE])
+    assert.deepStrictEqual(sshArgv("root@h:2222", "/c"), [...shared, "-p", "2222", "root@h", REMOTE_LINE])
+    assert.deepStrictEqual(sshArgv("racknerd", "/c"), [...shared, "racknerd", REMOTE_LINE])
+    assert.strictEqual(controlPath("/home/.vibest", "root@h:2222"), "/home/.vibest/ssh-635ef4b2315d")
+    assert.isTrue(wantsLogin("root@h: Permission denied (publickey,password)."))
+    assert.isTrue(wantsLogin("Received disconnect from h: Too many authentication failures"))
+    assert.isFalse(wantsLogin("ssh: connect to host h port 22: Connection refused"))
 
     for (const target of ["root:secret@h", "root@h x", "-oProxyCommand=x", "a\nb", ""])
       assert.isString(targetProblem(target), target)
@@ -332,7 +337,7 @@ describe("machine add, ls and rm", () => {
         (r) => r[0]?.state === "unreachable",
       ))[0]!
 
-      assert.match(down.reason ?? "", /closed|refused/)
+      assert.match(down.why ?? "", /closed|refused/)
       net.route("b-host", b.layout.socket)
 
       const back = (yield* untilVirtual(
@@ -368,82 +373,175 @@ describe("machine add, ls and rm", () => {
 
       const down = (yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "unreachable" && (r[0].reason ?? "").includes("Welcome"),
+        (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("Welcome"),
       ))[0]!
 
-      assert.include(down.reason ?? "", "shell startup files")
+      assert.include(down.why ?? "", "shell startup files")
       net.banner("b-host", undefined)
 
       yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a cut connection is retried on the ladder: 0.5 s, then twice as long each time", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
-      net.fail("b-host", 255, refused(0))
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "unreachable")
-      let wait = Duration.toMillis(RETRY_FIRST)
+  it.effect(
+    "a cut connection is dialed again at once, then retried on herdr-core's ladder: 250 ms doubling to 30 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
+        net.fail("b-host", 255, refused(0))
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "unreachable")
+        let wait = Duration.toMillis(RETRY_FIRST)
 
-      for (let attempt = 1; attempt <= 5; attempt++) {
-        const dials = net.argv.length
-        net.fail("b-host", 255, refused(attempt))
-        yield* TestClock.adjust(wait - 1)
-        yield* yieldToIo
-        assert.strictEqual(net.argv.length, dials, `no dial before ${wait} ms`)
-        yield* TestClock.adjust(1)
-        yield* until(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
-          (r) => r[0]?.reason?.includes(refused(attempt)) === true,
-        )
-        assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
-        wait *= 2
-      }
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        for (let attempt = 1; attempt <= 9; attempt++) {
+          const dials = net.argv.length
+          net.fail("b-host", 255, refused(attempt))
+          yield* TestClock.adjust(wait - 1)
+          yield* yieldToIo
+          assert.strictEqual(net.argv.length, dials, `no dial before ${wait} ms`)
+          yield* TestClock.adjust(1)
+          yield* until(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (r) => r[0]?.why?.includes(refused(attempt)) === true,
+          )
+          assert.strictEqual(net.argv.length, dials + 1, `one dial at ${wait} ms`)
+          wait = Math.min(wait * 2, 30_000)
+        }
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("another vibestd behind the target is different: no retry until removed and added again", () =>
-    Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      const c = yield* stack(net)
-      net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
-      net.route("b-host", c.layout.socket)
-      yield* net.cutAll("b-host")
+  it.effect(
+    "ssh refusing the key is needs_login, retried after 2, 5 and then every 10 minutes; machine.connect dials at once",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        net.fail("b-host", 255, "user@b-host: Permission denied (publickey,password).")
+        yield* net.cutAll("b-host")
 
-      const different = (yield* untilVirtual(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "different",
-      ))[0]!
+        const [login] = yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "needs_login",
+        )
 
-      assert.include(different.reason ?? "", `mb now answers as a different vibestd (${c.id.slice(0, 8)})`)
-      assert.strictEqual(different.id, b.id)
-      const dials = net.argv.length
-      yield* TestClock.adjust("10 minutes")
-      yield* yieldToIo
-      assert.strictEqual(net.argv.length, dials, "no retry")
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+        assert.strictEqual(login!.why, "b-host wants a login typed by a person (a password or a code)")
 
-      const readded = yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
-      )
+        for (const minutes of [2, 5, 10, 10]) {
+          const dials = net.argv.length
+          yield* TestClock.adjust(`${minutes * 60 - 1} seconds`)
+          yield* yieldToIo
+          assert.strictEqual(net.argv.length, dials, `no dial before ${minutes} minutes`)
+          yield* TestClock.adjust("1 second")
+          yield* until(
+            Effect.sync(() => net.argv.length),
+            (n) => n === dials + 1,
+          )
+        }
 
-      assert.strictEqual(readded.id, c.id)
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (r) => r[0]?.state === "connected" && r[0].id === c.id,
-      )
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        const failed = yield* Effect.flip(a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } })))
+
+        assert.include(String(failed), "mb needs a login typed by a person; in a terminal: vibest machine login mb")
+        net.route("b-host", b.layout.socket)
+        const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { name: "mb" } }))
+        assert.strictEqual(now.state, "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "a call while the line is being dialed waits for it up to 30 s, then fails as still connecting; a load reading only 3 s",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        const harnesses = a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "mb" } }))
+
+        let release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const waiting = yield* Effect.forkChild(harnesses)
+        yield* TestClock.adjust("10 seconds")
+        yield* yieldToIo
+        assert.isUndefined(waiting.pollUnsafe(), "the call waits while mb is dialed")
+        yield* release
+        assert.isArray((yield* Fiber.join(waiting)).data, "the call goes through once mb connected")
+
+        release = net.gate("b-host")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connecting")
+        const late = yield* Effect.forkChild(Effect.flip(harnesses))
+
+        const load = yield* Effect.forkChild(
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.load"]({ query: { machine: "mb" } }))),
+        )
+
+        yield* yieldToIo
+        yield* TestClock.adjust("3 seconds")
+        assert.include(
+          String(yield* Fiber.join(load)),
+          "mb did not answer in 3 s",
+          "machine ls waits 3 s, not the dial",
+        )
+        yield* TestClock.adjust("26 seconds")
+        yield* yieldToIo
+        assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
+        yield* TestClock.adjust("1 second")
+        assert.include(String(yield* Fiber.join(late)), "still connecting to mb; try again in a moment")
+        yield* release
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "another vibestd behind the target is unreachable saying so, and A keeps retrying until removed and added again",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+        const c = yield* stack(net)
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (r) => r[0]?.state === "connected")
+        net.route("b-host", c.layout.socket)
+        yield* net.cutAll("b-host")
+
+        const different = (yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("a different vibestd"),
+        ))[0]!
+
+        assert.strictEqual(different.why, `a different vibestd answers there (${c.id.slice(0, 8)})`)
+        assert.strictEqual(different.id, b.id)
+        const dials = net.argv.length
+        yield* TestClock.adjust("10 minutes")
+        yield* yieldToIo
+        assert.isAbove(net.argv.length, dials, "retried")
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+
+        const readded = yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
+        )
+
+        assert.strictEqual(readded.id, c.id)
+        yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "connected" && r[0].id === c.id,
+        )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
 

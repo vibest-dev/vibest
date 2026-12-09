@@ -80,10 +80,31 @@ describe("vibest run --machine and remote sessions", () => {
           ["mc", "unreachable"],
         ],
       )
-      assert.isUndefined(listed.machines[0]!.reason)
-      assert.match(listed.machines[1]!.reason ?? "", /closed|refused/)
+      assert.isUndefined(listed.machines[0]!.why)
+      assert.match(listed.machines[1]!.why ?? "", /closed|refused/)
       assert.isNumber(listed.machines[1]!.since)
       assert.lengthOf(b.runs, 1)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("List gives each machine 3 s: a silent one holds nothing up and keeps its line state", () =>
+    Effect.gen(function* () {
+      const { net, a, asEntry } = yield* twoMachines()
+      yield* Effect.forEach(net.routes.get("b-host")!.pipes, (p) => p.hold, { discard: true })
+
+      const listing = yield* Effect.forkChild(
+        asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} })),
+      )
+
+      yield* TestClock.adjust("2999 millis")
+      yield* yieldToIo
+      assert.isUndefined(listing.pollUnsafe(), "waits up to 3 s")
+      yield* TestClock.adjust("1 millis")
+      const listed = yield* Fiber.join(listing)
+      assert.deepStrictEqual(
+        listed.machines.map((m) => [m.name, m.state]),
+        [["mb", "connected"]],
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -551,19 +572,20 @@ describe("vibest run --machine and remote sessions", () => {
   )
 
   it.effect(
-    "a silent connection is dropped by keepalive: pings go out every 5 s and 10 s without a frame ends it",
+    "a silent line is given up after 45 s without a byte (a ping goes out every 15 s), then dialed again at once",
     () =>
       Effect.gen(function* () {
         const { net, a } = yield* twoMachines()
-        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection timed out")
         yield* Effect.forEach(net.routes.get("b-host")!.pipes, (p) => p.hold, { discard: true })
+        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection timed out")
         const held = yield* Clock.currentTimeMillis
-        yield* TestClock.adjust("14 seconds")
+        const dials = net.argv.length
+        yield* TestClock.adjust("44 seconds")
         yield* yieldToIo
         assert.strictEqual(
           (yield* a.cli(a.raw["server.machine"]["machine.list"]({})))[0]?.state,
           "connected",
-          "not dropped before 15 s",
+          "not given up before 45 s",
         )
 
         const [down] = yield* untilVirtual(
@@ -571,10 +593,11 @@ describe("vibest run --machine and remote sessions", () => {
           (rows) => rows[0]?.state === "unreachable",
         )
 
-        assert.include(down!.reason ?? "", "stopped answering")
+        assert.include(down!.why ?? "", "Connection timed out", "dialed again at once")
+        assert.strictEqual(net.argv.length, dials + 1)
         const after = (yield* Clock.currentTimeMillis) - held
-        assert.isAtLeast(after, 15_000)
-        assert.isBelow(after, 17_000)
+        assert.isAtLeast(after, 45_000)
+        assert.isBelow(after, 60_000)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
