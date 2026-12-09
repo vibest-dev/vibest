@@ -1,3 +1,21 @@
+import { PageCursor } from "@vibest/protocol/page"
+import { SessionInfo } from "@vibest/protocol/schemas"
+import { Schema } from "effect"
+
+const SessionPage = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({
+      id: SessionInfo.fields.id,
+      status: SessionInfo.fields.status,
+      executionState: SessionInfo.fields.executionState,
+      worktree: SessionInfo.fields.worktree,
+    }),
+  ),
+  cursor: PageCursor,
+})
+
+export const parseSessionPage = Schema.decodeUnknownSync(Schema.fromJsonString(SessionPage))
+
 export interface ListedLive {
   readonly id: string
   readonly status: string
@@ -96,18 +114,6 @@ export const worldSettled = (members: ReadonlyArray<TeamMember>, entryId: string
   const entry = members.find((member) => member.id === entryId)
 
   return entry !== undefined && members.every(memberSettled)
-}
-
-export const teamSources = (worktreePorcelain: string, branchHeads: string) => {
-  const live = [...worktreePorcelain.matchAll(/^worktree (.+)\nHEAD (\w+)/gm)].map((found) => ({
-    dir: found[1]!,
-    commit: found[2]!,
-  }))
-
-  const checkedOut = new Set(live.map((checkout) => checkout.commit))
-  const commits = new Set(branchHeads.split("\n").filter((commit) => commit !== "" && !checkedOut.has(commit)))
-
-  return { directories: live.map((checkout) => checkout.dir), commits: [...commits] }
 }
 
 export const storyPassed = (finalState: string, requiredPassed: number, requiredTotal: number): boolean =>

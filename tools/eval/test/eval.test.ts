@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { SessionGroup } from "@vibest/protocol/groups/session"
+import { SchemaAST } from "effect"
 
 import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "../src/isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "../src/metrics.ts"
@@ -12,10 +14,28 @@ import {
 } from "../src/remote-project.ts"
 import { renderHtmlReport, renderMarkdownReport } from "../src/report.ts"
 import { ALL_STORIES, computeExpectedReconciliation, FORBIDDEN_HINT_PATTERNS } from "../src/stories.ts"
-import { membersFrom, parseSessionRows, reReviewAttempts, storyPassed, teamSources, worldSettled } from "../src/team.ts"
+import {
+  membersFrom,
+  parseSessionRows,
+  reReviewAttempts,
+  storyPassed,
+  parseSessionPage,
+  worldSettled,
+} from "../src/team.ts"
 import type { SuiteReport } from "../src/types.ts"
 
 describe("@vibest/eval zero-hint real user stories", () => {
+  it("reads sessions in the shape the session list answers with", () => {
+    const [success] = SessionGroup.endpoints["session.list"].success
+
+    assert.ok(success !== undefined && SchemaAST.isObjects(success.ast))
+    assert.deepStrictEqual(
+      success.ast.propertySignatures.map((property) => property.name),
+      ["data", "cursor", "machines"],
+    )
+    assert.throws(() => parseSessionPage(JSON.stringify({ sessions: [] })))
+  })
+
   it("enforces zero CLI, MCP, CodeMode, or Automation command hints in every user story prompt", () => {
     assert.strictEqual(ALL_STORIES.length, 5)
 
@@ -252,14 +272,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
     assert.strictEqual("VIBEST_HOME" in graderEnv({ PATH: "/bin", VIBEST_HOME: "/x" }), false)
   })
 
-  it("grades branch heads that survive archive, and a timeout is not a pass", () => {
-    const porcelain =
-      "worktree /tmp/repo\nHEAD abc\nbranch refs/heads/main\n\nworktree /tmp/child\nHEAD def\ndetached\n"
-
-    assert.deepStrictEqual(teamSources(porcelain, "abc\nfed\n"), {
-      directories: ["/tmp/repo", "/tmp/child"],
-      commits: ["fed"],
-    })
+  it("a timeout is not a pass, and any passing tree is", () => {
     assert.strictEqual(storyPassed("timeout", 2, 2), false)
     assert.strictEqual(storyPassed("completed", 2, 2), true)
     const timedOut = checksForRun("timeout", { kind: "pass", evidence: "grader passed" })

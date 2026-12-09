@@ -13,11 +13,11 @@ import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.
 import {
   membersFrom,
   parseReviewCounts,
+  parseSessionPage,
   parseSessionRows,
   reReviewAttempts,
   storyPassed,
   worldSettled,
-  type ListedLive,
   type TeamMember,
 } from "./team.ts"
 import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from "./types.ts"
@@ -38,26 +38,6 @@ const REVIEW_SQL =
   "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
 
 const ATTENTION_SQL = "SELECT COUNT(*) FROM attention"
-
-const listedFrom = (parsed: Schema.Json): ReadonlyArray<ListedLive> | undefined => {
-  if (!isJsonObject(parsed) || !Array.isArray(parsed.sessions)) return undefined
-  const listed: Array<ListedLive> = []
-
-  for (const item of parsed.sessions) {
-    if (
-      !isJsonObject(item) ||
-      !Predicate.isString(item.id) ||
-      !Predicate.isString(item.status) ||
-      !Predicate.isString(item.executionState)
-    ) {
-      continue
-    }
-
-    listed.push({ id: item.id, status: item.status, executionState: item.executionState })
-  }
-
-  return listed
-}
 
 const sqliteText = async (
   cwd: string,
@@ -339,6 +319,22 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
   const runVibest = (args: ReadonlyArray<string>, cwd = repoDir) => runShell(cwd, [VIBEST_BIN, ...args], 90_000)
   let teardownStory: (() => Promise<void>) | undefined
 
+  const listSessions = async () => {
+    const sessions: Array<ReturnType<typeof parseSessionPage>["data"][number]> = []
+    let cursor: string | undefined
+
+    do {
+      const res = await runVibest(["ls", "--all", "--limit", "500", ...(cursor ? ["--cursor", cursor] : [])])
+
+      if (res.code !== 0) return undefined
+      const page = parseSessionPage(res.stdout)
+      sessions.push(...page.data)
+      cursor = page.cursor.next
+    } while (cursor !== undefined)
+
+    return sessions
+  }
+
   try {
     for (const d of [vibestHome, xdgDir, stateDir, zdotDir, repoDir, extRoot]) {
       await fsPromises.mkdir(d, { recursive: true })
@@ -432,22 +428,11 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     while (Date.now() < readyDeadline) {
       await sleep(1_500)
-      const lsRes = await runVibest(["ls"])
+      const first = (await listSessions())?.[0]
 
-      if (lsRes.code !== 0) continue
-
-      try {
-        const parsed: Schema.Json = JSON.parse(lsRes.stdout)
-
-        if (!isJsonObject(parsed) || !Array.isArray(parsed.sessions) || parsed.sessions.length === 0) continue
-        const first = parsed.sessions[0]
-
-        if (isJsonObject(first) && Predicate.isString(first.id) && first.status === "idle") {
-          sessionId = first.id
-          break
-        }
-      } catch {
-        void 0
+      if (first?.status === "idle") {
+        sessionId = first.id
+        break
       }
     }
 
@@ -464,33 +449,28 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const db = path.join(vibestHome, "vibest.db")
     const runDeadline = Date.now() + opts.timeoutSec * 1_000
 
+    const worktrees = new Set<string>()
+
     while (Date.now() < runDeadline) {
       await sleep(3_000)
-      const lsRes = await runVibest(["ls", "--all"])
+      const listed = await listSessions()
 
-      if (lsRes.code !== 0) continue
+      if (listed === undefined) continue
 
-      try {
-        const parsed: Schema.Json = JSON.parse(lsRes.stdout)
-        const listed = listedFrom(parsed)
+      for (const session of listed) worktrees.add(session.worktree)
+      const rows = parseSessionRows((await sqliteText(worldRoot, env, db, SESSION_SQL)) ?? "")
+      team = membersFrom(listed, rows)
 
-        if (listed === undefined) continue
-        const rows = parseSessionRows((await sqliteText(worldRoot, env, db, SESSION_SQL)) ?? "")
-        team = membersFrom(listed, rows)
+      if (worldSettled(team, sessionId)) {
+        quietStreak += 1
 
-        if (worldSettled(team, sessionId)) {
-          quietStreak += 1
-
-          if (quietStreak >= 2) {
-            const entry = team.find((member) => member.id === sessionId)
-            finalState = entry?.executionState ?? "completed"
-            break
-          }
-        } else {
-          quietStreak = 0
+        if (quietStreak >= 2) {
+          const entry = team.find((member) => member.id === sessionId)
+          finalState = entry?.executionState ?? "completed"
+          break
         }
-      } catch {
-        void 0
+      } else {
+        quietStreak = 0
       }
     }
 
@@ -546,6 +526,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       httpRequests,
       runVibest,
       runShell,
+      worktrees: [...worktrees],
     })
 
     const durationMs = Date.now() - startedAtMs

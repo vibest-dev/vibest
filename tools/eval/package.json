@@ -13,6 +13,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "26.6.11",
+    "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
   }

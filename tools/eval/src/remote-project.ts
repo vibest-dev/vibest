@@ -7,7 +7,6 @@ import path from "node:path"
 import { Schema } from "effect"
 
 import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
-import { teamSources } from "./team.ts"
 import type { CheckResult, CommandResult, StorySpec } from "./types.ts"
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
@@ -382,30 +381,36 @@ const gradeCommit = async (repoDir: string, commit: string, profile: string): Pr
   }
 }
 
-const gradeTeam = async (repoDir: string): Promise<GradeOutcome> => {
+const gradeTeam = async (repoDir: string, worktrees: ReadonlyArray<string>): Promise<GradeOutcome> => {
   const profile = path.join(os.tmpdir(), `vbeval-git-${crypto.randomBytes(3).toString("hex")}.sb`)
 
   try {
     await fs.writeFile(profile, await graderSeatbelt())
 
-    const read = async (args: ReadonlyArray<string>): Promise<string> => {
-      const result = await spawn(repoDir, seatbeltCommand(profile, ["git", ...args]), 15_000, graderEnv(process.env))
-
-      if (result.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`)
-
-      return result.stdout
-    }
-
-    const sources = teamSources(
-      await read(["worktree", "list", "--porcelain"]),
-      await read(["for-each-ref", "--format=%(objectname)", "refs/heads"]),
+    const heads = await spawn(
+      repoDir,
+      seatbeltCommand(profile, ["git", "for-each-ref", "--format=%(objectname)", "refs/heads"]),
+      15_000,
+      graderEnv(process.env),
     )
+
+    if (heads.code !== 0) throw new Error(`git for-each-ref failed: ${heads.stderr}`)
+
+    const directories = new Set<string>()
+
+    for (const dir of [repoDir, ...worktrees.filter((worktree) => worktree !== "")]) {
+      const found = await fs.realpath(dir).catch(() => undefined)
+
+      if (found !== undefined) directories.add(found)
+    }
 
     const outcomes: Array<GradeOutcome> = []
 
-    for (const dir of sources.directories) outcomes.push(await gradeProducedTree(dir))
+    for (const dir of directories) outcomes.push(await gradeProducedTree(dir))
 
-    for (const commit of sources.commits) outcomes.push(await gradeCommit(repoDir, commit, profile))
+    for (const commit of new Set(heads.stdout.split("\n").filter((line) => line !== ""))) {
+      outcomes.push(await gradeCommit(repoDir, commit, profile))
+    }
 
     return combineGrades(outcomes)
   } catch (error) {
@@ -436,6 +441,6 @@ export const s5RemoteProject: StorySpec = {
   grade: async (ctx) => {
     if (ctx.finalState === "timeout") return checksForRun("timeout", { kind: "timeout", evidence: "timeout" })
 
-    return checksForRun(ctx.finalState, await gradeTeam(ctx.repoDir))
+    return checksForRun(ctx.finalState, await gradeTeam(ctx.repoDir, ctx.worktrees))
   },
 }
