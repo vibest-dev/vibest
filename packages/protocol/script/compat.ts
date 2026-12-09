@@ -5,7 +5,6 @@ import path from "node:path"
 import { Effect, Option, Predicate } from "effect"
 
 import { STABLE_CALLS } from "../src/access.ts"
-import { cliCommand, kebab } from "../src/cli.ts"
 
 export interface Schema {
   readonly type?: string
@@ -35,7 +34,7 @@ interface CliField {
 }
 
 interface Cli {
-  readonly command?: string
+  readonly command: string
   readonly aliases?: ReadonlyArray<string>
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
@@ -453,6 +452,8 @@ const compareAccess = (walk: Walk) => {
   else if (before.join() !== after.join()) note(walk, "access", `widened ${change}`)
 }
 
+const kebab = (field: string) => field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+
 const flags = (operation: Operation, doc: Contract) => {
   const cli = operation["x-cli"]
   const body = members(bodies(operation.requestBody).get("application/json") ?? {}, doc)[0]?.properties ?? {}
@@ -470,21 +471,15 @@ const flags = (operation: Operation, doc: Contract) => {
   })
 }
 
-const commands = (operation: Operation) => {
-  const cli = operation["x-cli"]
-
-  return cli === undefined ? [] : [cli.command ?? cliCommand(operation.operationId).join(" "), ...(cli.aliases ?? [])]
-}
-
 const compareCli = (walk: Walk, old: Operation, next: Operation) => {
   const before = old["x-cli"]
   const after = next["x-cli"]
 
-  if (before === undefined) return after === undefined || note(walk, "cli", `new command vibest ${commands(next)[0]}`)
+  if (before === undefined) return after === undefined || note(walk, "cli", `new command vibest ${after.command}`)
 
-  const names = commands(next)
+  const names = [after?.command, ...(after?.aliases ?? [])]
 
-  for (const name of commands(old).filter((name) => !names.includes(name)))
+  for (const name of [before.command, ...(before.aliases ?? [])].filter((name) => !names.includes(name)))
     note(walk, "cli", `command vibest ${name} removed or renamed`, "a script that runs it fails at the parser")
 
   if (after === undefined) return

@@ -41,33 +41,8 @@
 
 5. **Errors and Middleware**:
    - Every protocol error is a `Schema.TaggedError` with an explicit `{ httpApiStatus }` annotation.
-6. **CLI Contract** (owner, 2026-12-09; OpenCode's `opencode api` precedent): the CLI is the HTTP operation, spelled for a shell.
-   - **Command name.** A command that is one operation is `vibest <resource> <operation>`, both taken from its operationId
-     in kebab case: `issue.list` is `vibest issue list`, `automation.runNow` is `vibest automation run-now`,
-     `debug.heapDump` is `vibest debug heap-dump`, `codemode.execute` is `vibest codemode execute`. No aliases. A
-     listing is `list`, a removal `remove`. Internal operations (hooks, inbox, remote, watch, event, server) are not
-     commands.
-   - **The session exception.** Session operations are top-level verbs named after the operation, with no `session`
-     group: `vibest run`, `send`, `read`, `interrupt`, `stop`, `handoff`, `archive`, `link`, `unlink`, `list`
-     (`session.list`) and `get` (`session.get`).
-   - **Arguments.** Path parameters are positional, in route order, labelled by the parameter (`<sessionId>`). Query and
-     body fields are flags spelled as the field in kebab case (`keepWorktree` is `--keep-worktree`, `runtimeSession` is
-     `--runtime-session`, `sessionId` is `--session-id`); an array is the same plural flag repeated (`--sessions`,
-     `--files`); a nested field is its path joined by `-` (`to.sessionId` is `--to-session-id`), or the object
-     itself as one JSON flag. One flag per field, never a second flag for one value. A command may take its one primary
-     value positionally (the message of `send`, the prompt of `run`, the title of `issue create`), as its help says.
-     The project, the caller, `--machine` (which machine answers), request ids, stdin and file input, and secret prompts
-     are transport, not fields.
-   - **Output.** stdout of an operation command is the success response's JSON unchanged: the envelope, nulls and cursor
-     included, nothing renamed, added, dropped or flattened; nothing at all for no content. A failure exits non-zero
-     with the API's error tag and message on stderr. A selector of another operation is its own command, never a flag
-     (`vibest mcp events <server>`, `vibest secret reveal <secret>`).
-   - **Workflows** are the documented exceptions, which print what a person needs: bare `vibest`, `read` (the
-     terminal's text), `auth` and `login`, `harness setup`, `machine add`, `machine update` and `machine login`,
-     `project clone`, `secret has` and `secret import`, `server start`, `stop`, `status` and
-     `restart`, `skill list` and `skill get`, `update`, `onboard`, `doctor`, `status`, `completion` and `connect`.
-   - Human, prompt and JSON surfaces show the full session id (`ses_…`, OpenCode's `Identifier`), the same id on every
-     machine; session commands take the id alone (never `<machine>/<id>` or `--machine`), and JSON carries it alongside
-     `machine`. Session naming is in [agents-sessions.md](agents-sessions.md) 5.
+6. **CLI Verb and Identifier Convention**:
+   - Top-level `vibest ls` and every resource listing subcommand use `ls` with no `list` alias (`vibest project ls`, `vibest issue ls`, `vibest attention ls`, `vibest harness ls`, `vibest agent ls`, `vibest mcp ls`, `vibest automation ls`, `vibest machine ls`, `vibest skill ls`). Deletion subcommands use canonical `remove` with `rm` as convenience alias (`vibest machine remove`, `vibest mcp remove`, `vibest automation remove`). The exceptions are `vibest auth list`, `vibest secret list` and `vibest secret rm`.
+   - Human, prompt and JSON surfaces show the full session id (`ses_…`, OpenCode's `Identifier`), the same id on every machine; session commands take the id alone (never `<machine>/<id>` or `--machine`), and JSON carries it alongside `machine`. Session naming is in [agents-sessions.md](agents-sessions.md) 5.
 
 Status: in force on `main` (PR #653 CLI short session IDs; PR #658 unified `HttpApi` over single `vibest.sock`; I-162 one vocabulary, protocol 36).

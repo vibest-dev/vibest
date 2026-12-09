@@ -66,7 +66,7 @@ const PROCESS_ERRORS = [
   ...LINE_ERRORS,
 ] as const
 
-const SESSION_ID = { help: SESSION_ID_HELP }
+const SESSION_ID = { name: "id", help: SESSION_ID_HELP }
 
 const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.list", "/api/session", {
@@ -87,19 +87,22 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("List sessions", ["agent", "remote"], {
       codemode: "default",
       cli: {
-        brief: "List this project's sessions that have not exited, a page at a time: {data, cursor, machines}",
+        command: "ls",
+        brief: "List sessions that have not exited, as JSON",
         about:
-          "This project's sessions that have not exited, a page at a time: {data, cursor, machines}; pass cursor.next as --cursor for the next page. Each session has its agent, the issues it is on, its status and execution (outcome null while it runs), whether it waits for a slot, archivedAt, the machine it runs on, its harness, provider and model, and its task cut to 500 characters. vibest get has the full task and the latest reply",
+          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
         fields: {
           stopped: {
-            help: "Include sessions that have exited, stopped and archived ones too",
+            name: "all",
+            short: "a",
+            help: "Include sessions that are not running, archived ones too",
             default: false,
           },
-          all: "Every project's sessions, not only this project's; a session's own call lists its project's",
           issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
           ...PAGE_FIELDS,
         },
-        output: "page",
+        hide: ["all"],
+        output: "sessions",
       },
     }),
   ),
@@ -111,12 +114,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Get session", ["agent", "remote"], {
       codemode: "default",
       cli: {
+        command: "result",
         brief: "A session and its latest reply, as JSON",
         about:
           "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
         args: ["sessionId"],
         fields: { sessionId: SESSION_ID },
-        output: "object",
+        output: "sessions",
       },
     }),
   ),
@@ -133,13 +137,14 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Read session terminal", ["owner", "remote"], {
       codemode: "default",
       cli: {
+        command: "read",
         brief: "Print the last lines of a session's terminal",
         about:
           "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
         args: ["sessionId"],
         fields: {
           sessionId: SESSION_ID,
-          lines: { help: "How many of the last lines to print, at most 500. Default 30", integer: true },
+          lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30", integer: true },
         },
         output: "terminal",
       },
@@ -247,6 +252,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(
       described("Send message to session", ["owner", "session", "remote"], {
         cli: {
+          command: "send",
           brief: "Queue a message for a session",
           about:
             "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
@@ -258,7 +264,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
               "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
           },
           hide: ["by"],
-          output: "object",
+          output: "queued",
         },
       }),
     ),
@@ -271,6 +277,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(
       described("Interrupt session", ["owner", "remote"], {
         cli: {
+          command: "interrupt",
           brief: "Stop a session's running execution",
           about:
             "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
@@ -288,6 +295,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(
       described("Stop session process", ["owner", "remote"], {
         cli: {
+          command: "stop",
           brief: "End a session process; the next send resumes it",
           about: "End the session process and keep the session; the next vibest send resumes it",
           args: ["sessionId"],
@@ -314,6 +322,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(
       described("Hand a session over to another carrier", ["owner", "remote"], {
         cli: {
+          command: "handoff",
           about:
             "hand this session over to another harness, provider or model; the session id and conversation continue",
           args: ["sessionId"],
@@ -341,6 +350,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(
       described("Archive session", ["owner", "remote"], {
         cli: {
+          command: "archive",
           brief: "End a session for good and remove its clean worktree",
           about:
             "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",

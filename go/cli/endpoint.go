@@ -78,11 +78,6 @@ func integerValue(text string) error {
 	return err
 }
 
-func jsonValue(text string) error {
-	_, err := sock.ParseJSON([]byte(text))
-	return err
-}
-
 func nonEmpty(text string) error {
 	if text == "" {
 		return errEmptyValue
@@ -111,10 +106,11 @@ func findEndpoint(path []string) *Endpoint {
 func endpointArg(param Param) *Arg {
 	arg := &Arg{ID: param.Field, Help: param.Help, Required: param.Required}
 	if param.Index >= 0 {
-		arg.ValueName = param.Field
+		arg.ValueName = param.Name
 		arg.index = param.Index + 1
 	} else {
 		arg.Long = param.Name
+		arg.Short = param.Short
 	}
 	switch {
 	case param.Kind == KindBool:
@@ -127,8 +123,6 @@ func endpointArg(param Param) *Arg {
 	switch {
 	case param.Kind == KindInt:
 		arg.Validate, arg.ValueName = integerValue, "integer"
-	case param.Kind == KindJSON:
-		arg.Validate = jsonValue
 	case len(param.Choices) > 0:
 		arg.Choices = param.Choices
 	case param.NonEmpty:
@@ -142,6 +136,7 @@ func endpointCommand(endpoint *Endpoint) *Command {
 		Name:      endpoint.Command[len(endpoint.Command)-1],
 		About:     endpoint.Brief,
 		LongAbout: endpoint.About,
+		Aliases:   endpoint.Aliases,
 		Run: func(m *Matches) int {
 			return endpointRun(endpoint, m)
 		},
@@ -186,13 +181,6 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 	case param.Kind == KindInt:
 		number, ok := m.Int(param.Field)
 		return json.Number(strconv.FormatInt(number, 10)), ok, true
-	case param.Kind == KindJSON:
-		raw, present := m.Value(param.Field)
-		if !present {
-			return nil, false, true
-		}
-		value, err := sock.ParseJSON([]byte(raw))
-		return value, true, err == nil
 	case param.List:
 		raws := m.Values(param.Field)
 		if len(raws) == 0 {
@@ -298,15 +286,45 @@ func send(client *api.Client, endpoint *Endpoint, request endpointRequest, reque
 	return callAnswer{value, present}, err
 }
 
+func queued(path string, value any) (any, error) {
+	var sent api.SessionSendResponse
+	if err := json.Unmarshal([]byte(sock.JSON(value)), &sent); err != nil {
+		return nil, errors.New("failed to decode JSON response for " + path + ": " + err.Error())
+	}
+	out := sock.NewObject().Set("sessionId", sent.SessionId)
+	if sent.Machine != nil {
+		out.Set("machine", *sent.Machine)
+	}
+	out.Set("queued", true)
+	var notes []any
+	for _, note := range sent.Notes {
+		notes = append(notes, note.Message)
+	}
+	if len(notes) > 0 {
+		out.Set("notes", notes)
+	}
+	return out, nil
+}
+
 func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
-	if endpoint.Preflight {
+	if endpoint.Preflight || endpoint.Output == OutputQueued {
 		return "failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
 	}
 	return malformedResponse
 }
 
-func printEndpoint(endpoint *Endpoint, request endpointRequest, got callAnswer) int {
-	if endpoint.NoContent {
+func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got callAnswer) int {
+	if endpoint.Output == OutputRemoved {
+		var id any
+		for _, param := range endpoint.Params {
+			if param.Place == PlacePath {
+				if value, ok := m.Value(param.Field); ok {
+					id = value
+				}
+				break
+			}
+		}
+		writeJSONLine(sock.NewObject().Set("removed", id))
 		return 0
 	}
 	if !got.present {
@@ -321,6 +339,15 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, got callAnswer) 
 		_, ok = value.(*sock.Object)
 	case OutputPage:
 		value, ok = expectPage(value)
+	case OutputSessions:
+		value, ok = withStates(value)
+	case OutputQueued:
+		shaped, err := queued(request.path, value)
+		if err != nil {
+			WriteStderrLine(err.Error())
+			return 1
+		}
+		value = shaped
 	case OutputTerminal:
 		return printTerminal(value)
 	}
@@ -330,6 +357,55 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, got callAnswer) 
 	}
 	writeJSONLine(value)
 	return 0
+}
+
+func withStates(value any) (any, bool) {
+	object, ok := value.(*sock.Object)
+	if !ok {
+		return nil, false
+	}
+	for _, key := range []string{"data", "sessions"} {
+		if raw, found := object.Get(key); found {
+			sessions, ok := raw.([]any)
+			if !ok {
+				return nil, false
+			}
+			for _, session := range sessions {
+				if !withState(session) {
+					return nil, false
+				}
+			}
+			return object, true
+		}
+	}
+	return object, withState(object)
+}
+
+func withState(value any) bool {
+	session, ok := value.(*sock.Object)
+	if !ok {
+		return false
+	}
+	session.Set("state", sessionState(session))
+	return true
+}
+
+func sessionState(session *sock.Object) string {
+	if archivedAt, _ := session.Get("archivedAt"); archivedAt != nil {
+		return "archived"
+	}
+	if waiting, _ := session.Get("waiting"); waiting == true {
+		return "waiting for a slot"
+	}
+	if execution, ok := member(session, "execution").(*sock.Object); ok {
+		if outcome, _ := execution.Get("outcome"); outcome == nil {
+			return "running"
+		}
+	}
+	if reason, _ := session.Get("exitReason"); reason == "stopped" {
+		return "stopped"
+	}
+	return "idle"
 }
 
 func terminalTarget(target *sock.Object) string {
@@ -426,7 +502,7 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	if !ok {
 		return 1
 	}
-	return printEndpoint(endpoint, request, got)
+	return printEndpoint(endpoint, request, m, got)
 }
 
 func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerContext) (callAnswer, bool) {
@@ -451,7 +527,7 @@ func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerCont
 			WriteStderrLine(rawErrorLine(err))
 		}
 		return callAnswer{}, false
-	case endpoint.NoContent:
+	case endpoint.Output == OutputRemoved:
 		if err := callIgnoringAnswer(caller, request.method, request.path, nil); err != nil {
 			WriteStderrLine(err.Error())
 			return callAnswer{}, false

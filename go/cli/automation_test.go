@@ -16,7 +16,7 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 		{func(o *automationCreateOptions) { o.eventServer = new("gh") }, "Event trigger requires both --event-server and --event"},
 		{func(o *automationCreateOptions) {
 			o.every, o.session, o.agent = new("5m"), new("ses_1"), new("general")
-		}, "Specify at most one of --to-session-id or --to-agent"},
+		}, "Specify at most one of --session or --agent"},
 		{func(o *automationCreateOptions) { o.every, o.code = new("5m"), new("return null;") }, "Specify exactly one action: --prompt or --code / --code-file"},
 	}
 	for _, c := range refusals {
@@ -65,7 +65,7 @@ func TestBuildUpdateInputSendsOnlyTheGivenFields(t *testing.T) {
 func TestAutomationCreatePostsTheInputAndPrintsTheAutomation(t *testing.T) {
 	h := newHarness(t, false)
 	item := `{"id":"aut_1","name":"job","projectId":"prj_1","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
-	out, req := h.configCall(t, []string{"automation", "create", "job", "--every", "1h", "--prompt", "hi", "--to-agent", "general"}, "200 OK", item)
+	out, req := h.configCall(t, []string{"automation", "create", "job", "--every", "1h", "--prompt", "hi", "--agent", "general"}, "200 OK", item)
 	configWant(t, out, 0, item+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/automation" {
 		t.Fatalf("request %+v", req)

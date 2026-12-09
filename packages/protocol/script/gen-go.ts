@@ -6,7 +6,6 @@ import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
-import { cliCommand, kebab } from "../src/cli.ts"
 import { CAPABILITIES, PROJECT_HEADER } from "../src/protocol.ts"
 import {
   COMPONENT_REF_PREFIX,
@@ -610,8 +609,6 @@ const fieldKind = (root: Json, schema: Json | undefined): FieldKind => {
 
   if (type === "integer" || type === "number") return { kind: "Int", list: false, choices: [] }
 
-  if (type === "object") return { kind: "Json", list: false, choices: [] }
-
   if (type === "boolean") return { kind: "Bool", list: false, choices: [] }
 
   if (type === "array") return { ...fieldKind(root, member(resolved, "items")), list: true }
@@ -619,17 +616,24 @@ const fieldKind = (root: Json, schema: Json | undefined): FieldKind => {
   throw new Error(`x-cli cannot express a field of type ${String(type)}`)
 }
 
+const kebab = (field: string): string => field.replaceAll(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)
+
 const goStrings = (values: ReadonlyArray<string>): string => `[]string{${quoteList(values)}}`
+
+const goRune = (ch: string): string =>
+  ch === "'" || ch === "\\" ? `'\\${ch}'` : /^[\x20-\x7e]$/.test(ch) ? `'${ch}'` : String(ch.codePointAt(0))
 
 const GO_KINDS = new Map([
   ["Text", "KindText"],
   ["Int", "KindInt"],
   ["Bool", "KindBool"],
-  ["Json", "KindJSON"],
 ])
 
 const GO_OUTPUTS = new Map([
+  ["sessions", "OutputSessions"],
   ["terminal", "OutputTerminal"],
+  ["queued", "OutputQueued"],
+  ["removed", "OutputRemoved"],
   ["array", "OutputArray"],
   ["object", "OutputObject"],
   ["page", "OutputPage"],
@@ -648,13 +652,15 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
   const entry = Predicate.isString(raw) ? undefined : raw
   const typed = fieldKind(root, input.schema)
   const kind = member(entry, "integer") === true ? "Int" : typed.kind
+  const short = text(member(entry, "short"))
   const index = args.indexOf(input.field)
   const fallback = member(entry, "default")
   const nonEmpty = member(entry, "nonEmpty")
 
   const parts = [
     `Field: ${JSON.stringify(input.field)}`,
-    `Name: ${JSON.stringify(kebab(input.field))}`,
+    `Name: ${JSON.stringify(text(member(entry, "name")) ?? kebab(input.field))}`,
+    ...(short === undefined || short.length === 0 ? [] : [`Short: ${goRune([...short][0]!)}`]),
     `Help: ${JSON.stringify(help ?? "")}`,
     `Place: Place${input.place}`,
     `Kind: ${GO_KINDS.get(kind)!}`,
@@ -711,23 +717,20 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
   )
 
   const about = text(member(cli, "about"))!
-
-  const noContent = entries(member(operation, "responses")).every(
-    ([status, response]) => !status.startsWith("2") || isNull(member(member(response, "content"), "application/json")),
-  )
+  const aliases = texts(member(cli, "aliases"))
 
   const parts = [
-    `Command: ${goStrings(cliCommand(text(member(operation, "operationId"))!))}`,
+    `Command: ${goStrings(text(member(cli, "command"))!.split(" "))}`,
     `Method: ${JSON.stringify(method.toUpperCase())}`,
     `Path: ${JSON.stringify(routePath)}`,
     `Brief: ${JSON.stringify(text(member(cli, "brief")) ?? about)}`,
     `About: ${JSON.stringify(about)}`,
     `Output: ${GO_OUTPUTS.get(text(member(cli, "output")) ?? "") ?? "OutputJSON"}`,
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
-    ...(noContent ? ["NoContent: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
     ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
     ...(scoped ? ["Project: true"] : []),
+    ...(aliases.length > 0 ? [`Aliases: ${goStrings(aliases)}`] : []),
     ...(bodyOrder.length > 0 ? [`Body: ${goStrings(bodyOrder)}`] : []),
     ...(params.length > 0 ? [`Params: []Param{${params.join(", ")}}`] : []),
   ]

@@ -49,14 +49,14 @@ const stopIsolatedServer = (vibestHome: string) => {
 }
 
 describe("compiled vibest binary CodeMode", () => {
-  it("executes vibest codemode execute directly from the compiled single binary without external wasm assets", () => {
+  it("executes vibest mcp exec directly from the compiled single binary without external wasm assets", () => {
     expect(fs.existsSync(binary)).toBe(true)
     const vibestHome = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-cm-bin-"))
 
     try {
       const env = isolatedEnv(vibestHome)
 
-      const execRun = childProcess.spawnSync(binary, ["codemode", "execute", "return 40 + 2"], {
+      const execRun = childProcess.spawnSync(binary, ["mcp", "exec", "return 40 + 2"], {
         cwd: vibestHome,
         env,
         encoding: "utf8",

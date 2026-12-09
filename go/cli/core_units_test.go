@@ -33,6 +33,17 @@ func TestParsesSafeIntegersLikeJavascriptNumbers(t *testing.T) {
 	}
 }
 
+func TestTransformHarnessAndAgentListsMatchTypescriptJSON(t *testing.T) {
+	data, ok := harnessData(parsed(t, `{"data":[{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]}`))
+	if !ok || sock.JSON(data) != `[{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]` {
+		t.Errorf("harnesses: %s", sock.JSON(data))
+	}
+	agents, ok := transformAgentList(parsed(t, `{"data":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"SECRET PROMPT"}],"invalid":[{"id":null,"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}`))
+	if !ok || sock.JSON(agents) != `{"agents":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}]}` {
+		t.Errorf("agents: %s", sock.JSON(agents))
+	}
+}
+
 func TestFindSkillRejectsTraversalAndInvalidNames(t *testing.T) {
 	if _, ok := findSkill("core"); !ok {
 		t.Error("core")
@@ -44,8 +55,8 @@ func TestFindSkillRejectsTraversalAndInvalidNames(t *testing.T) {
 	}
 }
 
-func TestMissingSkillErrorIsSkillNotFound(t *testing.T) {
-	if got := unknownSkillError("../core"); got != "SkillNotFound: no built-in skill \"../core\"; the skills are core, delegate, mcp, pipeline" {
+func TestUnknownSkillErrorMatchesTypescriptFormat(t *testing.T) {
+	if got := unknownSkillError("../core"); got != "UnknownSkill: no built-in skill \"../core\"; the skills are core, delegate, mcp, pipeline" {
 		t.Error(got)
 	}
 }

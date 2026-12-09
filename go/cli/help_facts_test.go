@@ -65,7 +65,7 @@ func (p *pages) require(path []string, fact, what string) {
 	}
 }
 
-var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--files", "--from", "--to", "--with", "--issue", "--runtime-session"}
+var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--file", "--from", "--to", "--with", "--issue", "--session"}
 
 type openAPI map[string]any
 
@@ -179,7 +179,7 @@ func (p *pages) requireOperation(root openAPI, operation map[string]any) bool {
 	if cli == nil {
 		return false
 	}
-	path := strings.Fields(operationCommand(text(operation["operationId"])))
+	path := strings.Fields(text(cli["command"]))
 	parent := path[:len(path)-1]
 	about := text(cli["about"])
 	brief := about
@@ -189,6 +189,9 @@ func (p *pages) requireOperation(root openAPI, operation map[string]any) bool {
 	p.require(path, about, "description")
 	p.require(parent, brief, "listing")
 	p.require(parent, path[len(path)-1], "command")
+	for _, alias := range strs(cli["aliases"]) {
+		p.require(path, alias, "alias")
+	}
 	hidden := strs(cli["hide"])
 	positionals := strs(cli["args"])
 	for _, f := range root.fields(operation) {
@@ -198,10 +201,16 @@ func (p *pages) requireOperation(root openAPI, operation map[string]any) bool {
 		help, entry := hint(cli, f.name)
 		p.require(path, help, "argument help")
 		owned := kebab(f.name)
+		if name, ok := entry["name"].(string); ok {
+			owned = name
+		}
 		if slices.Contains(positionals, f.name) {
-			p.require(path, f.name, "argument")
+			p.require(path, owned, "argument")
 		} else {
 			p.require(path, "--"+owned, "flag")
+			if short, ok := entry["short"].(string); ok {
+				p.require(path, "-"+short, "short flag")
+			}
 		}
 		if value, ok := entry["default"].(string); ok {
 			p.require(path, value, "default")
@@ -241,11 +250,11 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 		p.require(nil, fact, "root footer")
 	}
 	rootPage := p.page(nil)
-	shortFlag := p.env.run(t, "list", "-h")
+	shortFlag := p.env.run(t, "ls", "-h")
 	if shortFlag.Code != 0 || hasEscape(shortFlag) {
-		t.Fatalf("list -h: %#v", shortFlag)
+		t.Fatalf("ls -h: %#v", shortFlag)
 	}
-	longFlag := p.page([]string{"list"})
+	longFlag := p.page([]string{"ls"})
 	for _, page := range []string{rootPage, shortFlag.Stdout, longFlag} {
 		shown := plainText(page)
 		if strings.Contains(shown, "see a summary") || strings.Contains(shown, "see more with") {
@@ -255,7 +264,7 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 			p.failures = append(p.failures, "help flag text missing: "+shown)
 		}
 	}
-	longAbout := plainText("vibest get has the full task")
+	longAbout := plainText("vibest result has the full task")
 	if !strings.Contains(plainText(shortFlag.Stdout), longAbout) || !strings.Contains(plainText(longFlag), longAbout) {
 		p.failures = append(p.failures, "-h and --help are not the same long page")
 	}

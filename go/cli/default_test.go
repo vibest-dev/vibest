@@ -223,7 +223,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	socket := filepath.Join(dir, "vibest.sock")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
 	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
-	if err == nil || !strings.Contains(err.Error(), "--runtime-session work names a runtime's session") {
+	if err == nil || !strings.Contains(err.Error(), "--session work names a runtime's session") {
 		t.Fatalf("session: %v", err)
 	}
 	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)

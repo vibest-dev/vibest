@@ -1,5 +1,7 @@
 export interface CliField {
   readonly help?: string
+  readonly name?: string
+  readonly short?: string
   readonly stdin?: boolean
   readonly integer?: boolean
   readonly nonEmpty?: boolean
@@ -7,21 +9,15 @@ export interface CliField {
 }
 
 export interface Cli {
+  readonly command: string
   readonly about: string
   readonly brief?: string
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
   readonly hide?: ReadonlyArray<string>
-  readonly output?: "terminal" | "array" | "object" | "page"
+  readonly output?: "sessions" | "terminal" | "queued" | "removed" | "array" | "object" | "page"
+  readonly aliases?: ReadonlyArray<string>
   readonly preflight?: boolean
-}
-
-export const kebab = (name: string): string => name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-
-export const cliCommand = (operationId: string): ReadonlyArray<string> => {
-  const [resource = "", operation = ""] = operationId.split(".")
-
-  return resource === "session" ? [kebab(operation)] : [resource, kebab(operation)]
 }
 
 export const TEXT_HELP = "The text, or - to read it from stdin. Put -- before it when it starts with -"

@@ -40,7 +40,7 @@ func TestVersionFlagsPrintExactVersionWithoutExecingCLI(t *testing.T) {
 
 func TestHelpFlagsRenderNativelyWithoutExecingCLI(t *testing.T) {
 	env := append(hostEnv(), "VIBEST_SERVER_EXEC="+missingCLI(t))
-	for _, argv := range [][]string{{"--help"}, {"-h"}, {"list", "--help"}, {"issue", "update", "-h"}, {"mcp", "remove", "--help"}, {"connect", "--help"}} {
+	for _, argv := range [][]string{{"--help"}, {"-h"}, {"ls", "--help"}, {"issue", "update", "-h"}, {"mcp", "rm", "--help"}, {"connect", "--help"}} {
 		got := invocation{bin: vibestBin, args: argv, env: env}.run(t)
 		if got.Code != 0 || !strings.Contains(got.Stdout, "Usage:\n  vibest") || got.Stderr != "" {
 			t.Fatalf("%q: %+v", argv, got)
@@ -55,12 +55,12 @@ func TestUsageErrorsRenderNativelyWithExit2WithoutExecingCLI(t *testing.T) {
 		problem    string
 		suggestion string
 	}{
-		{[]string{"isue"}, "unknown command \"isue\"", "issue"},
-		{[]string{"skill", "ls"}, "unknown command \"ls\"", ""},
-		{[]string{"list", "--al"}, "unknown flag: --al", ""},
-		{[]string{"list", "--x\x1b[31m"}, "unknown flag: --x", ""},
-		{[]string{"read", "ses_1", "--lines", "abc"}, "invalid value \"abc\"", ""},
-		{[]string{"read", "--lines", "5"}, "missing <sessionId>", ""},
+		{[]string{"sesion"}, "unknown command \"sesion\"", "session"},
+		{[]string{"skill", "list"}, "unknown command \"list\"", ""},
+		{[]string{"ls", "--al"}, "unknown flag: --al", ""},
+		{[]string{"ls", "--x\x1b[31m"}, "unknown flag: --x", ""},
+		{[]string{"read", "ses_1", "-n", "abc"}, "invalid value \"abc\"", ""},
+		{[]string{"read", "-n", "5"}, "missing <id>", ""},
 	}
 	for _, c := range cases {
 		got := invocation{bin: vibestBin, args: c.argv, env: env}.run(t)
@@ -136,12 +136,13 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 		prefix string
 	}{
 		{[]string{"project", "create", "/tmp/c", "--from", "/a"}, true, "Forbidden: an agent may not run vibest project create;"},
-		{[]string{"project", "open"}, true, "Forbidden: an agent may not run vibest project open;"},
+		{[]string{"project", "add"}, true, "Forbidden: an agent may not run vibest project add;"},
 		{[]string{"project", "move", "/old"}, true, "Forbidden: an agent may not run vibest project move;"},
 		{[]string{"project", "archive"}, true, "Forbidden: an agent may not run vibest project archive;"},
 		{[]string{"machine", "add", "mini", "user@host"}, true, "Forbidden: an agent may not run vibest machine add;"},
 		{[]string{"mcp", "add", "srv"}, false, "McpConfigError: Provide either --url or a local command"},
-		{[]string{"codemode", "execute"}, false, "InvalidInput: Provide JavaScript code or --file <script.js>"},
+		{[]string{"mcp", "call", "srv"}, false, "McpConfigError: Specify <server> <tool> [json] or <server.tool> [json]"},
+		{[]string{"mcp", "exec"}, false, "McpConfigError: Provide JavaScript code or --file <script.js>"},
 		{[]string{"automation", "create", "job"}, false, "AutomationInvalidError: Specify exactly one trigger:"},
 	}
 	env := append(hostEnv(), "VIBEST_SERVER_EXEC="+missingCLI(t))
@@ -167,7 +168,7 @@ func TestAnArgumentThatIsNotUTF8Exits2BeforeAnyFastPath(t *testing.T) {
 		{"connect", bad},
 		{"harness", "hook", bad},
 		{"-v", bad},
-		{"list", bad},
+		{"ls", bad},
 		{bad, "--help"},
 		{"send", "ses_1", bad},
 	} {

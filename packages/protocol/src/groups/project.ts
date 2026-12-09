@@ -17,7 +17,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectCreateSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -80,16 +80,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     error: [Forbidden, InvalidCursor],
   })
     .middleware(UserMiddleware)
-    .pipe(
-      described("List projects", "user", {
-        cli: {
-          output: "page",
-          about:
-            "The projects on this machine, a page at a time: {data, cursor}, each with id, directory and archivedAt; pass cursor.next as --cursor for the next page. Only the user runs this",
-          fields: { all: { help: "Include archived projects", default: false }, ...PAGE_FIELDS },
-        },
-      }),
-    ),
+    .pipe(described("List projects", "user")),
   HttpApiEndpoint.get("project.info", "/api/project/current", {
     headers: ProjectHeaders,
     success: ProjectInfoResult,

@@ -19,14 +19,7 @@ const endpoints = HttpApiGroup.make("server.codemode").add(
     success: CodeMode.DeclarationsResult,
     error: [Forbidden],
   }).pipe(
-    described("Render TypeScript declarations for MCP tools available in CodeMode", "agent", {
-      codemode: "offered",
-      cli: {
-        output: "object",
-        about: "The TypeScript declarations of the MCP tools CodeMode mounts, as {declarations}",
-        fields: { server: "Only this server's tools" },
-      },
-    }),
+    described("Render TypeScript declarations for MCP tools available in CodeMode", "agent", { codemode: "offered" }),
   ),
 )
 

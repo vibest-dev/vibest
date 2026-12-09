@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,62 +13,76 @@ import (
 func projectCommand() *Command {
 	return &Command{
 		Name:      "project",
-		About:     "Projects: create, clone, open, move, archive, list",
+		About:     "Projects: create, clone, add, move, archive, ls",
 		LongAbout: "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
 		Subcommands: []*Command{
 			{
-				Name:      "create",
-				Operation: api.EndpointProjectCreate.ID,
-				About:     "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin. A relative directory is taken from here. Only the user runs this",
+				Name:  "create",
+				About: "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin. Only the user runs this",
 				Args: []*Arg{
-					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "directory", Required: true},
+					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "DIRECTORY", Required: true},
 					{ID: "from", Long: "from", Help: "A git repository to copy in, as a folder named after it. Repeat for each repository", ValueName: "FROM", Action: Append, Required: true},
 				},
 				Run: projectCreate,
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under cloneDirectory in vibest.json (default ~/code) of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --dir, or the repository name under cloneDirectory in vibest.json (default ~/code) of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
 				Args: []*Arg{
 					{ID: "url", ValueName: "URL", Required: true},
-					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine list) instead of here", ValueName: "MACHINE"},
-					{ID: "directory", Long: "directory", Help: "The folder to clone into; with --machine a relative folder is under that machine's cloneDirectory", ValueName: "DIRECTORY"},
+					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "MACHINE"},
+					{ID: "dir", Long: "dir", Help: "The folder to clone into; with --machine a relative folder is under that machine's cloneDirectory", ValueName: "DIR"},
 				},
 				Run: projectClone,
 			},
 			{
-				Name:      "open",
-				Operation: api.EndpointProjectOpen.ID,
-				About:     "Record a checkout as a project without opening an entry session, so another machine can run agents in it. Only the user runs this",
+				Name:  "add",
+				About: "Record a checkout as a project without opening an entry session, so another machine can run agents in it. Only the user runs this",
 				Args: []*Arg{
-					{ID: "directory", Help: "A folder of the checkout; a relative one is taken from here", ValueName: "directory", Defaults: []string{"."}},
+					{ID: "directory", ValueName: "DIRECTORY", Defaults: []string{"."}},
 				},
-				Run: projectOpen,
+				Run: projectAdd,
 			},
 			{
-				Name:      "move",
-				Operation: api.EndpointProjectMove.ID,
-				About:     "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's. Only the user runs this",
+				Name:  "move",
+				About: "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's. Only the user runs this",
 				Args: []*Arg{
-					{ID: "from", Help: "The project's old directory; its new directory is this one", ValueName: "from", Required: true},
+					{ID: "old_directory", ValueName: "OLD_DIRECTORY", Required: true},
 				},
 				Run: projectMove,
 			},
 			{
-				Name:      "archive",
-				Operation: api.EndpointProjectArchive.ID,
-				About:     "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
+				Name:  "archive",
+				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
 				Args: []*Arg{
-					{ID: "projectId", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "projectId", Defaults: []string{"."}},
+					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "PROJECT", Defaults: []string{"."}},
 					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},
 				},
 				Run: projectArchive,
+			},
+			{
+				Name:  "ls",
+				About: "The projects on this machine as JSON, a page at a time: {data, cursor}, each with id, directory and archivedAt; pass cursor.next as --cursor for the next page. --all includes archived projects. Only the user runs this",
+				Args: []*Arg{
+					{ID: "all", Long: "all", Help: "Include archived projects", Action: SetTrue},
+					{ID: "limit", Long: "limit", Help: "At most this many projects (default 50, at most 500)", ValueName: "LIMIT"},
+					{ID: "cursor", Long: "cursor", Help: "Continue after the previous page: its cursor.next", ValueName: "CURSOR"},
+				},
+				Run: projectLs,
 			},
 		},
 	}
 }
 
 const projectCreateTimeout = 300 * time.Second
+
+func projectLs(m *Matches) int {
+	if refusedToAgent("project ls") {
+		return 1
+	}
+	route := buildQuery("/api/project", queryParam{"all", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
+	return executeGetJSONLine(route, expectPage)
+}
 
 func projectCreate(m *Matches) int {
 	if refusedToAgent("project create") {
@@ -89,13 +103,9 @@ func projectCreate(m *Matches) int {
 	}
 	payload := api.ProjectCreateRequest{Directory: target, From: from}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var raw any
-		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &raw); err != nil {
-			return 1, err
-		}
 		var created api.ProjectCreateResponse
-		if err := json.Unmarshal([]byte(sock.JSON(raw)), &created); err != nil {
-			return 1, bridgeError(unexpectedPayload)
+		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
+			return 1, err
 		}
 		for _, folder := range created.Folders {
 			if len(folder.Uncommitted) == 0 {
@@ -107,14 +117,14 @@ func projectCreate(m *Matches) int {
 			}
 			WriteStderrLine("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
 		}
-		return printJSON(raw)
+		return printJSON(created)
 	})
 }
 
 func projectClone(m *Matches) int {
 	url, _ := m.Value("url")
 	machine := m.Optional("machine")
-	directory := m.Optional("directory")
+	directory := m.Optional("dir")
 	if directory != nil && machine == nil {
 		resolved, ok := resolveFromCwd(*directory)
 		if !ok {
@@ -167,8 +177,8 @@ func cloneOutput(projectID, directory string, machine *string) *sock.Object {
 	return out
 }
 
-func projectOpen(m *Matches) int {
-	if refusedToAgent("project open") {
+func projectAdd(m *Matches) int {
+	if refusedToAgent("project add") {
 		return 1
 	}
 	directory, _ := m.Value("directory")
@@ -178,7 +188,7 @@ func projectOpen(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(api.CLIHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
-		var opened any
+		var opened api.ProjectOpenResponse
 		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: root}, &opened); err != nil {
 			return 1, err
 		}
@@ -190,7 +200,7 @@ func projectMove(m *Matches) int {
 	if refusedToAgent("project move") {
 		return 1
 	}
-	old, _ := m.Value("from")
+	old, _ := m.Value("old_directory")
 	from, ok := resolveFromCwd(old)
 	here, okHere := currentDirectory()
 	if !ok || !okHere {
@@ -198,15 +208,12 @@ func projectMove(m *Matches) int {
 		return 1
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var moved any
+		var moved api.ProjectMoveResponse
 		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, Directory: here}, &moved); err != nil {
 			return 1, err
 		}
-		manual, _ := member(moved, "manual").([]any)
-		for _, command := range manual {
-			if text, ok := command.(string); ok {
-				WriteStderrLine("a worktree of yours still names the old place; to repair it, run: " + text)
-			}
+		for _, command := range moved.Manual {
+			WriteStderrLine("a worktree of yours still names the old place; to repair it, run: " + command)
 		}
 		return printJSON(moved)
 	})
@@ -216,7 +223,7 @@ func projectArchive(m *Matches) int {
 	if refusedToAgent("project archive") {
 		return 1
 	}
-	project, _ := m.Value("projectId")
+	project, _ := m.Value("project")
 	if !isProjectPrefix(project) {
 		resolved, ok := resolveFromCwd(project)
 		if !ok {
@@ -236,15 +243,12 @@ func projectArchive(m *Matches) int {
 	payload := api.ProjectArchiveRequest{Force: new(m.Flag("force"))}
 	route := strings.ReplaceAll(api.EndpointProjectArchive.Path, "{projectId}", sock.EncodeURIComponent(project))
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var archived any
+		var archived api.ProjectArchiveResponse
 		if err := client.PostJSON(route, payload, &archived); err != nil {
 			return 1, err
 		}
-		kept, _ := member(archived, "keptWorktrees").([]any)
-		for _, worktree := range kept {
-			if text, ok := worktree.(string); ok {
-				WriteStderrLine("kept " + text + ": it has changes; remove it yourself once you no longer need them")
-			}
+		for _, worktree := range archived.KeptWorktrees {
+			WriteStderrLine("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
 		}
 		return printJSON(archived)
 	})

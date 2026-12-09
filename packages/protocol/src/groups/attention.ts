@@ -14,7 +14,7 @@ import { BooleanFromQuery } from "../schemas.ts"
 
 const refParam = { attentionId: Schema.String }
 
-const ITEM_REF = { help: "An attention item id (att_…), or a unique prefix of one" }
+const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
 const LOOKUP_ERRORS = [Forbidden, ProjectNotFound, Attention.AttentionNotFound, Attention.AmbiguousAttention] as const
 
@@ -27,6 +27,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   }).pipe(
     described("Ask the user for a decision, review or unblock", "agent", {
       cli: {
+        command: "attention open",
         output: "object",
         about:
           "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
@@ -50,6 +51,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     .pipe(
       described("Answer an attention item's session", "user", {
         cli: {
+          command: "attention reply",
           output: "object",
           about:
             "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
@@ -66,6 +68,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   }).pipe(
     described("Resolve attention items", "agent", {
       cli: {
+        command: "attention resolve",
         output: "array",
         about:
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
@@ -82,6 +85,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   }).pipe(
     described("List attention items", "agent", {
       cli: {
+        command: "attention ls",
         output: "page",
         about:
           "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",

@@ -40,7 +40,7 @@ type Command struct {
 	About       string
 	LongAbout   string
 	AfterHelp   string
-	Operation   string
+	Aliases     []string
 	Hide        bool
 	Args        []*Arg
 	Subcommands []*Command

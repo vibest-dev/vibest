@@ -11,8 +11,6 @@ import { Page } from "../page.ts"
 
 const nameParam = { secret: Schema.String }
 
-const SECRET_HELP = "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)"
-
 const endpoints = HttpApiGroup.make("server.secret").add(
   HttpApiEndpoint.get("secret.list", "/api/secret", {
     success: Page("SecretPage", Info),
@@ -21,10 +19,6 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     described("List secrets", "agent", {
       description:
         "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
-      cli: {
-        output: "page",
-        about: "Stored secrets' names, descriptions and update times, never their values, a page: {data, cursor}",
-      },
     }),
   ),
   HttpApiEndpoint.put("secret.set", "/api/secret/:secret", {
@@ -45,12 +39,6 @@ const endpoints = HttpApiGroup.make("server.secret").add(
   }).pipe(
     described("Reveal secret", "user", {
       description: "Return a stored secret value or the active key of auth/<integration>; the user only.",
-      cli: {
-        output: "object",
-        about: "A stored secret's value, as {value}. Only the user runs this",
-        args: ["secret"],
-        fields: { secret: SECRET_HELP },
-      },
     }),
   ),
   HttpApiEndpoint.post("secret.read", "/api/secret/read", {
