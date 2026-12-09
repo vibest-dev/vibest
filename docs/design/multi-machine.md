@@ -220,11 +220,12 @@ session id); any other session is `SessionNotFound`, so the answer says nothing 
 
 ## Cloning a project
 
-`vibest api project.clone --url <url> [--directory <folder>]` (`Project.Clone`, the user or a session; a remote for its
+`vibest api project.clone --url <url> [--machine <B>] [--directory <folder>]` (`Project.Clone`, the user or a session; a remote for its
 own machine only) clones a repository and records it as a project, and is the only way vibest clones: `vibest run`
 never clones, fetches or pulls. Without a `vibest-machine` header it runs in this vibestd; with one naming B, A
 forwards the call to B over the machine's connection (a B whose `remote` list lacks `project.clone` is refused with
-the advice above). The machine that clones picks the folder: `directory` (relative to its clone base, or absolute),
+the advice above). The machine that clones picks the folder: `directory` (relative to its clone base, or absolute;
+`vibest api` makes a relative one absolute against its own directory when it sends no `--machine`),
 otherwise the repository name (the last path segment of the URL without `.git`)
 under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
 default `~/code`. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
@@ -291,8 +292,8 @@ machine (`--machine` naming a machine other than the one the session runs on) is
 machine it was started on.
 
 Addressing follows herdr-core. A session on another machine is `<machine>/<id>`; any request naming one, in its path
-or query, or carrying the `vibest-machine` header (`--machine` on `harness ls`, `project clone` and the other commands
-that take it), is forwarded whole by one middleware (`server/src/machine/forward.ts`) over that machine's line, with
+or query, or carrying the `vibest-machine` header (`--machine` on every `vibest api` operation in the `remote` access set, such as `harness.list` and
+`project.clone`), is forwarded whole by one middleware (`server/src/machine/forward.ts`) over that machine's line, with
 `vibest-remote-project` set to the caller's project and `vibest-remote-by` set to the calling session, or `user`, and
 B's answer is returned with B's ids turned into addresses. A call to a machine that is not connected fails (after
 waiting up to 30 s for one being dialed); nothing is kept on A to send later. An id prefix without a machine names only

@@ -90,7 +90,8 @@ calls, automation runs and Watch subscribers, and prints each phase's footprint,
 `vibest api debug.heapDump [--path <file>]` has the running vibestd write its JavaScript heap snapshot in V8's format
 (Chrome DevTools opens it: Memory, Load) and answers `{path}`, the file's absolute path. Without `--path` it goes to
 `heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a real folder (not a symbolic link, which is refused) set to
-mode `0700` on every dump; a `--path` that is not absolute is refused. The file is owner-only (`0600`). A file
+mode `0700` on every dump; vibestd refuses a `path` that is not absolute, and `vibest api` makes a relative `--path` absolute against its
+directory. The file is owner-only (`0600`). A file
 that already exists is refused (`HeapSnapshotExists`, never overwritten), and a folder that is missing or cannot be
 written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothing of the snapshot goes to the log. The
 user or an agent runs it, on this machine only. Its help says the file holds secrets, that nothing deletes the

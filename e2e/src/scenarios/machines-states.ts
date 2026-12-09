@@ -64,7 +64,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         await failed(
-          ["harness", "ls", "--machine", "mb"],
+          ["api", "harness.list", "--machine", "mb"],
           "mb needs a login typed by a person; in a terminal: vibest machine login mb",
         )
 
@@ -97,7 +97,7 @@ const checks: ReadonlyArray<Check> = [
           },
           60_000,
         )
-        await failed(["harness", "ls", "--machine", "mb"], "mb is unreachable: a different vibestd answers there")
+        await failed(["api", "harness.list", "--machine", "mb"], "mb is unreachable: a different vibestd answers there")
       } finally {
         await s?.stop()
       }

@@ -376,7 +376,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M14",
     title:
-      "vibest project clone --machine clones a repository served over git:// into B's cloneDirectory, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; vibest api project.clone clones here into --directory",
+      "vibest api project.clone --machine clones a repository served over git:// into B's cloneDirectory, streams git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; vibest api project.clone clones here into --directory",
     run: async (w) => {
       let s: Setup | undefined
       let daemon: ReturnType<typeof Bun.spawn> | undefined
@@ -412,13 +412,14 @@ const checks: ReadonlyArray<Check> = [
         const clones = path.join(s.b, "clones")
         await fs.writeFile(path.join(s.bEnv.VIBEST_HOME, "vibest.json"), JSON.stringify({ cloneDirectory: clones }))
         await s.okA(["machine", "add", "mb", "b-host"])
-        const cloned = await s.onA(["project", "clone", url, "--machine", "mb"])
-        expect(cloned.code === 0, `project clone --machine mb: ${cloned.stderr}${cloned.stdout}`)
-        const added = JSON.parse(cloned.stdout) as { projectId: string; directory: string; machine: string }
+        const cloned = await s.onA(["api", "project.clone", "--url", url, "--machine", "mb"])
+        expect(cloned.code === 0, `project.clone --machine mb: ${cloned.stderr}${cloned.stdout}`)
+        const steps = cloned.stdout.trim().split("\n")
+        const added = JSON.parse(steps.at(-1)!) as { projectId: string; directory: string }
         const there = path.join(await fs.realpath(clones), "tools")
         expect(
-          added.machine === "mb" && added.directory === there && cloned.stderr.includes(`cloning ${url}`),
-          `project clone printed ${cloned.stdout} and ${cloned.stderr}`,
+          added.directory === there && steps.some((line) => line.includes(`cloning ${url}`)),
+          `project.clone printed ${cloned.stdout} and ${cloned.stderr}`,
         )
         const recorded = s.bDb<{ directory: string }>("SELECT directory FROM project WHERE id = ?", added.projectId)
         expect(recorded?.directory === there, `B's project row: ${JSON.stringify(recorded)}`)
@@ -427,7 +428,11 @@ const checks: ReadonlyArray<Check> = [
           "B's clone is at the default branch",
         )
 
-        const again = await w.viaEntry(["project", "clone", url, "--machine", "mb"], { env: s.aEnv, asIs: true })
+        const again = await w.viaEntry(["api", "project.clone", "--url", url, "--machine", "mb"], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
         expect(
           again.code !== 0 && again.stderr.includes(`${path.join(clones, "tools")} is not empty`),
           `second clone: ${again.stderr}`,

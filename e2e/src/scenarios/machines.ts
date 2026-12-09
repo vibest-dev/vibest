@@ -710,7 +710,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's watch stream gets B's harness rows tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
+      "vibest api harness.list --machine: A removes the builtin grok plugin and B keeps it; A's harness.list has no grok, --machine mb lists grok with the same shape, A's watch stream gets B's harness rows tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -724,16 +724,21 @@ const checks: ReadonlyArray<Check> = [
         const names = (list: Array<Entry>) => list.map((e) => e.id)
         const local = (JSON.parse(await s.okA(["api", "harness.list"])) as { data: Array<Entry> }).data
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
-        const remote = JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as Array<Entry>
+
+        const remote = (JSON.parse(await s.okA(["api", "harness.list", "--machine", "mb"])) as { data: Array<Entry> })
+          .data
+
         const grok = remote.find((e) => e.id === "grok")
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,
         )
 
-        const fromAgent = JSON.parse(
-          await w.okViaEntry(["harness", "ls", "--machine", "mb"], { env: s.aEnv, asIs: true }),
-        ) as Array<Entry>
+        const fromAgent = (
+          JSON.parse(await w.okViaEntry(["api", "harness.list", "--machine", "mb"], { env: s.aEnv, asIs: true })) as {
+            data: Array<Entry>
+          }
+        ).data
 
         expect(
           names(fromAgent).join() === names(remote).join(),
@@ -748,7 +753,7 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
         watch.close()
-        const unknown = await s.onA(["harness", "ls", "--machine", "nosuch"])
+        const unknown = await s.onA(["api", "harness.list", "--machine", "nosuch"])
         expect(unknown.code !== 0 && unknown.stderr.includes(`unknown machine "nosuch"`), unknown.stderr)
 
         await fs.writeFile(path.join(w.root, "down"), "")
@@ -759,7 +764,7 @@ const checks: ReadonlyArray<Check> = [
           lost.code !== 0 && lost.stdout.trim() === "" && lost.stderr.includes("mb"),
           `M10 mb down reads as a load: ${lost.stdout}${lost.stderr}`,
         )
-        const down = await s.onA(["harness", "ls", "--machine", "mb"])
+        const down = await s.onA(["api", "harness.list", "--machine", "mb"])
         expect(
           down.code !== 0 && down.stdout.trim() === "" && /mb/.test(down.stderr),
           `B down: ${down.stderr}${down.stdout}`,

@@ -99,14 +99,14 @@ affect it.
 
 ## M14. Cloning a project
 
-`vibest project clone <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
-default `~/code`) under the repository name, or into `--dir`, shows git's progress, and prints the new project of B.
+`vibest api project.clone --url <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
+default `~/code`) under the repository name, or into `--directory`, streams git's progress and then the new project of B.
 Without `--machine` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
 ## M9. Listing another machine's harnesses
 
-`vibest harness ls --machine <name>` prints the harnesses of that machine in the shape of the local list, asked of that
+`vibest api harness.list --machine <name>` prints the harnesses of that machine in the shape of the local list, asked of that
 machine's vibestd each time, so a plugin only B has shows up; an agent can run it. An unknown machine and a machine that
 is not connected fail with their own message and print no list.
 
@@ -136,7 +136,8 @@ A session on B belongs wholly to B: A keeps no row of it. A names it by its addr
 name, and every call naming that address (`send`, `send --steer`, `session.get`, `read`, `interrupt`, `stop`, `archive`,
 reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
 the session on B and, with `run --issue`, the address on A's issue, so A's `vibest api issue.get` and `vibest list --issue`
-list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
+list it with its machine. `--machine <B>` on any command that takes it (`vibest api harness.list`, `vibest api project.clone` and every
+`vibest api` operation another machine may answer) is sent as the
 `vibest-machine` header and the whole request is answered by B.
 
 A run or a call to a B that is not connected fails at once (after waiting up to 30 s for a B being dialed), saying so,
