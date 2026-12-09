@@ -80,4 +80,9 @@ export type IntegrationEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const IntegrationGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "integration" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "integration",
+      description: "Integrations and signing in to them with a key or OAuth",
+    }),
+  )

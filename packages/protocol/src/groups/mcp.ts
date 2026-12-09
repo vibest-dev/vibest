@@ -89,4 +89,9 @@ export type McpEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const McpGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "mcp" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "mcp",
+      description: "MCP servers: add, connect, list and call tools, read resources and skills, list events",
+    }),
+  )

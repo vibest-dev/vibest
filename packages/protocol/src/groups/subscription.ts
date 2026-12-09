@@ -8,11 +8,13 @@ import { Page } from "../page.ts"
 const endpoints = HttpApiGroup.make("server.subscription").add(
   HttpApiEndpoint.get("subscription.list", "/api/subscription", {
     success: Page("SubscriptionPage", Subscription),
-  }).pipe(described("List harness subscriptions", "open", { codemode: "offered" })),
+  }).pipe(described("List harness subscription accounts and their usage limits", "open", { codemode: "offered" })),
 )
 
 export type SubscriptionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const SubscriptionGroup = endpoints
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "subscription" }))
+  .annotateMerge(
+    OpenApi.annotations({ title: "subscription", description: "Harness subscription accounts and their usage limits" }),
+  )

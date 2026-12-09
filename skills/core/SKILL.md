@@ -33,8 +33,9 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 | Agent definitions        | `vibest agent ls`                                                                              |
 | MCP and automations      | `vibest mcp …`, `vibest automation …`                                                          |
 | Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |
+| Anything else            | `vibest api`, `vibest api <group>`, `vibest api --search '<words>'`                            |
 
-Every command has `--help` with its full flags.
+Every command has `--help` with its full flags. Anything the commands above do not cover goes through `vibest api`, which reaches every vibestd operation: start with `vibest api` (its groups), `vibest api <group>` or `vibest api --search '<words>'`, then `vibest api <operation> --help` for its fields and an example. It takes each field as a flag in kebab case (`--session-id`), a repeated flag for a list and `--data '<json>'` for nested values, and prints vibestd's answer as JSON.
 
 ## Secrets and sign-in
 

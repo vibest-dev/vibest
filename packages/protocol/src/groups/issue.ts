@@ -10,7 +10,12 @@ import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { SessionInfo } from "../schemas.ts"
 
-const refParam = { issueId: Schema.String }
+const refParam = {
+  issueId: Schema.String.annotate({
+    description:
+      "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
+  }),
+}
 
 export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(SessionInfo) }).annotate({
   identifier: "IssueDetail",
@@ -75,7 +80,10 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   ),
   HttpApiEndpoint.get("issue.list", "/api/issue", {
     headers: ProjectHeaders,
-    query: { status: Schema.optional(Issue.Status), ...PageQuery },
+    query: {
+      status: Schema.optional(Issue.Status),
+      ...PageQuery,
+    },
     success: Page("IssuePage", Issue.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
@@ -112,4 +120,9 @@ export type IssueEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const IssueGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "issue" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "issue",
+      description: "Project issues: create, list, get, update status, sessions and artifacts",
+    }),
+  )
