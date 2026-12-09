@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
@@ -22,7 +22,7 @@ import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
 
-export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly actor?: Sender | undefined }
+export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly actor?: Actor | undefined }
 
 const interruptNote = (stopped: boolean) =>
   stopped
@@ -124,7 +124,7 @@ export const make = Effect.gen(function* () {
     Effect.catchTag("PlatformError", () => Effect.die(new Error("a platform error blocked an archive"))),
   )
 
-  const stop = Effect.fn("Archive.stop")(function* (id: string, by: Sender, idleSince?: number) {
+  const stop = Effect.fn("Archive.stop")(function* (id: string, actor: Actor, idleSince?: number) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -157,7 +157,7 @@ export const make = Effect.gen(function* () {
         )
           return { stopped: false, message: `${id} is not idle; it keeps running` }
         const working = busy(state) || (yield* sessionStore.executionAccepted(id))
-        const interrupted = working ? yield* interruptAgent(h, session, terminal, by) : false
+        const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false
 
         if (interrupted && execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 
@@ -181,7 +181,7 @@ export const make = Effect.gen(function* () {
             execution,
             (yield* sessionStore.executionAccepted(id)) ? "lost" : "not_started",
           )
-        yield* sessionStore.stopProcess(id, by)
+        yield* sessionStore.stopProcess(id, actor)
         yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
         const before = working ? interruptNote(interrupted) : ""
 

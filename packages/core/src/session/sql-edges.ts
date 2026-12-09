@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
@@ -131,7 +131,7 @@ export const queryRemoteEdges = (
 export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
   const { publish, transaction: tx } = bus
 
-  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, actor?: Sender) =>
+  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, actor?: Actor) =>
     tx(
       Effect.gen(function* () {
         const out: Array<SessionEdge> = []
@@ -247,11 +247,11 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
         queryRemoteEdges(sql, fromSessionId, target, remoteId).pipe(Effect.orDie),
     ),
 
-    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Sender) =>
+    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Actor) =>
       mutateEdges(edges, true, actor),
     ),
 
-    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Sender) =>
+    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Actor) =>
       mutateEdges(edges, false, actor),
     ),
   }

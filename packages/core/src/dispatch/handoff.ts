@@ -1,5 +1,5 @@
 import { messageOf } from "@vibest/schema/error"
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import { NoHarnessChosen, SessionNotFound, HandoffRefused, LaunchFailed, SessionBusy } from "@vibest/schema/session"
 import { Cause, Effect, Predicate, Ref } from "effect"
 
@@ -16,7 +16,7 @@ import { Launcher } from "../session/launcher.ts"
 import { SessionLive } from "../session/live.ts"
 import { SessionLocks } from "../session/locks.ts"
 import { unwrapped } from "../session/replies.ts"
-import { senderLabel } from "../session/sql-reads.ts"
+import { actorLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
 import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import { type Handoff, type HandoffInput } from "./handoff-port.ts"
@@ -51,7 +51,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             ),
           )
 
-    const handoff: Handoff = Effect.fn("Dispatch.handoff")(function* (id: string, input: HandoffInput, by: Sender) {
+    const handoff: Handoff = Effect.fn("Dispatch.handoff")(function* (id: string, input: HandoffInput, actor: Actor) {
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || archived(session))
@@ -204,7 +204,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               id,
               agent: session.agent,
               from: carrierLabel(from),
-              by: senderLabel(by),
+              actor: actorLabel(actor),
               interrupted: candidate !== undefined && before?.openExecution != null,
               resumed,
               task: record.task,
@@ -218,7 +218,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
                 ...carrier,
                 routing,
                 ...(candidate !== undefined && { process: candidate }),
-                actor: by,
+                actor,
               },
               text,
               `handed off to ${carrierLabel(choice)}`,

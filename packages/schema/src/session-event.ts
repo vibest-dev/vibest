@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Sender } from "./event.ts"
+import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor } from "./event.ts"
 import { Routing } from "./plugin.ts"
 
 export * as SessionEvent from "./session-event.ts"
@@ -73,7 +73,7 @@ export const Archived = Event.durable({
   ...options,
   schema: {
     ...Base,
-    actor: optional(Sender),
+    actor: optional(Actor),
   },
 })
 
@@ -86,7 +86,7 @@ export const Linked = Event.durable({
     ...Base,
     to: Text,
     remote: optional(Text),
-    actor: optional(Sender),
+    actor: optional(Actor),
   },
 })
 
@@ -99,7 +99,7 @@ export const Unlinked = Event.durable({
     ...Base,
     to: Text,
     remote: optional(Text),
-    actor: optional(Sender),
+    actor: optional(Actor),
   },
 })
 
@@ -163,7 +163,7 @@ export const ExecutionInterrupted = Event.durable({
     executionId: PositiveInt,
     reason: optional(Text),
     reply: optional(Schema.String),
-    actor: optional(Sender),
+    actor: optional(Actor),
   },
 })
 
@@ -201,7 +201,7 @@ export const InboxEnqueued = Event.durable({
   schema: {
     ...Base,
     messageId: PositiveInt,
-    sender: Sender,
+    sender: Actor,
     content: Schema.String,
     senderExecutionId: optional(PositiveInt),
     requestId: optional(Text),
@@ -272,7 +272,7 @@ export const Handoff = Event.durable({
     runtime: Schema.String,
     routing: optional(Routing),
     process: optional(PositiveInt),
-    actor: Sender,
+    actor: Actor,
   },
 })
 

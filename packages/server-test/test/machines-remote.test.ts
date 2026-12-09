@@ -5,8 +5,8 @@ import { Identity } from "@vibest/core/identity"
 import { type InboxStore } from "@vibest/core/inbox/store"
 import type { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
-import { sessionHeaders } from "@vibest/protocol/protocol"
-import { MACHINE_HEADER } from "@vibest/schema/headers"
+import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
+import { GENERATION_HEADER, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { OUTBOX_ITEM_MAX, PROMPT_MAX } from "@vibest/schema/machine"
 import {
@@ -37,6 +37,13 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 const peerB = repoStack()
+
+const projectActors = (kind: "issue" | "attention") =>
+  Effect.flatMap(SqlClient.SqlClient, (sql) =>
+    sql<{ data: string }>`SELECT data FROM event WHERE type LIKE ${`project.${kind}.%`} ORDER BY position`.pipe(
+      Effect.map((rows) => rows.map((row) => JSON.parse(row.data).actor)),
+    ),
+  )
 
 const finish = (db: { readonly inbox: InboxStore.Interface }, session: string, message: string) =>
   db.inbox.insertInbox({ sessionId: session, message })
@@ -604,6 +611,45 @@ describe("vibest run --machine and remote sessions", () => {
         const after = (yield* Clock.currentTimeMillis) - held
         assert.isAtLeast(after, 45_000)
         assert.isBelow(after, 60_000)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "an issue and an attention item record the calling session with its agent and title, as a session action does (I-176)",
+    () =>
+      Effect.gen(function* () {
+        const { a, entryId, asEntry } = yield* twoMachines()
+        const entry = (yield* a.db.session.getSession(entryId))!
+
+        yield* asEntry(a.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Ship it" } }))
+        yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "do it", callerEnv: {}, issue: "I-1" },
+          }),
+        )
+        yield* asEntry(a.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick one" } }))
+        const here = { type: "agent", session: entryId, agent: entry.agent, title: entry.title }
+
+        assert.deepStrictEqual(yield* a.run(projectActors("issue")), [here, here], "created, then bound by --machine")
+        assert.deepStrictEqual(yield* a.run(projectActors("attention")), [here])
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "an issue a session on another machine creates records that machine, as a session action does (I-176)",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId } = yield* twoMachines()
+
+        yield* withHeaders(b.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "From A" } }), {
+          ...sessionHeaders({ sessionId: entryId, projectId: b.project }),
+          [VIA_HEADER]: `1.1 ${a.id}`,
+          [GENERATION_HEADER]: String(GENERATION),
+        })
+
+        assert.deepStrictEqual(yield* b.run(projectActors("issue")), [
+          { type: "agent", machine: (yield* b.db.remote.nameForRemote(a.id))!, session: entryId },
+        ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

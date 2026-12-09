@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { Event, PositiveInt, ProcessEndReason, Sender } from "./event.ts"
+import { Event, PositiveInt, ProcessEndReason, Actor } from "./event.ts"
 import { Routing } from "./plugin.ts"
 import { TerminalTarget } from "./terminal.ts"
 
@@ -64,7 +64,7 @@ export const Ended = Event.durable({
   schema: {
     ...Base,
     reason: ProcessEndReason,
-    actor: optional(Sender),
+    actor: optional(Actor),
     failure: optional(Text),
   },
 })

@@ -25,7 +25,7 @@ export type RecordEntry =
       readonly failure: string | null
     }
 
-export const senderLabel = (sender: {
+export const actorLabel = (sender: {
   readonly type: string
   readonly session?: string | null
   readonly plugin?: string | null
@@ -194,7 +194,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         ...received.map((r) => ({
           kind: "received" as const,
           at: r.at,
-          from: senderLabel({ type: r.senderType, session: r.senderSession, plugin: r.senderPlugin }),
+          from: actorLabel({ type: r.senderType, session: r.senderSession, plugin: r.senderPlugin }),
           content: r.content,
         })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),

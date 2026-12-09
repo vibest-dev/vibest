@@ -202,22 +202,22 @@ export const durableMap = <const D extends Definition>(
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-export const AgentFrom = Schema.Struct({
+export const UntaggedSessionActor = Schema.Struct({
   session: Schema.String,
   agent: optional(Schema.String),
   title: optional(Schema.String),
   machine: optional(Schema.String),
 })
 
-export type AgentFrom = typeof AgentFrom.Type
+export type UntaggedSessionActor = typeof UntaggedSessionActor.Type
 
-export const AgentSender = Schema.Struct({ type: Schema.Literal("agent"), ...AgentFrom.fields })
+export const SessionActor = Schema.Struct({ type: Schema.Literal("agent"), ...UntaggedSessionActor.fields })
 
-export type AgentSender = typeof AgentSender.Type
+export type SessionActor = typeof SessionActor.Type
 
-export const PluginSender = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
+export const PluginActor = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
 
-export const UserSender = Schema.Struct({
+export const UserActor = Schema.Struct({
   type: Schema.Literal("user"),
   harness: optional(Text),
   harnessSessionId: optional(Text),
@@ -225,18 +225,15 @@ export const UserSender = Schema.Struct({
   appSessionId: optional(Text),
 })
 
-export type UserSender = typeof UserSender.Type
+export type UserActor = typeof UserActor.Type
 
-export type Declared = Omit<UserSender, "type">
+export type Declared = Omit<UserActor, "type">
 
-export const Sender = Schema.Union([
-  AgentSender,
-  PluginSender,
-  Schema.Struct({ type: Schema.Literal("vibest") }),
-  UserSender,
-])
+export const VibestActor = Schema.Struct({ type: Schema.Literal("vibest") })
 
-export type Sender = typeof Sender.Type
+export const Actor = Schema.Union([SessionActor, PluginActor, VibestActor, UserActor])
+
+export type Actor = typeof Actor.Type
 
 export const ProcessEndReason = Schema.Literals([
   "exited",

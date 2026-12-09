@@ -3,7 +3,7 @@ import {
   type ExecutionObservation,
   type ExecutionOutcome,
   type ProcessEndReason,
-  type Sender,
+  type Actor,
 } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
@@ -429,7 +429,7 @@ export const sessionSql = (
       Effect.map((rows) => rows.length > 0),
     )
 
-  const endProcess = (id: string, reason: ProcessEndReason, at?: number, process?: number, actor?: Sender) =>
+  const endProcess = (id: string, reason: ProcessEndReason, at?: number, process?: number, actor?: Actor) =>
     Effect.gen(function* () {
       const current = yield* currentProcess(id)
 
@@ -614,7 +614,7 @@ export const sessionSql = (
       Effect.map(([row]) => sessionLabel({ id, title: row?.title ?? "" })),
     )
 
-  const archive = (id: string, actor?: Sender) =>
+  const archive = (id: string, actor?: Actor) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null }>`SELECT ended_at FROM session WHERE id = ${id}`
 

@@ -1,11 +1,11 @@
-import { type AgentFrom } from "@vibest/schema/event"
+import { type UntaggedSessionActor } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { Effect } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
-import { type FromSql, fromOf } from "../database/rows.ts"
+import { type SessionActorSql, sessionActorOfRow } from "../database/rows.ts"
 
 export type RemoteScope = { readonly remote: string; readonly project: string; readonly session?: string }
 
@@ -29,7 +29,7 @@ export type OutboxRow = {
   readonly sessionId: string
   readonly content: string
   readonly kind: "send" | "notice"
-  readonly from: AgentFrom | null
+  readonly from: UntaggedSessionActor | null
   readonly createdAt: number
   readonly reportTo: string
 }
@@ -53,7 +53,7 @@ export const queueForRemote = (
     readonly sessionId: string
     readonly content: string
     readonly kind: "send" | "notice"
-    readonly from?: AgentFrom | undefined
+    readonly from?: UntaggedSessionActor | undefined
     readonly at?: number
     readonly request?: string | undefined
     readonly id?: string | undefined
@@ -91,9 +91,11 @@ export const queueForRemote = (
     return true
   })
 
-export const senderOf = (sql: SqlClient.SqlClient, sessionId: string) =>
+export const sessionActorOf = (sql: SqlClient.SqlClient, sessionId: string) =>
   sql<{ agent: string; title: string }>`SELECT agent, title FROM session WHERE id = ${sessionId}`.pipe(
-    Effect.map(([row]): AgentFrom | undefined => row && { session: sessionId, agent: row.agent, title: row.title }),
+    Effect.map(
+      ([row]): UntaggedSessionActor | undefined => row && { session: sessionId, agent: row.agent, title: row.title },
+    ),
   )
 
 export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
@@ -101,7 +103,7 @@ export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
     UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
 
 export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number, limit: number) =>
-  sql<Omit<OutboxRow, "from"> & FromSql>`SELECT o.id, o.seq, o.session_id, o.kind, o.content,
+  sql<Omit<OutboxRow, "from"> & SessionActorSql>`SELECT o.id, o.seq, o.session_id, o.kind, o.content,
       o.from_session, o.from_agent, o.from_title, o.from_machine, o.created_at,
       coalesce(o.recipient, s.origin_session) AS report_to
     FROM outbox o LEFT JOIN session s ON s.id = o.session_id
@@ -111,7 +113,7 @@ export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number
     Effect.map((rows) =>
       rows.map(({ fromSession, fromAgent, fromTitle, fromMachine, ...row }): OutboxRow => ({
         ...row,
-        from: fromOf({ fromSession, fromAgent, fromTitle, fromMachine }),
+        from: sessionActorOfRow({ fromSession, fromAgent, fromTitle, fromMachine }),
       })),
     ),
   )

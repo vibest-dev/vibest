@@ -1,4 +1,4 @@
-import { type AgentFrom } from "@vibest/schema/event"
+import { type UntaggedSessionActor } from "@vibest/schema/event"
 import { address } from "@vibest/schema/id"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -11,7 +11,15 @@ import { Projectors } from "../reactor.ts"
 import { noticeEnvelope, sessionEnvelope } from "../session/replies.ts"
 import { queryRemoteEdges } from "../session/sql-edges.ts"
 import { nearestAlive } from "../session/sql.ts"
-import { hasRemoteItem, listMachines, outboxOf, queueForRemote, remoteName, senderOf, type MachineRow } from "./sql.ts"
+import {
+  hasRemoteItem,
+  listMachines,
+  outboxOf,
+  queueForRemote,
+  remoteName,
+  sessionActorOf,
+  type MachineRow,
+} from "./sql.ts"
 
 export * as RemoteStore from "./store.ts"
 
@@ -78,7 +86,7 @@ export const make = Effect.gen(function* () {
         readonly recipient: string
         readonly kind: "send" | "notice"
         readonly sender: string
-        readonly from: AgentFrom
+        readonly from: UntaggedSessionActor
         readonly content: string
       }): Effect.Effect<"unknown" | "ungranted" | "duplicate" | "queued"> =>
         tx(
@@ -177,7 +185,9 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    senderOf: Effect.fn("RemoteStore.senderOf")((sessionId: string) => senderOf(sql, sessionId).pipe(Effect.orDie)),
+    sessionActorOf: Effect.fn("RemoteStore.sessionActorOf")((sessionId: string) =>
+      sessionActorOf(sql, sessionId).pipe(Effect.orDie),
+    ),
 
     nameForRemote: Effect.fn("RemoteStore.nameForRemote")((id: string) => remoteName(sql, id).pipe(Effect.orDie)),
 
@@ -204,7 +214,7 @@ export const make = Effect.gen(function* () {
               kind: "send",
               content: message,
               request,
-              from: yield* senderOf(sql, sessionId),
+              from: yield* sessionActorOf(sql, sessionId),
             })
 
             return queued ? ({ sent: match!.session } as const) : ("unknown" as const)
@@ -221,7 +231,7 @@ export const make = Effect.gen(function* () {
               kind: "send",
               content: message,
               request,
-              from: yield* senderOf(sql, sender),
+              from: yield* sessionActorOf(sql, sender),
             })
           }),
         ).pipe(Effect.orDie),

@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { Sender } from "./event.ts"
+import { Actor } from "./event.ts"
 import { address } from "./id.ts"
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "unknown"])
@@ -42,7 +42,7 @@ export type RuntimeMachine = typeof RuntimeMachine.Type
 
 export const InboxRow = Schema.Struct({
   id: Schema.Number,
-  sender: Sender,
+  sender: Actor,
   recipient: Schema.NullOr(Schema.String),
   message: Schema.String,
   status: InboxStatus,
@@ -52,7 +52,7 @@ export const InboxRow = Schema.Struct({
 export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
-  sender: Sender,
+  sender: Actor,
   message: Schema.String,
 })
 

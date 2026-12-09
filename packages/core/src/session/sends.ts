@@ -1,4 +1,4 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { AmbiguousSession, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
@@ -26,7 +26,7 @@ export const make = Effect.gen(function* () {
   const send = Effect.fn("Sends.send")(function* (
     id: string,
     message: string,
-    sender: Sender = { type: "user" },
+    sender: Actor = { type: "user" },
     request?: string,
     steer?: boolean,
   ) {
@@ -118,7 +118,7 @@ export const make = Effect.gen(function* () {
     return { sessionId: heir.local }
   })
 
-  const relay = Effect.fn("Sends.relay")(function* (to: string, message: string, sender: Sender, request?: string) {
+  const relay = Effect.fn("Sends.relay")(function* (to: string, message: string, sender: Actor, request?: string) {
     const target = yield* sessionStore.sessionIdentity(to)
 
     if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `no session ${to}` })

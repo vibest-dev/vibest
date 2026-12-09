@@ -1,5 +1,5 @@
 import { Attention } from "@vibest/schema/attention"
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import type { PageRequest } from "@vibest/schema/page"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -30,7 +30,7 @@ export const make = Effect.gen(function* () {
         )
 
   const open = Effect.fn("AttentionStore.open")(
-    (projectId: string, sessionId: string | undefined, input: Attention.OpenInput, actor: Sender) =>
+    (projectId: string, sessionId: string | undefined, input: Attention.OpenInput, actor: Actor) =>
       tx(
         Effect.gen(function* () {
           const summary = input.summary.trim()
@@ -48,7 +48,7 @@ export const make = Effect.gen(function* () {
   const resolve = Effect.fn("AttentionStore.resolve")(function* (
     projectId: string,
     input: Attention.ResolveInput,
-    actor: Sender,
+    actor: Actor,
   ) {
     const agent = actor.type === "agent" ? actor.session : undefined
 

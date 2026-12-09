@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { nextBatch } from "@vibest/core/runtime/batch"
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { InboxRow } from "@vibest/schema/session"
 
-const row = (id: number, sender: Sender): InboxRow => ({
+const row = (id: number, sender: Actor): InboxRow => ({
   id,
   sender,
   recipient: null,
@@ -11,7 +11,7 @@ const row = (id: number, sender: Sender): InboxRow => ({
   status: "pending",
 })
 
-const agent = (session: string): Sender => ({ type: "agent", session })
+const agent = (session: string): Actor => ({ type: "agent", session })
 
 describe("nextBatch", () => {
   it("takes every non-user message up to the first user message, whoever sent them", () => {

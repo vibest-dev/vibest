@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
 import { Option, Schema } from "effect"
 
@@ -66,7 +66,7 @@ export const sessionEnvelope = (
 
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
-export const envelopeFrom = (sender: Sender, message: string) => {
+export const envelopeOf = (sender: Actor, message: string) => {
   switch (sender.type) {
     case "user":
       return message
@@ -85,7 +85,7 @@ const ENVELOPED =
 export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? rendered
 
 type Delivered = {
-  readonly sender: Sender
+  readonly sender: Actor
   readonly message: string
 }
 

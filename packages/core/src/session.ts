@@ -1,6 +1,6 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
 import { messageOf } from "@vibest/schema/error"
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
@@ -124,7 +124,7 @@ export interface Interface {
   readonly send: (
     id: string,
     message: string,
-    sender?: Sender,
+    sender?: Actor,
     request?: string,
     steer?: boolean,
   ) => Effect.Effect<boolean, SessionNotFound>
@@ -141,7 +141,7 @@ export interface Interface {
   readonly interrupt: (
     id: string,
     only?: number,
-    actor?: Sender,
+    actor?: Actor,
   ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,
@@ -152,7 +152,7 @@ export interface Interface {
   >
   readonly stop: (
     id: string,
-    by: Sender,
+    actor: Actor,
     idleSince?: number,
   ) => Effect.Effect<
     { stopped: boolean; message: string },

@@ -6,7 +6,7 @@ const record = {
   id: "ses_1",
   agent: "general",
   from: "claude",
-  by: "the user",
+  actor: "the user",
   interrupted: false,
   resumed: false,
   task: "build it",

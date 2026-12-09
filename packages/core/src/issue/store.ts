@@ -1,4 +1,4 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { parseAddress } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Issue } from "@vibest/schema/issue"
@@ -81,7 +81,7 @@ export const make = Effect.gen(function* () {
       return unique([...current, ...added]).filter((value) => !removed.has(value))
     })
 
-  const create = Effect.fn("IssueStore.create")((projectId: string, input: Issue.CreateInput, actor: Sender) =>
+  const create = Effect.fn("IssueStore.create")((projectId: string, input: Issue.CreateInput, actor: Actor) =>
     tx(
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis
@@ -108,7 +108,7 @@ export const make = Effect.gen(function* () {
   )
 
   const update = Effect.fn("IssueStore.update")(
-    (projectId: string, ref: string, input: Issue.UpdateInput, actor: Sender) =>
+    (projectId: string, ref: string, input: Issue.UpdateInput, actor: Actor) =>
       tx(
         Effect.gen(function* () {
           const current = yield* issues.resolve(projectId, ref)
