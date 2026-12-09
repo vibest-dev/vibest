@@ -529,6 +529,9 @@ type Cassette = { readonly version: 1; readonly metadata: Schema.JsonObject; rea
 export const recordings = path.join(import.meta.dirname, "..", "recordings")
 
 const PLACEHOLDERS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["billing", /(?<=x-anthropic-billing-header: )[^\n]*/g],
+  ["platform", /(?<=Platform: )\S+|(?<=Shell: )\S+|(?<=OS Version: )[^\n]+|(?<=Commands run on )\S+ using \S+/g],
+  ["day", /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2} \d{4}\b/g],
   ["terminal", /(?<=Its terminal shows:\n)[\s\S]*?(?=\n<\/message>|$)/g],
   ["assets", /(?<=\/cache\/assets\/)[^/"\s\\]+/g],
   ["worktree", /(?<=worktrees\/[^/\s"]+\/)[0-9a-f]{4}\b/g],
@@ -798,7 +801,10 @@ export const recordedModel = async (
       const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
       const request = { path: `${url.pathname}${url.search}`, body }
-      const session = /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]
+
+      const session = url.pathname.endsWith("/messages")
+        ? /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]
+        : undefined
 
       if (session === undefined) {
         if (stored !== undefined) return side(request, mapping)

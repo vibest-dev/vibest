@@ -268,7 +268,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [S1-team, S1-fanout, S42-team, S22-team]
+        check: [S1-team, S1-fanout, S42-team, S22-team, S62-pipeline]
         include:
           - { check: S1-fanout, repeat: 20 }
     steps:

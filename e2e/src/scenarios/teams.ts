@@ -4,6 +4,7 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { recordedModel, recordedPi } from "../fake-model.ts"
 import { binary, checkout, entryIdInLs, expect, needs, row, rows, SESSIONS, until, type World } from "../world.ts"
+import { claudeShadow, FAKE_ANTHROPIC_KEY } from "../world/shadow.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
@@ -14,9 +15,9 @@ const completed = (w: World, id: string) =>
 const working = (w: World) => row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE outcome IS NULL")?.n ?? 0
 
 const childrenOf = (w: World, id: string) =>
-  rows<{ id: string; agent: string }>(
+  rows<{ id: string; agent: string; harness: string | null }>(
     w,
-    `SELECT id, agent_type AS agent FROM ${SESSIONS} WHERE parent_session_id = ?`,
+    `SELECT id, agent_type AS agent, harness FROM ${SESSIONS} WHERE parent_session_id = ? ORDER BY created_at`,
     id,
   )
 
@@ -55,6 +56,31 @@ const takenAndCompleted = async (w: World, what: string, taken: () => string | u
 const directoryOf = (w: World, id: string) =>
   row<{ directory: string }>(w, `SELECT directory FROM ${SESSIONS} WHERE id = ?`, id)!.directory
 
+const FIXED_DATES = { GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" }
+
+const harnessPath = (w: World) => [process.env.VIBEST_E2E_HARNESS_PATH, w.env().PATH].filter(Boolean).join(":")
+
+const expectPinnedHarnesses = (w: World) => {
+  const action = fs.readFileSync(path.join(checkout, ".github/actions/e2e-tools/action.yml"), "utf8")
+
+  for (const [bin, pin] of [
+    ["pi", "PI_VERSION"],
+    ["claude", "CLAUDE_VERSION"],
+    ["opencode", "OPENCODE_VERSION"],
+  ] as const) {
+    const pinned = new RegExp(`${pin}: (\\S+)`).exec(action)?.[1] ?? ""
+
+    const running = Bun.spawnSync([bin, "--version"], { env: { ...w.env(), PATH: harnessPath(w) } })
+      .stdout.toString()
+      .trim()
+
+    expect(
+      running.includes(pinned),
+      `a recording is made with the harnesses CI replays with: ${bin} is ${running}, .github/actions/e2e-tools pins ${pinned} (VIBEST_E2E_HARNESS_PATH puts a folder of pinned harnesses first)`,
+    )
+  }
+}
+
 const team = async (
   w: World,
   name: string,
@@ -66,6 +92,7 @@ const team = async (
   w.ownRuntimes.add("hc")
   await w.stopServer()
   const repo = await project(w, "app")
+  await w.run(repo, ["git", "commit", "-q", "--amend", "--no-edit", "--reset-author"], { env: FIXED_DATES })
   await prepare(repo)
   const pi = fs.realpathSync(Bun.which("pi")!).replace(/\/dist\/.*$/, "")
 
@@ -74,6 +101,7 @@ const team = async (
     {
       home: [path.join(w.root, "home"), path.join(fs.realpathSync(w.root), "home")],
       root: [w.root, fs.realpathSync(w.root)],
+      dashed: [w.root, fs.realpathSync(w.root)].map((p) => p.replace(/[/.]/g, "-")),
       checkout: [checkout],
       vibest: [binary],
       pi: [pi],
@@ -85,9 +113,39 @@ const team = async (
   await recordedPi(w.config.pi, model.url)
   const home = path.join(w.root, "home")
   fs.mkdirSync(home)
-  const core = await isolatedCore(w, w.config.pi, "team", { HOME: home })
+  const claude = await claudeShadow(path.join(w.root, "claude-team"), "first-run")
+  const opencode = path.join(w.root, "opencode-team.json")
+
+  fs.writeFileSync(
+    opencode,
+    JSON.stringify({
+      providers: {
+        glm: {
+          name: "GLM",
+          package: "@opencode/ai/providers/anthropic-compatible",
+          settings: { baseURL: `${model.url}/v1`, apiKey: FAKE_ANTHROPIC_KEY },
+          models: { "glm-5.4": { name: "GLM 5.4" } },
+        },
+      },
+      model: "glm/glm-5.4",
+    }),
+  )
+
+  const core = await isolatedCore(w, w.config.pi, "team", {
+    HOME: home,
+    PATH: harnessPath(w),
+    ...FIXED_DATES,
+    CLAUDE_CONFIG_DIR: claude,
+    ANTHROPIC_BASE_URL: model.url,
+    ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
+    ANTHROPIC_MODEL: "glm-5.4",
+    ANTHROPIC_SMALL_FAST_MODEL: "glm-5.4",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    OPENCODE_CONFIG: opencode,
+  })
 
   try {
+    if (model.mode === "record") expectPinnedHarnesses(w)
     await w.startEntry({
       harness: "pi",
       runtime: "hc",
@@ -125,6 +183,11 @@ description: reviews code for real bugs and reports each with how to reproduce i
 You are a reviewer. Read the code you are asked about, find real bugs, and report each one with the input that shows it.
 Change no file.
 `
+
+const reviewerFile = (w: World) => async (_repo: string) => {
+  fs.mkdirSync(path.join(w.vibestHome, "agents"), { recursive: true })
+  fs.writeFileSync(path.join(w.vibestHome, "agents", "reviewer.md"), REVIEWER)
+}
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -167,6 +230,31 @@ const checks: ReadonlyArray<Check> = [
       ),
   },
   {
+    id: "S62-pipeline",
+    tier: "agent",
+    covers: ["S45", "S60"],
+    title:
+      "recorded team (Pi entry; Claude Code planner, OpenCode builder, Pi reviewer; herdr-core): the entry session runs plan, build and review one after another on three harnesses; each member's report is taken into an execution of the entry session that completes",
+    run: (w) =>
+      team(
+        w,
+        "S62-pipeline",
+        "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run claude) for a short plan, then have an OpenCode agent (vibest run opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+        async (entry) => {
+          await until("three members started", () => childrenOf(w, entry).length === 3, 600_000)
+          const members = childrenOf(w, entry)
+          expect(
+            members.map((m) => `${m.harness}:${m.agent}`).join(" ") === "claude:general opencode:general pi:reviewer",
+            `the members: ${JSON.stringify(members)}`,
+          )
+
+          for (const m of members)
+            await takenAndCompleted(w, `the report of the ${m.harness} member`, () => deliveredFrom(w, m.id, entry))
+        },
+        reviewerFile(w),
+      ),
+  },
+  {
     id: "S42-team",
     tier: "agent",
     covers: ["S45", "S60"],
@@ -183,15 +271,14 @@ const checks: ReadonlyArray<Check> = [
           await takenAndCompleted(w, "the reviewer's findings", () => deliveredFrom(w, reviewer.id, entry))
         },
         async (repo) => {
-          fs.mkdirSync(path.join(w.vibestHome, "agents"), { recursive: true })
-          fs.writeFileSync(path.join(w.vibestHome, "agents", "reviewer.md"), REVIEWER)
+          await reviewerFile(w)(repo)
           fs.writeFileSync(path.join(repo, "calc.sh"), CALC)
 
           for (const argv of [
             ["git", "add", "calc.sh"],
             ["git", "commit", "-q", "-m", "calc"],
           ]) {
-            const r = await w.run(repo, argv)
+            const r = await w.run(repo, argv, { env: FIXED_DATES })
             expect(r.code === 0, `${argv.join(" ")}: ${r.stderr}`)
           }
         },
