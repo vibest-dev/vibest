@@ -37,6 +37,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Match,
   Option,
   Predicate,
   PubSub,
@@ -433,6 +434,7 @@ const make = Effect.gen(function* () {
       ? new MachineIncompatible({ machine: name, message: entry.why ?? `${name} runs another vibest generation` })
       : new MachineUnavailable({
           machine: name,
+          state: entry?.state ?? "connecting",
           message:
             entry === undefined || entry.state === "connecting"
               ? `still connecting to ${name}; try again in a moment`
@@ -646,13 +648,19 @@ const make = Effect.gen(function* () {
           orElse: () => Effect.fail(new MachineDown({ message: `${name} did not answer in 30 s` })),
         }),
         Effect.mapError((e) =>
-          e.stop === "mismatch"
-            ? new MachineIncompatible({ machine: name, message: e.message })
-            : failed(
-                e.stop === "login"
-                  ? `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`
-                  : e.message,
-              ),
+          Match.value(e.stop).pipe(
+            Match.when("mismatch", () => new MachineIncompatible({ machine: name, message: e.message })),
+            Match.when(
+              "login",
+              () =>
+                new MachineUnavailable({
+                  machine: name,
+                  state: "needs_login",
+                  message: `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`,
+                }),
+            ),
+            Match.orElse(() => new MachineUnavailable({ machine: name, state: "unreachable", message: e.message })),
+          ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
@@ -747,12 +755,14 @@ const make = Effect.gen(function* () {
           askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
         ),
         Effect.catchTag("NoSuchSession", (e) =>
-          Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
+          Effect.fail(new MachineUnavailable({ machine: name, state: "connected", message: e.message })),
         ),
         Effect.timeoutOrElse({
           duration: LOAD_TIMEOUT,
           orElse: () =>
-            Effect.fail(new MachineUnavailable({ machine: name, message: `${name} did not answer in 3 s` })),
+            Effect.fail(
+              new MachineUnavailable({ machine: name, state: "connected", message: `${name} did not answer in 3 s` }),
+            ),
         }),
       )
     }),

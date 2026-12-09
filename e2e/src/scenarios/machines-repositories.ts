@@ -7,7 +7,7 @@ import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
-import { fakeSsh, sh } from "./fake-ssh.ts"
+import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 import { packThis, releaseRoutes, serve, sha256, workDir } from "./update.ts"
 
@@ -159,6 +159,8 @@ const checks: ReadonlyArray<Check> = [
               mode: 0o755,
             },
           )
+
+          for (const pid of await sshChildren(w.root)) process.kill(pid, "SIGKILL")
           await stopVibestd(s!.bEnv.VIBEST_HOME)
         }
 

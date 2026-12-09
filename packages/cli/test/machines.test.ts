@@ -1,7 +1,3 @@
-import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
 import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -158,44 +154,6 @@ describe("machine add, ls and rm", () => {
     assert.isUndefined(targetProblem("root@100.88.65.47"))
     assert.isString(nameProblem("a/b"))
     assert.isUndefined(nameProblem("rack-nerd_1.b"))
-  })
-
-  it("remote line: runs vibest from ~/.local/bin with the login shell PATH, and keeps the login banner off stdout", () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-remote-line-"))
-
-    const write = (file: string, text: string) => {
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, text, { mode: 0o755 })
-    }
-
-    write(path.join(home, ".local", "bin", "vibest"), '#!/bin/sh\nprintf "%s|%s" "$1" "$PATH"\n')
-    const loginShell = path.join(home, "login-shell")
-
-    write(loginShell, '#!/bin/sh\necho "welcome banner"\necho "banner on stderr" >&2\nPATH=/login/bin:$PATH exec env\n')
-
-    const line = (shell: string) =>
-      childProcess.spawnSync("sh", ["-c", REMOTE_LINE], {
-        env: { HOME: home, SHELL: shell, PATH: "/usr/bin:/bin" },
-        encoding: "utf8",
-      })
-
-    try {
-      const login = line(loginShell)
-      assert.strictEqual(login.status, 0, login.stderr)
-      assert.strictEqual(login.stdout, `connect|${home}/.local/bin:/login/bin:/usr/bin:/bin:/usr/bin:/bin`)
-
-      const noLogin = line(path.join(home, "missing-shell"))
-      assert.strictEqual(noLogin.status, 0, noLogin.stderr)
-      assert.strictEqual(noLogin.stdout, `connect|${home}/.local/bin:/usr/bin:/bin`)
-
-      fs.rmSync(path.join(home, ".local"), { recursive: true })
-      const missing = line(loginShell)
-      assert.strictEqual(missing.status, 127)
-      assert.strictEqual(missing.stdout, "")
-      assert.include(missing.stderr, "vibest is not installed here")
-    } finally {
-      fs.rmSync(home, { recursive: true, force: true })
-    }
   })
 
   it.effect(
@@ -454,6 +412,50 @@ describe("machine add, ls and rm", () => {
         net.route("b-host", b.layout.socket)
         const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { name: "mb" } }))
         assert.strictEqual(now.state, "connected")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "add answers its failure typed by the state the machine would have: needs_login, needs_update (vibest missing), unreachable; a saved machine whose vibest is gone needs an update",
+    () =>
+      Effect.gen(function* () {
+        const net = new Net()
+        const a = yield* stack(net)
+        const b = yield* stack(net)
+
+        const add = (target: string) =>
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target } })))
+
+        net.fail("login-host", 255, "u@login-host: Permission denied (publickey).")
+        net.fail("bare-host", 127, "vibest is not installed here")
+        net.fail("down-host", 255, "ssh: connect to host down-host port 22: Connection refused")
+        const login = yield* add("login-host")
+        const missing = yield* add("bare-host")
+        const down = yield* add("down-host")
+        assert.deepStrictEqual(
+          [login, missing, down].map((e) => [e._tag, "state" in e ? e.state : undefined]),
+          [
+            ["MachineUnavailable", "needs_login"],
+            ["MachineIncompatible", undefined],
+            ["MachineUnavailable", "unreachable"],
+          ],
+        )
+        assert.include(
+          missing.message,
+          "vibest is not installed on mb; vibest machine add --install installs this version there",
+        )
+
+        net.route("b-host", b.layout.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        net.fail("b-host", 127, "vibest is not installed here")
+        yield* net.cutAll("b-host")
+
+        const [gone] = yield* until(
+          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          (r) => r[0]?.state === "needs_update",
+        )
+
+        assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest machine update mb")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

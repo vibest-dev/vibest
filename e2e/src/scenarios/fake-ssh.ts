@@ -44,6 +44,7 @@ export const fakeSsh = (root: string, exports: string, empty: string) =>
     `  *refused-host*) echo "ssh: connect to host refused-host port 22: Connection refused" >&2; exit 255;;`,
     `  *bare-host*) exec env -i HOME=${sh(empty)} PATH=/usr/bin:/bin sh -c "$command";;`,
     `  *self-host*) exec sh -c "$command";;`,
+    `  *rc-host*) exec env ${exports} HOME=${sh(path.join(root, "rc-home"))} SHELL=/bin/bash PATH=/usr/bin:/bin sh -c "$command";;`,
     "esac",
     `exec env ${exports} sh -c "$command"`,
     "",
