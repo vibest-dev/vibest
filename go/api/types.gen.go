@@ -6812,29 +6812,29 @@ func (v *RemoteOutboxEventKind) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteOutboxEventBy struct {
+type RemoteOutboxEventActor struct {
 	Session string  `json:"session"`
 	Agent   *string `json:"agent,omitzero"`
 	Title   *string `json:"title,omitzero"`
 	Machine *string `json:"machine,omitzero"`
 }
 
-func (v RemoteOutboxEventBy) MarshalJSON() ([]byte, error) {
+func (v RemoteOutboxEventActor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RemoteOutboxEventBy) UnmarshalJSON(data []byte) error {
+func (v *RemoteOutboxEventActor) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type RemoteOutboxEvent struct {
-	Id        string                `json:"id"`
-	SessionId string                `json:"sessionId"`
-	Recipient string                `json:"recipient"`
-	Kind      RemoteOutboxEventKind `json:"kind"`
-	Content   string                `json:"content"`
-	By        *RemoteOutboxEventBy  `json:"by,omitzero"`
-	Cut       *bool                 `json:"cut,omitzero"`
+	Id        string                  `json:"id"`
+	SessionId string                  `json:"sessionId"`
+	Recipient string                  `json:"recipient"`
+	Kind      RemoteOutboxEventKind   `json:"kind"`
+	Content   string                  `json:"content"`
+	Actor     *RemoteOutboxEventActor `json:"actor,omitzero"`
+	Cut       *bool                   `json:"cut,omitzero"`
 }
 
 func (v RemoteOutboxEvent) MarshalJSON() ([]byte, error) {
@@ -8458,26 +8458,26 @@ func (v *SessionSeenRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionSendRequestBy struct {
+type SessionSendRequestActor struct {
 	Session string  `json:"session"`
 	Agent   *string `json:"agent,omitzero"`
 	Title   *string `json:"title,omitzero"`
 	Machine *string `json:"machine,omitzero"`
 }
 
-func (v SessionSendRequestBy) MarshalJSON() ([]byte, error) {
+func (v SessionSendRequestActor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionSendRequestBy) UnmarshalJSON(data []byte) error {
+func (v *SessionSendRequestActor) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionSendRequest struct {
-	Message string                `json:"message"`
-	Request *string               `json:"request,omitzero"`
-	By      *SessionSendRequestBy `json:"by,omitzero"`
-	Steer   *bool                 `json:"steer,omitzero"`
+	Message string                   `json:"message"`
+	Request *string                  `json:"request,omitzero"`
+	Actor   *SessionSendRequestActor `json:"actor,omitzero"`
+	Steer   *bool                    `json:"steer,omitzero"`
 }
 
 func (v SessionSendRequest) MarshalJSON() ([]byte, error) {

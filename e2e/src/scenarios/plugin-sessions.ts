@@ -308,7 +308,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
           w,
           "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.1' ORDER BY seq DESC LIMIT 1",
           quiet,
-        ).map((r) => (JSON.parse(r.data) as { by?: unknown }).by)[0]
+        ).map((r) => (JSON.parse(r.data) as { actor?: unknown }).actor)[0]
 
         expect(
           JSON.stringify(by) === JSON.stringify({ type: "plugin", plugin: IDLE_STOP }),

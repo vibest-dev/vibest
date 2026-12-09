@@ -78,7 +78,7 @@ export const createWatchManager = ({
           const scope = yield* resolveMcpScope(row.sessionId)
 
           if (Option.isSome(scope) && !scope.value.allowed.has(trigger.server)) {
-            yield* pauseWith(row, now, mcpDisallowedMessage(scope.value.agent, trigger.server), {
+            yield* pauseWith(row, now, mcpDisallowedMessage(scope.value, trigger.server), {
               lastRunAt: now,
             })
 

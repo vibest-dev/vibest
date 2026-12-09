@@ -35,7 +35,7 @@ const assertAllowedServers = (
 
   for (const server of servers) {
     if (server !== VIBEST_NAMESPACE && !scope.value.allowed.has(server)) {
-      return Effect.fail(new Forbidden({ method, message: mcpDisallowedMessage(scope.value.agent, server) }))
+      return Effect.fail(new Forbidden({ method, message: mcpDisallowedMessage(scope.value, server) }))
     }
   }
 

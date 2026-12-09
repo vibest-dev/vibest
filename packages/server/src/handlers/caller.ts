@@ -1,4 +1,9 @@
-import { type AgentMcpScope, mcpDisallowedMessage, sessionMcpScope } from "@vibest/core/agent/mcp-scope"
+import {
+  type AgentMcpScope,
+  elsewhereMcpScope,
+  mcpDisallowedMessage,
+  sessionMcpScope,
+} from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
 import { knownProject, locateProject, resolveProject } from "@vibest/core/project/identity"
@@ -23,6 +28,13 @@ type Allowed<K extends keyof Access> = Access[K] extends readonly unknown[] ? Ac
 export type MethodOf<A> = {
   [K in keyof Access]: [Extract<Allowed<K>, A>] extends [never] ? never : K
 }[keyof Access]
+
+export const callingSession = (c: CallerIdentity) =>
+  Predicate.isTagged(c, "Session")
+    ? { sessionId: c.sessionId, projectId: c.projectId, here: true }
+    : Predicate.isTagged(c, "Remote") && c.session !== undefined
+      ? { sessionId: c.session, projectId: c.projectId, here: false }
+      : undefined
 
 const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
 
@@ -121,11 +133,15 @@ export const make = Effect.gen(function* () {
       return yield* new Forbidden({ method, message: `${method} ${id} runs only in that agent's own terminal` })
     })
 
-  const mcpScope: Effect.Effect<Option.Option<AgentMcpScope>, never, Caller> = Effect.flatMap(Caller, (c) =>
-    Predicate.isTagged(c, "Session")
-      ? sessionMcpScope(sessionStore, agents, c.sessionId)
-      : Effect.succeed(Option.none()),
-  )
+  const mcpScope: Effect.Effect<Option.Option<AgentMcpScope>, never, Caller> = Effect.flatMap(Caller, (c) => {
+    const session = callingSession(c)
+
+    if (session === undefined) return Effect.succeed(Option.none())
+
+    return session.here
+      ? sessionMcpScope(sessionStore, agents, session.sessionId)
+      : Effect.succeed(Option.some(elsewhereMcpScope(session.sessionId)))
+  })
 
   const requireMcpServer = (method: string, server: string) =>
     Effect.flatMap(mcpScope, (current) =>
@@ -133,7 +149,7 @@ export const make = Effect.gen(function* () {
         ? Effect.fail(
             new Forbidden({
               method,
-              message: mcpDisallowedMessage(current.value.agent, server),
+              message: mcpDisallowedMessage(current.value, server),
             }),
           )
         : Effect.void,

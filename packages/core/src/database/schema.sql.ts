@@ -24,6 +24,7 @@ export const EVENT_LOG_MIGRATION_ID = "20261208000000_event_log"
 export const AUTOMATION_FOLDER_MIGRATION_ID = "20261209000000_automation_folder"
 export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
 export const VOCABULARY_MIGRATION_ID = "20261209000002_vocabulary"
+export const ACTOR_MIGRATION_ID = "20261209000003_actor"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -38,6 +39,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_FOLDER_MIGRATION_ID,
   ONE_MACHINE_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
+  ACTOR_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event

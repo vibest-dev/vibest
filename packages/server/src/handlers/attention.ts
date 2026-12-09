@@ -1,10 +1,11 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
+import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { Attention } from "@vibest/schema/attention"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
-import { Effect, Predicate } from "effect"
+import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as CallerChecks from "./caller.ts"
@@ -19,11 +20,17 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
     return handlers
       .handle("attention.open", ({ payload }) =>
         Effect.gen(function* () {
-          const project = yield* scope("attention.open")
-          const caller = yield* Caller
-          const sessionId = Predicate.isTagged(caller, "Session") ? caller.sessionId : undefined
+          const caller = CallerChecks.callingSession(yield* Caller)
 
-          return yield* attention.open(project.id, sessionId, payload, yield* actorOf)
+          if (caller !== undefined && !caller.here)
+            return yield* new Forbidden({
+              method: "attention.open",
+              message: `session ${caller.sessionId} runs on another machine; it asks for attention there, where a reply reaches it`,
+            })
+
+          const project = yield* scope("attention.open")
+
+          return yield* attention.open(project.id, caller?.sessionId, payload, yield* actorOf)
         }),
       )
       .handle("attention.reply", ({ params, payload }) =>

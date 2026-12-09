@@ -884,7 +884,7 @@ describe("another machine's vibestd runs agents here", () => {
         yield* x(
           b.raw["server.session"]["session.send"]({
             params: { sessionId: session },
-            payload: { message: "from x", by: from },
+            payload: { message: "from x", actor: from },
           }),
         )
         yield* user(
