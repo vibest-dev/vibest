@@ -128,6 +128,22 @@ const withoutToolOutput = (value: Schema.Json): Schema.Json =>
         )
       : value
 
+const conversationOf = (body: Schema.Json): Schema.Json =>
+  Predicate.isObject(body) && !Array.isArray(body)
+    ? withoutToolOutput(
+        Object.fromEntries(
+          Object.entries(body as Schema.JsonObject)
+            .filter(([key]) => key !== "system")
+            .map(([key, v]) => [
+              key,
+              key === "messages" && Array.isArray(v)
+                ? v.filter((m) => !(Predicate.isObject(m) && (m as Schema.JsonObject).role === "system"))
+                : v,
+            ]),
+        ),
+      )
+    : withoutToolOutput(body)
+
 const diffOf = (expected: Schema.Json | undefined, received: Schema.Json | undefined, at = "$"): Array<string> => {
   if (JSON.stringify(expected) === JSON.stringify(received)) return []
 
@@ -378,7 +394,7 @@ export const recordedModel = async (
       const raw = await req.text()
       const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
-      const request = { path: `${url.pathname}${url.search}`, body: withoutToolOutput(body) }
+      const request = { path: `${url.pathname}${url.search}`, body: conversationOf(body) }
 
       const session = url.pathname.endsWith("/messages")
         ? /You are session (ses_[0-9A-Za-z]{26})\./.exec(raw)?.[1]

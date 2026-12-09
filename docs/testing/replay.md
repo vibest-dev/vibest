@@ -7,9 +7,15 @@ package, the E2E world code it reuses (`e2e/src`), the pinned harness versions a
 - **Checks.** `replay/src/teams.ts`: S1-team (dispatch), S1-fanout (two children racing to report), S42-team
   (reviewer), S22-team (failure notice) and S62-pipeline (a Claude Code planner, an OpenCode builder and a Pi reviewer).
   Each runs in an E2E World: the built binary, herdr-core, the real harnesses, and a fake model server.
-- **Recordings.** `replay/recordings/<id>.json`. A request is matched with machine-specific values replaced by
-  placeholders; tool output is not part of the match or the file, so neither holds anything from the machine that
-  recorded it. A request the recording does not hold fails the check.
+- **Recordings.** `replay/recordings/<id>.json`. A replay tests vibest's machinery (dispatch, delivery, executions,
+  their order, the team coming to rest), not prompt wording. A request matches a recorded one on the conversation only:
+  the messages and the request's other fields (model, tools offered, parameters), with machine-specific values replaced
+  by placeholders. Left out of the match and of the file: the system prompt (the top-level `system` field and messages
+  with the role `system`) and tool output (a `tool_result`'s content and `is_error`), so neither holds anything from
+  the machine that recorded it. A request the recording does not hold fails the check.
+- **What needs a new recording.** A change to the text vibest delivers into a conversation (a task, a message, a
+  result or a notice), to the tools a harness offers the model (a harness version or its configuration), or to the flow
+  itself (who is started, who reports to whom, in which order). A change to vibest's system prompts or skills does not.
 - **Schedule.** Every model response is held, and one is released only when the team is at rest (every live session
   with an open execution has a request held, every idle session has an empty inbox). The recorded order is the
   schedule, and replay enforces it; a replay that cannot come to rest for 120 s fails, naming the busy sessions.

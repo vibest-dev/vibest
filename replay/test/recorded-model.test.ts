@@ -26,7 +26,7 @@ const oneTurn = async () => {
         {
           request: {
             path: "/v1/messages",
-            body: { messages: [{ content: "hi", role: "user" }], model: "glm-5.4", system: "You are session <id:1>." },
+            body: { messages: [{ content: "hi", role: "user" }], model: "glm-5.4" },
           },
           response: {
             status: 200,
