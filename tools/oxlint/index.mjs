@@ -6,6 +6,7 @@ import { sqlBoundary } from "./event/sql-boundary.mjs"
 import { coreNoNode } from "./imports/core-no-node.mjs"
 import { nodeImportStyle } from "./imports/node-import-style.mjs"
 import { packageImports } from "./imports/package-imports.mjs"
+import { headerName } from "./naming/header-name.mjs"
 import { idSuffix } from "./naming/id-suffix.mjs"
 import { notFoundTag } from "./naming/not-found-tag.mjs"
 import { pathVerb } from "./naming/path-verb.mjs"
@@ -32,5 +33,6 @@ export default {
     "id-suffix": idSuffix,
     "not-found-tag": notFoundTag,
     "path-verb": pathVerb,
+    "header-name": headerName,
   },
 }
