@@ -65,7 +65,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.pause", "/api/automation/:id/pause", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.NotFoundError],
+    error: [Forbidden, Automation.NotFoundError],
   }).pipe(
     described("Pause an automation", "agent", {
       cli: {
@@ -80,7 +80,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.resume", "/api/automation/:id/resume", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.NotFoundError, Automation.InvalidError],
+    error: [Forbidden, Automation.NotFoundError, Automation.InvalidError],
   }).pipe(
     described("Resume a paused automation", "agent", {
       cli: {
@@ -96,7 +96,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     params: idParam,
     payload: Automation.UpdateInput,
     success: Automation.Info,
-    error: [Automation.NotFoundError, Automation.InvalidError],
+    error: [Forbidden, Automation.NotFoundError, Automation.InvalidError],
   }).pipe(
     described(
       "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
@@ -106,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.delete("automation.remove", "/api/automation/:id", {
     params: idParam,
     success: Schema.Void,
-    error: [Automation.NotFoundError],
+    error: [Forbidden, Automation.NotFoundError],
   }).pipe(
     described("Remove an automation", "agent", {
       cli: {
