@@ -11,7 +11,7 @@ import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
-  `an agent may not run vibest ${command}; this shell carries agent session ${sessionId}`
+  `an agent may not run vibest ${command}. This shell carries agent session ${sessionId}`
 
 const userOnly = (command: string) =>
   Config.option(Config.String("VIBEST_SESSION_ID")).pipe(

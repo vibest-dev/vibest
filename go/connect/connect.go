@@ -36,7 +36,7 @@ type Error struct {
 func (e *Error) Error() string {
 	switch e.Kind {
 	case AgentForbidden:
-		return (&api.TaggedError{Tag: "Forbidden", Message: "an agent may not run vibest connect; this shell carries agent session " + e.SessionID, Action: "Ask the user to run `vibest connect` in a terminal of their own.", ActionBy: "user"}).Error()
+		return (&api.TaggedError{Tag: "Forbidden", Message: "an agent may not run vibest connect. This shell carries agent session " + e.SessionID, Action: "Ask the user to run `vibest connect`. If you are the user, run it as `env -u VIBEST_SESSION_ID vibest connect`, or open a terminal that was not started from an agent.", ActionBy: "user"}).Error()
 	case ServerUnavailable:
 		return "vibestd unavailable: " + sock.OSErrorText(e.Err)
 	case IncompatiblePeerMagic:

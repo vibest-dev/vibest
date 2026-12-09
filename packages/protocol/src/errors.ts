@@ -52,7 +52,10 @@ export class Forbidden extends GuidedError<Forbidden>()(
   403,
   (e) =>
     e.actionBy === "user"
-      ? { action: `Ask the user to do it; an agent may not call ${e.method}.`, actionBy: "user" }
+      ? {
+          action: `Ask the user to do it; an agent may not call ${e.method}. If you are the user, run it as \`env -u VIBEST_SESSION_ID vibest …\`, or open a terminal that was not started from an agent.`,
+          actionBy: "user",
+        }
       : { action: `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.` },
 ) {}
 

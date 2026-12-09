@@ -233,7 +233,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 
 	missing := filepath.Join(dir, "must-not-exec")
 	agent := baseCommand(dir, missing, dir).with("VIBEST_SESSION_ID=ses_agent").run(t)
-	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest;") {
+	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest.") {
 		t.Fatalf("agent: %+v", agent)
 	}
 	bare := baseCommand(dir, missing, dir).with("VIBEST_NO_UPDATE_CHECK=1").run(t)

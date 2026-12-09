@@ -130,7 +130,7 @@ func userOnlyRefusal(command, sessionID string) string {
 	if command != "" {
 		run = "vibest " + command
 	}
-	return guidance("Forbidden", "an agent may not run "+run+"; this shell carries agent session "+sessionID, "Ask the user to run `"+run+"` in a terminal of their own.", "user")
+	return guidance("Forbidden", "an agent may not run "+run+". This shell carries agent session "+sessionID, "Ask the user to run `"+run+"`. If you are the user, run it as `env -u VIBEST_SESSION_ID "+run+"`, or open a terminal that was not started from an agent.", "user")
 }
 
 func checkUserOnly(command string) error {

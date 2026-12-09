@@ -813,7 +813,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S40",
     title:
-      "a terminal opened by a server that inherited a finished subagent's environment is refused a user command naming the session and telling the user to run it in a terminal of their own, where it works; the subagent itself is refused",
+      "a terminal opened by a server that inherited a finished subagent's environment is refused a user command with a hint naming the session and the env -u way out, which then works; the subagent itself is refused",
     run: async (w) => {
       needs("pi", "herdr")
       const envFile = path.join(w.root, "s40-agent-env.json")
@@ -908,15 +908,15 @@ const checks: ReadonlyArray<Check> = [
 
         const refusedHere = await typed(`${binary} machine ls`, hinted)
         expect(refusedHere.includes(`session=${id}`), `the new terminal did not inherit the identity: ${refusedHere}`)
+        const wayOut = "env -u VIBEST_SESSION_ID vibest machine ls"
         expect(
           refusedHere.includes("Forbidden") &&
-            refusedHere.includes(`this shell carries agent session ${id}`) &&
-            refusedHere.includes(
-              "Next (the user): Ask the user to run `vibest machine ls` in a terminal of their own.",
-            ),
+            refusedHere.includes(`This shell carries agent session ${id}`) &&
+            refusedHere.includes(wayOut) &&
+            refusedHere.includes("open a terminal that was not started from an agent"),
           `no hint for the user: ${refusedHere}`,
         )
-        const ran = await typed(`env -u VIBEST_SESSION_ID ${binary} machine ls`, asUser)
+        const ran = await typed(wayOut.replace(/ vibest /, ` ${binary} `), asUser)
         expect(ran.includes("exit=0") && !ran.includes("Forbidden"), `the hinted command failed: ${ran}`)
       } finally {
         if (server !== undefined && server.exitCode === null) {

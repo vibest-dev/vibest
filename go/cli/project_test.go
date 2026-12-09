@@ -91,7 +91,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 		{"project", "archive"},
 	} {
 		out := h.run(t, args, "VIBEST_SESSION_ID=ses_agent1")
-		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+";") {
+		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+".") {
 			t.Fatalf("%v: %+v", args, out)
 		}
 	}

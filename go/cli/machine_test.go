@@ -42,7 +42,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 	h := newHarness(t, false)
 	for args, command := range map[string]string{"ls": "machine ls", "rm mini": "machine remove"} {
 		out := h.run(t, append([]string{"machine"}, strings.Fields(args)...), "VIBEST_SESSION_ID=ses_agent1")
-		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest "+command+";") {
+		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest "+command+".") {
 			t.Fatalf("%s: %+v", args, out)
 		}
 	}
@@ -85,7 +85,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 func TestMachineAddPrintsTheMachineAndItsNotes(t *testing.T) {
 	h := newHarness(t, false)
 	forbidden := h.run(t, []string{"machine", "add", "mini", "user@host"}, "VIBEST_SESSION_ID=ses_agent1")
-	if forbidden.Code != 1 || !strings.HasPrefix(forbidden.Stderr, "Forbidden: an agent may not run vibest machine add;") {
+	if forbidden.Code != 1 || !strings.HasPrefix(forbidden.Stderr, "Forbidden: an agent may not run vibest machine add.") {
 		t.Fatalf("%+v", forbidden)
 	}
 	out, req := h.configCall(t, []string{"machine", "add", "mini", "user@host"}, "200 OK",
