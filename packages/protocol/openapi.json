@@ -659,11 +659,11 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
                   }
                 }
               }
@@ -26802,6 +26802,29 @@
           },
           "required": [
             "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "NoSuchSessionEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "NoSuchSession"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "id",
             "message"
           ],
           "additionalProperties": false

@@ -4,6 +4,8 @@ import { isContract, RULES } from "./shared.mjs"
 
 const missing = /^(NoSuch|NotFound)[A-Z]|^Unknown(?!Error$)[A-Z]|.NotFound[A-Z]/
 
+const STABLE_TAGS = new Set(["NoSuchSession"])
+
 const isTaggedError = (callee) =>
   callee?.type === "CallExpression" &&
   ["TaggedError", "TaggedErrorClass"].includes(callee.callee?.property?.name ?? callee.callee?.name)
@@ -21,7 +23,8 @@ export const notFoundTag = {
           isTaggedError(node.callee) &&
           tag?.type === "Literal" &&
           Predicate.isString(tag.value) &&
-          missing.test(tag.value)
+          missing.test(tag.value) &&
+          !STABLE_TAGS.has(tag.value)
         )
           context.report({ node: tag, message })
       },

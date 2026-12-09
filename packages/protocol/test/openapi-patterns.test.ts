@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
 import { HttpApi, OpenApi } from "effect/http-api"
 
+import { STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 
 const ENDPOINT_NAME = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
@@ -162,7 +163,8 @@ describe("vocabulary", () => {
 
               if (tag === undefined) continue
 
-              if (status === "404") assert.match(tag, /^[A-Z][A-Za-z]*NotFound$/, `${where}: ${tag}`)
+              if (status === "404" && !(tag === "NoSuchSession" && STABLE_CALLS.has(operation.operationId)))
+                assert.match(tag, /^[A-Z][A-Za-z]*NotFound$/, `${where}: ${tag}`)
             }
 
             continue

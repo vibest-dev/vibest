@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest"
 import { oxlintFindings } from "../findings.mjs"
 
 describe("not-found-tag", () => {
-  it("reports NoSuch, Unknown and NotFoundError tags of tagged errors in the contract", () => {
+  it("reports NoSuch, Unknown and NotFoundError tags of tagged errors in the contract, but not the frozen NoSuchSession of server.stop", () => {
     const source = `import { Schema } from "effect"
-export class A extends Schema.TaggedError<A>()("NoSuchSession", {}) {}
+export class A extends Schema.TaggedError<A>()("NoSuchMachine", {}) {}
 export class B extends Schema.TaggedError<B>()("UnknownMachine", {}) {}
 export class C extends Schema.TaggedErrorClass<C>()("McpNotFoundError", {}) {}
 export class D extends Schema.TaggedError<D>()("SessionNotFound", {}) {}
 export class E extends Schema.TaggedError<E>()("UnknownError", {}) {}
+export class F extends Schema.TaggedError<F>()("NoSuchSession", {}) {}
 `
 
     expect(oxlintFindings(source, "packages/schema/src/a.ts")).toEqual([

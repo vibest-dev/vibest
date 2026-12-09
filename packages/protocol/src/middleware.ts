@@ -1,5 +1,5 @@
 import { SessionNotFound } from "@vibest/schema/session"
-import { Context } from "effect"
+import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
 import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
@@ -45,6 +45,22 @@ export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware
   "vibest/CallerMiddleware",
   {
     error: [InvalidCaller, Forbidden, SessionNotFound],
+  },
+) {}
+
+export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
+  "NoSuchSession",
+  {
+    id: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 404 },
+) {}
+
+export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCallerMiddleware, { provides: Caller }>()(
+  "vibest/StableCallerMiddleware",
+  {
+    error: [InvalidCaller, Forbidden, NoSuchSession],
   },
 ) {}
 

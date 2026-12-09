@@ -34,6 +34,10 @@
    | single result             | the resource itself, bare                                                                                                                                                                                                                          | never wrapped in `{ data }`                                                                                                       |
    | not found                 | `<Entity>NotFound` with status 404                                                                                                                                                                                                                 | never `NoSuch*`, `Unknown*` or `*NotFoundError`                                                                                   |
 
+   Exception for the stable calls: `server.ping` and `server.stop` are frozen ([protocol-versioning.md](protocol-versioning.md)
+   4), so `server.stop` keeps the error list it had at protocol 35, with `NoSuchSession` (`{ id, message }`) under that
+   name, through its own `StableCallerMiddleware`. The naming lint and the protocol test allow `NoSuchSession` there only.
+
    Exceptions, following OpenCode: three bodies are `@opencode/schema`'s own and keep its `ID` casing: `Model.Ref`
    (`providerID`), `Credential.Summary` (`integrationID`) and `Integration.Attempt` (`attemptID`). Stored facts keep the
    field names they were written with (`session.created` and `session.renamed` carry `name`; the execution end fact

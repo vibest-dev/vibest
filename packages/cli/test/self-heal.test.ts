@@ -167,7 +167,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           assert.strictEqual(yield* tag(stop(old.instance!, protocolHeaders())), "InvalidCaller")
           assert.strictEqual(
             yield* tag(stop(old.instance!, sessionHeaders({ sessionId: "05c00000-05c0-405c-805c-05c0000005c0" }))),
-            "SessionNotFound",
+            "NoSuchSession",
           )
           assert.strictEqual(yield* tag(stop("another", cliHeaders())), "WrongInstance")
           assert.strictEqual((yield* pingOf(layout.socket)).instance, old.instance)

@@ -4561,6 +4561,20 @@ func (v *NoRuntimeEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type NoSuchSessionEncoded struct {
+	Tag     string `json:"_tag"`
+	Id      string `json:"id"`
+	Message string `json:"message"`
+}
+
+func (v NoSuchSessionEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *NoSuchSessionEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type NotInRepositoryEncoded struct {
 	Tag  string `json:"_tag"`
 	Path string `json:"path"`
