@@ -43,7 +43,20 @@ joins its stdin and stdout to B's vibestd socket, starting B's vibestd when it i
 the ordinary RPC protocol (`packages/client/src/pipe.ts`: a socket over the child's stdin and stdout, pinged every
 15 s and given up after 45 s without a byte, herdr-core's silence rule; no reconnect of its own).
 
-Every request on the pipe carries `vibest-generation` and `via: 1.1 <A's identity id>` (RFC 9110 `Via`; the first hop is the origin machine), with `vibest-caller`, `vibest-session-id` and `vibest-project-id` of the caller it acts for: the user (`vibest-caller: user`, also for A's own line calls) or a session on A (`vibest-caller: session` and its id), and A's project when it acts for one. A forwarded call keeps the caller's `vibest-harness`, `vibest-app`, `vibest-directory` and `user-agent` as they came. B refuses every remote request except `Ping` and `Remote.Hello` until that id has a `remote` row, refuses `via` together with `vibest-machine` (a call is sent on once), and refuses every method not in `REMOTE_CALLS` (`packages/protocol/src/access.ts`). A session `X` reaches
+Every request on the pipe carries `vibest-generation` and `via: 1.1 <A's identity id>` (RFC 9110 `Via`; the first
+hop is the origin machine), with `vibest-caller`, `vibest-session-id` and `vibest-project-id` of the caller it acts for:
+the user (`vibest-caller: user`, also for A's own line calls) or a session on A (`vibest-caller: session` and its id),
+and A's project when it acts for one. A forwarded call keeps the caller's `vibest-harness`, `vibest-app`,
+`vibest-directory` and `user-agent` as they came. B refuses every remote request except `Ping` and `Remote.Hello`
+until that id has a `remote` row. Every endpoint is forwarded, with no allow or deny list: the line runs over ssh, so a
+linked machine is already trusted, and what matters is who calls. Two kinds are not, each a property of the endpoint
+(`here` in `described`, read as `HERE` in `packages/protocol/src/access.ts`): `process`, the calls about the vibestd
+process itself (`server.ping`, `server.stop`), and `link`, the machine link itself (`machine.add`, `machine.connect`,
+`machine.remove`, `remote.*`). A refuses to forward those, B refuses a remote caller on them except the `remote.*` calls
+and `Ping` the line makes, and a request that arrived with `via` is never forwarded again. B applies to a forwarded call
+exactly the rules of a local call: an endpoint only the user calls admits a forwarded user and refuses a forwarded
+session; an endpoint only a session calls refuses a forwarded user, and a forwarded session too, since that session runs
+on A, not on B. A session `X` reaches
 on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
 sends them is signed with `X`; `user` reaches every session A's project started there. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.

@@ -1,8 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { Predicate } from "effect"
+
+import { CALLER_HEADER, MACHINE_HEADER, PROJECT_HEADER, SESSION_HEADER } from "../../../packages/schema/src/headers.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
+import { vibestdAs, vibestdFirstEventAs } from "../world-http.ts"
 import { alive, expect, row, until } from "../world.ts"
 import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
@@ -308,6 +312,90 @@ const checks: ReadonlyArray<Check> = [
         )?.n
 
         expect(running === 1, `${running} live processes on mb after the refused handoff`)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M22",
+    title:
+      "every call goes to mb with the vibest-machine header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, replies to the item a session on mb opened, marks that session seen and reads its events; a session on A is refused attention.reply there",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        await s.okB(["issue", "create", "fix the login on mb"])
+        const id = await s.run("asksattn")
+
+        const asked = () =>
+          s!.bDb<{ n: number }>(
+            "SELECT count(*) AS n FROM attention WHERE session_id = ? AND summary LIKE ?",
+            local(id),
+            "%pick a or b%",
+          )?.n ?? 0
+
+        await until("the session on mb opens its attention item", () => asked() === 1, 120_000)
+
+        const project = s.bDb<{ projectId: string }>(
+          "SELECT project_id AS projectId FROM session WHERE id = ?",
+          local(id),
+        )!.projectId
+
+        const user = { [CALLER_HEADER]: "user", [PROJECT_HEADER]: project, [MACHINE_HEADER]: "mb" }
+        const shown = (reply: { status: number; body: unknown }) => `${reply.status} ${JSON.stringify(reply.body)}`
+        const issues = await vibestdAs(w, user, "GET", "/api/issue")
+        expect(issues.status === 200 && shown(issues).includes("fix the login on mb"), `issue.list: ${shown(issues)}`)
+        const info = await vibestdAs(w, user, "GET", "/api/project/current")
+        expect(info.status === 200 && shown(info).includes(project), `project.info: ${shown(info)}`)
+        const listed = await vibestdAs(w, user, "GET", "/api/attention")
+
+        const item = (listed.body as { data?: Array<{ id: string; sessionId: string | null }> }).data?.find((each) =>
+          JSON.stringify(each).includes("pick a or b"),
+        )
+
+        expect(item !== undefined && item.sessionId === id, `attention.list: ${shown(listed)}`)
+        const entry = (await w.entryOf(w.repository))!
+        const aProject = row<{ p: string }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entry)!.p
+
+        const asSession = {
+          [CALLER_HEADER]: "session",
+          [SESSION_HEADER]: entry,
+          [PROJECT_HEADER]: aProject,
+          [MACHINE_HEADER]: "mb",
+        }
+
+        const reply = `/api/attention/${item!.id}/reply`
+        const refused = await vibestdAs(w, asSession, "POST", reply, { message: "from a session" })
+        expect(
+          refused.status === 403 && shown(refused).includes("only the user runs attention.reply"),
+          `attention.reply by a session on A: ${shown(refused)}`,
+        )
+        const replied = await vibestdAs(w, user, "POST", reply, { message: "pick a" })
+        expect(replied.status === 200, `attention.reply by the user: ${shown(replied)}`)
+
+        const delivered = () =>
+          s!.bDb<{ n: number }>(
+            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND content LIKE ?",
+            local(id),
+            "%pick a%",
+          )?.n ?? 0
+
+        await until("the reply reaches the session on mb", () => delivered() === 1, 60_000)
+
+        const seen = await vibestdAs(w, user, "POST", `/api/session/${encodeURIComponent(id)}/seen`, {
+          finished: Date.now(),
+        })
+
+        expect(seen.status === 204, `session.seen: ${shown(seen)}`)
+
+        const event = (await vibestdFirstEventAs(w, user, `/api/event?sessionId=${encodeURIComponent(id)}`)) as {
+          type?: string
+        }
+
+        expect(Predicate.isString(event.type), `event.subscribe: ${JSON.stringify(event)}`)
       } finally {
         await s?.stop()
       }

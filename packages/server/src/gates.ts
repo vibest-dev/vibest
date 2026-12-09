@@ -377,6 +377,8 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   ),
 )
 
+export const forwardedUser = (c: CallerIdentity) => Predicate.isTagged(c, "Remote") && c.session === undefined
+
 export const userRefused = (method: string) => `only the user runs ${method}`
 
 export const askedHere = (method: string, things: string) =>
@@ -393,7 +395,7 @@ export const CallerGuardsLive = Layer.mergeAll(
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp"))
+        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || forwardedUser(c))
           return yield* Effect.provideService(effect, UserCaller, c)
 
         return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
@@ -410,7 +412,10 @@ export const CallerGuardsLive = Layer.mergeAll(
 
         return yield* new Forbidden({
           method: endpoint.identifier,
-          message: `${endpoint.identifier} is an agent's own`,
+          message:
+            Predicate.isTagged(c, "Remote") && c.session !== undefined
+              ? `${endpoint.identifier} is ${c.session}'s own, on the machine it runs on`
+              : `${endpoint.identifier} is an agent's own`,
         })
       }),
     ),

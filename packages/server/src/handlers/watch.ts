@@ -31,7 +31,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
       Effect.gen(function* () {
         const caller = yield* Caller
 
-        if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("watch.subscribe")
+        yield* userOnly("watch.subscribe")
 
         return Stream.unwrap(
           Effect.gen(function* () {

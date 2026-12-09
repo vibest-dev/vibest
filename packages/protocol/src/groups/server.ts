@@ -10,7 +10,7 @@ import { PingResult } from "../schemas.ts"
 const endpoints = HttpApiGroup.make("server.server").add(
   HttpApiEndpoint.get("server.ping", "/api/server/ping", {
     success: PingResult,
-  }).pipe(described("Ping server", ["open", "remote"], { codemode: "offered" })),
+  }).pipe(described("Ping server", ["open", "remote"], { codemode: "offered", here: "process" })),
   HttpApiEndpoint.get("server.concurrency", "/api/server/concurrency", {
     success: Schema.Struct({
       max: Schema.NullOr(Schema.Number),
@@ -36,7 +36,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
     error: [Forbidden, WrongInstance, ServerBusy, ServerStopping],
   })
     .middleware(StableCallerMiddleware)
-    .pipe(described("Stop server", "cli")),
+    .pipe(described("Stop server", "cli", { here: "process" })),
 )
 
 export type ServerEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
