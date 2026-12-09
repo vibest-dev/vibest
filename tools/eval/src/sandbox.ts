@@ -8,13 +8,15 @@ import path from "node:path"
 import { Predicate, Schema } from "effect"
 
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
-import { seatbeltProfile } from "./isolate.ts"
+import { GITHUB_GIT_CONFIG, seatbeltCommand, seatbeltProfile } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {
   membersFrom,
   parseReviewCounts,
   parseSessionRows,
+  resultDirectories,
   reReviewAttempts,
+  storyPassed,
   worldSettled,
   type ListedLive,
   type TeamMember,
@@ -31,7 +33,7 @@ const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 const SESSION_SQL =
-  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END FROM session"
+  "SELECT id || '|' || ifnull(parent_session_id, '') || '|' || agent || '|' || CASE WHEN EXISTS (SELECT 1 FROM execution e WHERE e.session_id = session.id AND e.owner = 1 AND e.outcome IS NULL) THEN 'open' ELSE ifnull((SELECT e.outcome FROM execution e WHERE e.session_id = session.id AND e.outcome IS NOT NULL ORDER BY e.id DESC LIMIT 1), 'none') END || '|' || directory FROM session"
 
 const REVIEW_SQL =
   "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
@@ -52,7 +54,12 @@ const listedFrom = (parsed: Schema.Json): ReadonlyArray<ListedLive> | undefined 
       continue
     }
 
-    listed.push({ id: item.id, status: item.status, executionState: item.executionState })
+    listed.push({
+      id: item.id,
+      status: item.status,
+      executionState: item.executionState,
+      ...(Predicate.isString(item.worktree) && { worktree: item.worktree }),
+    })
   }
 
   return listed
@@ -94,7 +101,12 @@ const isolationPaths = async (env: NodeJS.ProcessEnv): Promise<{ deny: Array<str
 
   if (project !== undefined && project !== "") deny.push(project)
 
-  return { deny, allow: [path.join(REPO_ROOT, "packages/cli/dist")] }
+  const canonical = async (dir: string): Promise<string> => fsPromises.realpath(dir).catch(() => path.resolve(dir))
+  const denyCanonical: Array<string> = []
+
+  for (const dir of deny) denyCanonical.push(await canonical(dir))
+
+  return { deny: denyCanonical, allow: [await canonical(path.join(REPO_ROOT, "packages/cli/dist"))] }
 }
 
 const spawnCmd = (
@@ -328,7 +340,11 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
   }
 
   const env = buildEnv()
-  const runShell = (cwd: string, argv: ReadonlyArray<string>, timeoutMs = 90_000) => spawnCmd(cwd, argv, env, timeoutMs)
+  let seatbelt: string | undefined
+
+  const runShell = (cwd: string, argv: ReadonlyArray<string>, timeoutMs = 90_000) =>
+    spawnCmd(cwd, seatbeltCommand(seatbelt, argv), env, timeoutMs)
+
   const runVibest = (args: ReadonlyArray<string>, cwd = repoDir) => runShell(cwd, [VIBEST_BIN, ...args], 90_000)
   let teardownStory: (() => Promise<void>) | undefined
 
@@ -363,6 +379,21 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       if (r.code !== 0) throw new Error(`git setup failed (${story.id}): ${r.stderr}`)
     }
 
+    if (story.isolate === true) {
+      if (process.platform !== "darwin") {
+        throw new Error(
+          `${story.id} needs macOS sandbox-exec so the solver cannot read the checkout, its git history, or the held-out grader`,
+        )
+      }
+
+      const profile = path.join(worldRoot, "seatbelt.sb")
+      const paths = await isolationPaths(env)
+      await fsPromises.writeFile(profile, seatbeltProfile(paths.deny, paths.allow), "utf8")
+      seatbelt = profile
+
+      for (const [key, value] of Object.entries(GITHUB_GIT_CONFIG)) env[key] = value
+    }
+
     const hcStart = await runShell(worldRoot, ["hc", "server", "start"])
 
     if (hcStart.code !== 0) throw new Error(`hc server start failed (${story.id}): ${hcStart.stderr}${hcStart.stdout}`)
@@ -387,41 +418,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     if (termOpen.code !== 0) throw new Error(`hc run failed (${story.id}): ${termOpen.stderr}`)
 
-    if (story.isolate === true && process.platform !== "darwin") {
-      throw new Error(
-        `${story.id} needs macOS sandbox-exec so the solver cannot read the checkout, its git history, or the held-out grader`,
-      )
-    }
-
-    const sandboxPrefix: Array<string> = []
-    const githubBlocked: Array<string> = []
-
-    if (story.isolate === true) {
-      const profile = path.join(worldRoot, "seatbelt.sb")
-      const paths = await isolationPaths(env)
-      await fsPromises.writeFile(profile, seatbeltProfile(paths.deny, paths.allow), "utf8")
-      sandboxPrefix.push("sandbox-exec", "-f", shSingle(profile))
-      githubBlocked.push(
-        "export",
-        "GIT_CONFIG_COUNT=4",
-        "GIT_CONFIG_KEY_0=url.https://127.0.0.1:9/.insteadOf",
-        "GIT_CONFIG_VALUE_0=https://github.com/",
-        "GIT_CONFIG_KEY_1=url.https://127.0.0.1:9/.insteadOf",
-        "GIT_CONFIG_VALUE_1=ssh://git@github.com/",
-        "GIT_CONFIG_KEY_2=url.https://127.0.0.1:9/.insteadOf",
-        "GIT_CONFIG_VALUE_2=git://github.com/",
-        "GIT_CONFIG_KEY_3=url.https://127.0.0.1:9/.insteadOf",
-        "GIT_CONFIG_VALUE_3=git@github.com:",
-        "&&",
-      )
-    }
-
     const launchLine = [
       "cd",
       shSingle(repoDir),
       "&&",
-      ...githubBlocked,
-      ...sandboxPrefix,
       shSingle(VIBEST_BIN),
       "--agent",
       shSingle(opts.agent),
@@ -555,6 +555,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       httpRequests,
       runVibest,
       runShell,
+      resultDirectories: resultDirectories(team, sessionId, repoDir),
     })
 
     const durationMs = Date.now() - startedAtMs
@@ -562,7 +563,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const bonusChecks = checks.filter((c) => !c.required)
     const requiredPassed = requiredChecks.filter((c) => c.passed).length
     const bonusPassed = bonusChecks.filter((c) => c.passed).length
-    const passed = requiredPassed === requiredChecks.length
+    const passed = storyPassed(finalState, requiredPassed, requiredChecks.length)
 
     console.log(
       `[${story.id}] ${passed ? "PASS" : "FAIL"} (${requiredPassed}/${requiredChecks.length} required, ${metrics.assistantTurns} turns, ${metrics.totalTokens} tokens, ${(durationMs / 1_000).toFixed(1)}s)`,

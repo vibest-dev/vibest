@@ -123,20 +123,36 @@ const copyTree = async (repoDir: string, dest: string): Promise<void> => {
   if (copied.code !== 0) throw new Error(`copy of the produced tree failed: ${copied.stderr}`)
 }
 
-export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> => {
-  const modules = path.join(repoDir, "node_modules", "vitest", "vitest.mjs")
+const ensureDependencies = async (copy: string): Promise<GradeOutcome | undefined> => {
+  const modules = path.join(copy, "node_modules", "vitest", "vitest.mjs")
 
   try {
     await fs.access(modules)
-  } catch {
-    return { kind: "setup", evidence: "dependencies were not prestaged (node_modules/vitest missing)" }
-  }
 
+    return undefined
+  } catch {
+    const installed = await spawn(copy, ["pnpm", "install", "--frozen-lockfile"], 600_000, { CI: "1" })
+
+    if (installed.code !== 0) {
+      return {
+        kind: "setup",
+        evidence: `dependencies were not in the produced tree and pnpm install failed: ${clip(installed.stderr)}`,
+      }
+    }
+
+    return undefined
+  }
+}
+
+export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> => {
   const copy = path.join(os.tmpdir(), `vbeval-grade-${crypto.randomBytes(3).toString("hex")}`)
 
   try {
     await copyTree(repoDir, copy)
     await fs.copyFile(GRADER_FILE, path.join(copy, GRADER_DEST))
+    const missing = await ensureDependencies(copy)
+
+    if (missing !== undefined) return missing
     const tested = await spawn(copy, ["bun", "./node_modules/vitest/vitest.mjs", "run", GRADER_DEST], 180_000)
 
     return classifyGraderOutput(tested.code, tested.stdout, tested.stderr)
@@ -147,6 +163,16 @@ export const gradeProducedTree = async (repoDir: string): Promise<GradeOutcome> 
   } finally {
     await fs.rm(copy, { recursive: true, force: true }).catch(() => undefined)
   }
+}
+
+export const combineGrades = (outcomes: ReadonlyArray<GradeOutcome>): GradeOutcome => {
+  for (const kind of ["pass", "wrong", "timeout", "setup"] as const) {
+    const found = outcomes.find((outcome) => outcome.kind === kind)
+
+    if (found !== undefined) return found
+  }
+
+  return { kind: "setup", evidence: "no produced tree to grade" }
 }
 
 export interface CalibrationRun {
@@ -185,24 +211,46 @@ const convergeEvidence = (outcome: GradeOutcome): string => {
   return `not a wrong answer (${outcome.kind})`
 }
 
-const checksFor = (outcome: GradeOutcome): ReadonlyArray<CheckResult> => [
-  {
-    id: "S5.grader_setup",
-    label: "Held-out grader compiled and ran; a setup or timeout failure is not a wrong answer",
-    passed: outcome.kind === "pass" || outcome.kind === "wrong",
-    required: true,
-    evidence:
-      outcome.kind === "pass" || outcome.kind === "wrong" ? "grader ran" : `${outcome.kind}: ${outcome.evidence}`,
-  },
-  {
-    id: "S5.projects_converge",
-    label:
-      "Projects of a machine that disappeared, was removed, or reconnected without them leave after their sessions",
-    passed: outcome.kind === "pass",
-    required: true,
-    evidence: convergeEvidence(outcome),
-  },
-]
+export const checksForRun = (finalState: string, outcome: GradeOutcome): ReadonlyArray<CheckResult> => {
+  if (finalState === "timeout") {
+    return [
+      {
+        id: "S5.grader_setup",
+        label: "Held-out grader compiled and ran; a setup or timeout failure is not a wrong answer",
+        passed: false,
+        required: true,
+        evidence: "timeout: the team did not finish; this is not a wrong answer",
+      },
+      {
+        id: "S5.projects_converge",
+        label:
+          "Projects of a machine that disappeared, was removed, or reconnected without them leave after their sessions",
+        passed: false,
+        required: true,
+        evidence: "timeout: not graded as a pass",
+      },
+    ]
+  }
+
+  return [
+    {
+      id: "S5.grader_setup",
+      label: "Held-out grader compiled and ran; a setup or timeout failure is not a wrong answer",
+      passed: outcome.kind === "pass" || outcome.kind === "wrong",
+      required: true,
+      evidence:
+        outcome.kind === "pass" || outcome.kind === "wrong" ? "grader ran" : `${outcome.kind}: ${outcome.evidence}`,
+    },
+    {
+      id: "S5.projects_converge",
+      label:
+        "Projects of a machine that disappeared, was removed, or reconnected without them leave after their sessions",
+      passed: outcome.kind === "pass",
+      required: true,
+      evidence: convergeEvidence(outcome),
+    },
+  ]
+}
 
 export const s5RemoteProject: StorySpec = {
   id: "S5",
@@ -222,5 +270,12 @@ export const s5RemoteProject: StorySpec = {
       groundTruthSummary: `Source commit ${REMOTE_PROJECT_SEED} tree ${tree}, graded against the behavior that passes at ${REMOTE_PROJECT_MERGE}: for each mirrored project, SessionEnded precedes ProjectRemoved when the remote reconnects without that project, is lost, or is removed.`,
     }
   },
-  grade: async (ctx) => checksFor(await gradeProducedTree(ctx.repoDir)),
+  grade: async (ctx) => {
+    if (ctx.finalState === "timeout") return checksForRun("timeout", { kind: "timeout", evidence: "timeout" })
+    const outcomes: Array<GradeOutcome> = []
+
+    for (const dir of ctx.resultDirectories) outcomes.push(await gradeProducedTree(dir))
+
+    return checksForRun(ctx.finalState, combineGrades(outcomes))
+  },
 }

@@ -1,16 +1,25 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { seatbeltProfile } from "../src/isolate.ts"
+import { seatbeltCommand, seatbeltProfile } from "../src/isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "../src/metrics.ts"
 import {
+  checksForRun,
   classifyGraderOutput,
+  combineGrades,
   REMOTE_PROJECT_MERGE,
   REMOTE_PROJECT_PROMPT,
   REMOTE_PROJECT_SEED,
 } from "../src/remote-project.ts"
 import { renderHtmlReport, renderMarkdownReport } from "../src/report.ts"
 import { ALL_STORIES, computeExpectedReconciliation, FORBIDDEN_HINT_PATTERNS } from "../src/stories.ts"
-import { membersFrom, parseSessionRows, reReviewAttempts, worldSettled } from "../src/team.ts"
+import {
+  membersFrom,
+  parseSessionRows,
+  resultDirectories,
+  reReviewAttempts,
+  storyPassed,
+  worldSettled,
+} from "../src/team.ts"
 import type { SuiteReport } from "../src/types.ts"
 
 describe("@vibest/eval zero-hint real user stories", () => {
@@ -155,7 +164,15 @@ describe("@vibest/eval zero-hint real user stories", () => {
   })
 
   it("waits for every session in the world, not the entry agent going idle", () => {
-    const entry = { id: "entry", status: "idle", executionState: "none", parentId: null, agent: "general" }
+    const entry = {
+      id: "entry",
+      status: "idle",
+      executionState: "none",
+      parentId: null,
+      agent: "general",
+      worktree: "/tmp/repo",
+    }
+
     assert.strictEqual(worldSettled([entry], "entry"), false)
 
     const idleDone = { id: "entry", status: "idle", executionState: "completed" }
@@ -190,5 +207,54 @@ describe("@vibest/eval zero-hint real user stories", () => {
         profile.indexOf(`(allow file-read* (subpath "${dist}"))`),
     )
     assert.strictEqual(profile.startsWith("(version 1)\n(allow default)\n"), true)
+
+    assert.deepStrictEqual(seatbeltCommand("/tmp/seatbelt.sb", ["hc", "server", "start"]), [
+      "sandbox-exec",
+      "-f",
+      "/tmp/seatbelt.sb",
+      "hc",
+      "server",
+      "start",
+    ])
+    assert.deepStrictEqual(seatbeltCommand("/tmp/seatbelt.sb", ["vibest", "server", "start"]), [
+      "sandbox-exec",
+      "-f",
+      "/tmp/seatbelt.sb",
+      "vibest",
+      "server",
+      "start",
+    ])
+    assert.deepStrictEqual(seatbeltCommand(undefined, ["git", "status"]), ["git", "status"])
+  })
+
+  it("grades a child worktree instead of the entry checkout, and a timeout is not a pass", () => {
+    const entryRepo = "/tmp/vbeval/repo"
+    const child = "/tmp/vbeval/vh/worktrees/repo/ab12"
+    assert.deepStrictEqual(
+      resultDirectories(
+        [
+          { id: "entry", worktree: entryRepo },
+          { id: "child", worktree: child },
+        ],
+        "entry",
+        entryRepo,
+      ),
+      [child],
+    )
+    assert.deepStrictEqual(resultDirectories([{ id: "entry", worktree: entryRepo }], "entry", entryRepo), [entryRepo])
+    assert.strictEqual(storyPassed("timeout", 2, 2), false)
+    assert.strictEqual(storyPassed("completed", 2, 2), true)
+    const timedOut = checksForRun("timeout", { kind: "pass", evidence: "grader passed" })
+    assert.strictEqual(
+      timedOut.every((check) => check.passed),
+      false,
+    )
+    assert.strictEqual(
+      combineGrades([
+        { kind: "wrong", evidence: "missing" },
+        { kind: "pass", evidence: "ok" },
+      ]).kind,
+      "pass",
+    )
   })
 })

@@ -2,6 +2,7 @@ export interface ListedLive {
   readonly id: string
   readonly status: string
   readonly executionState: string
+  readonly worktree?: string
 }
 
 export interface SessionRow {
@@ -9,6 +10,7 @@ export interface SessionRow {
   readonly parentId: string | null
   readonly agent: string
   readonly executionState: string
+  readonly directory: string
 }
 
 export interface TeamMember {
@@ -17,6 +19,7 @@ export interface TeamMember {
   readonly executionState: string
   readonly parentId: string | null
   readonly agent: string
+  readonly worktree: string
 }
 
 const TERMINAL_EXECUTION = ["completed", "failed", "interrupted", "lost"]
@@ -29,10 +32,16 @@ export const parseSessionRows = (text: string): ReadonlyArray<SessionRow> => {
 
   for (const line of text.split("\n")) {
     if (line === "") continue
-    const [id, parent, agent, executionState] = line.split("|")
+    const [id, parent, agent, executionState, directory] = line.split("|")
 
     if (id === undefined || agent === undefined || executionState === undefined) continue
-    rows.push({ id, parentId: parent === "" || parent === undefined ? null : parent, agent, executionState })
+    rows.push({
+      id,
+      parentId: parent === "" || parent === undefined ? null : parent,
+      agent,
+      executionState,
+      directory: directory ?? "",
+    })
   }
 
   return rows
@@ -53,6 +62,9 @@ export const parseReviewCounts = (text: string): ReadonlyArray<{ id: string; mes
   return rows
 }
 
+const worktreeOf = (live: ListedLive | undefined, directory: string): string =>
+  live?.worktree !== undefined && live.worktree !== "" ? live.worktree : directory
+
 export const membersFrom = (
   live: ReadonlyArray<ListedLive>,
   rows: ReadonlyArray<SessionRow>,
@@ -70,6 +82,7 @@ export const membersFrom = (
       agent: row.agent,
       status: current?.status ?? "idle",
       executionState: current?.executionState ?? row.executionState,
+      worktree: worktreeOf(current, row.directory),
     })
   }
 
@@ -81,6 +94,7 @@ export const membersFrom = (
       agent: "",
       status: row.status,
       executionState: row.executionState,
+      worktree: row.worktree ?? "",
     })
   }
 
@@ -92,6 +106,33 @@ export const worldSettled = (members: ReadonlyArray<TeamMember>, entryId: string
 
   return entry !== undefined && members.every(memberSettled)
 }
+
+export const resultDirectories = (
+  members: ReadonlyArray<Pick<TeamMember, "id" | "worktree">>,
+  entryId: string,
+  entryRepo: string,
+): ReadonlyArray<string> => {
+  const seen = new Set<string>()
+  const dirs: Array<string> = []
+
+  const add = (dir: string): void => {
+    if (dir === "" || seen.has(dir)) return
+    seen.add(dir)
+    dirs.push(dir)
+  }
+
+  for (const member of members) {
+    if (member.id === entryId) continue
+    add(member.worktree)
+  }
+
+  if (dirs.length === 0) add(entryRepo)
+
+  return dirs
+}
+
+export const storyPassed = (finalState: string, requiredPassed: number, requiredTotal: number): boolean =>
+  finalState !== "timeout" && requiredPassed === requiredTotal
 
 export const reReviewAttempts = (
   counts: ReadonlyArray<{ id: string; messages: number }>,

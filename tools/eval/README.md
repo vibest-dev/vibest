@@ -13,9 +13,10 @@
 
 ```sh
 pnpm build
-pnpm eval                                           # Run all 4 stories on pi (agent=general, tcpa/glm-5.4)
+pnpm eval                                           # Run all 5 stories on pi (agent=general, tcpa/glm-5.4)
 pnpm eval --story S1,S3 --concurrency 2             # Run selected stories in parallel
-pnpm eval --agent coordinator --story S2            # Benchmark multi-agent coordinator delegation
+pnpm eval --agent coordinator --story S5            # Benchmark multi-agent coordinator delegation
+pnpm eval --calibrate                               # Grade the pinned trees. No model
 pnpm eval --out /path/to/output-dir --timeout 420   # Write JSON/MD/HTML reports to custom directory
 ```
 
@@ -29,4 +30,6 @@ pnpm eval --out /path/to/output-dir --timeout 420   # Write JSON/MD/HTML reports
 | `S4` | Silent Standing Probe Monitor with Live Fault Injection   | `probe_fs` (`filesystem`)         | 0-token CodeMode gate (`5m` schedule): stays silent when healthy, delivers alert when live fault injected                                              |
 | `S5` | Projects of a machine that disappeared stay on the client | none                              | Held-out watch behavior on a copy of the tree. The run waits until every session has finished, so it can be `--agent general` or `--agent coordinator` |
 
-S5 seeds the repository at `1ca159813d45a5612076f0d8ad727ef504a36c75` with no git history. macOS `sandbox-exec` denies reads of `~/.vibest`, the main checkout (and its git objects), the project folder and the scratchpad, then allows `packages/cli/dist`. Seatbelt cannot name `github.com` (only `*` or `localhost`), so git URLs for GitHub are rewritten to `127.0.0.1:9`; another HTTP client can still reach a public pull request. `--calibrate` runs the same grader on that seed (it must fail because `ProjectRemoved` is missing) and on `aac69c0233cca5136a92a1e7dad8ebd5d4c41c0e` (it must pass) before any model run.
+S5 seeds the repository at `1ca159813d45a5612076f0d8ad727ef504a36c75` with no git history. The grader runs on a copy of the team's result: a child session's own worktree when it has one, and the entry checkout only when the entry did the work. A run that times out is not a pass, even if that tree already satisfies the grader.
+
+On macOS the world's `hc` server and `vibestd` are started under one `sandbox-exec` profile, so every pane and harness they start is inside it, not only the entry CLI. The profile denies reads of `~/.vibest`, the main checkout and its git objects, the project folder and the scratchpad, then allows `packages/cli/dist`. Seatbelt cannot name `github.com` (only `*` or `localhost`). Git URL rewrites to `127.0.0.1:9` are on the server environment; a child harness is given a fresh environment, so that rewrite is not guaranteed there, and any HTTP client can still fetch a public pull request. `--calibrate` runs the same grader on that seed (it must fail because `ProjectRemoved` is missing) and on `aac69c0233cca5136a92a1e7dad8ebd5d4c41c0e` (it must pass) before any model run.

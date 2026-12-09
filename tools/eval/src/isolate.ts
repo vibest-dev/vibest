@@ -9,3 +9,18 @@ export const seatbeltProfile = (deny: ReadonlyArray<string>, allow: ReadonlyArra
 
   return `${lines.join("\n")}\n`
 }
+
+export const seatbeltCommand = (profile: string | undefined, argv: ReadonlyArray<string>): ReadonlyArray<string> =>
+  profile === undefined ? argv : ["sandbox-exec", "-f", profile, ...argv]
+
+export const GITHUB_GIT_CONFIG = {
+  GIT_CONFIG_COUNT: "4",
+  GIT_CONFIG_KEY_0: "url.https://127.0.0.1:9/.insteadOf",
+  GIT_CONFIG_VALUE_0: "https://github.com/",
+  GIT_CONFIG_KEY_1: "url.https://127.0.0.1:9/.insteadOf",
+  GIT_CONFIG_VALUE_1: "ssh://git@github.com/",
+  GIT_CONFIG_KEY_2: "url.https://127.0.0.1:9/.insteadOf",
+  GIT_CONFIG_VALUE_2: "git://github.com/",
+  GIT_CONFIG_KEY_3: "url.https://127.0.0.1:9/.insteadOf",
+  GIT_CONFIG_VALUE_3: "git@github.com:",
+} satisfies Readonly<Record<string, string>>
