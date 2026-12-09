@@ -5,13 +5,17 @@ const SCOPE = /\/packages\/server\/src\//
 const PRODUCER = /\/packages\/server\/src\/handlers\/caller\.ts$/
 const CALLER_KINDS = new Set(["agent", "session", "user"])
 
+const WRAPPERS = new Set(["TSAsExpression", "TSSatisfiesExpression"])
+
+const unwrapped = (node) => (WRAPPERS.has(node.type) ? unwrapped(node.expression) : node)
+
 const typeKey = (property) =>
   property.type === "Property" &&
   !property.computed &&
   property.key.type === "Identifier" &&
   property.key.name === "type" &&
-  property.value.type === "Literal" &&
-  CALLER_KINDS.has(property.value.value)
+  unwrapped(property.value).type === "Literal" &&
+  CALLER_KINDS.has(unwrapped(property.value).value)
 
 export const actorOf = {
   create(context) {

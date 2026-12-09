@@ -9,12 +9,17 @@ export const b = { type: "user" }
 export const c = { type: "session", sessionId: "s" }
 export const d = { type: "vibest" }
 export const e = { type: "plugin", plugin: "p" }
+export const f = { type: "agent" as const, ...x }
+export const g = { type: "user" satisfies string }
+export const h = { type: "vibest" as const }
 `
 
     expect(oxlintFindings(source, "packages/server/src/handlers/issue.ts")).toEqual([
       "1 vibest(actor-of)",
       "2 vibest(actor-of)",
       "3 vibest(actor-of)",
+      "6 vibest(actor-of)",
+      "7 vibest(actor-of)",
     ])
     expect(oxlintFindings(source, "packages/server/src/handlers/caller.ts")).toEqual([])
     expect(oxlintFindings(source, "packages/core/src/a.ts")).toEqual([])
