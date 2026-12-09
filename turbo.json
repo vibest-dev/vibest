@@ -6,6 +6,7 @@
   "futureFlags": {
     "experimentalGoWorkspaces": true
   },
+  "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
@@ -108,7 +109,15 @@
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
+    "@vibest/platform-bun-test#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
     "@vibest/server#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/server-test#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
