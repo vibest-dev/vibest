@@ -12,17 +12,20 @@ const UNMATCHED = "(unmatched)"
 
 const templates = Object.values(VibestApi.groups).flatMap((group) =>
   Object.values(group.endpoints).map((endpoint) => ({
+    identifier: endpoint.identifier,
     method: endpoint.method,
     path: endpoint.path,
     pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
   })),
 )
 
-const routeOf = (method: string, url: string) => {
+export const endpointOf = (method: string, url: string) => {
   const path = url.split(/[?#]/, 1)[0]!
 
-  return templates.find((t) => t.method === method && t.pattern.test(path))?.path ?? UNMATCHED
+  return templates.find((t) => t.method === method && t.pattern.test(path))
 }
+
+const routeOf = (method: string, url: string) => endpointOf(method, url)?.path ?? UNMATCHED
 
 const statusOf = <E>(exit: Exit.Exit<{ readonly status: number }, E>) =>
   Exit.isSuccess(exit)

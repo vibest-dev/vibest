@@ -59,7 +59,7 @@ const make = Effect.gen(function* () {
 
   const relayHarnesses = (name: string) =>
     machines
-      .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]({ query: {} }))
+      .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]())
       .pipe(
         Effect.flatMap(({ data }) =>
           Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {
@@ -191,8 +191,6 @@ const make = Effect.gen(function* () {
       mirror.link = undefined
       yield* FiberMap.remove(fibers, shown.name)
       yield* fanout.publish(Listing.WatchEvents.Machine({ machine: shown }))
-
-      if (shown.state !== "connecting") yield* clearCached(shown.name, mirror)
     })
 
   const removeMachine = (name: string) =>

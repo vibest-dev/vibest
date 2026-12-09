@@ -4,7 +4,7 @@ import type { RunInput } from "@vibest/core/session"
 import { type MachineEvent, Plugin } from "@vibest/plugin/effect"
 import { REPAIR_PAUSE } from "@vibest/server/machine/machines"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
-import { entryOn, fakeRuns, Net, repoStack } from "@vibest/testkit/machines-fakes"
+import { entryOn, fakeRuns, Net, onB, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Duration, Effect, Fiber, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -188,7 +188,7 @@ describe("another machine's terminals here", () => {
         const { A, a, here, runOnB, listed } = yield* pair()
         const ran = yield* runOnB()
         const row = yield* listed(ran.id)
-        assert.deepStrictEqual(row.terminal, { runtime: "view", target: { id: `mb/${ran.id}` } })
+        assert.deepStrictEqual(row.terminal, { runtime: "view", target: { id: `mb/${onB(ran.id)}` } })
         assert.lengthOf(A.connects, 1)
         const events = (yield* a.run(FakeRuntime)).events
         const foreign = { id: `${row.terminal!.target["id"]}@/a.sock` }
@@ -215,7 +215,7 @@ describe("another machine's terminals here", () => {
         assert.deepStrictEqual(plain.terminal, {
           runtime: "herdr",
           machine: "mb",
-          target: { id: `t-${other.id}` },
+          target: { id: `t-${onB(other.id)}` },
         })
         assert.include(plain.view ?? "", "cannot be shown here")
 
@@ -279,7 +279,7 @@ describe("another machine's terminals here", () => {
           assert.strictEqual(net.argv.length, dials, "no reconnect")
           assert.deepStrictEqual((yield* listed(ran.id)).terminal, {
             runtime: "view",
-            target: { id: `mb/${ran.id}` },
+            target: { id: `mb/${onB(ran.id)}` },
           })
         }),
       ),
@@ -296,7 +296,7 @@ describe("another machine's terminals here", () => {
         assert.deepStrictEqual(row.terminal, {
           runtime: "view",
           machine: "mb",
-          target: { id: `t-${ran.id}` },
+          target: { id: `t-${onB(ran.id)}` },
         })
         assert.strictEqual(row.view, "cannot add; fix: add by hand")
         assert.lengthOf(A.connects, 2)

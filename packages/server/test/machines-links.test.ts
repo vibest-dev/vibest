@@ -4,11 +4,11 @@ import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { FakeRuntime, newSessionId, until, yieldToIo } from "@vibest/testkit/fakes"
-import { inboxOf, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
+import { inboxOf, onB, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
-import { Cause, Deferred, Effect, Exit, Fiber, Predicate, Stream } from "effect"
+import { Cause, Effect, Exit, Predicate, Stream } from "effect"
 
 const asSession =
   (sessionId: string, projectId: string) =>
@@ -39,8 +39,8 @@ const threeMachinesLinked = (
       }),
     )
 
-    const rbId = onMb.id
-    const rcId = onMc.id
+    const rbId = onB(onMb.id)
+    const rcId = onB(onMc.id)
 
     yield* asEntry(
       a.raw["server.session"]["session.link"]({
@@ -71,7 +71,7 @@ describe("cross-machine directed session graph", () => {
         }),
       )
 
-      const remoteId = remote.id
+      const remoteId = onB(remote.id)
       const remoteRef = { id: remote.id, machine: "mb" }
       const localRef = { id: local.id }
       const asLocal = asSession(local.id, a.project)
@@ -86,7 +86,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(blockedForward._tag, "Forbidden")
+      assert.strictEqual(blockedForward._tag, "NoSuchSession", "B has no link from it, so B does not show it")
 
       const blockedBack = yield* Effect.flip(
         asRemote(
@@ -184,7 +184,7 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      assert.strictEqual(afterUnlink._tag, "Forbidden")
+      assert.strictEqual(afterUnlink._tag, "NoSuchSession")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -210,13 +210,13 @@ describe("cross-machine directed session graph", () => {
         }),
       )
 
-      const remoteId = remote.id
+      const remoteId = onB(remote.id)
       const asLocal = asSession(local.id, a.project)
       const asRemote = asSession(remoteId, b.project)
 
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
-          params: { id: remoteId },
+          params: { id: remote.id },
           payload: { message: "ping via --with" },
         }),
       )
@@ -264,7 +264,7 @@ describe("cross-machine directed session graph", () => {
           }),
         )
 
-        const remoteId = remote.id
+        const remoteId = onB(remote.id)
         const remoteRef = { id: remoteId, machine: "mb" }
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
@@ -311,73 +311,6 @@ describe("cross-machine directed session graph", () => {
 
         assert.strictEqual(archivedLink._tag, "NoSuchSession")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect("a send to a machine being removed is not held behind the removal", () =>
-    Effect.gen(function* () {
-      const entered = yield* Deferred.make<void>()
-      const release = yield* Deferred.make<void>()
-      const reached = yield* Deferred.make<void>()
-      const held = yield* Deferred.make<void>()
-      const gated = { on: false, calls: 0 }
-
-      const { net, a, rcId, asEntry } = yield* threeMachinesLinked({
-        a: {
-          remoteStore: (store) => ({
-            ...store,
-            machineNamed: (name) =>
-              gated.on && name === "mc" && ++gated.calls === 2
-                ? Deferred.succeed(entered, undefined).pipe(
-                    Effect.andThen(Deferred.await(release)),
-                    Effect.andThen(store.machineNamed(name)),
-                  )
-                : store.machineNamed(name),
-            holdSend: (row) =>
-              gated.on
-                ? store.holdSend(row).pipe(Effect.tap(() => Deferred.succeed(held, undefined)))
-                : store.holdSend(row),
-            senderOf: (session) =>
-              gated.on
-                ? store.senderOf(session).pipe(Effect.tap(() => Deferred.succeed(reached, undefined)))
-                : store.senderOf(session),
-          }),
-        },
-      })
-
-      net.fail("c-host", 255, "connection refused")
-      yield* net.cutAll("c-host")
-      yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({})),
-        (rows) => rows.find((r) => r.name === "mc")?.state === "unreachable",
-      )
-
-      const mcRemote = (yield* a.run(Effect.flatMap(RemoteStore.Service, (store) => store.machineNamed("mc"))))!
-        .remoteId
-
-      gated.on = true
-
-      const removing = yield* Effect.forkChild(
-        a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mc" } })),
-      )
-
-      yield* Deferred.await(entered)
-
-      const sending = yield* Effect.forkChild(
-        Effect.exit(
-          asEntry(a.raw["server.session"]["session.send"]({ params: { id: rcId }, payload: { message: "late" } })),
-        ),
-      )
-
-      yield* Deferred.await(reached)
-
-      for (let tick = 0; tick < 50 && !(yield* Deferred.isDone(held)); tick++) yield* yieldToIo
-      yield* Deferred.succeed(release, undefined)
-      yield* Fiber.join(removing)
-      const sent = yield* Fiber.join(sending)
-
-      assert.isTrue(Exit.isFailure(sent) && String(Cause.squash(sent.cause)).includes("UnknownMachine"))
-      assert.lengthOf(yield* a.run(Effect.flatMap(RemoteStore.Service, (store) => store.heldFor(mcRemote))), 0)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a B-local child cannot relay through the initiator: nothing is queued for it on B", () =>
@@ -489,24 +422,27 @@ describe("cross-machine directed session graph", () => {
 
         const ambigSend = yield* Effect.flip(
           asLocal(
-            a.raw["server.session"]["session.send"]({ params: { id: "ses_756c38b6" }, payload: { message: "ambig" } }),
+            a.raw["server.session"]["session.send"]({
+              params: { id: "mb/ses_756c38b6" },
+              payload: { message: "ambig" },
+            }),
           ),
         )
 
         assert.strictEqual(ambigSend._tag, "AmbiguousSession")
 
         if (Predicate.isTagged(ambigSend, "AmbiguousSession")) {
-          assert.deepStrictEqual([...ambigSend.matches].sort(), [r1Id, r2Id].sort())
+          assert.deepStrictEqual([...ambigSend.matches].sort(), [`mb/${r1Id}`, `mb/${r2Id}`].sort())
         }
 
         const sent = yield* asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { id: "ses_756c38b6101c" },
+            params: { id: "mb/ses_756c38b6101c" },
             payload: { message: "resolved-13-chars" },
           }),
         )
 
-        assert.strictEqual(sent.id, r1Id)
+        assert.strictEqual(sent.id, `mb/${r1Id}`)
         yield* until(b.run(inboxOf(r1Id)), (rows) => rows.some((r) => r.content.includes("resolved-13-chars")))
 
         const localWithRemote = yield* asEntry(
@@ -523,7 +459,7 @@ describe("cross-machine directed session graph", () => {
         const asRun = asSession(localWithRemote.id, a.project)
         yield* asRun(
           a.raw["server.session"]["session.send"]({
-            params: { id: "ses_756c38b6202d" },
+            params: { id: "mb/ses_756c38b6202d" },
             payload: { message: "from ran --with" },
           }),
         )
@@ -682,7 +618,7 @@ describe("cross-machine directed session graph", () => {
       )
 
       yield* asSession(
-        remote.id,
+        onB(remote.id),
         b.project,
       )(b.raw["server.session"]["session.send"]({ params: { id: local.id }, payload: { message: "linked on A" } }))
 
@@ -710,14 +646,16 @@ describe("cross-machine directed session graph", () => {
         )
 
         const queue = (recipient: string, message: string) =>
-          b.run(Effect.flatMap(RemoteStore.Service, (store) => store.sendToRemote(remote.id, aId, recipient, message)))
+          b.run(
+            Effect.flatMap(RemoteStore.Service, (store) => store.sendToRemote(onB(remote.id), aId, recipient, message)),
+          )
 
         assert.isTrue(yield* queue(local.id, "not linked"))
         assert.isTrue(yield* queue(entryId, "to my creator"))
         yield* until(b.run(outboxRows), (rows) => rows.length === 0)
         yield* until(a.run(inboxOf(entryId)), (rows) => rows.some((r) => r.content.includes("to my creator")))
         assert.isFalse((yield* a.run(inboxOf(local.id))).some((r) => r.content.includes("not linked")))
-        yield* until(b.run(inboxOf(remote.id)), (rows) =>
+        yield* until(b.run(inboxOf(onB(remote.id))), (rows) =>
           rows.some((r) => r.content.includes(local.id) && r.content.includes("was not delivered")),
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

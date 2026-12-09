@@ -133,7 +133,7 @@ describe("vibest.sock", () => {
         c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` } }),
       )
 
-      assert.strictEqual(slashRef._tag, "NoSuchSession")
+      assert.strictEqual(slashRef._tag, "UnknownMachine")
     }),
   )
 

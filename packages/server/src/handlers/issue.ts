@@ -56,10 +56,14 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
             project === undefined ? yield* issues.anywhere(params.ref) : yield* issues.get(project.id, params.ref)
 
           const away = yield* remote.list(yield* listScope(undefined), true)
+          const named = new Set(issue.sessions)
 
           return {
             ...issue,
-            sessions: yield* listing.onIssue(issue.projectId, issue.sessions, Listing.shownBy(away.sessions)),
+            sessions: [
+              ...(yield* listing.onIssue(issue.projectId, issue.sessions)),
+              ...away.sessions.filter((session) => named.has(session.id)),
+            ],
           }
         }),
       )

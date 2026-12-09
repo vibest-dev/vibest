@@ -7,8 +7,9 @@ import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibes
 import type { MachineRow } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { SessionStore } from "@vibest/core/session/store"
 import { type Runtime } from "@vibest/plugin/effect"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -111,6 +112,7 @@ type Entry = {
 
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
+  const sessionStore = yield* SessionStore.Service
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
@@ -284,10 +286,32 @@ const make = Effect.gen(function* () {
           `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
         )
 
-      if (outcome === "ungranted")
+      if (outcome === "ungranted") {
         yield* Effect.logWarning(
           `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
         )
+
+        if (item.kind === "send")
+          yield* askLink(
+            link,
+            "session.send",
+            (client) =>
+              client["server.session"]["session.send"]({
+                params: { id: sender },
+                payload: {
+                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                  from: { session: item.recipient },
+                },
+              }),
+            (yield* sessionStore.projectOfSession(item.recipient)) ?? "",
+            REMOTE_BY_USER,
+          ).pipe(
+            Effect.catch((e) =>
+              Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
+            ),
+          )
+      }
+
       yield* ack(link, item.id)
     })
 
@@ -611,16 +635,6 @@ const make = Effect.gen(function* () {
     options: { readonly project?: string; readonly by?: string } = {},
   ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, options.project, options.by))
 
-  const answer = <A, E>(
-    name: string,
-    op: string,
-    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    options: { readonly project?: string; readonly by?: string } = {},
-  ) =>
-    Effect.flatMap(usable(name, op), (found) =>
-      found.call(withHeaders(f(found.client), remoteHeaders(self.id, options.project, options.by))),
-    )
-
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
       const problem = nameProblem(name) ?? targetProblem(target)
@@ -759,8 +773,6 @@ const make = Effect.gen(function* () {
     link,
     usable,
     ask,
-
-    answer,
   }
 })
 
@@ -775,6 +787,7 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [
     RemoteStore.node,
+    SessionStore.node,
     machineTransportNode,
     Plugins.node,
     Runtimes.node,
