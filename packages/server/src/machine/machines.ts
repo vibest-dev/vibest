@@ -43,7 +43,7 @@ import {
   Stream,
 } from "effect"
 
-import { type Link, Line, type LineError, MachineDown, machineTransportNode, unrejected } from "./line.ts"
+import { EXIT_WAIT, type Link, Line, type LineError, MachineDown, machineTransportNode, unrejected } from "./line.ts"
 import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
@@ -318,7 +318,7 @@ const make = Effect.gen(function* () {
           onSuccess: () => Effect.void,
           onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
-        Effect.andThen(Effect.sleep(Duration.millis(100))),
+        Effect.andThen(Effect.sleep(EXIT_WAIT)),
       )
 
       yield* link.exited.pipe(Effect.raceFirst(outbox))
