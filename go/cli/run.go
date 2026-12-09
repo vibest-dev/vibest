@@ -16,7 +16,7 @@ func runCommand() *Command {
 	return &Command{
 		Name:      "run",
 		About:     "Start a session on a task and print its id",
-		LongAbout: "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is in vibest api session.get --session-id <id>. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest list",
+		LongAbout: "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is in vibest api session.get --session-id <id>. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest list. Prints the API's answer as JSON",
 		Args: []*Arg{
 			{ID: "words", Help: "The harness, then the prompt. Leave the harness out to use your harness, provider and model. Name a harness to switch; then leave --provider and --model out for that harness's default. The prompt is literal text, or - for stdin. Put -- before a prompt that starts with -", ValueName: "PROMPT", Action: Append, Min: 1, Max: 2, Required: true},
 			{ID: "title", Long: "title", Help: "A few words for what the agent does: its pane title, and the line its results show. Default: the start of the task", ValueName: "TITLE"},
@@ -70,13 +70,13 @@ func runRun(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (api.SessionRunResponse, error) {
+	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (any, error) {
 		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))
 	})
 	if !ok {
 		return 1
 	}
-	return writeSerializedJSON(runOutput(ran))
+	return writeSerializedJSON(ran)
 }
 
 func readAttachments(cwd string, files []string) ([]api.SessionRunRequestFilesItem, error) {
@@ -162,36 +162,20 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFil
 	return request
 }
 
-func runOutput(ran api.SessionRunResponse) *sock.Object {
-	out := sock.NewObject().Set("sessionId", ran.SessionId)
-	if ran.Machine != nil {
-		out.Set("machine", *ran.Machine)
-	}
-	var notes []any
-	for _, note := range ran.Notes {
-		notes = append(notes, note.Message)
-	}
-	if len(notes) > 0 {
-		out.Set("notes", notes)
-	}
-	return out
-}
-
-func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {
-	var ran api.SessionRunResponse
+func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) (any, error) {
 	if len(m.Values("words")) < 2 && isSingleWord(prompt) {
 		var choices api.HarnessListResponse
 		if err := client.GetJSON(api.EndpointHarnessList.Path, &choices); err != nil {
-			return ran, err
+			return nil, err
 		}
 		for _, choice := range choices.Data {
 			if choice.Id == prompt {
-				return ran, validationError("EmptyInput: the prompt is missing: " + prompt + " is a harness; give the prompt after it")
+				return nil, validationError("EmptyInput: the prompt is missing: " + prompt + " is a harness; give the prompt after it")
 			}
 		}
 	}
 	payload := buildRunRequest(m, prompt, attachments, requestID, callerEnv)
-	err := client.WithoutTimeout().PostJSON(api.EndpointSessionRun.Path, payload, &ran)
+	ran, _, err := client.WithoutTimeout().Call("POST", api.EndpointSessionRun.Path, nil, payload)
 	return ran, err
 }
 
