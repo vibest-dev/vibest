@@ -1,5 +1,5 @@
 package sock
 
-const Protocol = "36"
+const Protocol = "37"
 
 var CallerEnvKeys = []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "REX_BLOCK"}
