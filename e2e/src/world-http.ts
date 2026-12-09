@@ -118,7 +118,7 @@ export const vibestd = async (
 
   const parsed = reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown)
 
-  return reply.status >= 400 ? { error: parsed } : { result: parsed }
+  return reply.status >= 400 ? { status: reply.status, error: parsed } : { status: reply.status, result: parsed }
 }
 
 export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
