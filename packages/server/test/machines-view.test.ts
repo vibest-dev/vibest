@@ -156,7 +156,7 @@ describe("another machine's terminals here", () => {
           ],
         )
         assert.deepStrictEqual(added.notes, [
-          { message: "mb's herdr agents cannot be shown here; vibest peek <id> reads them" },
+          { message: "mb's herdr agents cannot be shown here; vibest read <id> reads them" },
           { plugin: "view-a", message: "added mb" },
         ])
         const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}))
@@ -167,7 +167,7 @@ describe("another machine's terminals here", () => {
               "herdr",
               {
                 visible: false,
-                note: "mb's herdr agents cannot be shown here; vibest peek <id> reads them",
+                note: "mb's herdr agents cannot be shown here; vibest read <id> reads them",
               },
             ],
             ["view", { visible: true, as: "mb" }],
@@ -219,13 +219,13 @@ describe("another machine's terminals here", () => {
         })
         assert.include(plain.view ?? "", "cannot be shown here")
 
-        const peeked = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: ran.id }, query: {} }))
+        const shown = yield* here(a.raw["server.session"]["session.read"]({ params: { id: ran.id }, query: {} }))
 
-        assert.deepStrictEqual(peeked.terminal, row.terminal)
+        assert.deepStrictEqual(shown.terminal, row.terminal)
         A.refuse = true
         A.mirror.clear()
 
-        const unseen = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: ran.id }, query: {} }))
+        const unseen = yield* here(a.raw["server.session"]["session.read"]({ params: { id: ran.id }, query: {} }))
 
         assert.strictEqual(unseen.view, "cannot add; fix: add by hand")
       }),

@@ -414,7 +414,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M1",
     title:
-      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and records the session on A as running on mb and starts it on B under the same id in the runtime of A's entry session, A's ls lists it once with its machine, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result and peek reach B by the id alone (mb/<id> is rejected) and archive ends both copies; run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
+      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and records the session on A as running on mb and starts it on B under the same id in the runtime of A's entry session, A's ls lists it once with its machine, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result and read reach B by the id alone (mb/<id> is rejected) and archive ends both copies; run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -477,7 +477,7 @@ const checks: ReadonlyArray<Check> = [
         expect(s.notices(id8, "mone") === 1, "the first notice repeated")
         const result = JSON.parse(await s.okA(["result", id8])) as { id: string; machine: string }
         expect(result.machine === "mb" && result.id === id8, `result: ${JSON.stringify(result)}`)
-        await s.okA(["peek", id8])
+        await s.okA(["read", id8])
         const listed = await s.listedOnA(id8)
         expect(listed.length === 1 && listed[0]!.machine === "mb", `A's ls: ${JSON.stringify(listed)}`)
         await s.okA(["archive", id8])

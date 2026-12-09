@@ -45,7 +45,7 @@
       "agent",
       "remote"
     ],
-    "session.peek": [
+    "session.read": [
       "owner",
       "remote"
     ],
@@ -3127,12 +3127,12 @@
           }
         }
       },
-      "/api/session/{id}/peek": {
+      "/api/session/{id}/read": {
         "get": {
           "tags": [
             "session"
           ],
-          "operationId": "session.peek",
+          "operationId": "session.read",
           "parameters": [
             {
               "name": "id",
@@ -3310,9 +3310,9 @@
               }
             }
           },
-          "summary": "Peek session terminal",
+          "summary": "Read session terminal",
           "x-cli": {
-            "command": "peek",
+            "command": "read",
             "brief": "Print the last lines of a session's terminal",
             "about": "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
             "args": [

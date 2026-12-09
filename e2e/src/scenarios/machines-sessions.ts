@@ -73,7 +73,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-away",
     title:
-      "work sent while mb is away waits: run --machine answers with the id and a note, A's ls shows it waiting for machine, a send to it is accepted with a note that it is held for mb and A's ls counts it as held, peek, interrupt and stop fail at once naming mb; once mb is back B has the session once and the first message and the send each arrive once",
+      "work sent while mb is away waits: run --machine answers with the id and a note, A's ls shows it waiting for machine, a send to it is accepted with a note that it is held for mb and A's ls counts it as held, read, interrupt and stop fail at once naming mb; once mb is back B has the session once and the first message and the send each arrive once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -108,7 +108,7 @@ const checks: ReadonlyArray<Check> = [
         expect(counted[0]?.held === 1, `A's ls counts the held send: ${JSON.stringify(counted)}`)
 
         for (const args of [
-          ["peek", printed.id],
+          ["read", printed.id],
           ["interrupt", printed.id],
           ["stop", printed.id],
         ]) {

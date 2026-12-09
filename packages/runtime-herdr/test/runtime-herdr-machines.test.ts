@@ -348,7 +348,7 @@ describe("runtime-herdr machines: remote terminal targets", () => {
       for (const member of members) {
         const error = yield* Effect.flip(member)
         assert.strictEqual(error.code, "not_found")
-        assert.include(error.message, "is a pane on racknerd/vibest; vibest peek and send reach it through vibest")
+        assert.include(error.message, "is a pane on racknerd/vibest; vibest read and send reach it through vibest")
       }
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
