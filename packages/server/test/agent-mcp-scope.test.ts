@@ -115,7 +115,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          const listedAgents = yield* cli["server.agent"]["agent.list"]({ query: {} })
+          const listedAgents = yield* cli["server.agent"]["agent.list"]()
           const scopedInfo = listedAgents.agents.find((a) => a.id === "scoped-alpha")
           assert.isDefined(scopedInfo)
           assert.deepStrictEqual(scopedInfo!.mcpServers, ["alpha", "missing-srv", "off-srv"])

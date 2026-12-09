@@ -1,4 +1,4 @@
-import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
+import { ProjectId, SessionId } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
 import {
   CloneFailed,
@@ -28,7 +28,6 @@ const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.open", "/api/project/open", {
     payload: Schema.Struct({
       directory: Schema.String,
-      machine: Schema.optional(MachineName),
     }),
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, UnknownMachine, MachineUnavailable, MachineIncompatible],

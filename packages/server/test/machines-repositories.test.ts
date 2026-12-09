@@ -57,21 +57,20 @@ const inboundOn = Effect.gen(function* () {
     })
 
   const sync = (start: SessionStart) =>
-    Effect.map(
-      inbound.sync(randomId(), "aproj", undefined, {
-        session: newSessionId(),
-        agent: "general",
-        name: "x",
-        start,
-        prompt: "x",
-      }),
-      (out) => ({ refused: "refused" in out ? out.refused : undefined }),
-    ).pipe(Effect.provideService(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) }))
+    inbound
+      .run(randomId(), "aproj", undefined, { agent: "general", name: "x", start, prompt: "x", request: randomId() })
+      .pipe(
+        Effect.match({
+          onFailure: (error) => ({ refused: error.message }),
+          onSuccess: () => ({ refused: undefined }),
+        }),
+        Effect.provideService(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) }),
+      )
 
   return { runs, project, sync }
 })
 
-describe("Inbound.sync for a project of several repositories", () => {
+describe("Inbound.run for a project of several repositories", () => {
   it.effect(
     "a repository list: the one project of exactly those repositories, worktrees under A's folder names; a missing repository, a missing commit and two such projects without --project are refused; --project picks one by id prefix and still checks its repositories",
     () =>
@@ -277,14 +276,16 @@ describe("A sends the project's repositories", () => {
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* add("s", "https://host/o/s")
 
-        const refused = yield* asEntry(
-          a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
-          }),
+        const refused = yield* Effect.flip(
+          asEntry(
+            a.raw["server.session"]["session.run"]({
+              payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+            }),
+          ),
         )
 
-        assert.include(refused.notes?.[0]?.message, "mb refused it: ")
-        assert.include(refused.notes?.[0]?.message, "has no checkout of https://host/o/s")
+        assert.strictEqual(refused._tag, "NoProject")
+        assert.include(refused.message, "has no checkout of https://host/o/s")
         assert.lengthOf(b.runs, 0)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

@@ -407,11 +407,12 @@ func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
 func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	h := newHarness(t, false)
 	data := `[{"id":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
-	if got := checkOK(t, h, "harness ls --machine mini", "GET", "/api/harness?machine=mini", "", `{"data":`+data+"}"); got != data+"\n" {
-		t.Error(got)
+	out, req := h.mockOne(t, []string{"harness", "ls", "--machine", "mini"}, "200 OK", `{"data":`+data+"}")
+	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != data+"\n" {
+		t.Errorf("%+v %+v", out, req)
 	}
 	agents := `{"agents":[{"id":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"id":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}]}`
-	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent?machine=studio", "", agents); got != "{\"agents\":[{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}]}\n" {
+	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"agents\":[{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}]}\n" {
 		t.Error(got)
 	}
 }

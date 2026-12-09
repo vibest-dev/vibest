@@ -86,15 +86,9 @@ export const GitInfo = Schema.Struct({
   unknown: Schema.optional(Schema.String),
 })
 
-export const SessionState = Schema.Literals([
-  "waiting for a slot",
-  "waiting for machine",
-  "running",
-  "idle",
-  "stopped",
-  "refused",
-  "archived",
-]).annotate({ identifier: "SessionState" })
+export const SessionState = Schema.Literals(["waiting for a slot", "running", "idle", "stopped", "archived"]).annotate({
+  identifier: "SessionState",
+})
 
 export type SessionState = typeof SessionState.Type
 
@@ -130,7 +124,6 @@ export const SessionInfo = Schema.Struct({
   ),
   machine: Schema.optional(MachineName),
   view: Schema.optional(Schema.String),
-  held: Schema.optional(Schema.Number),
 })
 
 export type SessionInfo = typeof SessionInfo.Type

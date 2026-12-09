@@ -6,25 +6,15 @@ import { UserCaller } from "@vibest/protocol/middleware"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { askedHere } from "../gates.ts"
-import { Remote } from "../machine/remote.ts"
-
 export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (handlers) =>
   Effect.gen(function* () {
     const agents = yield* Agents.Service
     const mcp = yield* Mcp.Service
     const sessions = yield* Session.Service
-    const remote = yield* Remote.Service
 
     return handlers
-      .handle("agent.list", ({ query: { machine } }) =>
+      .handle("agent.list", () =>
         Effect.gen(function* () {
-          if (machine !== undefined) {
-            yield* askedHere("agent.list", "agents")
-
-            return yield* remote.agents(machine)
-          }
-
           const configured = yield* mcp.list()
           const configuredByName = new Map(configured.map((server) => [String(server.name), server]))
 

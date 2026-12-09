@@ -35,7 +35,6 @@ describe("log", () => {
     directory: "",
     harness: "claude",
     runtime: "herdr",
-    machine: "",
   })
 
   const seqs = (n: number) => Array.from({ length: n }, (_, i) => i + 1)

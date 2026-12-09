@@ -8,6 +8,7 @@ import {
   ISSUE_ATTENTION_SCHEMA,
   INBOX_STEER_MIGRATION_ID,
   LOG_SCHEMA,
+  ONE_MACHINE_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
@@ -57,12 +58,15 @@ const seedBeforeChoice = Effect.gen(function* () {
     yield* sql.unsafe(statement)
   yield* sql`DROP INDEX session_waiting`
 
-  for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
+  for (const column of ["harness", "provider", "model", "runtime"])
     yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+  yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
   yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
 
-  for (const migration of migrations.filter((m) => m.id !== SESSION_CHOICE_MIGRATION_ID))
+  for (const migration of migrations.filter(
+    (m) => m.id !== SESSION_CHOICE_MIGRATION_ID && m.id !== ONE_MACHINE_MIGRATION_ID,
+  ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
   for (const [index, [aggregate, type, data]] of oldEvents.entries()) {
@@ -97,13 +101,10 @@ describe("20261204000000_session_choice", () => {
         yield* open()
 
         assert.strictEqual(yield* inspectSchema(), "ready")
-        assert.deepStrictEqual(
-          yield* sql`SELECT id, harness, provider, model, runtime, machine, start FROM session ORDER BY id`,
-          [
-            { id: QUEUED, harness: "", provider: null, model: null, runtime: "", machine: "", start: null },
-            { id: RAN, harness: "pi", provider: "openai", model: "gpt-5", runtime: "herdr", machine: "", start: null },
-          ],
-        )
+        assert.deepStrictEqual(yield* sql`SELECT id, harness, provider, model, runtime FROM session ORDER BY id`, [
+          { id: QUEUED, harness: "", provider: null, model: null, runtime: "" },
+          { id: RAN, harness: "pi", provider: "openai", model: "gpt-5", runtime: "herdr" },
+        ])
         assert.deepStrictEqual(yield* sql`SELECT end_reason AS reason FROM process WHERE id = 1`, [
           { reason: "handoff" },
         ])
@@ -115,7 +116,6 @@ describe("20261204000000_session_choice", () => {
           provider: "openai",
           model: "gpt-5",
           runtime: "herdr",
-          machine: "",
         })
         assert.strictEqual(JSON.parse(logged[3]!.data).reason, "handoff")
         assert.deepStrictEqual(yield* sql`SELECT session_id, outcome FROM execution`, [
@@ -154,7 +154,7 @@ describe("20261204000000_session_choice", () => {
   )
 
   it.effect(
-    "a session another machine runs for one of these gets a row here under that id, on that machine, with nothing recorded to start from",
+    "a session another machine runs for one of these gets a row here, which the one machine migration then drops; the link keeps that machine",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
@@ -173,11 +173,10 @@ describe("20261204000000_session_choice", () => {
             'session.linked.1', ${JSON.stringify({ sessionId: RAN, to: AWAY, remote: MACHINE_B })})`
         yield* open()
 
-        assert.deepStrictEqual(
-          yield* sql`SELECT id, project_id, parent_session_id AS parent, machine, harness, directory, start
-            FROM session WHERE id = ${AWAY}`,
-          [{ id: AWAY, projectId: PROJECT, parent: RAN, machine: "mb", harness: "", directory: "", start: null }],
-        )
+        assert.deepStrictEqual(yield* sql`SELECT id FROM session WHERE id = ${AWAY}`, [])
+        assert.deepStrictEqual(yield* sql`SELECT from_session_id, to_remote_id, to_session_id FROM session_edge`, [
+          { fromSessionId: RAN, toRemoteId: MACHINE_B, toSessionId: AWAY },
+        ])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )
@@ -238,10 +237,10 @@ describe("20261204000000_session_choice", () => {
           [{ name: "enqueued_at" }, { name: "steer" }],
         )
         assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-2),
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-3),
           fromMain
-            ? [INBOX_STEER_MIGRATION_ID, SESSION_CHOICE_MIGRATION_ID]
-            : [SESSION_CHOICE_MIGRATION_ID, INBOX_STEER_MIGRATION_ID],
+            ? [INBOX_STEER_MIGRATION_ID, SESSION_CHOICE_MIGRATION_ID, ONE_MACHINE_MIGRATION_ID]
+            : [SESSION_CHOICE_MIGRATION_ID, ONE_MACHINE_MIGRATION_ID, INBOX_STEER_MIGRATION_ID],
         )
 
         if (fromMain) assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))

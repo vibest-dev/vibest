@@ -40,9 +40,7 @@ export const Created = Event.durable({
     provider: optional(Text),
     model: optional(Text),
     runtime: Schema.String,
-    machine: Schema.String,
     routing: optional(Routing),
-    start: optional(SessionStart),
   },
 })
 
@@ -266,7 +264,6 @@ export const Handoff = Event.durable({
     provider: optional(Text),
     model: optional(Text),
     runtime: Schema.String,
-    machine: Schema.String,
     routing: optional(Routing),
     process: optional(PositiveInt),
     by: Sender,

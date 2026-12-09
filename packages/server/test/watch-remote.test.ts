@@ -144,8 +144,7 @@ const fakeRemoteSocket = (options: {
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)
-        .handle("remote.sessionSync", () => Effect.die("unused"))
-        .handle("remote.sessionReconcile", () => Effect.void)
+        .handle("remote.run", () => Effect.die("unused"))
         .handle("remote.link", () => Effect.die("unused"))
         .handle("remote.unlink", () => Effect.die("unused")),
     )
@@ -483,7 +482,7 @@ describe("Watch with remote machines", () => {
   )
 
   it.effect(
-    "ProjectRemoved follows SessionEnded for every mirrored project of a remote that reconnects without it, is lost, or is removed",
+    "ProjectRemoved follows SessionEnded for every mirrored project of a remote that reconnects without it or is removed; a lost one keeps its rows",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -574,13 +573,10 @@ describe("Watch with remote machines", () => {
 
         net.fail("flaky-host", 255, "ssh: connect to host flaky-host port 22: Connection refused")
         yield* net.cutAll("flaky-host")
-        yield* untilVirtual(removals("flaky-box"), (r) => r.length === 4)
-        assert.deepStrictEqual(yield* removals("flaky-box"), [
-          `SessionEnded ${s1}`,
-          `ProjectRemoved ${p1}`,
-          `SessionEnded ${s2}`,
-          `ProjectRemoved ${p2}`,
-        ])
+        yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
+          rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
+        )
+        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded ${s1}`, `ProjectRemoved ${p1}`])
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
         yield* untilVirtual(sessionSeen(s3), (ok) => ok)
@@ -775,36 +771,6 @@ describe("Watch with remote machines", () => {
           ),
         )
 
-        yield* a.run(
-          Effect.flatMap(SessionStore.Service, (sessionStore) =>
-            sessionStore.insertSession(
-              {
-                id: bRemoteId,
-                agent: "general",
-                harnessId: "pi",
-                harnessSessionId: null,
-                name: "remote-hc",
-                runtime: "hc",
-                terminal: null,
-                status: "idle",
-                startedAt: null,
-                createdAt: 1000,
-                lastActive: 1000,
-                executionState: "none",
-                executionPromptedAt: 0,
-                provider: null,
-                model: null,
-                exitedAt: null,
-              },
-              aProject,
-              {
-                parentSessionId: aEntry.sessionId,
-                away: { machine: "mac-mini", remote: b.id, start: {} },
-              },
-            ),
-          ),
-        )
-
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mac-mini", target: "b-host" } }))
 
         const snap = yield* until(
@@ -839,7 +805,7 @@ describe("Watch with remote machines", () => {
         const gotSecondary = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aSecondaryId } }))
 
         const gotRemote = yield* withHeaders(
-          a.raw["server.session"]["session.get"]({ params: { id: bRemoteId } }),
+          a.raw["server.session"]["session.get"]({ params: { id: `mac-mini/${bRemoteId}` } }),
           cliHeaders(aProject),
         )
 
@@ -857,7 +823,7 @@ describe("Watch with remote machines", () => {
 
         assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === bRemoteId)?.terminal, expectedRemote)
         assert.deepStrictEqual(
-          listed.data.find((s) => s.id === bRemoteId && s.machine === "mac-mini")?.terminal,
+          listed.data.find((s) => s.id === `mac-mini/${bRemoteId}` && s.machine === "mac-mini")?.terminal,
           expectedRemote,
         )
         assert.deepStrictEqual(gotRemote?.terminal, expectedRemote)

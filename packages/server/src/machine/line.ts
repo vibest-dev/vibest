@@ -1,7 +1,8 @@
 import { withHeaders } from "@vibest/client/client"
-import { connectPipe, type PipeClient } from "@vibest/client/pipe"
+import { PIPE_BASE, type PipeClient, pipeHttpClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
+import { VibestApi } from "@vibest/protocol/api"
 import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
@@ -9,7 +10,8 @@ import { MachineIncompatible, type MachineState, MachineUnavailable } from "@vib
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Duration, Effect, Match, Option, Predicate, Schema, Scope, Stream } from "effect"
 import type * as Sse from "effect/encoding/Sse"
-import type { HttpClientError } from "effect/http"
+import type { HttpClient, HttpClientError } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
 import type * as Socket from "effect/socket/Socket"
 
 import { advice, controlPath, install, sshArgv, wantsLogin } from "./ssh.ts"
@@ -86,6 +88,7 @@ export const isLineError = (e: unknown): e is LineError =>
 
 export interface Link {
   readonly client: PipeClient
+  readonly http: HttpClient.HttpClient
   readonly call: <A, E>(
     effect: Effect.Effect<A, E | LineError>,
   ) => Effect.Effect<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible | MachineRejected>
@@ -205,7 +208,7 @@ export const opener = Effect.gen(function* () {
 
       const opening = line((reason) => reason)
 
-      const client = yield* Effect.raceFirst(connectPipe(pipe.socket), gone).pipe(
+      const http = yield* Effect.raceFirst(pipeHttpClient(pipe.socket), gone).pipe(
         Effect.catch((e) => {
           if (Predicate.isTagged(e, "MachineDown")) return Effect.fail(e)
 
@@ -233,6 +236,7 @@ export const opener = Effect.gen(function* () {
         }),
       )
 
+      const client = yield* HttpApiClient.makeWith(VibestApi, { httpClient: http, baseUrl: PIPE_BASE })
       const failed = (e: { readonly message: string }) => new MachineDown({ message: e.message })
       const ping = yield* opening(client["server.server"]["server.ping"]()).pipe(Effect.mapError(failed))
 
@@ -263,6 +267,7 @@ export const opener = Effect.gen(function* () {
         version: ping.version,
         link: {
           client,
+          http,
           call,
           stream,
           exited: pipe.exited,

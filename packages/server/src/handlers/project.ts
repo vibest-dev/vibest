@@ -14,7 +14,6 @@ import { NoSuchProject } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Machines } from "../machine/machines.ts"
 import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
@@ -22,7 +21,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
   Effect.gen(function* () {
     const { project: scope, userOnly, atProject, openAt, knownAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
-    const machines = yield* Machines.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
     const fs = yield* FileSystem.FileSystem
@@ -61,24 +59,9 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
 
     return handlers
-      .handle("project.open", ({ payload: { directory, machine } }) =>
+      .handle("project.open", ({ payload: { directory } }) =>
         Effect.gen(function* () {
           const caller = yield* Caller
-          const away = machine !== undefined
-
-          if (away) {
-            if (Predicate.isTagged(caller, "Remote"))
-              return yield* new Forbidden({
-                method: "project.open",
-                message: "a remote opens projects only on this machine",
-              })
-
-            return yield* machines
-              .ask(machine!, "project.open", (client) =>
-                client["server.project"]["project.open"]({ payload: { directory } }),
-              )
-              .pipe(Effect.catchTag("NoSuchSession", (e) => Effect.die(e)))
-          }
 
           if (!Predicate.isTagged(caller, "Remote")) yield* userOnly("project.open")
           const opened = yield* openAt(directory)
@@ -138,15 +121,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       .handle("project.search", ({ query }) =>
         scope("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
       )
-      .handle("project.clone", ({ payload: { url, directory, machine } }) =>
-        Effect.gen(function* () {
-          const away = machine !== undefined
-
-          if (away && Predicate.isTagged(yield* Caller, "Remote"))
-            return yield* new Forbidden({ method: "project.clone", message: "a remote clones only on this machine" })
-
-          return remote.clone(away ? machine : undefined, { url, directory })
-        }),
-      )
+      .handle("project.clone", ({ payload: { url, directory } }) => Effect.succeed(remote.clone({ url, directory })))
   }),
 )
