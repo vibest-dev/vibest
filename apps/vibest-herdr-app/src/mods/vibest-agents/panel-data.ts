@@ -1,3 +1,5 @@
+import { ProjectFolder } from "@vibest/schema/project-folder"
+
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import {
   isBusy,
@@ -165,10 +167,11 @@ export const artifactRelPath = (ref: string): string | null => {
   if (trimmed === "" || isHttpUrl(trimmed)) return null
 
   const normalized = trimmed.replace(/^\.\//, "")
+  const artifacts = `${ProjectFolder.artifacts}/`
 
-  if (!normalized.startsWith("artifacts/")) return null
+  if (!normalized.startsWith(artifacts)) return null
 
-  const rel = normalized.slice("artifacts/".length)
+  const rel = normalized.slice(artifacts.length)
 
   return rel === "" ? null : rel
 }

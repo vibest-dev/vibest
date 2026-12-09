@@ -8,6 +8,7 @@ import {
   writeSystemPrompt,
 } from "@vibest/plugin/effect/launch"
 import { Mcp } from "@vibest/schema/mcp"
+import { ProjectFolder } from "@vibest/schema/project-folder"
 import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
 
 export {
@@ -23,7 +24,7 @@ export {
 export const withTask = (system: string, task: string) => `${system}\n\n# Task\n\n${task}`
 
 export const INJECT_LIMIT = 16000
-const MEMORY_FILE = "MEMORY.md"
+const MEMORY_FILE = ProjectFolder.memoryIndex
 const MEMORY_LINE_LIMIT = 100
 const MEMORY_BYTE_LIMIT = 8000
 const MEMORY_BOOTSTRAP_LINES = 70
@@ -182,12 +183,12 @@ export const projectText = Effect.fn("projectText")(function* (projectDir: strin
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
-  const preferences = yield* fs.readFileString(path.join(projectDir, "preferences.md")).pipe(
+  const preferences = yield* fs.readFileString(path.join(projectDir, ProjectFolder.preferences)).pipe(
     Effect.map((s) => s.trim()),
     Effect.orElseSucceed(() => ""),
   )
 
-  const memoryDir = path.join(projectDir, "memory")
+  const memoryDir = path.join(projectDir, ProjectFolder.memory)
   const indexFile = path.join(memoryDir, MEMORY_FILE)
   const existing = yield* readMemoryIndex(fs, indexFile)
 
@@ -340,11 +341,11 @@ const facts = (r: SystemPromptInput) =>
       : [
           `Sessions you are linked to and may message directly with \`vibest send <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}.`,
         ]),
-    `The project folder is ${r.projectDir} (VIBEST_PROJECT_DIR); ${r.projectDir}/notes.md is the project's single living status brief, and ${r.projectDir}/artifacts/ is the only folder for persistent deliverables. \`vibest issue\` (\`create\`, \`update\`, \`ls\`, \`get\`) tracks project issues, and \`vibest attention\` (\`open\`, \`resolve\`, \`ls\`, \`get\`) is the user's attention queue.`,
+    `The project folder is ${r.projectDir} (VIBEST_PROJECT_DIR); ${r.projectDir}/${ProjectFolder.notes} is the project's single living status brief, and ${r.projectDir}/${ProjectFolder.artifacts}/ is the only folder for persistent deliverables. \`vibest issue\` (\`create\`, \`update\`, \`ls\`, \`get\`) tracks project issues, and \`vibest attention\` (\`open\`, \`resolve\`, \`ls\`, \`get\`) is the user's attention queue.`,
     ...(r.scratchpadDir === undefined
       ? []
       : [
-          `The project scratchpad is ${r.scratchpadDir} (VIBEST_SCRATCHPAD_DIR); put temporary handoffs, task briefs, review notes, repro scripts, and scratch files here (left in OS temp after archive, cleaned by OS reboot). Reserve ${r.projectDir}/artifacts/ strictly for human-facing deliverables.`,
+          `The project scratchpad is ${r.scratchpadDir} (VIBEST_SCRATCHPAD_DIR); put temporary handoffs, task briefs, review notes, repro scripts, and scratch files here (left in OS temp after archive, cleaned by OS reboot). Reserve ${r.projectDir}/${ProjectFolder.artifacts}/ strictly for human-facing deliverables.`,
         ]),
     ...boardFacts(r.board),
     rosterFact(r.agents),
@@ -363,5 +364,5 @@ export function systemPrompt(r: SystemPromptInput) {
 ## Session facts
 
 ${facts(r)}
-${r.preferences ? `\n# User preferences\n\nThis is a snapshot from when your process started; preferences.md in the project folder is the current version.\n\n${r.preferences}\n` : ""}${r.memory ? `\n# Project memory\n\nThis index (memory/MEMORY.md) is a snapshot from when your process started; topic files in memory/ are read and searched on demand with your file tools.\n\n${r.memory}\n` : ""}`
+${r.preferences ? `\n# User preferences\n\nThis is a snapshot from when your process started; ${ProjectFolder.preferences} in the project folder is the current version.\n\n${r.preferences}\n` : ""}${r.memory ? `\n# Project memory\n\nThis index (${ProjectFolder.memory}/${ProjectFolder.memoryIndex}) is a snapshot from when your process started; topic files in ${ProjectFolder.memory}/ are read and searched on demand with your file tools.\n\n${r.memory}\n` : ""}`
 }

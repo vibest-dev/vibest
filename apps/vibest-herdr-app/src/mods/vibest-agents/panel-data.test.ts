@@ -1,5 +1,6 @@
 import { Attention } from "@vibest/schema/attention"
 import { Issue } from "@vibest/schema/issue"
+import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
@@ -116,6 +117,13 @@ describe("panel-data", () => {
       "canceled:7",
     ])
     expect(openIssueCount(issues)).toBe(6)
+  })
+
+  it("builds the notes file from the project folder and the shared name", () => {
+    const folder = "/home/me/.vibest/projects/prj_1"
+
+    expect(projectNotesPath(folder)).toBe(`${folder}/${ProjectFolder.notes}`)
+    expect(projectNotesPath(`${folder}/`)).toBe(`${folder}/${ProjectFolder.notes}`)
   })
 
   it("extracts relative artifact paths", () => {
