@@ -11,7 +11,10 @@ describe("machine.connect", () => {
       const { net, a, b } = yield* twoMachines()
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.state === "unreachable",
+      )
       net.route("b-host", b.layout.socket)
 
       const machines = yield* a.run(Machines.Service)
@@ -25,7 +28,7 @@ describe("machine.connect", () => {
         all.map((m) => m.state),
         Array.from({ length: 8 }, () => "connected"),
       )
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "mb" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
       const dialed = net.argv.length
       yield* Effect.sleep("300 millis")
       assert.strictEqual(net.open("b-host"), 0)

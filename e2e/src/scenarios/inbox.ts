@@ -50,7 +50,7 @@ interface Taken {
   detail: Array<unknown>
 }
 
-type Entry = { id: string; agent: string }
+type Entry = { sessionId: string; agent: string }
 
 export const project = async (w: World, name: string) => {
   const repo = path.join(w.root, name)
@@ -550,7 +550,7 @@ const checks: ReadonlyArray<Check> = [
         expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
         await reached("the entry session's execution on a result after vibestd restarted", "done-three")
-        const entryId = (await entryRows())[0]!.id
+        const entryId = (await entryRows())[0]!.sessionId
         await expectReplied(w, model.sessionId())
 
         const toEntry = () =>
@@ -702,7 +702,7 @@ const checks: ReadonlyArray<Check> = [
         const few = await w.ok(["read", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
         const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
-        expect(unknown.code !== 0 && /NoSuchSession/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
+        expect(unknown.code !== 0 && /SessionNotFound/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
         const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })

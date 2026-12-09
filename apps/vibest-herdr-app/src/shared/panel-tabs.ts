@@ -3,7 +3,9 @@ import { run, setShared, shared } from "herdr"
 import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
-import { closeTab, type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
+import { closeTab, type InspectorTab, type PanelTab } from "./panel-tab-list.ts"
+import { SIGNAL } from "./view-state-slots.ts"
+import { viewState } from "./view-state.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
@@ -13,25 +15,17 @@ export interface PanelBadges {
   readonly attention: number
 }
 
-const TAB = "vibest.inspector-tab"
-export const OPEN_TABS = "vibest.panel-tabs"
-const BADGES = "vibest.inspector-badges"
+const BADGES = SIGNAL.inspectorBadges
 
-export const inspectorTab = (): InspectorTab => {
-  const tab = String(shared(TAB) ?? "")
-
-  return tab === "issues" || tab === "notes" ? tab : "agents"
-}
+export const inspectorTab = (): InspectorTab => viewState.inspectorTab.get()
 
 export const shownPanelTab = (stackChild: string | undefined): PanelTab =>
   stackChild === "files" || stackChild === "changes" ? stackChild : inspectorTab()
 
-export const openTabsRaw = (): string => String(shared(OPEN_TABS) ?? "")
-
-export const openPanelTabs = (): readonly PanelTab[] => parseOpenTabs(openTabsRaw())
+export const openPanelTabs = (): readonly PanelTab[] => viewState.panelTabs.get()
 
 export const setOpenPanelTabs = (open: readonly PanelTab[]): void => {
-  setShared(OPEN_TABS, JSON.stringify(open))
+  viewState.panelTabs.set(open)
 }
 
 export const showPanelTab = (tab: PanelTab): void => {
@@ -43,7 +37,7 @@ export const showPanelTab = (tab: PanelTab): void => {
 
   if (tab === "files" || tab === "changes") return run("layout.select", { stack: RIGHT_STACK, child: tab })
 
-  setShared(TAB, tab)
+  viewState.inspectorTab.set(tab)
   run("layout.select", { stack: RIGHT_STACK, child: "agents" })
 }
 

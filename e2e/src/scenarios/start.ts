@@ -124,7 +124,7 @@ const move = (harness: "claude" | "pi"): Check => ({
         () =>
           row<{ n: number }>(
             w,
-            "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
+            "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
             first.session,
           )!.n > 0,
         120_000,

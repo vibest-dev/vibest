@@ -23,7 +23,7 @@ export const PI: HarnessDefinition = {
   ready: "integration",
   promptArgs: ["--"],
   launchArgs: (i) => [
-    ...opt("--session-id", i.sessionId),
+    ...opt("--session-id", i.harnessSessionId),
     "--append-system-prompt",
     i.systemPromptFile,
     "-e",
@@ -39,7 +39,7 @@ export const PI: HarnessDefinition = {
     return {
       reply: Predicate.isString(event.text) ? event.text : "",
       ...(aborted ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
+      ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
     }
   },
   userPrompt: (event) => {
@@ -48,7 +48,7 @@ export const PI: HarnessDefinition = {
 
       if (ids.length > 0) return { ids }
 
-      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
+      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
     }
 
     return event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === ""
@@ -71,7 +71,7 @@ export const CLAUDE: HarnessDefinition = {
   promptArgs: ["--"],
   checkProvider: noProvider("claude"),
   launchArgs: (i) => [
-    ...(i.sessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.sessionId]),
+    ...(i.harnessSessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.harnessSessionId]),
     "--append-system-prompt-file",
     i.systemPromptFile,
     "--plugin-dir",
@@ -83,7 +83,7 @@ export const CLAUDE: HarnessDefinition = {
     if (event.hook_event_name !== "ExecutionComplete") return undefined
     const reply = Predicate.isString(event.last_assistant_message) ? event.last_assistant_message : ""
     const execution = Predicate.isNumber(event.execution) ? event.execution : undefined
-    const named = execution === undefined ? {} : { execution }
+    const named = execution === undefined ? {} : { executionId: execution }
 
     if (event.reason === "aborted") return { reply, interrupted: true, ...named }
 
@@ -97,7 +97,7 @@ export const CLAUDE: HarnessDefinition = {
 
       if (ids.length > 0) return { ids, ...(event.refused === true && { refused: true as const }) }
 
-      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
+      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
     }
 
     return event.hook_event_name !== "PromptSubmit" || !Predicate.isString(event.text) || !event.text.trim()
@@ -117,10 +117,13 @@ export const AGY: HarnessDefinition = {
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", "ctrl+u"],
   checkProvider: noProvider("agy"),
-  launchArgs: (i) => [...(i.resume && i.sessionId ? ["--conversation", i.sessionId] : []), ...opt("--model", i.model)],
+  launchArgs: (i) => [
+    ...(i.resume && i.harnessSessionId ? ["--conversation", i.harnessSessionId] : []),
+    ...opt("--model", i.model),
+  ],
   models: { args: () => [], answer: () => undefined },
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
-  conversationOf: (event) =>
+  harnessSessionIdOf: (event) =>
     Predicate.isString(event.conversationId) && event.conversationId !== "" ? event.conversationId : undefined,
   executionEnd: (event) => {
     if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
@@ -129,7 +132,7 @@ export const AGY: HarnessDefinition = {
 
     return {
       reply: "",
-      ...(conversation !== undefined && conversation !== "" && { conversation }),
+      ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
       ...(error !== "" && { failure: error }),
     }
   },
@@ -148,12 +151,12 @@ export const GROK: HarnessDefinition = {
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   launchArgs: (i) => [
-    ...(i.sessionId === null ? [] : i.resume ? ["-r", i.sessionId] : ["-s", i.sessionId]),
+    ...(i.harnessSessionId === null ? [] : i.resume ? ["-r", i.harnessSessionId] : ["-s", i.harnessSessionId]),
     ...opt("--model", i.model),
   ],
   models: { args: () => [], answer: () => undefined },
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
-  conversationOf: (event) =>
+  harnessSessionIdOf: (event) =>
     Predicate.isString(event.sessionId) && event.sessionId !== "" ? event.sessionId : undefined,
   executionEnd: (event) => {
     if (event.hook_event_name !== "Stop" || event.reason !== "end_turn") return undefined
@@ -163,7 +166,7 @@ export const GROK: HarnessDefinition = {
     return {
       reply: Predicate.isString(event.lastAssistantMessage) ? event.lastAssistantMessage : "",
       ...(error !== "" && { failure: error }),
-      ...(conversation !== undefined && conversation !== "" && { conversation }),
+      ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
     }
   },
   userPrompt: (event) =>

@@ -827,7 +827,7 @@ export const expectReplied = async (w: World, sub: string) => {
   )
 
   expect(
-    execution?.status === "completed" && execution.reply !== null,
+    execution?.status === "succeeded" && execution.reply !== null,
     `${sub}'s task execution: ${JSON.stringify(execution)}`,
   )
 }
@@ -866,8 +866,14 @@ export const entryInLs = <A extends { agent: string }>(w: World, cwd: string, ti
   waitForEntryInLs<A>(w, cwd, timeoutMs, () => true)
 
 export const entryIdInLs = async (w: World, cwd: string, timeoutMs: number) =>
-  (await waitForEntryInLs<{ agent: string; id?: string | null }>(w, cwd, timeoutMs, (entry) => (entry.id ?? "") !== ""))
-    .id!
+  (
+    await waitForEntryInLs<{ agent: string; sessionId?: string | null }>(
+      w,
+      cwd,
+      timeoutMs,
+      (entry) => (entry.sessionId ?? "") !== "",
+    )
+  ).sessionId!
 
 export const paneOf = (w: World, id: string) =>
   herdrPane(
@@ -914,7 +920,7 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
 export { vibestd, vibestdWatch, vibestdWatchEvents } from "./world-http.ts"
 
 export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
-  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { id: string }).id
+  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { sessionId: string }).sessionId
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
   (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply

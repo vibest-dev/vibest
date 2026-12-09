@@ -1,6 +1,15 @@
 import type { ProjectRow, WatchEvent, WatchSession } from "@vibest/protocol/schemas"
 
-import { LOCAL, type VibestMachine, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
+import { harnessChanged, withoutHarnessList } from "./harness-list.ts"
+import {
+  type HarnessList,
+  LOCAL,
+  type VibestMachine,
+  type VibestProject,
+  type VibestSession,
+  type VibestState,
+  type WatchedState,
+} from "./vibest-model.ts"
 
 type Tag = WatchEvent["_tag"]
 
@@ -10,7 +19,7 @@ type WireMachine = EventOf["Machine"]["machine"]
 
 type WireTerminal = WatchSession["terminal"]
 
-type Handlers = { readonly [T in Tag]: (state: VibestState, event: EventOf[T], now: number) => VibestState }
+type Handlers = { readonly [T in Tag]: (state: WatchedState, event: EventOf[T], now: number) => WatchedState }
 
 export interface WatchFrame {
   readonly result?: readonly WatchEvent[]
@@ -18,7 +27,15 @@ export interface WatchFrame {
   readonly exit?: object
 }
 
-export const emptyState = (note: string): VibestState => ({ projects: [], sessions: [], machines: [], note })
+export const RECONNECTING = "Reconnecting to vibest…"
+
+export const emptyState = (note: string): WatchedState => ({
+  projects: [],
+  sessions: [],
+  machines: [],
+  harnesses: [],
+  note,
+})
 
 const project = (p: ProjectRow, now: number): VibestProject => ({
   id: p.id,
@@ -46,11 +63,11 @@ const branchOf = (git: WatchSession["git"]): string =>
     .join(", ")
 
 const session = (s: WatchSession): VibestSession => ({
-  id: s.id,
+  id: s.sessionId,
   projectId: s.projectId,
   machine: s.machine ?? LOCAL,
   parentId: s.parentId,
-  name: s.name,
+  name: s.title,
   agent: s.agent,
   harness: s.harness,
   status: s.status,
@@ -58,10 +75,10 @@ const session = (s: WatchSession): VibestSession => ({
   terminal: herdrAddress(s.terminal, s.machine),
   lastActive: s.lastActive,
   finished: s.finished ?? null,
-  to: (s.to ?? []).map((ref) => ref.id),
+  to: (s.to ?? []).map((ref) => ref.sessionId),
 })
 
-const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.state, reason: m.why ?? "" })
+const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.state, why: m.why ?? "" })
 
 const same =
   (id: string, where: string) =>
@@ -78,13 +95,14 @@ const apply: Handlers = {
     projects: event.projects.map((p) => project(p, now)),
     sessions: event.sessions.map(session),
     machines: event.machines.map(machine),
+    harnesses: [],
     note: "",
   }),
   Project: (state, event, now) => ({ ...state, projects: upsert(state.projects, project(event.project, now)) }),
   Session: (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.session)) }),
   SessionEnded: (state, event) => ({
     ...state,
-    sessions: state.sessions.filter((s) => !same(event.id, event.machine ?? LOCAL)(s)),
+    sessions: state.sessions.filter((s) => !same(event.sessionId, event.machine ?? LOCAL)(s)),
   }),
   ProjectRemoved: (state, event) => {
     const where = event.machine ?? LOCAL
@@ -95,22 +113,50 @@ const apply: Handlers = {
       sessions: state.sessions.filter((s) => !(s.projectId === event.id && s.machine === where)),
     }
   },
-  Machine: (state, event) => ({
-    ...state,
-    machines: [...state.machines.filter((m) => m.name !== event.machine.name), machine(event.machine)],
+  Machine: (state, event) => {
+    const next = machine(event.machine)
+    const before = state.machines.find((m) => m.name === next.name)
+
+    return {
+      ...(before?.state === next.state ? state : withoutHarnessList(state, next.name)),
+      machines: [...state.machines.filter((m) => m.name !== next.name), next],
+    }
+  },
+  MachineRemoved: (state, event) => ({
+    ...withoutHarnessList(state, event.name),
+    machines: state.machines.filter((m) => m.name !== event.name),
   }),
-  MachineRemoved: (state, event) => ({ ...state, machines: state.machines.filter((m) => m.name !== event.name) }),
-  Harness: (state) => state,
+  Harness: (state, event) => harnessChanged(state, event.machine ?? LOCAL, event.harness),
 }
 
-const dispatch = <T extends Tag>(state: VibestState, tag: T, event: EventOf[T], now: number): VibestState =>
+const dispatch = <T extends Tag>(state: WatchedState, tag: T, event: EventOf[T], now: number): WatchedState =>
   apply[tag](state, event, now)
 
-export const applyEvent = (state: VibestState, event: WatchEvent, now: number): VibestState =>
+export const applyEvent = (state: WatchedState, event: WatchEvent, now: number): WatchedState =>
   dispatch(state, event._tag, event, now)
 
-export const applyFrame = (state: VibestState, frame: WatchFrame, now: number): VibestState => {
-  if (frame.error) return { ...state, note: `vibestd ended the watch (${frame.error._tag ?? "error"}), reconnecting…` }
+export const applyFrame = (state: WatchedState, frame: WatchFrame, now: number): WatchedState => {
+  if (frame.error) return { ...state, note: RECONNECTING }
 
   return (frame.result ?? []).reduce((next, event) => applyEvent(next, event, now), state)
 }
+
+export const firstDelivery = (before: WatchedState, after: WatchedState): boolean =>
+  before.note !== "" && after.note === ""
+
+export interface Published {
+  readonly view: string
+  readonly harnesses: string
+}
+
+export const NOTHING_PUBLISHED: Published = { view: "", harnesses: "" }
+
+export const published = (state: WatchedState): Published => {
+  const { harnesses, ...view } = state
+
+  return { view: JSON.stringify(view), harnesses: JSON.stringify(harnesses) }
+}
+
+export const viewOf = (raw: string, note: string): VibestState => (raw === "" ? emptyState(note) : JSON.parse(raw))
+
+export const harnessListsOf = (raw: string): readonly HarnessList[] => (raw === "" ? [] : JSON.parse(raw))

@@ -1,5 +1,6 @@
 import { Integrations } from "@vibest/core/integration/integration"
 import { VibestApi } from "@vibest/protocol/api"
+import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -14,16 +15,16 @@ export const IntegrationHandler = HttpApiBuilder.group(VibestApi, "server.integr
       .handle("integration.list", () =>
         agent("integration.list").pipe(
           Effect.andThen(integrations.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => pageReply({ data })),
         ),
       )
       .handle("integration.connectKey", ({ params, payload }) =>
         userOnly("integration.connectKey").pipe(
-          Effect.andThen(integrations.connectKey(params.integrationID, payload.key, payload.label)),
+          Effect.andThen(integrations.connectKey(params.integrationId, payload.key, payload.label)),
         ),
       )
       .handle("integration.oauthConnect", ({ params }) =>
-        userOnly("integration.oauthConnect").pipe(Effect.andThen(integrations.oauth.connect(params.integrationID))),
+        userOnly("integration.oauthConnect").pipe(Effect.andThen(integrations.oauth.connect(params.integrationId))),
       )
       .handle("integration.oauthStatus", ({ params }) =>
         userOnly("integration.oauthStatus").pipe(Effect.andThen(integrations.oauth.status(params))),

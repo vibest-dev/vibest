@@ -83,7 +83,7 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.freshServer()
         await w.ok(["project", "add"], { cwd: repo })
-        const info = await w.api<Info>("/api/project/info", repo)
+        const info = await w.api<Info>("/api/project/current", repo)
         await fs.mkdir(info.memory, { recursive: true })
         await fs.writeFile(
           path.join(info.memory, "legacy.md"),
@@ -131,8 +131,8 @@ const checks: ReadonlyArray<Check> = [
           )
 
         const entryId = (
-          await w.json<{ data: Array<{ id: string; agent: string }> }>(["ls"], { cwd: repo }).then((l) => l.data)
-        ).find((e) => e.agent === "coordinator")?.id
+          await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["ls"], { cwd: repo }).then((l) => l.data)
+        ).find((e) => e.agent === "coordinator")?.sessionId
 
         const own = path.join(
           w.vibestHome,
@@ -203,7 +203,7 @@ const checks: ReadonlyArray<Check> = [
       const old = await fs.realpath(before)
       await w.ok(["server", "start"])
       await w.ok(["project", "add"], { cwd: old })
-      const info = await w.api<Info>("/api/project/info", old)
+      const info = await w.api<Info>("/api/project/current", old)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "a.md"), "kept across the move\n")
       const project = row<{ id: string }>(w, "SELECT project_id AS id FROM project_repository WHERE path = ?", old)
@@ -253,9 +253,9 @@ const checks: ReadonlyArray<Check> = [
         row<{ d: string }>(w, "SELECT directory AS d FROM project WHERE id = ?", project!.id)?.d === moved,
         "project.directory is not the new place",
       )
-      const now = await w.api<Info>("/api/project/info", moved)
+      const now = await w.api<Info>("/api/project/current", moved)
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
-      const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).data
+      const listed = (await w.json<{ data: Array<{ worktree: string }> }>(["ls", "--stopped"], { cwd: moved })).data
       expect(
         listed.some((s) => s.worktree === moved),
         `no session at the new place: ${JSON.stringify(listed)}`,
@@ -269,7 +269,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S37",
     title:
-      "vibest ls outside any repository lists every project's sessions (the global view), and from a git repository that is no project answers NoSuchProject, without the CLI running git",
+      "vibest ls outside any repository lists every project's sessions (the global view), and from a git repository that is no project answers ProjectNotFound, without the CLI running git",
     run: async (w) => {
       needs("pi", "herdr", "git")
       await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: w.config.pi } })
@@ -297,7 +297,7 @@ const checks: ReadonlyArray<Check> = [
       expect(init.code === 0, init.stderr)
       const none = await w.vibest(["ls"], { cwd: repo, env })
       expect(
-        none.code !== 0 && none.stderr.includes("NoSuchProject"),
+        none.code !== 0 && none.stderr.includes("ProjectNotFound"),
         `ls in a repository that is no project: ${none.stderr}${none.stdout}`,
       )
     },
@@ -305,7 +305,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P14",
     title:
-      "only opening registers a Project: issue, attention, ls --issue, session link and unlink, automation create and project.locate from a git repository that is no Project answer NoSuchProject and record nothing; after vibest project add the same issue ls works",
+      "only opening registers a Project: issue, attention, ls --issue, session link and unlink, automation create and project.locate from a git repository that is no Project answer ProjectNotFound and record nothing; after vibest project add the same issue ls works",
     run: async (w) => {
       needs("git")
       await w.ok(["server", "start"])
@@ -332,16 +332,21 @@ const checks: ReadonlyArray<Check> = [
       for (const argv of calls) {
         const ran = await w.vibest(argv, cwd)
         expect(
-          ran.code !== 0 && ran.stderr.includes("NoSuchProject") && ran.stderr.includes("run vibest in its folder"),
+          ran.code !== 0 && ran.stderr.includes("ProjectNotFound") && ran.stderr.includes("run vibest in its folder"),
           `vibest ${argv.join(" ")} in a repository that is no project: ${ran.code} ${ran.stderr}${ran.stdout}`,
         )
       }
 
-      const located = (await vibestd(w, repo, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`)) as {
+      const located = (await vibestd(
+        w,
+        repo,
+        "GET",
+        `/api/project/location?directory=${encodeURIComponent(repo)}`,
+      )) as {
         error?: { _tag?: string }
       }
 
-      expect(located.error?._tag === "NoSuchProject", `project.locate: ${JSON.stringify(located)}`)
+      expect(located.error?._tag === "ProjectNotFound", `project.locate: ${JSON.stringify(located)}`)
 
       expect(projects() === before, `a project was recorded: ${projects()} projects, were ${before}`)
       await w.ok(["project", "add"], cwd)
@@ -458,7 +463,7 @@ const checks: ReadonlyArray<Check> = [
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
       await w.ok(["project", "add"], { cwd: repo })
-      const info = await w.api<Info>("/api/project/info", repo)
+      const info = await w.api<Info>("/api/project/current", repo)
       await fs.mkdir(info.memory, { recursive: true })
       await fs.writeFile(path.join(info.memory, "kept.md"), "kept across the archive\n")
       const [project] = (await w.json<{ data: Listed }>(["project", "ls"])).data.filter((p) => p.directory === repo)

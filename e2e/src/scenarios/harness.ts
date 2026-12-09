@@ -90,7 +90,7 @@ const checks: ReadonlyArray<Check> = [
       const setup = await w.vibest(["harness", "setup", "pi"])
       expect(
         setup.code === 0 && !setup.stderr.includes("HarnessNotFound"),
-        `harness setup pi reaches /api/harness/setup, not /api/harness/{harnessID}: ${setup.code} ${setup.stderr}`,
+        `harness setup pi reaches /api/harness/setup, not /api/harness/{harness}: ${setup.code} ${setup.stderr}`,
       )
 
       const out = await w.ok(["doctor"], { timeoutMs: 120_000 })

@@ -66,10 +66,10 @@ describe("rebuild and open", () => {
   it.effect("open on an already-migrated database is O(1) and preserves operational tables without replay", () =>
     Effect.gen(function* () {
       const { sql } = yield* seed
-      yield* sql`UPDATE session SET name = 'kept-without-replay' WHERE id = ${SUB}`
+      yield* sql`UPDATE session SET title = 'kept-without-replay' WHERE id = ${SUB}`
       yield* open()
-      assert.deepStrictEqual(yield* rowsOf(sql, `SELECT name FROM session WHERE id = '${SUB}'`), [
-        { name: "kept-without-replay" },
+      assert.deepStrictEqual(yield* rowsOf(sql, `SELECT title FROM session WHERE id = '${SUB}'`), [
+        { title: "kept-without-replay" },
       ])
     }).pipe(Effect.provide(memory())),
   )

@@ -3,7 +3,7 @@
   "version": "0.0.2-dev",
   "private": true,
   "description": "Effect-native client for the herdr socket API. Types generated from herdr's published JSON Schema; forked from @brooswit/herdr-sdk (MIT).",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",

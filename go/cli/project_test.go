@@ -101,13 +101,13 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	configWant(t, out, 0,
 		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
-	if req.Method != "POST" || req.Route != "/api/project/create" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
+	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)
 	}
 
 	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x"}`)
 	configWant(t, out, 0, "{\"projectId\":\"prj_12345678\",\"directory\":\"/x\"}\n", "")
-	if req.Method != "POST" || req.Route != "/api/project/open" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
+	if req.Method != "POST" || req.Route != "/api/project/location" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
 		t.Fatalf("add request %+v", req)
 	}
 
@@ -116,7 +116,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	if out.Code != 0 || out.Stderr != "a worktree of yours still names the old place; to repair it, run: git worktree repair /ext\n" {
 		t.Fatalf("move %+v", out)
 	}
-	if req.Method != "POST" || req.Route != "/api/project/move" || configField(t, req.Body, "from") != canonical+"/old-repo" {
+	if req.Method != "PATCH" || req.Route != "/api/project/location" || configField(t, req.Body, "from") != canonical+"/old-repo" {
 		t.Fatalf("move request %+v", req)
 	}
 
@@ -125,7 +125,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	if out.Code != 0 || out.Stderr != "kept /wt/dirty: it has changes; remove it yourself once you no longer need them\n" {
 		t.Fatalf("archive %+v", out)
 	}
-	if req.Method != "POST" || req.Route != "/api/project/archive" || req.Body != `{"project":"prj_12345678","force":true}` {
+	if req.Method != "POST" || req.Route != "/api/project/prj_12345678/archive" || req.Body != `{"force":true}` {
 		t.Fatalf("archive request %+v", req)
 	}
 	if h.sentinelRan() {
@@ -173,7 +173,7 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
-	if req.Route != "/api/project/list?all=true" {
+	if req.Route != "/api/project?all=true" {
 		t.Fatalf("route %q", req.Route)
 	}
 	if h.sentinelRan() {

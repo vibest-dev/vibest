@@ -16,7 +16,7 @@ func harnessData(value any) (any, bool) {
 }
 
 func transformAgentList(value any) (any, bool) {
-	rawAgents, ok := member(value, "agents").([]any)
+	rawAgents, ok := member(value, "data").([]any)
 	if !ok {
 		return nil, false
 	}

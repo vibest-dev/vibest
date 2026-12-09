@@ -83,17 +83,17 @@ describe("vibestd /api/automation endpoints", () => {
           const listed = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
           assert.strictEqual(listed.data.length, 1)
 
-          const run1 = yield* client["server.automation"]["automation.runNow"]({ params: { id: created.id } })
+          const run1 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
           assert.strictEqual(run1.runCount, 1)
           assert.strictEqual(run1.status, "active")
           assert.deepStrictEqual(run1.state, { seen: 1 })
 
-          const run2 = yield* client["server.automation"]["automation.runNow"]({ params: { id: created.id } })
+          const run2 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
           assert.strictEqual(run2.runCount, 2)
           assert.strictEqual(run2.status, "active")
           assert.deepStrictEqual(run2.state, { seen: 2 })
 
-          const run3 = yield* client["server.automation"]["automation.runNow"]({ params: { id: created.id } })
+          const run3 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
           assert.strictEqual(run3.runCount, 3)
           assert.strictEqual(run3.status, "done")
           assert.deepStrictEqual(run3.state, { seen: 3 })
@@ -107,13 +107,16 @@ describe("vibestd /api/automation endpoints", () => {
             },
           })
 
-          const paused = yield* client["server.automation"]["automation.pause"]({ params: { id: second.id } })
+          const paused = yield* client["server.automation"]["automation.pause"]({ params: { automationId: second.id } })
           assert.strictEqual(paused.status, "paused")
 
-          const resumed = yield* client["server.automation"]["automation.resume"]({ params: { id: second.id } })
+          const resumed = yield* client["server.automation"]["automation.resume"]({
+            params: { automationId: second.id },
+          })
+
           assert.strictEqual(resumed.status, "active")
 
-          yield* client["server.automation"]["automation.remove"]({ params: { id: second.id } })
+          yield* client["server.automation"]["automation.remove"]({ params: { automationId: second.id } })
           const afterRemove = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
           assert.strictEqual(afterRemove.data.length, 1)
 
@@ -173,7 +176,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual(codeAuto.projectId, claimed.projectId)
 
         const afterCode = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { id: codeAuto.id },
+          params: { automationId: codeAuto.id },
         })
 
         assert.strictEqual(afterCode.runCount, 1)
@@ -202,7 +205,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual(promptAuto.sessionId, claimed.sessionId)
 
         yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { id: promptAuto.id },
+          params: { automationId: promptAuto.id },
         })
 
         const inboxAfterPrompt = yield* sql<{ content: string }>`
@@ -239,7 +242,7 @@ describe("vibestd /api/automation endpoints", () => {
         })
 
         const afterForbidden = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { id: forbiddenAuto.id },
+          params: { automationId: forbiddenAuto.id },
         })
 
         assert.strictEqual(afterForbidden.status, "paused")
@@ -257,16 +260,16 @@ describe("vibestd /api/automation endpoints", () => {
                   tools.vibest.session_list({ stopped: true }),
                   tools.vibest.automation_list({}),
                 ]);
-                const detail = await tools.vibest.session_get({ id: listed.data[0].id });
-                console.log(JSON.stringify({ id: detail.id, autos: autos.data.length }));
-                return { state: { id: detail.id, autos: autos.data.length } };
+                const detail = await tools.vibest.session_get({ sessionId: listed.data[0].sessionId });
+                console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
+                return { state: { id: detail.sessionId, autos: autos.data.length } };
               `,
             },
           },
         })
 
         const afterQuery = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { id: queryAuto.id },
+          params: { automationId: queryAuto.id },
         })
 
         assert.strictEqual(afterQuery.runCount, 1, afterQuery.lastOutput ?? "no output")
@@ -305,8 +308,8 @@ describe("vibestd /api/automation endpoints", () => {
           },
         })
 
-        const params = { params: { id: created.id } }
-        const automation = as(other.id)["server.automation"]
+        const params = { params: { automationId: created.id } }
+        const automation = as(other.sessionId)["server.automation"]
 
         for (const call of [
           automation["automation.pause"](params),

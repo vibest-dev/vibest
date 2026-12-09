@@ -116,11 +116,20 @@ func callerEnvFrom(entries []string) map[string]string {
 			continue
 		}
 		key, value := entry[:split], entry[split+1:]
-		if utf8.ValidString(key) && utf8.ValidString(value) {
+		if utf8.ValidString(key) && utf8.ValidString(value) && recognisedCallerEnv(key) {
 			env[key] = value
 		}
 	}
 	return env
+}
+
+func recognisedCallerEnv(key string) bool {
+	for _, name := range sock.CallerEnvKeys {
+		if name == key {
+			return true
+		}
+	}
+	return false
 }
 
 func resolveRunning(running *api.SessionAttachResponseRunning, ui Ui) (*runningAction, error) {

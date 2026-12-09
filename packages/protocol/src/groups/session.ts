@@ -9,10 +9,10 @@ import {
   NoCommit,
   NoProject,
   PromptTooLarge,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import {
   AllocationFailed,
   AmbiguousSession,
@@ -22,12 +22,12 @@ import {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   NotInRepository,
   RuntimeIncompatible,
   RuntimeUnreachable,
   SessionBusy,
-  UnknownAgent,
+  AgentNotFound,
 } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -54,17 +54,19 @@ import {
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
-const LINE_ERRORS = [UnknownMachine, MachineUnavailable, MachineIncompatible] as const
+const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
 const PROCESS_ERRORS = [
   Forbidden,
-  NoSuchSession,
+  SessionNotFound,
   AmbiguousSession,
   SessionBusy,
   RuntimeUnreachable,
   NoRuntime,
   ...LINE_ERRORS,
 ] as const
+
+const SESSION_ID = { name: "id", help: SESSION_ID_HELP }
 
 const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.list", "/api/session", {
@@ -80,7 +82,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       cursor: PageCursor,
       machines: Schema.Array(ListedMachine),
     }).annotate({ identifier: "SessionPage" }),
-    error: [Forbidden, NoSuchProject, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", ["agent", "remote"], {
       codemode: "default",
@@ -91,23 +93,24 @@ const endpoints = HttpApiGroup.make("server.session").add(
           "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
         fields: {
           stopped: {
-            name: "all",
-            short: "a",
             help: "Include sessions that are not running, archived ones too",
             default: false,
+          },
+          all: {
+            short: "a",
+            help: "Every project's sessions, not only this one",
           },
           issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
           ...PAGE_FIELDS,
         },
-        hide: ["all"],
         output: "sessions",
       },
     }),
   ),
-  HttpApiEndpoint.get("session.get", "/api/session/:id", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.get("session.get", "/api/session/:sessionId", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     success: SessionStatusInfo,
-    error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
     described("Get session", ["agent", "remote"], {
       codemode: "default",
@@ -116,21 +119,21 @@ const endpoints = HttpApiGroup.make("server.session").add(
         brief: "A session and its latest reply, as JSON",
         about:
           "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
-        args: ["id"],
-        fields: { id: SESSION_ID_HELP },
-        output: "titled",
+        args: ["sessionId"],
+        fields: { sessionId: SESSION_ID },
+        output: "sessions",
       },
     }),
   ),
-  HttpApiEndpoint.get("session.read", "/api/session/:id/read", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
     success: Schema.Struct({
       text: Schema.String,
       terminal: Schema.optional(Terminal),
       view: Schema.optional(Schema.String),
     }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
   }).pipe(
     described("Read session terminal", ["owner", "remote"], {
       codemode: "default",
@@ -139,9 +142,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
         brief: "Print the last lines of a session's terminal",
         about:
           "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
-        args: ["id"],
+        args: ["sessionId"],
         fields: {
-          id: SESSION_ID_HELP,
+          sessionId: SESSION_ID,
           lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30", integer: true },
         },
         output: "terminal",
@@ -155,7 +158,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       InvalidCaller,
       Forbidden,
       MachineFailed,
-      UnknownMachine,
+      MachineNotFound,
       MachineUnavailable,
       MachineIncompatible,
       NoProject,
@@ -164,18 +167,18 @@ const endpoints = HttpApiGroup.make("server.session").add(
       AllocationFailed,
       HarnessUnavailable,
       NotInRepository,
-      NoSuchProject,
+      ProjectNotFound,
       NoCallingSession,
       NoHarnessChosen,
       NoRuntime,
       SessionRefused,
       PluginsNotActive,
-      UnknownAgent,
-      NoSuchSession,
+      AgentNotFound,
+      SessionNotFound,
       AmbiguousSession,
       RuntimeUnreachable,
       RuntimeIncompatible,
-      Issue.NoSuchIssue,
+      Issue.IssueNotFound,
       Issue.AmbiguousIssue,
     ],
   })
@@ -188,13 +191,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [
       InvalidCaller,
       Forbidden,
-      NoSuchProject,
-      NoSuchSession,
+      ProjectNotFound,
+      SessionNotFound,
       LaunchFailed,
       NoRuntime,
       SessionRefused,
       PluginsNotActive,
-      UnknownAgent,
+      AgentNotFound,
       ...LINE_ERRORS,
     ],
   })
@@ -207,10 +210,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [
       InvalidCaller,
       Forbidden,
-      NoSuchProject,
-      NoSuchSession,
+      ProjectNotFound,
+      SessionNotFound,
       LaunchFailed,
-      UnknownAgent,
+      AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,
     ],
@@ -224,8 +227,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [
       InvalidCaller,
       Forbidden,
-      NoSuchProject,
-      NoSuchSession,
+      ProjectNotFound,
+      SessionNotFound,
       NoHarnessChosen,
       SessionRefused,
       PluginsNotActive,
@@ -234,14 +237,14 @@ const endpoints = HttpApiGroup.make("server.session").add(
       HarnessUnavailable,
       NoRuntime,
       LaunchFailed,
-      UnknownAgent,
+      AgentNotFound,
     ],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
     .pipe(described("Claim entry session", "cli")),
-  HttpApiEndpoint.post("session.send", "/api/session/:id/send", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     payload: SendBody,
     success: Schema.Struct({ ...SessionRef.fields, notes: Schema.optional(Schema.Array(MachineNote)) }),
     error: [...PROCESS_ERRORS],
@@ -254,20 +257,20 @@ const endpoints = HttpApiGroup.make("server.session").add(
           brief: "Queue a message for a session",
           about:
             "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
-          args: ["id", "message"],
+          args: ["sessionId", "message"],
           fields: {
-            id: SESSION_ID_HELP,
+            sessionId: SESSION_ID,
             message: { help: TEXT_HELP, stdin: true },
             steer:
               "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
           },
-          hide: ["from"],
+          hide: ["by"],
           output: "queued",
         },
       }),
     ),
-  HttpApiEndpoint.post("session.interrupt", "/api/session/:id/interrupt", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.post("session.interrupt", "/api/session/:sessionId/interrupt", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
     error: [...PROCESS_ERRORS],
   })
@@ -279,13 +282,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
           brief: "Stop a session's running execution",
           about:
             "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
-          args: ["id"],
-          fields: { id: SESSION_ID_HELP },
+          args: ["sessionId"],
+          fields: { sessionId: SESSION_ID },
         },
       }),
     ),
-  HttpApiEndpoint.post("session.stop", "/api/session/:id/stop", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.post("session.stop", "/api/session/:sessionId/stop", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
     error: [...PROCESS_ERRORS],
   })
@@ -296,13 +299,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
           command: "stop",
           brief: "End a session process; the next send resumes it",
           about: "End the session process and keep the session; the next vibest send resumes it",
-          args: ["id"],
-          fields: { id: SESSION_ID_HELP },
+          args: ["sessionId"],
+          fields: { sessionId: SESSION_ID },
         },
       }),
     ),
-  HttpApiEndpoint.post("session.handoff", "/api/session/:id/handoff", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     payload: HandoffPayload,
     success: HandoffSuccess,
     error: [
@@ -323,9 +326,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
           command: "handoff",
           about:
             "hand this session over to another harness, provider or model; the session id and conversation continue",
-          args: ["id"],
+          args: ["sessionId"],
           fields: {
-            id: SESSION_ID_HELP,
+            sessionId: SESSION_ID,
             harness:
               "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
             provider: "The provider. With --harness, leave it out for that harness's default",
@@ -338,8 +341,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
         },
       }),
     ),
-  HttpApiEndpoint.post("session.archive", "/api/session/:id/archive", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.post("session.archive", "/api/session/:sessionId/archive", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),
     success: Schema.NullOr(ArchiveOutcome),
     error: [...PROCESS_ERRORS],
@@ -352,9 +355,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
           brief: "End a session for good and remove its clean worktree",
           about:
             "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
-          args: ["id"],
+          args: ["sessionId"],
           fields: {
-            id: SESSION_ID_HELP,
+            sessionId: SESSION_ID,
             keepWorktree: { help: "End the session and keep its worktree", default: false },
           },
         },
@@ -364,7 +367,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Link sessions", "agent")),
@@ -372,15 +375,15 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     payload: Schema.Struct({ spec: EdgeSpec }),
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
-    error: [Forbidden, NoSuchSession, AmbiguousSession, NoSuchProject, ...LINE_ERRORS],
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink sessions", "agent")),
-  HttpApiEndpoint.post("session.seen", "/api/session/:id/seen", {
-    params: Schema.Struct({ id: Schema.String }),
+  HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
+    params: Schema.Struct({ sessionId: Schema.String }),
     payload: Schema.Struct({ finished: Schema.Number }),
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, NoSuchSession, RuntimeUnreachable],
+    error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)

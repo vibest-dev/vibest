@@ -49,8 +49,8 @@ export const ResolveInput = Schema.Struct({
 
 export type ResolveInput = typeof ResolveInput.Type
 
-export class NoSuchAttention extends Schema.TaggedError<NoSuchAttention>()(
-  "NoSuchAttention",
+export class AttentionNotFound extends Schema.TaggedError<AttentionNotFound>()(
+  "AttentionNotFound",
   { ref: Schema.String },
   { httpApiStatus: 404 },
 ) {

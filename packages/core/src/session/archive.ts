@@ -1,7 +1,7 @@
 import type { Sender } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { NoSuchSession, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
@@ -112,7 +112,7 @@ export const make = Effect.gen(function* () {
         sessionLive.stop(id),
         ({ already }) =>
           Effect.gen(function* () {
-            if (already) return yield* new SessionBusy({ id, message: `${id} is already being archived` })
+            if (already) return yield* new SessionBusy({ sessionId: id, message: `${id} is already being archived` })
 
             return (yield* locked(id)(archiveLocked(id, options)))!
           }),
@@ -129,7 +129,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const session = yield* requireSession(sessionStore, id)
 
-        if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
+        if (archived(session)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
         if (session.process === null || exitedAt(session) !== null)
           return {
@@ -165,11 +165,11 @@ export const make = Effect.gen(function* () {
         )
 
         if (failed?.code === "unreachable")
-          return yield* new RuntimeUnreachable({ session: runtimeOf(session), message: failed.message })
+          return yield* new RuntimeUnreachable({ sessionId: runtimeOf(session), message: failed.message })
 
         if (failed !== undefined)
           return yield* new SessionBusy({
-            id,
+            sessionId: id,
             message: `closing its terminal failed: ${failed.message}; it still runs`,
           })
 
@@ -190,7 +190,7 @@ export const make = Effect.gen(function* () {
       }),
     ).pipe(
       Effect.catchTag("RuntimeError", (e) =>
-        Effect.fail(new RuntimeUnreachable({ session: runtimeOf(known), message: e.message })),
+        Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(known), message: e.message })),
       ),
     )
   })

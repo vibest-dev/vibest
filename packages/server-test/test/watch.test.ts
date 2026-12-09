@@ -89,17 +89,17 @@ describe("Watch", () => {
         },
       ])
       assert.deepStrictEqual(
-        snapshot.sessions.map((s) => [s.id, s.agent, s.parentId]),
+        snapshot.sessions.map((s) => [s.sessionId, s.agent, s.parentId]),
         [[entryId, "coordinator", null]],
       )
 
-      const { id } = yield* entryClient["server.session"]["session.run"]({
+      const { sessionId: id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
       const ran = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.id === id && e.session.executionState === "open",
+          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.execution?.outcome === null,
       )
 
       assert.strictEqual(ran.session.parentId, entryId)
@@ -125,10 +125,10 @@ describe("Watch", () => {
         openAttentionCount: 0,
       })
 
-      yield* c["server.session"]["session.archive"]({ params: { id }, payload: {} })
+      yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
       yield* next(
         (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
-          Predicate.isTagged(e, "SessionEnded") && e.id === id && e.projectId === project,
+          Predicate.isTagged(e, "SessionEnded") && e.sessionId === id && e.projectId === project,
       )
     }),
   )
@@ -141,31 +141,31 @@ describe("Watch", () => {
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
-      const { id } = yield* entryClient["server.session"]["session.run"]({
+      const { sessionId: id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
       yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.id === id && e.session.startedAt !== null,
+          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.startedAt !== null,
       )
 
       yield* sessionStore.endProcess(id, "exited")
 
       const exited = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.id === id && e.session.exitedAt !== null,
+          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.exitedAt !== null,
       )
 
       assert.isNotNull(exited.session.exitedAt)
 
       const snapshotAfterExit = yield* (yield* watching(repo)).next(isSnapshot)
-      assert.isTrue(snapshotAfterExit.sessions.some((s) => s.id === id && s.exitedAt !== null))
+      assert.isTrue(snapshotAfterExit.sessions.some((s) => s.sessionId === id && s.exitedAt !== null))
 
-      yield* c["server.session"]["session.archive"]({ params: { id }, payload: {} })
+      yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
       yield* next(
         (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
-          Predicate.isTagged(e, "SessionEnded") && e.id === id && e.projectId === project,
+          Predicate.isTagged(e, "SessionEnded") && e.sessionId === id && e.projectId === project,
       )
     }),
   )
@@ -182,7 +182,7 @@ describe("Watch", () => {
       yield* projectStore.moveProject(project, moved, [])
       yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.id === entryId && e.session.worktree === moved,
+          Predicate.isTagged(e, "Session") && e.session.sessionId === entryId && e.session.worktree === moved,
       )
     }),
   )
@@ -194,7 +194,7 @@ describe("Watch", () => {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryClient } = yield* withEntry
 
-      const { id } = yield* entryClient["server.session"]["session.run"]({
+      const { sessionId: id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "race" },
       })
 
@@ -207,13 +207,13 @@ describe("Watch", () => {
       yield* reading.reached
 
       const counted = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Session" }> =>
-        Predicate.isTagged(e, "Session") && e.session.id === id && e.session.finished === 1
+        Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.finished === 1
 
       yield* herdr.countFinished(terminal["id"]!)
       yield* observer.next(counted)
       yield* reading.release()
       const snapshot = yield* next(isSnapshot)
-      assert.notStrictEqual(snapshot.sessions.find((s) => s.id === id)?.finished, 1)
+      assert.notStrictEqual(snapshot.sessions.find((s) => s.sessionId === id)?.finished, 1)
       yield* next(counted)
     }),
   )
@@ -227,13 +227,13 @@ describe("Watch", () => {
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
-      const { id } = yield* entryClient["server.session"]["session.run"]({
+      const { sessionId: id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
       const isSession = (status: string, finished: number) => (e: WatchEvent) =>
         Predicate.isTagged(e, "Session") &&
-        e.session.id === id &&
+        e.session.sessionId === id &&
         e.session.status === status &&
         e.session.finished === finished
 
@@ -250,16 +250,16 @@ describe("Watch", () => {
       yield* next((e): e is WatchEvent => isSession("done", 1)(e))
       yield* next((e): e is WatchEvent => isProject("done")(e))
 
-      yield* c["server.session"]["session.seen"]({ params: { id }, payload: { finished: 2 } })
-      yield* c["server.session"]["session.seen"]({ params: { id }, payload: { finished: 0 } })
+      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finished: 2 } })
+      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finished: 0 } })
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finished: 1, seen: 0 })
-      yield* c["server.session"]["session.seen"]({ params: { id }, payload: { finished: 1 } })
+      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finished: 1 } })
       yield* next((e): e is WatchEvent => isSession("idle", 1)(e))
       yield* next((e): e is WatchEvent => isProject("idle")(e))
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finished: 1, seen: 1 })
       assert.strictEqual(
         (yield* Effect.flip(
-          entryClient["server.session"]["session.seen"]({ params: { id }, payload: { finished: 1 } }),
+          entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finished: 1 } }),
         ))._tag,
         "Forbidden",
         "only the user marks what they saw",
@@ -275,26 +275,26 @@ describe("Watch", () => {
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
-      const { id } = yield* entryClient["server.session"]["session.run"]({
+      const { sessionId: id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
       yield* next(
         (e): e is WatchEvent =>
-          Predicate.isTagged(e, "Session") && e.session.id === id && e.session.status === "working",
+          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.status === "working",
       )
       const terminal = (yield* herdr.terminalOf(id))!
       yield* Effect.repeat(herdr.countFinished(terminal["id"]!), { times: 5 })
       const held = yield* herdr.hold("see", terminal["id"]!)
 
       const five = yield* c["server.session"]
-        ["session.seen"]({ params: { id }, payload: { finished: 5 } })
+        ["session.seen"]({ params: { sessionId: id }, payload: { finished: 5 } })
         .pipe(Effect.forkScoped)
 
       yield* held.reached
 
       const six = yield* c["server.session"]
-        ["session.seen"]({ params: { id }, payload: { finished: 6 } })
+        ["session.seen"]({ params: { sessionId: id }, payload: { finished: 6 } })
         .pipe(Effect.forkScoped)
 
       yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 200)))
@@ -325,7 +325,7 @@ describe("Watch", () => {
       })
 
       const inStatus = (status: string) => (e: WatchEvent) =>
-        Predicate.isTagged(e, "Session") && e.session.id === entryId && e.session.status === status
+        Predicate.isTagged(e, "Session") && e.session.sessionId === entryId && e.session.status === status
 
       yield* sessionStore.setStatus(entryId, "working")
       yield* first.next((e): e is WatchEvent => inStatus("working")(e))
@@ -448,7 +448,7 @@ describe("Watch", () => {
           id: project,
           directory: repo,
           activity: "idle",
-          repositories: [{ path: repo, identity: "github.com/Org/Cached" }],
+          repositories: [{ path: repo, identity: "github.com/org/cached" }],
           openAttentionCount: 0,
         },
       ])
@@ -483,11 +483,11 @@ describe("Watch", () => {
         (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
           Predicate.isTagged(e, "Project") &&
           e.project.id === project &&
-          e.project.repositories[0]?.identity === "github.com/Org/Updated",
+          e.project.repositories[0]?.identity === "github.com/org/updated",
       )
 
       assert.strictEqual(remoteReads, 1)
-      assert.deepStrictEqual(refreshed.project.repositories, [{ path: repo, identity: "github.com/Org/Updated" }])
+      assert.deepStrictEqual(refreshed.project.repositories, [{ path: repo, identity: "github.com/org/updated" }])
     }),
   )
 
@@ -518,7 +518,7 @@ describe("Watch", () => {
       const snapshot = yield* next(isSnapshot)
       const singleRow = snapshot.projects.find((p) => p.id === openedSingle.projectId)
 
-      assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/Org/App" }])
+      assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/org/app" }])
 
       const openedMulti = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
         payload: { directory: parent },
@@ -530,7 +530,7 @@ describe("Watch", () => {
       )
 
       const expectedMulti = [
-        { path: repoA, identity: "github.com/Org/Web" },
+        { path: repoA, identity: "github.com/org/web" },
         { path: repoB, identity: "git.internal.example/team/service" },
         { path: repoC, identity: null },
       ]
@@ -553,7 +553,7 @@ describe("Watch", () => {
       )
 
       assert.deepStrictEqual(updated.project.repositories, [
-        { path: repoA, identity: "github.com/Org/Web" },
+        { path: repoA, identity: "github.com/org/web" },
         { path: repoB, identity: "git.internal.example/team/service" },
         { path: repoC, identity: "gitlab.com/team/newly-added" },
       ])
@@ -576,35 +576,39 @@ describe("Watch", () => {
 
       const { next } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
-      const snapA = snapshot.sessions.find((s) => s.id === a.id)
-      const snapB = snapshot.sessions.find((s) => s.id === b.id)
+      const snapA = snapshot.sessions.find((s) => s.sessionId === a.sessionId)
+      const snapB = snapshot.sessions.find((s) => s.sessionId === b.sessionId)
 
-      assert.deepStrictEqual(snapA?.to, [{ id: entryId }])
-      assert.deepStrictEqual(snapB?.to, [{ id: entryId }])
+      assert.deepStrictEqual(snapA?.to, [{ sessionId: entryId }])
+      assert.deepStrictEqual(snapB?.to, [{ sessionId: entryId }])
 
       yield* cli["server.session"]["session.link"]({
         headers: {},
-        payload: { spec: EdgeDirected.make({ from: [{ id: a.id }], to: [{ id: b.id }] }) },
+        payload: { spec: EdgeDirected.make({ from: [{ sessionId: a.sessionId }], to: [{ sessionId: b.sessionId }] }) },
       })
 
       const linked = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.id === a.id && e.session.to.some((t) => t.id === b.id),
+          Predicate.isTagged(e, "Session") &&
+          e.session.sessionId === a.sessionId &&
+          e.session.to.some((t) => t.sessionId === b.sessionId),
       )
 
-      assert.deepStrictEqual(linked.session.to.map((t) => t.id).sort(), [b.id, entryId].sort())
+      assert.deepStrictEqual(linked.session.to.map((t) => t.sessionId).sort(), [b.sessionId, entryId].sort())
 
       yield* cli["server.session"]["session.unlink"]({
         headers: {},
-        payload: { spec: EdgeDirected.make({ from: [{ id: a.id }], to: [{ id: b.id }] }) },
+        payload: { spec: EdgeDirected.make({ from: [{ sessionId: a.sessionId }], to: [{ sessionId: b.sessionId }] }) },
       })
 
       const unlinked = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.id === a.id && !e.session.to.some((t) => t.id === b.id),
+          Predicate.isTagged(e, "Session") &&
+          e.session.sessionId === a.sessionId &&
+          !e.session.to.some((t) => t.sessionId === b.sessionId),
       )
 
-      assert.deepStrictEqual(unlinked.session.to, [{ id: entryId }])
+      assert.deepStrictEqual(unlinked.session.to, [{ sessionId: entryId }])
     }),
   )
 
@@ -614,7 +618,7 @@ describe("Watch", () => {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
 
-      const { id: childId } = yield* entryClient["server.session"]["session.run"]({
+      const { sessionId: childId } = yield* entryClient["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -633,7 +637,7 @@ describe("Watch", () => {
 
       const { next } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
-      const exitedChild = snapshot.sessions.find((s) => s.id === childId)
+      const exitedChild = snapshot.sessions.find((s) => s.sessionId === childId)
       assert.isDefined(exitedChild)
       assert.isNotNull(exitedChild?.exitedAt)
       assert.isNull(exitedChild?.terminal)

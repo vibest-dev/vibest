@@ -17,6 +17,7 @@ import {
   CallerMiddleware,
   ProtocolMiddleware,
   RemoteCallsMiddleware,
+  StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
@@ -65,19 +66,20 @@ const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: R
 
 const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
 
-const remoteSession = (id: string, projectId: string, name: string) => ({
-  id,
-  name,
+const remoteSession = (sessionId: string, projectId: string, name: string) => ({
+  sessionId,
+  title: name,
   agent: "general",
   issues: [],
-  state: "idle" as const,
   harness: "pi",
   provider: null,
   model: null,
   status: "idle" as const,
   startedAt: 1000,
   exitedAt: null,
-  executionState: "completed" as const,
+  exitReason: null,
+  waiting: false,
+  archivedAt: null,
   projectId,
   runtime: "herdr",
   terminal: { runtime: "herdr", target: { id: `r/${name}` } },
@@ -87,7 +89,7 @@ const remoteSession = (id: string, projectId: string, name: string) => ({
   createdAt: 1000,
   lastActive: 1000,
   task: null,
-  latest: null,
+  execution: null,
   parentId: null,
   finished: null,
   to: [],
@@ -155,7 +157,7 @@ const fakeRemoteSocket = (options: {
 
     const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
       handlers
-        .handle("harness.list", () => Effect.sync(() => ({ data: options.harnesses?.() ?? [] })))
+        .handle("harness.list", () => Effect.sync(() => ({ data: options.harnesses?.() ?? [], cursor: {} })))
         .handle("harness.get", () => Effect.die("unused"))
         .handle("harness.models", () => Effect.die("unused"))
         .handle("harness.setup", () => Effect.die("unused"))
@@ -167,6 +169,9 @@ const fakeRemoteSocket = (options: {
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(CallerMiddleware, (httpEffect) =>
+        Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
+      ),
+      Layer.succeed(StableCallerMiddleware, (httpEffect) =>
         Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
       ),
     )
@@ -240,7 +245,7 @@ describe("Watch with remote machines", () => {
               isSnapshot(snap) &&
               snap.machines.some((m) => m.name === "box2" && m.state === "connected") &&
               snap.projects.some((p) => p.id === bProject && p.machine === "box2") &&
-              snap.sessions.some((s) => s.id === bEntry.sessionId && s.machine === "box2")
+              snap.sessions.some((s) => s.sessionId === `box2/${bEntry.sessionId}` && s.machine === "box2")
             )
           },
         )
@@ -256,7 +261,9 @@ describe("Watch with remote machines", () => {
         assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.state === "connected"))
         assert.isTrue(cliSnap.projects.some((p) => p.id === bProject && p.machine === "box2"))
         assert.isTrue(
-          cliSnap.sessions.some((s) => s.id === bEntry.sessionId && s.projectId === bProject && s.machine === "box2"),
+          cliSnap.sessions.some(
+            (s) => s.sessionId === `box2/${bEntry.sessionId}` && s.projectId === bProject && s.machine === "box2",
+          ),
         )
 
         const bSub = newSessionId()
@@ -289,21 +296,21 @@ describe("Watch with remote machines", () => {
 
         const added = yield* cliWatch.next(
           (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-            Predicate.isTagged(e, "Session") && e.session.id === bSub && e.session.machine === "box2",
+            Predicate.isTagged(e, "Session") && e.session.sessionId === `box2/${bSub}` && e.session.machine === "box2",
         )
 
         assert.strictEqual(added.session.projectId, bProject)
 
-        yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { id: bSub }, payload: {} }))
+        yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
 
         const ended = yield* cliWatch.next(
           (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
-            Predicate.isTagged(e, "SessionEnded") && e.id === bSub && e.machine === "box2",
+            Predicate.isTagged(e, "SessionEnded") && e.sessionId === `box2/${bSub}` && e.machine === "box2",
         )
 
         assert.strictEqual(ended.projectId, bProject)
 
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "box2" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
 
         const removed = yield* cliWatch.next(
           (e): e is Extract<WatchEvent, { _tag: "MachineRemoved" }> =>
@@ -348,7 +355,10 @@ describe("Watch with remote machines", () => {
 
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
       yield* net.cutAll("offline-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+      yield* until(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.state === "unreachable",
+      )
 
       const startedAt = Date.now()
       const watch = yield* watchStream(a.raw, cliHeaders())
@@ -391,7 +401,7 @@ describe("Watch with remote machines", () => {
         net.route("old-host", mismatchRemote.socket)
         yield* net.cutAll("old-host")
         yield* untilVirtual(
-          a.cli(a.raw["server.machine"]["machine.list"]({})),
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.state === "needs_update",
         )
 
@@ -470,8 +480,8 @@ describe("Watch with remote machines", () => {
             return (
               snap !== undefined &&
               isSnapshot(snap) &&
-              snap.sessions.some((s) => s.id === s2 && s.machine === "laggy-box") &&
-              !snap.sessions.some((s) => s.id === s1) &&
+              snap.sessions.some((s) => s.sessionId === `laggy-box/${s2}` && s.machine === "laggy-box") &&
+              !snap.sessions.some((s) => s.sessionId === `laggy-box/${s1}`) &&
               snap.projects.some((p) => p.id === p2 && p.machine === "laggy-box")
             )
           },
@@ -557,7 +567,7 @@ describe("Watch with remote machines", () => {
             seen.flatMap((e) =>
               (Predicate.isTagged(e, "SessionEnded") || Predicate.isTagged(e, "ProjectRemoved")) &&
               e.machine === machine
-                ? [`${e._tag} ${e.id}`]
+                ? [`${e._tag} ${Predicate.isTagged(e, "SessionEnded") ? e.sessionId : e.id}`]
                 : Predicate.isTagged(e, "MachineRemoved") && e.name === machine
                   ? ["MachineRemoved"]
                   : [],
@@ -565,25 +575,26 @@ describe("Watch with remote machines", () => {
           )
 
         const sessionSeen = (id: string) =>
-          Effect.sync(() => seen.some((e) => Predicate.isTagged(e, "Session") && e.session.id === id))
+          Effect.sync(() => seen.some((e) => Predicate.isTagged(e, "Session") && e.session.sessionId === id))
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: "flaky-host" } }))
-        yield* untilVirtual(sessionSeen(s2), (ok) => ok)
-        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded ${s1}`, `ProjectRemoved ${p1}`])
+        yield* untilVirtual(sessionSeen(`flaky-box/${s2}`), (ok) => ok)
+        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded flaky-box/${s1}`, `ProjectRemoved ${p1}`])
 
         net.fail("flaky-host", 255, "ssh: connect to host flaky-host port 22: Connection refused")
         yield* net.cutAll("flaky-host")
-        yield* untilVirtual(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
-          rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
+        yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+          (rows) => rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
         )
-        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded ${s1}`, `ProjectRemoved ${p1}`])
+        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded flaky-box/${s1}`, `ProjectRemoved ${p1}`])
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
-        yield* untilVirtual(sessionSeen(s3), (ok) => ok)
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "gone-box" } }))
+        yield* untilVirtual(sessionSeen(`gone-box/${s3}`), (ok) => ok)
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "gone-box" } }))
         yield* untilVirtual(removals("gone-box"), (r) => r.includes("MachineRemoved"))
         assert.deepStrictEqual(yield* removals("gone-box"), [
-          `SessionEnded ${s3}`,
+          `SessionEnded gone-box/${s3}`,
           `ProjectRemoved ${p3}`,
           "MachineRemoved",
         ])
@@ -728,7 +739,7 @@ describe("Watch with remote machines", () => {
                 startedAt: 1000,
                 createdAt: 1000,
                 lastActive: 1000,
-                executionState: "completed",
+                executionState: "succeeded",
                 executionPromptedAt: 1000,
                 provider: null,
                 model: null,
@@ -759,7 +770,7 @@ describe("Watch with remote machines", () => {
                 startedAt: 1000,
                 createdAt: 1000,
                 lastActive: 1000,
-                executionState: "completed",
+                executionState: "succeeded",
                 executionPromptedAt: 1000,
                 provider: null,
                 model: null,
@@ -785,7 +796,9 @@ describe("Watch with remote machines", () => {
             return (
               first !== undefined &&
               isSnapshot(first) &&
-              first.sessions.some((s) => s.id === bRemoteId && s.machine === "mac-mini" && s.terminal !== null)
+              first.sessions.some(
+                (s) => s.sessionId === `mac-mini/${bRemoteId}` && s.machine === "mac-mini" && s.terminal !== null,
+              )
             )
           },
         )
@@ -800,12 +813,16 @@ describe("Watch with remote machines", () => {
           cliHeaders(aProject),
         )
 
-        const gotLocal = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aEntry.sessionId } }))
+        const gotLocal = yield* a.cli(
+          a.raw["server.session"]["session.get"]({ params: { sessionId: aEntry.sessionId } }),
+        )
 
-        const gotSecondary = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aSecondaryId } }))
+        const gotSecondary = yield* a.cli(
+          a.raw["server.session"]["session.get"]({ params: { sessionId: aSecondaryId } }),
+        )
 
         const gotRemote = yield* withHeaders(
-          a.raw["server.session"]["session.get"]({ params: { id: `mac-mini/${bRemoteId}` } }),
+          a.raw["server.session"]["session.get"]({ params: { sessionId: `mac-mini/${bRemoteId}` } }),
           cliHeaders(aProject),
         )
 
@@ -813,17 +830,20 @@ describe("Watch with remote machines", () => {
         const expectedSecondary = { runtime: "hc", target: { address: "t2", socket: "/other.sock" } }
         const expectedRemote = { runtime: "hc", target: { address: "mac-mini/t9pk" } }
 
-        assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
-        assert.deepStrictEqual(listed.data.find((s) => s.id === aEntry.sessionId)?.terminal, expectedLocal)
+        assert.deepStrictEqual(snapshot.sessions.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
+        assert.deepStrictEqual(listed.data.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
         assert.deepStrictEqual(gotLocal?.terminal, expectedLocal)
 
-        assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
-        assert.deepStrictEqual(listed.data.find((s) => s.id === aSecondaryId)?.terminal, expectedSecondary)
+        assert.deepStrictEqual(snapshot.sessions.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
+        assert.deepStrictEqual(listed.data.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
         assert.deepStrictEqual(gotSecondary?.terminal, expectedSecondary)
 
-        assert.deepStrictEqual(snapshot.sessions.find((s) => s.id === bRemoteId)?.terminal, expectedRemote)
         assert.deepStrictEqual(
-          listed.data.find((s) => s.id === `mac-mini/${bRemoteId}` && s.machine === "mac-mini")?.terminal,
+          snapshot.sessions.find((s) => s.sessionId === `mac-mini/${bRemoteId}`)?.terminal,
+          expectedRemote,
+        )
+        assert.deepStrictEqual(
+          listed.data.find((s) => s.sessionId === `mac-mini/${bRemoteId}` && s.machine === "mac-mini")?.terminal,
           expectedRemote,
         )
         assert.deepStrictEqual(gotRemote?.terminal, expectedRemote)

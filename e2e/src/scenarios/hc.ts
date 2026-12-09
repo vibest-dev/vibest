@@ -35,14 +35,14 @@ import {
 } from "../world.ts"
 import { project } from "./inbox.ts"
 
-type Entry = { id: string; agent: string; status: string; executionState: string }
+type Entry = { sessionId: string; agent: string; status: string; execution: { outcome: string | null } | null }
 
-type Sample = { at: number; end: number; status: string; executionState: string }
+type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
 
 type Watched = {
   _tag: string
   projects: Array<{ id: string; activity: string }>
-  sessions: Array<{ id: string; projectId: string; status: string; finished: number | null }>
+  sessions: Array<{ sessionId: string; projectId: string; status: string; finished: number | null }>
 }
 
 type HcListed = { address: string; name?: string | null; state: string }
@@ -189,9 +189,9 @@ const checks: ReadonlyArray<Check> = [
             const end = Date.now()
 
             for (const e of listed)
-              samples.set(e.id, [
-                ...(samples.get(e.id) ?? []),
-                { at, end, status: e.status, executionState: e.executionState },
+              samples.set(e.sessionId, [
+                ...(samples.get(e.sessionId) ?? []),
+                { at, end, status: e.status, outcome: e.execution?.outcome },
               ])
             await Bun.sleep(100)
           }
@@ -255,7 +255,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const shown = (id: string) =>
-          JSON.stringify((samples.get(id) ?? []).map((x) => `${x.at % 100_000} ${x.status}/${x.executionState}`))
+          JSON.stringify((samples.get(id) ?? []).map((x) => `${x.at % 100_000} ${x.status}/${x.outcome}`))
 
         const entrySeen = samples.get(entryId) ?? []
         const entryWorking = entrySeen.findIndex((x) => x.status === "working")
@@ -465,16 +465,16 @@ const checks: ReadonlyArray<Check> = [
               timeoutMs: 90_000,
             },
           ),
-        ) as { id: string }
+        ) as { sessionId: string }
 
         await until(
           "the herdr subagent's terminal",
-          () => runtimeOf(w, placed.id).id?.startsWith(`${w.herdrSession}/`) === true,
+          () => runtimeOf(w, placed.sessionId).id?.startsWith(`${w.herdrSession}/`) === true,
           60_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; runtime ${JSON.stringify(runtimeOf(w, placed.id))}`)
+          throw new Error(`${e.message}; runtime ${JSON.stringify(runtimeOf(w, placed.sessionId))}`)
         })
-        const herdrAt = runtimeOf(w, placed.id)
+        const herdrAt = runtimeOf(w, placed.sessionId)
         expect(herdrAt.kind === "herdr", `the herdr subagent runs in ${JSON.stringify(herdrAt)}`)
       } finally {
         model.stop()
@@ -530,7 +530,7 @@ const checks: ReadonlyArray<Check> = [
           return first!
         }
 
-        const subOf = (watched: Watched) => watched.sessions.find((s) => s.id === sub)
+        const subOf = (watched: Watched) => watched.sessions.find((s) => s.sessionId === sub)
         await until(
           "the subagent done in Watch after its execution",
           async () => {
@@ -914,8 +914,8 @@ const checks: ReadonlyArray<Check> = [
                 ["run", "pi", "--runtime", "hc", "--env", env, "--title", task, ...flags, "--", ask(task)],
                 { cwd: repo, timeoutMs: 90_000 },
               ),
-            ) as { id: string }
-          ).id
+            ) as { sessionId: string }
+          ).sessionId
 
         const first = await run("neither")
         const a = await placed(first)

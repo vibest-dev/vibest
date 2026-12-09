@@ -121,7 +121,7 @@ export const claude: Harness.HarnessDefinition = {
     const dirs = [i.projectDir, ...(i.scratchpadDir ? [i.scratchpadDir] : [])]
 
     return [
-      ...(i.sessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.sessionId]),
+      ...(i.harnessSessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.harnessSessionId]),
       "--append-system-prompt-file",
       i.systemPromptFile,
       "--settings",
@@ -158,7 +158,7 @@ export const claude: Harness.HarnessDefinition = {
 
       if (ids.length > 0) return { ids, ...(event.refused === true && { refused: true as const }) }
 
-      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
+      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
     }
 
     if (event.origin !== "composer" && event.origin !== "bridge") return undefined
@@ -170,7 +170,7 @@ export const claude: Harness.HarnessDefinition = {
     const completed = executionComplete(event)
     const reply = Predicate.isString(completed.last_assistant_message) ? completed.last_assistant_message : ""
     const execution = Predicate.isNumber(completed.execution) ? completed.execution : undefined
-    const named = execution === undefined ? {} : { execution }
+    const named = execution === undefined ? {} : { executionId: execution }
 
     if (completed.aborted === true) return { reply, interrupted: true, ...named }
     const error = Predicate.isString(completed.error) ? completed.error : ""

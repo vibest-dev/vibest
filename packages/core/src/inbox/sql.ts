@@ -284,7 +284,7 @@ export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId:
     sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}
       AND (id = (SELECT message_id FROM session WHERE id = ${sessionId})
         OR EXISTS (SELECT 1 FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}
-          AND e.outcome = 'completed' AND e.typed IS NULL))`,
+          AND e.outcome = 'succeeded' AND e.typed IS NULL))`,
     "delivered",
     { execution },
   )

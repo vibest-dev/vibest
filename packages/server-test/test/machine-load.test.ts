@@ -24,7 +24,7 @@ describe("Machine.Load", () => {
         const project = yield* projectOf("load")
 
         for (const id of [live, archived, idle, second]) yield* sessionStore.insertSession(session(id), project)
-        yield* sessionStore.closeExecution(live, (yield* sessionStore.startExecution(live, 5)).execution, "completed")
+        yield* sessionStore.closeExecution(live, (yield* sessionStore.startExecution(live, 5)).execution, "succeeded")
         yield* sessionStore.startExecution(live, 10)
         yield* sessionStore.startExecution(second, 10)
         yield* sessionStore.startExecution(archived, 10)

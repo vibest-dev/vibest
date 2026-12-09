@@ -8,15 +8,7 @@ export interface SessionTabEntry {
   readonly topLevel: boolean
 }
 
-export interface TerminalTabEntry {
-  readonly kind: "terminal"
-  readonly machine: string
-  readonly terminal: string
-  readonly tabId: string
-  readonly title: string
-}
-
-export type ProjectTabEntry = SessionTabEntry | TerminalTabEntry
+export type ProjectTabEntry = SessionTabEntry
 
 export interface ProjectTabList {
   readonly entries: readonly ProjectTabEntry[]
@@ -36,18 +28,9 @@ export interface LiveProjectSession {
   readonly isTop: boolean
 }
 
-export interface LiveProjectTerminal {
-  readonly terminal: string
-  readonly tabId: string
-  readonly title: string
-}
-
 export interface PruneProjectTabsInput {
   readonly sessions: readonly LiveProjectSession[]
   readonly loadedSessionMachines: ReadonlySet<string>
-  readonly terminals?: readonly LiveProjectTerminal[]
-  readonly loadedTerminalMachines?: ReadonlySet<string>
-  readonly protectedTerminalKeys?: ReadonlySet<string>
 }
 
 export interface CloseProjectTabResult {
@@ -62,8 +45,6 @@ interface StoredTabEntry {
   readonly title?: string
   readonly topLevel?: boolean
   readonly subagent?: boolean
-  readonly terminal?: string
-  readonly tabId?: string
 }
 
 interface StoredProjectTabList {
@@ -87,27 +68,15 @@ export const EMPTY_PROJECT_TABS: ProjectTabsState = { byProject: {} }
 
 export const sessionTabKey = (machine: string, sessionId: string): string => `session:${machine}:${sessionId}`
 
-export const terminalTabKey = (terminal: string): string => `terminal:${terminal}`
+export const entryTabKey = (entry: ProjectTabEntry): string => sessionTabKey(entry.machine, entry.sessionId)
 
-export const entryTabKey = (entry: ProjectTabEntry): string =>
-  entry.kind === "session" ? sessionTabKey(entry.machine, entry.sessionId) : terminalTabKey(entry.terminal)
-
-export const isClosableEntry = (entry: ProjectTabEntry): boolean => entry.kind === "terminal" || !entry.topLevel
+export const isClosableEntry = (entry: ProjectTabEntry): boolean => !entry.topLevel
 
 export const projectTabList = (state: ProjectTabsState, projectKey: string): ProjectTabList =>
   state.byProject[projectKey] ?? EMPTY_PROJECT_TAB_LIST
 
-const sameEntry = (a: ProjectTabEntry, b: ProjectTabEntry): boolean => {
-  if (a.kind === "session" && b.kind === "session") {
-    return a.machine === b.machine && a.sessionId === b.sessionId && a.title === b.title && a.topLevel === b.topLevel
-  }
-
-  if (a.kind === "terminal" && b.kind === "terminal") {
-    return a.machine === b.machine && a.terminal === b.terminal && a.tabId === b.tabId && a.title === b.title
-  }
-
-  return false
-}
+const sameEntry = (a: ProjectTabEntry, b: ProjectTabEntry): boolean =>
+  a.machine === b.machine && a.sessionId === b.sessionId && a.title === b.title && a.topLevel === b.topLevel
 
 const sameList = (a: ProjectTabList, b: ProjectTabList): boolean => {
   if (a.activeKey !== b.activeKey || a.entries.length !== b.entries.length || a.mru.length !== b.mru.length) {
@@ -157,7 +126,7 @@ const evictionIndex = (entries: readonly ProjectTabEntry[], mru: readonly string
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]
 
-    if (!entry || entry.kind !== "session" || entry.topLevel) continue
+    if (!entry || entry.topLevel) continue
 
     const key = entryTabKey(entry)
 
@@ -198,36 +167,20 @@ const capEntries = (
   return { entries: kept, mru: mru.filter((k) => valid.has(k)) }
 }
 
-const isTopLevelSession = (entry: ProjectTabEntry): boolean => entry.kind === "session" && entry.topLevel
+const isTopLevelSession = (entry: ProjectTabEntry): boolean => entry.topLevel
 
 const orderTopsFirst = (entries: readonly ProjectTabEntry[]): ProjectTabEntry[] => [
   ...entries.filter(isTopLevelSession),
   ...entries.filter((entry) => !isTopLevelSession(entry)),
 ]
 
-const mergeEntry = (prev: ProjectTabEntry, next: ProjectTabEntry): ProjectTabEntry => {
-  if (prev.kind === "session" && next.kind === "session") {
-    return {
-      kind: "session",
-      machine: prev.machine,
-      sessionId: prev.sessionId,
-      title: next.title || prev.title,
-      topLevel: next.topLevel,
-    }
-  }
-
-  if (prev.kind === "terminal" && next.kind === "terminal") {
-    return {
-      kind: "terminal",
-      machine: prev.machine,
-      terminal: prev.terminal,
-      tabId: next.tabId || prev.tabId,
-      title: next.title || prev.title,
-    }
-  }
-
-  return next
-}
+const mergeEntry = (prev: ProjectTabEntry, next: ProjectTabEntry): ProjectTabEntry => ({
+  kind: "session",
+  machine: prev.machine,
+  sessionId: prev.sessionId,
+  title: next.title || prev.title,
+  topLevel: next.topLevel,
+})
 
 const withProjectList = (state: ProjectTabsState, projectKey: string, list: ProjectTabList): ProjectTabsState => {
   if (list.entries.length === 0) {
@@ -348,32 +301,7 @@ export const projectTabAtIndex = (
 
 export const findProjectForSessionId = (state: ProjectTabsState, sessionId: string): string | null => {
   for (const [projectKey, list] of Object.entries(state.byProject)) {
-    if (list.entries.some((entry) => entry.kind === "session" && entry.sessionId === sessionId)) return projectKey
-  }
-
-  return null
-}
-
-export interface ProjectTerminalMatch {
-  readonly projectKey: string
-  readonly entry: TerminalTabEntry
-}
-
-export const findProjectForTerminal = (state: ProjectTabsState, terminal: string): ProjectTerminalMatch | null => {
-  for (const [projectKey, list] of Object.entries(state.byProject)) {
-    const entry = list.entries.find((item) => item.kind === "terminal" && item.terminal === terminal)
-
-    if (entry && entry.kind === "terminal") return { projectKey, entry }
-  }
-
-  return null
-}
-
-export const findProjectForTabId = (state: ProjectTabsState, tabId: string): ProjectTerminalMatch | null => {
-  for (const [projectKey, list] of Object.entries(state.byProject)) {
-    const entry = list.entries.find((item) => item.kind === "terminal" && item.tabId === tabId)
-
-    if (entry && entry.kind === "terminal") return { projectKey, entry }
+    if (list.entries.some((entry) => entry.sessionId === sessionId)) return projectKey
   }
 
   return null
@@ -381,9 +309,6 @@ export const findProjectForTabId = (state: ProjectTabsState, tabId: string): Pro
 
 export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabsInput): ProjectTabsState => {
   const liveByKey = new Map(live.sessions.map((s) => [sessionTabKey(s.machine, s.sessionId), s]))
-  const liveTerminals = new Map((live.terminals ?? []).map((t) => [t.terminal, t]))
-  const loadedTerminalMachines = live.loadedTerminalMachines ?? new Set<string>()
-  const protectedTerminalKeys = live.protectedTerminalKeys ?? new Set<string>()
   const topsByProject = new Map<string, LiveProjectSession[]>()
 
   for (const session of live.sessions) {
@@ -409,48 +334,28 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
 
       if (seen.has(key)) continue
 
-      if (entry.kind === "session") {
-        const match = liveByKey.get(key)
+      const match = liveByKey.get(key)
 
-        if (match) {
-          if (match.projectKey !== projectKey) continue
+      if (match) {
+        if (match.projectKey !== projectKey) continue
 
-          seen.add(key)
+        seen.add(key)
 
-          const refreshed: SessionTabEntry = {
-            kind: "session",
-            machine: entry.machine,
-            sessionId: entry.sessionId,
-            title: match.title || entry.title,
-            topLevel: match.isTop,
-          }
-
-          if (refreshed.topLevel) topEntries.push(refreshed)
-          else extraEntries.push(refreshed)
-        } else if (!live.loadedSessionMachines.has(entry.machine)) {
-          seen.add(key)
-
-          if (entry.topLevel) topEntries.push(entry)
-          else extraEntries.push(entry)
+        const refreshed: SessionTabEntry = {
+          kind: "session",
+          machine: entry.machine,
+          sessionId: entry.sessionId,
+          title: match.title || entry.title,
+          topLevel: match.isTop,
         }
 
-        continue
-      }
-
-      const liveTerm = liveTerminals.get(entry.terminal)
-
-      if (liveTerm) {
+        if (refreshed.topLevel) topEntries.push(refreshed)
+        else extraEntries.push(refreshed)
+      } else if (!live.loadedSessionMachines.has(entry.machine)) {
         seen.add(key)
-        extraEntries.push({
-          kind: "terminal",
-          machine: entry.machine,
-          terminal: entry.terminal,
-          tabId: liveTerm.tabId || entry.tabId,
-          title: liveTerm.title || entry.title,
-        })
-      } else if (protectedTerminalKeys.has(key) || !loadedTerminalMachines.has(entry.machine)) {
-        seen.add(key)
-        extraEntries.push(entry)
+
+        if (entry.topLevel) topEntries.push(entry)
+        else extraEntries.push(entry)
       }
     }
 
@@ -503,24 +408,6 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
 
   for (const item of raw.entries) {
     if (!item) continue
-
-    if (item.kind === "terminal" && item.machine && item.terminal) {
-      const entry: TerminalTabEntry = {
-        kind: "terminal",
-        machine: String(item.machine),
-        terminal: String(item.terminal),
-        tabId: String(item.tabId ?? ""),
-        title: String(item.title ?? "Terminal"),
-      }
-
-      const key = entryTabKey(entry)
-
-      if (seen.has(key)) continue
-
-      seen.add(key)
-      entries.push(entry)
-      continue
-    }
 
     if (item.machine && item.sessionId) {
       const topLevel = item.topLevel !== undefined ? Boolean(item.topLevel) : !item.subagent

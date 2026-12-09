@@ -18,7 +18,7 @@ describe("vibest mcp add positional command arguments", () => {
           const added: Array<{ server: string; payload: unknown }> = []
 
           yield* fakeVibestd(home, {}, async (req, res, url) => {
-            const match = /^\/api\/mcp\/([^/]+)$/.exec(url.pathname)
+            const match = /^\/api\/mcp\/server\/([^/]+)$/.exec(url.pathname)
 
             if (req.method === "PUT" && match !== null) {
               const name = decodeURIComponent(match[1]!)
@@ -93,7 +93,7 @@ describe("vibest mcp add positional command arguments", () => {
           const home = yield* tempDirectory("vibest-automation-cli-")
 
           yield* fakeVibestd(home, { automation: true }, (req, res, url) => {
-            if (req.method === "GET" && url.pathname === "/api/project/locate")
+            if (req.method === "GET" && url.pathname === "/api/project/location")
               return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
 
             if (req.method === "GET" && url.pathname === "/api/automation")

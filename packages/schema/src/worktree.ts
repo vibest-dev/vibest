@@ -15,7 +15,7 @@ export const WorktreeRepository = Schema.Struct({
 export type WorktreeRepository = typeof WorktreeRepository.Type
 
 export const WorktreeSession = Schema.Struct({
-  id: Schema.String,
+  sessionId: Schema.String,
   title: Schema.String,
   state: Schema.Literals(["live", "archived"]),
 })
@@ -37,9 +37,3 @@ export const WorktreeProject = Schema.Struct({
 })
 
 export type WorktreeProject = typeof WorktreeProject.Type
-
-export const WorktreeList = Schema.Struct({
-  projects: Schema.Array(WorktreeProject),
-})
-
-export type WorktreeList = typeof WorktreeList.Type

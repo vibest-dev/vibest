@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
 import { HttpApi, OpenApi } from "effect/http-api"
 
+import { STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 
 const ENDPOINT_NAME = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
@@ -89,5 +90,158 @@ describe("openapi patterns", () => {
         }
       }
     }
+  })
+})
+
+const PATH_PARAMETERS = new Set([
+  "sessionId",
+  "projectId",
+  "automationId",
+  "issueId",
+  "attentionId",
+  "harness",
+  "machine",
+  "secret",
+  "server",
+  "tool",
+  "integrationId",
+  "attemptId",
+  "credentialId",
+])
+
+const RETIRED = new Set(["conversation", "executionState", "latest", "actor", "ids", "session", "booked", "bookedAt"])
+
+const RULES = ".agents/rules/http-api-and-naming.md"
+
+type JsonSchema = {
+  readonly $ref?: string
+  readonly type?: string
+  readonly properties?: Record<string, JsonSchema>
+  readonly anyOf?: ReadonlyArray<JsonSchema>
+  readonly enum?: ReadonlyArray<string>
+  readonly items?: JsonSchema
+  readonly additionalProperties?: JsonSchema | boolean
+  readonly oneOf?: ReadonlyArray<JsonSchema>
+}
+
+type JsonResponse = { readonly content?: Record<string, { readonly schema?: JsonSchema }> }
+
+describe("vocabulary", () => {
+  it("path parameters are named after their entity, a read of many items answers {data, cursor}, one item answers bare, not found is <Entity>NotFound", () => {
+    const spec = OpenApi.fromApi(VibestApi)
+    const schemas = (spec.components?.schemas ?? {}) as Record<string, JsonSchema>
+
+    const resolve = (schema: JsonSchema | undefined): JsonSchema | undefined => {
+      let at = schema
+
+      while (at?.$ref !== undefined) at = schemas[at.$ref.split("/").pop()!]
+
+      return at
+    }
+
+    const json = (response: JsonResponse) => resolve(response.content?.["application/json"]?.schema)
+
+    for (const [route, item] of Object.entries(spec.paths)) {
+      for (const name of route.match(/\{[^}]+\}/g) ?? [])
+        assert.isTrue(
+          PATH_PARAMETERS.has(name.slice(1, -1)),
+          `${route}: path parameter ${name} is not named after its entity`,
+        )
+
+      for (const method of ["get", "post", "put", "patch", "delete"] as const) {
+        const operation = item[method]
+
+        if (operation === undefined) continue
+        const where = `${method.toUpperCase()} ${route} (${operation.operationId})`
+
+        for (const [status, response] of Object.entries(operation.responses as Record<string, JsonResponse>)) {
+          const schema = json(response)
+
+          if (Number(status) >= 400) {
+            for (const error of schema?.anyOf ?? [schema]) {
+              const tag = resolve(error)?.properties?._tag?.enum?.[0]
+
+              if (tag === undefined) continue
+
+              if (status === "404" && !(tag === "NoSuchSession" && STABLE_CALLS.has(operation.operationId)))
+                assert.match(tag, /^[A-Z][A-Za-z]*NotFound$/, `${where}: ${tag}`)
+            }
+
+            continue
+          }
+
+          const data = resolve(schema?.properties?.data)
+
+          if (data !== undefined)
+            assert.isTrue(
+              data.type === "array" && schema?.properties?.cursor !== undefined,
+              `${where} answers {data} without a cursor, or one item inside {data}`,
+            )
+
+          if (method === "get") assert.notStrictEqual(schema?.type, "array", `${where} answers a bare array`)
+
+          if ((operation.operationId ?? "").endsWith(".list"))
+            assert.isDefined(data, `${where} lists without {data, cursor}`)
+        }
+      }
+    }
+  })
+})
+
+describe("one spelling per concept", () => {
+  const spec = OpenApi.fromApi(VibestApi)
+  const schemas = (spec.components?.schemas ?? {}) as Record<string, JsonSchema>
+
+  const objects = (schema: JsonSchema | undefined, seen = new Set<JsonSchema>()): ReadonlyArray<JsonSchema> => {
+    if (schema === undefined || seen.has(schema)) return []
+    seen.add(schema)
+
+    const nested = [
+      ...Object.values(schema.properties ?? {}),
+      ...(schema.items === undefined ? [] : [schema.items]),
+      ...(schema.additionalProperties === undefined ||
+      schema.additionalProperties === true ||
+      schema.additionalProperties === false
+        ? []
+        : [schema.additionalProperties]),
+      ...(schema.anyOf ?? []),
+      ...(schema.oneOf ?? []),
+    ]
+
+    return [...(schema.properties === undefined ? [] : [schema]), ...nested.flatMap((inner) => objects(inner, seen))]
+  }
+
+  const all = Object.entries(schemas).flatMap(([name, schema]) => objects(schema).map((object) => ({ name, object })))
+
+  it(`uses the spellings of ${RULES} section 4, not the retired ones`, () => {
+    for (const { name, object } of all) {
+      const fields = Object.keys(object.properties ?? {})
+
+      for (const field of fields)
+        assert.isFalse(RETIRED.has(field), `${name}.${field} is a retired spelling (${RULES} section 4)`)
+
+      const execution = object.properties?.execution
+
+      if (execution !== undefined)
+        assert.notInclude(["number", "string"], execution.type, `${name}.execution is an id; spell it executionId`)
+
+      for (const value of Object.values(object.properties ?? {}))
+        assert.notInclude(value.enum ?? [], "completed", `${name}: the good end of an execution is succeeded`)
+    }
+  })
+
+  it(`lists every group in ${RULES} section 2`, () => {
+    const text = fs.readFileSync(new URL(`../../../${RULES}`, import.meta.url), "utf8")
+    const line = text.split("\n").find((entry) => entry.startsWith("2. "))
+
+    const listed = [...(line?.split("The groups:")[1] ?? "").matchAll(/`([a-z]+)`/g)]
+      .map((match) => match[1])
+      .toSorted()
+
+    const groups = Object.keys(VibestApi.groups)
+      .map((group) => group.replace(/^server\./, ""))
+      .toSorted()
+
+    assert.deepStrictEqual(listed, groups)
   })
 })

@@ -66,7 +66,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 	socket := setupServer(t, func(request testkit.Request) (string, string) {
 		switch {
 		case request.Method == "GET" && strings.HasPrefix(request.Route, "/api/harness/setup"):
-			return "200 OK", `[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}]`
+			return "200 OK", `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
 		case request.Method == "POST" && request.Route == "/api/harness/setup":
 			mu.Lock()
 			installed = append(installed, request.Body)
@@ -130,7 +130,7 @@ func TestHarnessSetupRefusesAgentsAndSaysWhenNothingNeedsSetup(t *testing.T) {
 			case request.Route == "/api/server/ping":
 				status, body = "200 OK", `{"protocol":`+sock.Protocol+`,"version":"`+Version+`"}`
 			case strings.HasPrefix(request.Route, "/api/harness/setup"):
-				status, body = "200 OK", "[]"
+				status, body = "200 OK", `{"data":[],"cursor":{}}`
 			}
 			_ = testkit.WriteJSONResponse(conn, status, body)
 			_ = conn.Close()

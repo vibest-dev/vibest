@@ -23,7 +23,7 @@ const inboundOn = Effect.gen(function* () {
         runs.push(input)
 
         return {
-          id: input.id ?? newSessionId(),
+          sessionId: input.id ?? newSessionId(),
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -58,7 +58,7 @@ const inboundOn = Effect.gen(function* () {
 
   const sync = (start: SessionStart) =>
     inbound
-      .run(randomId(), "aproj", undefined, { agent: "general", name: "x", start, prompt: "x", request: randomId() })
+      .run(randomId(), "aproj", undefined, { agent: "general", title: "x", start, prompt: "x", request: randomId() })
       .pipe(
         Effect.match({
           onFailure: (error) => ({ refused: error.message }),

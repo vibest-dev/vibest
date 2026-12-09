@@ -5,7 +5,7 @@ import {
   ConfigProvider,
   Generate as Schemas,
   type Model,
-  ModelNotFoundError,
+  ModelNotFound,
   Money,
   ProviderFailure,
   ProviderRequestError,
@@ -25,7 +25,7 @@ import { Retry } from "./retry.ts"
 export * as Generate from "./generate.ts"
 
 export type Error =
-  | ModelNotFoundError
+  | ModelNotFound
   | UnsupportedModelError
   | InvalidRequestError
   | ProviderRequestError
@@ -91,10 +91,10 @@ const mergeHeaders = (...sets: ReadonlyArray<Readonly<Record<string, string>> | 
 const label = (ref: Model.Ref) => `${ref.providerID}/${ref.id}`
 
 const notFound = (ref: Model.Ref) =>
-  new ModelNotFoundError({ providerID: ref.providerID, modelID: ref.id, message: `Model not found: ${label(ref)}` })
+  new ModelNotFound({ providerId: ref.providerID, modelId: ref.id, message: `Model not found: ${label(ref)}` })
 
 const unsupported = (ref: Model.Ref, message: string) =>
-  new UnsupportedModelError({ providerID: ref.providerID, modelID: ref.id, capability: "decision", message })
+  new UnsupportedModelError({ providerId: ref.providerID, modelId: ref.id, capability: "decision", message })
 
 const providerFailure = {
   InvalidRequest: "invalid_request",
@@ -120,7 +120,7 @@ const providerError = (ref: Model.Ref, error: AIError) => {
   const overloaded = Predicate.isTagged(reason, "ProviderInternal") && (status === 503 || status === 529)
 
   return new ProviderRequestError({
-    providerID: ref.providerID,
+    providerId: ref.providerID,
     reason: overloaded ? "overloaded" : providerFailure[reason._tag],
     message: reason.message,
     status,

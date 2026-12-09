@@ -1,7 +1,7 @@
 import { App } from "@vibest/core/app"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
-import { NoSuchSession } from "@vibest/core/session"
+import { SessionNotFound } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
 import { ServerStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
@@ -12,8 +12,10 @@ import {
   Caller,
   type CallerIdentity,
   CallerMiddleware,
+  NoSuchSession,
   ProtocolMiddleware,
   RemoteCallsMiddleware,
+  StableCallerMiddleware,
   UserCaller,
   UserMiddleware,
 } from "@vibest/protocol/middleware"
@@ -236,7 +238,7 @@ export const resolveCaller = (
       const who = yield* identify(sessionStore, read)
 
       if (Predicate.isTagged(who, "NoSession"))
-        return yield* new NoSuchSession({ id: sessionId.value, message: `no session ${sessionId.value}` })
+        return yield* new SessionNotFound({ sessionId: sessionId.value, message: `no session ${sessionId.value}` })
 
       if (Predicate.isTagged(who, "NoProject"))
         return yield* bad(`${method} claims session ${who.row.id} without ${PROJECT_HEADER} (VIBEST_PROJECT_ID)`)
@@ -320,21 +322,36 @@ export const ProtocolMiddlewareLive = Layer.effect(
   }),
 )
 
-export const CallerMiddlewareLive = Layer.effect(
-  CallerMiddleware,
-  Effect.gen(function* () {
-    const sessionStore = yield* SessionStore.Service
-    const remoteStore = yield* RemoteStore.Service
+const callerOf = Effect.gen(function* () {
+  const sessionStore = yield* SessionStore.Service
+  const remoteStore = yield* RemoteStore.Service
 
-    return CallerMiddleware.of((effect, { endpoint }) =>
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest
-        const caller = yield* resolveCaller(sessionStore, remoteStore, request.headers, endpoint.identifier)
-
-        return yield* Effect.provideService(effect, Caller, caller)
-      }),
+  return (method: string) =>
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+      resolveCaller(sessionStore, remoteStore, request.headers, method),
     )
-  }),
+})
+
+export const CallerMiddlewareLive = Layer.mergeAll(
+  Layer.effect(
+    CallerMiddleware,
+    Effect.map(callerOf, (caller) =>
+      CallerMiddleware.of((effect, { endpoint }) =>
+        Effect.flatMap(caller(endpoint.identifier), (c) => Effect.provideService(effect, Caller, c)),
+      ),
+    ),
+  ),
+  Layer.effect(
+    StableCallerMiddleware,
+    Effect.map(callerOf, (caller) =>
+      StableCallerMiddleware.of((effect, { endpoint }) =>
+        caller(endpoint.identifier).pipe(
+          Effect.catchTag("SessionNotFound", (e) => new NoSuchSession({ id: e.sessionId, message: e.message })),
+          Effect.flatMap((c) => Effect.provideService(effect, Caller, c)),
+        ),
+      ),
+    ),
+  ),
 )
 
 export const userRefused = (method: string) => `only the user runs ${method}`
@@ -353,7 +370,7 @@ export const CallerGuardsLive = Layer.mergeAll(
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui"))
+        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp"))
           return yield* Effect.provideService(effect, UserCaller, c)
 
         return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })

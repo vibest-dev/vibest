@@ -21,8 +21,8 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export class SecretNotFoundError extends Schema.TaggedError<SecretNotFoundError>()(
-  "SecretNotFoundError",
+export class SecretNotFound extends Schema.TaggedError<SecretNotFound>()(
+  "SecretNotFound",
   { name: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
 ) {}

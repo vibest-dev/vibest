@@ -242,7 +242,7 @@ const s1HonoJwtAuth: StorySpec = {
 
     const usedContext7 = ctx.httpRequests.some(
       (h) =>
-        (h.route === "/api/mcp/:server/tools/:tool/call" || h.route === "/api/codemode/execute") &&
+        (h.route === "/api/mcp/server/:server/tool/:tool/call" || h.route === "/api/codemode/execute") &&
         h.status >= 200 &&
         h.status < 300,
     )
@@ -251,7 +251,7 @@ const s1HonoJwtAuth: StorySpec = {
       {
         id: "S1.completed",
         label: "Session completed cleanly",
-        passed: ctx.finalState === "completed",
+        passed: ctx.finalState === "succeeded",
         required: true,
         evidence: `finalState=${ctx.finalState}`,
       },

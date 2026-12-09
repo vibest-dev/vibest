@@ -116,11 +116,11 @@ func FormatTaggedErrorMessage(tag string, object *sock.Object) (string, bool) {
 		return formatAmbiguous("issue", object)
 	case "AmbiguousAttention":
 		return formatAmbiguous("attention", object)
-	case "NoSuchIssue":
+	case "IssueNotFound":
 		return formatWith(object, "ref", "no issue %s in this project")
-	case "NoSuchAttention":
+	case "AttentionNotFound":
 		return formatWith(object, "ref", "no attention item %s in this project")
-	case "NoSuchProject":
+	case "ProjectNotFound":
 		return formatWith(object, "project", "no project %s on this machine; run vibest in its folder to start one")
 	case "ServerStopping":
 		return formatWith(object, "method", "vibestd is stopping to be replaced; %s was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)")
@@ -157,8 +157,8 @@ func FormatTaggedErrorMessage(tag string, object *sock.Object) (string, bool) {
 		return "plugins still loading: " + strings.Join(plugins, ", "), true
 	case "NoCallingSession":
 		return "vibest run is run by an agent in a session; to start working, run vibest in a terminal", true
-	case "UnknownAgent":
-		return formatUnknownAgent(object)
+	case "AgentNotFound":
+		return formatAgentNotFound(object)
 	case "NoHarnessChosen":
 		runnable, ok := stringArray(object, "runnable")
 		if !ok {
@@ -218,7 +218,7 @@ func formatServerBusy(object *sock.Object) (string, bool) {
 	return strings.Join(lines, "\n"), true
 }
 
-func formatUnknownAgent(object *sock.Object) (string, bool) {
+func formatAgentNotFound(object *sock.Object) (string, bool) {
 	agent, ok := stringField(object, "agent")
 	if !ok {
 		return "", false

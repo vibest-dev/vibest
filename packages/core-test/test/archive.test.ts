@@ -42,7 +42,7 @@ const workingSession = Effect.gen(function* () {
   const herdr = yield* FakeRuntime
   const repo = yield* makeRepository
 
-  const { id } = yield* sessions.run({
+  const { sessionId: id } = yield* sessions.run({
     agent: "general",
     machine: { id: "local" },
     root: repo,

@@ -129,7 +129,7 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.strictEqual(connected.status.status, "connected")
           assert.strictEqual(connected.toolCount, 2)
 
-          const found = yield* client["server.mcp"]["mcp.search"]({ query: { q: "greet" } })
+          const { data: found } = yield* client["server.mcp"]["mcp.search"]({ query: { q: "greet" } })
           assert.strictEqual(found.length, 1)
           assert.strictEqual(found[0]?.name, "greet")
           assert.strictEqual(found[0]?.signature, "{ name: string; }")
@@ -160,12 +160,12 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.isString(truncated.outputFile)
           assert.strictEqual(fs.readFileSync(truncated.outputFile!, "utf8").length, 4096)
 
-          const events = yield* client["server.mcp"]["mcp.events"]({ params: { server: "demo" } })
+          const { data: events } = yield* client["server.mcp"]["mcp.events"]({ params: { server: "demo" } })
 
           assert.strictEqual(events.length, 1)
           assert.strictEqual(events[0]?.name, "ping.event")
 
-          const skills = yield* client["server.mcp"]["mcp.skills"]({ params: { server: "demo" } })
+          const { data: skills } = yield* client["server.mcp"]["mcp.skills"]({ params: { server: "demo" } })
 
           assert.strictEqual(skills.length, 1)
           assert.strictEqual(skills[0]?.uri, "skill://pdf-processing/SKILL.md")
@@ -191,7 +191,7 @@ describe("vibestd /api/mcp endpoints", () => {
           yield* client["server.mcp"]["mcp.disconnect"]({ params: { server: "demo" } })
           yield* client["server.mcp"]["mcp.remove"]({ params: { server: "demo" } })
 
-          const remaining = yield* client["server.mcp"]["mcp.list"]()
+          const { data: remaining } = yield* client["server.mcp"]["mcp.list"]()
           assert.strictEqual(remaining.length, 0)
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })

@@ -61,7 +61,7 @@ const piReady = async (w: World, what: string) => {
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
   0
 
 const typePrompt = async (socket: string, pane: string, text: string) => {
@@ -133,7 +133,7 @@ const checks: ReadonlyArray<Check> = [
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
           30_000,
         ).catch(async (e: Error) => fail(`${e.message}: ${file}; screen:\n${await screen(socket, pane)}`))
-        const info = await w.api<{ directory: string }>("/api/project/info")
+        const info = await w.api<{ directory: string }>("/api/project/current")
         expect((await Bun.file(file).text()).includes(info.directory), `${file} does not name ${info.directory}`)
       } finally {
         model.stop()
@@ -182,13 +182,15 @@ const checks: ReadonlyArray<Check> = [
           `result of the entry session: ${JSON.stringify(resultOf)}`,
         )
 
-        const listing = await w.json<{ data: Array<{ id: string; executionState: string }> }>(["ls"], {
+        const listing = await w.json<{
+          data: Array<{ sessionId: string; execution: { outcome: string | null } | null }>
+        }>(["ls"], {
           cwd: w.repository,
         })
 
         expect(
-          listing.data.find((e) => e.id === one.id)?.executionState === "completed",
-          `vibest ls: ${JSON.stringify(listing.data.map((e) => [e.id, e.executionState]))}`,
+          listing.data.find((e) => e.sessionId === one.id)?.execution?.outcome === "succeeded",
+          `vibest ls: ${JSON.stringify(listing.data.map((e) => [e.sessionId, e.execution]))}`,
         )
         await exitEntry(w, socket, first.pane, one.id)
 
@@ -274,9 +276,9 @@ const checks: ReadonlyArray<Check> = [
             JSON.parse(
               await w.okViaEntry(["run", "pi", "--env", env, "--", ask(task)], { cwd, timeoutMs: 60_000 }),
             ) as {
-              id: string
+              sessionId: string
             }
-          ).id
+          ).sessionId
 
         const [inShop, inAdmin] = await Promise.all([run(shop, "shop"), run(admin, "admin")])
 
@@ -296,8 +298,8 @@ const checks: ReadonlyArray<Check> = [
               "shop's worktree holds vendor/sdk",
             )
           const other = task === "shop" ? admin : shop
-          const listed = await w.json<{ data: Array<{ id: string }> }>(["ls", "--all"], { cwd: other })
-          expect(!listed.data.some((e) => e.id === id), `${task}'s run is listed in the other repository`)
+          const listed = await w.json<{ data: Array<{ sessionId: string }> }>(["ls", "--stopped"], { cwd: other })
+          expect(!listed.data.some((e) => e.sessionId === id), `${task}'s run is listed in the other repository`)
         }
       } finally {
         model.stop()

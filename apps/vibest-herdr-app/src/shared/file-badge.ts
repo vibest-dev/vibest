@@ -3,7 +3,9 @@ import { type Color, type Element, svg } from "gpui-kit"
 
 import { fileVisual } from "./file-meta.ts"
 import { SMALL_ICON } from "./icon-button.ts"
+import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
+import { RADIUS_SMALL } from "./tokens.ts"
 
 export const tint = (hex: Color, alpha: string): Color => (hex.length === 7 ? `${hex}${alpha}` : hex)
 
@@ -13,37 +15,39 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
 
   if (visual.kind === "badge" && visual.badge !== null) {
     return h_flex()
-      .w(compact ? 18 : 22)
-      .h(compact ? 14 : 16)
+      .min_w(compact ? 26 : 28)
+      .h(compact ? 18 : 20)
+      .px(3)
       .flex_none()
       .items_center()
       .justify_center()
-      .rounded(4)
+      .rounded(RADIUS_SMALL)
       .bg(tint(color, "1f"))
       .text_color(color)
-      .text_size(compact ? 8 : 9)
+      .text_size(SMALL())
       .font_bold()
       .child(visual.badge)
   }
 
   if (visual.kind === "image") {
     return h_flex()
-      .w(compact ? 18 : 22)
-      .h(compact ? 14 : 16)
+      .min_w(compact ? 26 : 28)
+      .h(compact ? 18 : 20)
+      .px(3)
       .flex_none()
       .items_center()
       .justify_center()
-      .rounded(4)
+      .rounded(RADIUS_SMALL)
       .bg(tint(color, "1f"))
       .text_color(color)
-      .text_size(compact ? 8 : 9)
+      .text_size(SMALL())
       .font_bold()
       .child("IMG")
   }
 
   return h_flex()
-    .w(compact ? 18 : 22)
-    .h(compact ? 14 : 16)
+    .w(compact ? 26 : 28)
+    .h(compact ? 18 : 20)
     .flex_none()
     .items_center()
     .justify_center()

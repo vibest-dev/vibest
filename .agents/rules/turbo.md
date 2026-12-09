@@ -13,5 +13,6 @@ Builds, typechecks, lint and the TypeScript tests run through Turborepo. Their t
 - `turbo watch` is not used.
 - A new recurring workflow becomes a turbo task with declared inputs, outputs and `dependsOn`, never a wrapper script.
 - `pnpm e2e` and `pnpm verify` have their own runners until they move into the graph.
+- CI (`.github/workflows/ci.yml`) runs `pnpm verify`'s E2E legs with release.yml's own commands on each push to main, each trusted same-repository pull request and on demand, on GitHub-hosted runners with the harnesses and runtimes pinned in `.github/actions/e2e-tools`. `.github/e2e-elsewhere` names the checks the Linux jobs leave out and why; release.yml reads it too. The agent tier (`pnpm e2e --tier agent`) still runs locally until it moves into CI.
 
 Status: in force.

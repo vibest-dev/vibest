@@ -75,7 +75,7 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
       rpc(
         connect(socket).pipe(
           Effect.flatMap((client) => withHeaders(client["server.plugin"]["plugin.list"]({}), protocolHeaders())),
-          Effect.map((listed) => listed.filter((p) => !p.source.startsWith("builtin:"))),
+          Effect.map((listed) => listed.data.filter((p) => !p.source.startsWith("builtin:"))),
           Effect.scoped,
         ),
       ),

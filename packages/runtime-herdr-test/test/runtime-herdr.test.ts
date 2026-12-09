@@ -285,7 +285,7 @@ describe("open with stale near", () => {
           resolved.push(location)
 
           if ("session" in location && location.session === "dead-session")
-            return Effect.fail(new RuntimeUnreachable({ session: "dead-session", message: "dead" }))
+            return Effect.fail(new RuntimeUnreachable({ sessionId: "dead-session", message: "dead" }))
 
           return Effect.succeed("vibest")
         },

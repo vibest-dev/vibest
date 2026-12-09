@@ -1,12 +1,12 @@
-import { NoSuchSession } from "@vibest/schema/session"
-import { Context } from "effect"
+import { SessionNotFound } from "@vibest/schema/session"
+import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
 import { ServerStopping, Forbidden, InvalidCaller, InvalidRequestError, ProtocolRejected } from "./errors.ts"
 
 export type CallerIdentity =
   | { readonly _tag: "Cli"; readonly projectId?: string }
-  | { readonly _tag: "Ui"; readonly projectId?: string }
+  | { readonly _tag: "Tcp"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
       readonly sessionId: string
@@ -23,7 +23,7 @@ export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Ca
 
 type CallerOf<Tag extends CallerIdentity["_tag"]> = Extract<CallerIdentity, { readonly _tag: Tag }>
 
-export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Ui">>()("vibest/UserCaller") {}
+export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Tcp">>()("vibest/UserCaller") {}
 
 export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
 
@@ -43,6 +43,22 @@ export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddle
 
 export class CallerMiddleware extends HttpApiMiddleware.Service<CallerMiddleware, { provides: Caller }>()(
   "vibest/CallerMiddleware",
+  {
+    error: [InvalidCaller, Forbidden, SessionNotFound],
+  },
+) {}
+
+export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
+  "NoSuchSession",
+  {
+    id: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 404 },
+) {}
+
+export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCallerMiddleware, { provides: Caller }>()(
+  "vibest/StableCallerMiddleware",
   {
     error: [InvalidCaller, Forbidden, NoSuchSession],
   },

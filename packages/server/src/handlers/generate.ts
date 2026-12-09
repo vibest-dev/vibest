@@ -18,7 +18,6 @@ export const GenerateHandler = HttpApiBuilder.group(VibestApi, "server.generate"
             ? generate.decisions(payload)
             : new InvalidRequestError({ message: "Decision question names must be unique", field: "questions" }),
         ),
-        Effect.map((data) => ({ data })),
       ),
     )
   }),

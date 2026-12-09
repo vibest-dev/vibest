@@ -86,7 +86,7 @@ supervised one (add dials once); a failure records nothing. It is refused when B
 own id ("<name> is this vibestd") or an id another row already has (`AlreadyAdded`: "this is the vibestd already
 added as <name> (<id8>); use that name"), decided from the result of the `INSERT … ON CONFLICT DO NOTHING`.
 `vibest machine ls` shows each row with its connection state and its load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
-machine rm` stops the connection and deletes the row (`UnknownMachine` when there is none), with no checks: agents and undelivered messages stay on B.
+machine rm` stops the connection and deletes the row (`MachineNotFound` when there is none), with no checks: agents and undelivered messages stay on B.
 
 The ssh command is `ssh -S <vibest home>/ssh-<12 hex> -o ControlMaster=no -o BatchMode=yes -o ServerAliveInterval=15
 -o ServerAliveCountMax=3 [-p <port>] <target> <line>` (`sshArgv`, `packages/server/src/machine/ssh.ts`), found on
@@ -165,7 +165,7 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    package-manager handover already sets: it skips looking for a release and replaces B's vibestd the way a local
    update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
-5. A reconnects at once: `machine.connect` (`POST /api/machine/{name}/connect`) restarts the supervisor without its
+5. A reconnects at once: `machine.connect` (`POST /api/machine/{machine}/connect`) restarts the supervisor without its
    backoff and answers once the machine leaves `connecting` (within 30 s).
 
 `vibest machine add --install` runs the same steps when add fails and the probe finds no vibest or an older one; in a
@@ -216,7 +216,7 @@ rows.
 
 A forwarded call from a remote resolves a session id among sessions whose origin has that remote and that project. A
 `Send` by a session on A also reaches the sessions on B that session has a link to (an edge B recorded from A's
-session id); any other session is `NoSuchSession`, so the answer says nothing about sessions A's caller cannot reach.
+session id); any other session is `SessionNotFound`, so the answer says nothing about sessions A's caller cannot reach.
 
 ## Cloning a project
 
@@ -274,7 +274,8 @@ single-repository form; the folder is read at each run (not from A's database, s
 project is sent). A repository without a remote is refused on A, naming it. `--env` and `--session` are
 refused with it ("… is not sent to another machine"). `--worktree` is refused because the directory is on this machine, and `--split` because its pane is. The 1 MiB prompt limit is checked on A (`PromptTooLarge`).
 The caller's environment (`callerEnv`) is not forwarded: it names the caller's terminal on A (a pane id, a socket
-path), which means nothing on B. A sends a runtime kind instead. With `--runtime` it is that one; without it, the
+path), which means nothing on B. The CLI sends only the runtime variables in the contract (`CALLER_ENV_KEYS`), the same
+ones a loaded runtime declares, so the request does not carry the rest of the process environment. A sends a runtime kind instead. With `--runtime` it is that one; without it, the
 runtime of the caller's terminal when the caller runs in one, else the runtime of A's entry session. B starts the session
 in that runtime and refuses with `NoRuntime` (`<B>: the runtime "x" is not
 loaded; loaded: …`) when it does not have it. With none of the three, B's own hooks choose, as for a local run.
@@ -303,13 +304,16 @@ one is on; `machines` lists every added machine, connected or not, with `state`,
 `why`. Each machine is given 3 s, as herdr-core's `terminal_list` (api.rs:291-333): one that does not answer in time, or
 whose `List` fails, adds no rows of its own, and every machine is listed with its line's state once the answers are in.
 The watch stream keeps a machine's last rows while it is not connected, drawn with its state, as herdr-core keeps its
-mirror. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
+mirror. Its rows name a session on another machine by its address, as `List` does: the row's `id`, its `parentId`, its
+`to` links and `SessionEnded` all carry `<machine>/<id>`, so a client acts on a row with the id it was shown. A client
+that calls for a machine goes to its local vibestd with the `vibest-machine` header or an address; it opens no
+connection of its own to the other machine. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
 merged List), `server/src/machine/inbound.ts` (B's side of the run) and `server/src/machine/machines.ts` (add, dial,
 the connection and outbox receiving).
 
 Errors follow hc. An error from B reaches A's caller unchanged, with B's type and message and no machine prefix
-(`NoSuchSession`, `AmbiguousSession` and the rest the method declares).
-A adds only its own line errors: `UnknownMachine` (`unknown machine "x"; machines: mb`), `MachineUnavailable` (`mb
+(`SessionNotFound`, `AmbiguousSession` and the rest the method declares).
+A adds only its own line errors: `MachineNotFound` (`unknown machine "x"; machines: mb`), `MachineUnavailable` (`mb
 is unreachable: <why>`, `still connecting to mb`, `mb needs a login typed by a person; in a terminal: vibest machine
 login mb`, or `lost the line to mb during the call (…); it may have happened
 there; check, then retry`) and `MachineIncompatible` (B is of another generation, or its release lacks the operation; the reason names the side to update). A call to

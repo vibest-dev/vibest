@@ -10,7 +10,7 @@ import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { PROJECT_HEADER } from "@vibest/protocol/protocol"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
@@ -24,7 +24,7 @@ export type MethodOf<A> = {
   [K in keyof Access]: [Extract<Allowed<K>, A>] extends [never] ? never : K
 }[keyof Access]
 
-export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Ui" | "Session" }>
+export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Tcp" | "Session" }>
 
 export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
   Predicate.isTagged(lookup, "Success")
@@ -56,7 +56,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const c = yield* Caller
 
-      if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui") || Predicate.isTagged(c, "Session")) return c
+      if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || Predicate.isTagged(c, "Session")) return c
 
       return yield* new Forbidden({
         method,
@@ -95,7 +95,7 @@ export const make = Effect.gen(function* () {
         })
       const directory = yield* projectStore.projectDirectory(c.projectId)
 
-      if (directory === undefined) return yield* new NoSuchProject({ project: c.projectId })
+      if (directory === undefined) return yield* new ProjectNotFound({ project: c.projectId })
 
       return { id: c.projectId, directory }
     })
@@ -124,7 +124,7 @@ export const make = Effect.gen(function* () {
 
   const userOnly = (method: MethodOf<"user">) =>
     Effect.flatMap(Caller, (c) =>
-      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui")
+      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp")
         ? Effect.succeed(c)
         : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )

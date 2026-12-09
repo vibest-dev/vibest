@@ -3,7 +3,8 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { ServerBusy, ServerStopping, Forbidden, WrongInstance } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, RemoteCallsMiddleware } from "../middleware.ts"
+import { ProtocolMiddleware, RemoteCallsMiddleware, StableCallerMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 import { PingResult } from "../schemas.ts"
 
 const endpoints = HttpApiGroup.make("server.server").add(
@@ -21,7 +22,8 @@ const endpoints = HttpApiGroup.make("server.server").add(
     .middleware(RemoteCallsMiddleware)
     .pipe(described("Concurrency rules", "open", { codemode: "offered" })),
   HttpApiEndpoint.get("server.requests", "/api/server/requests", {
-    success: Schema.Array(
+    success: Page(
+      "RequestCountPage",
       Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
     ),
   })
@@ -33,7 +35,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
     success: Schema.Struct({ instance: Schema.String }),
     error: [Forbidden, WrongInstance, ServerBusy, ServerStopping],
   })
-    .middleware(CallerMiddleware)
+    .middleware(StableCallerMiddleware)
     .pipe(described("Stop server", "cli")),
 )
 

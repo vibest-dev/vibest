@@ -19,15 +19,15 @@ import {
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import * as Ui from "@vibest/server/ui"
+import * as TcpListener from "@vibest/server/tcp-listener"
 import { makeRepository, testLayer, until } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Duration, Effect, Exit, FileSystem, Layer, Option, Predicate, Schema, Scope } from "effect"
 
-const uiDeps = Layer.merge(
+const listenerDeps = Layer.merge(
   Layer.succeed(
-    Ui.UiServerLayer,
+    TcpListener.ListenerLayer,
     BunHttpServer.layerServer({
       hostname: "127.0.0.1",
       port: 0,
@@ -39,10 +39,10 @@ const uiDeps = Layer.merge(
 
 const testProjectBase = () => Project.layer.pipe(Layer.provideMerge(testLayer()))
 
-const servedWithUi = () => {
+const servedWithListener = () => {
   const base = served()
 
-  return Layer.merge(Ui.layer.pipe(Layer.provide(uiDeps), Layer.provide(base)), base)
+  return Layer.merge(TcpListener.layer.pipe(Layer.provide(listenerDeps), Layer.provide(base)), base)
 }
 
 type RequestBody = Schema.JsonObject | { readonly spec: typeof EdgeMutual.Type }
@@ -157,20 +157,20 @@ const openSse = (port: number, path: string, headers: Record<string, string>) =>
     (s) => Effect.sync(s.close),
   )
 
-describe("local UI HTTP+SSE server", () => {
-  it.live("exposes UiEndpoint on 127.0.0.1 via Ui.Service when enabled", () =>
+describe("the TCP listener", () => {
+  it.live("exposes its endpoint on 127.0.0.1 when enabled", () =>
     Effect.gen(function* () {
-      const info = Option.getOrThrow(yield* Ui.Service)
+      const info = Option.getOrThrow(yield* TcpListener.Service)
       assert.strictEqual(info.url, `http://127.0.0.1:${info.port}`)
       assert.isAbove(info.port, 0)
       assert.match(info.token, /^[a-f0-9]{64}$/)
       assert.strictEqual(info.protocol, PROTOCOL)
-    }).pipe(Effect.provide(servedWithUi())),
+    }).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live("rejects missing or wrong vibest-token with 401 and any Origin header with 403", () =>
     Effect.gen(function* () {
-      const info = Option.getOrThrow(yield* Ui.Service)
+      const info = Option.getOrThrow(yield* TcpListener.Service)
 
       const missingToken = yield* httpReq(info.port, "GET", "/api/machine", { [PROTOCOL_HEADER]: String(PROTOCOL) })
       assert.strictEqual(missingToken.status, 401)
@@ -198,14 +198,14 @@ describe("local UI HTTP+SSE server", () => {
       })
 
       assert.strictEqual(nullOrigin.status, 403)
-    }).pipe(Effect.provide(servedWithUi())),
+    }).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live(
     "forwards a call that names a machine by vibest-machine, after the token check, as the unix socket does",
     () =>
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
 
         const unsigned = yield* httpReq(info.port, "GET", "/api/harness", {
           [PROTOCOL_HEADER]: String(PROTOCOL),
@@ -221,7 +221,7 @@ describe("local UI HTTP+SSE server", () => {
         })
 
         assert.strictEqual(named.status, 404)
-        assert.strictEqual(JSON.parse(named.body)._tag, "UnknownMachine")
+        assert.strictEqual(JSON.parse(named.body)._tag, "MachineNotFound")
 
         const addressed = yield* httpReq(
           info.port,
@@ -234,15 +234,15 @@ describe("local UI HTTP+SSE server", () => {
           { message: "hi" },
         )
 
-        assert.strictEqual(JSON.parse(addressed.body)._tag, "UnknownMachine")
-      }).pipe(Effect.provide(servedWithUi())),
+        assert.strictEqual(JSON.parse(addressed.body)._tag, "MachineNotFound")
+      }).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live("streams Watch Snapshot and live deltas over SSE", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
 
         const sse = yield* openSse(info.port, "/api/watch", {
           [TOKEN_HEADER]: info.token,
@@ -255,7 +255,7 @@ describe("local UI HTTP+SSE server", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { id } = yield* spawner["server.session"]["session.run"]({
+        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "watch live" },
         })
 
@@ -274,14 +274,14 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.isTrue(sawDelta, "expected live Project or Session delta over SSE")
       }),
-    ).pipe(Effect.provide(servedWithUi())),
+    ).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live(
     "serves every endpoint; one that needs a session, a project or another vibestd refuses the interface itself",
     () =>
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
 
         const headers = {
           [TOKEN_HEADER]: info.token,
@@ -311,13 +311,13 @@ describe("local UI HTTP+SSE server", () => {
         const stop = yield* ask("POST", "/api/server/stop", { instance: "x" })
         assert.strictEqual(stop.status, 403)
         assert.match(stop.body, /only the user stops vibestd/)
-      }).pipe(Effect.provide(servedWithUi())),
+      }).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live("a user caller names the project by its id for issues, attention and project info", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
         const repo = yield* makeRepository
         const entry = yield* asEntry(yield* client, repo)
 
@@ -356,7 +356,7 @@ describe("local UI HTTP+SSE server", () => {
         assert.strictEqual(resolved.status, 200, resolved.body)
         assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
 
-        const project = yield* ask("GET", "/api/project/info")
+        const project = yield* ask("GET", "/api/project/current")
         assert.strictEqual(project.status, 200, project.body)
 
         const global = { [TOKEN_HEADER]: info.token, [PROTOCOL_HEADER]: String(PROTOCOL) }
@@ -367,19 +367,19 @@ describe("local UI HTTP+SSE server", () => {
         assert.strictEqual(byNumber.status, 422, byNumber.body)
         assert.match(byNumber.body, /outside a project name the issue by its id/)
       }),
-    ).pipe(Effect.provide(servedWithUi())),
+    ).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live("strips non-protocol headers and never mutates session integration state", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
 
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { id } = yield* spawner["server.session"]["session.run"]({
+        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "spoof check" },
         })
 
@@ -425,13 +425,13 @@ describe("local UI HTTP+SSE server", () => {
         const after = (yield* sessionStore.getSession(id))!
         assert.strictEqual(after.process?.harnessSessionId, before.process?.harnessSessionId)
       }),
-    ).pipe(Effect.provide(servedWithUi())),
+    ).pipe(Effect.provide(servedWithListener())),
   )
 
-  it.live("allows UI control endpoints over local HTTP", () =>
+  it.live("serves user control endpoints over the TCP listener", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
         const repo = yield* makeRepository
 
         const headers = {
@@ -454,7 +454,7 @@ describe("local UI HTTP+SSE server", () => {
             }),
           )
 
-        assert.isArray(yield* call("GET", "/api/machine"))
+        assert.isArray(((yield* call("GET", "/api/machine")) as { readonly data: unknown }).data)
 
         const harnesses = (yield* call("GET", "/api/harness")) as {
           readonly data: ReadonlyArray<{ readonly id: string }>
@@ -462,14 +462,11 @@ describe("local UI HTTP+SSE server", () => {
 
         const first = harnesses.data[0]!.id
 
-        assert.strictEqual(
-          ((yield* call("GET", `/api/harness/${first}`)) as { readonly data: { readonly id: string } }).data.id,
-          first,
-        )
+        assert.strictEqual(((yield* call("GET", `/api/harness/${first}`)) as { readonly id: string }).id, first)
         assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 
-        const opened = (yield* call("POST", "/api/project/open", { directory: repo })) as {
+        const opened = (yield* call("POST", "/api/project/location", { directory: repo })) as {
           readonly projectId: string
           readonly directory: string
         }
@@ -485,14 +482,14 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.strictEqual(launched.projectId, opened.projectId)
 
-        const got = (yield* call("GET", `/api/session/${launched.sessionId}`)) as { readonly id: string }
-        assert.strictEqual(got.id, launched.sessionId)
+        const got = (yield* call("GET", `/api/session/${launched.sessionId}`)) as { readonly sessionId: string }
+        assert.strictEqual(got.sessionId, launched.sessionId)
 
         const sent = (yield* call("POST", `/api/session/${launched.sessionId}/send`, {
-          message: "hello from ui",
-        })) as { readonly id: string }
+          message: "hello over tcp",
+        })) as { readonly sessionId: string }
 
-        assert.strictEqual(sent.id, launched.sessionId)
+        assert.strictEqual(sent.sessionId, launched.sessionId)
 
         const second = (yield* call(
           "POST",
@@ -505,7 +502,7 @@ describe("local UI HTTP+SSE server", () => {
 
         const linked = (yield* call("POST", "/api/session/link", {
           spec: Schema.encodeSync(EdgeMutual)(
-            EdgeMutual.make({ ids: [{ id: launched.sessionId }, { id: second.sessionId }] }),
+            EdgeMutual.make({ sessions: [{ sessionId: launched.sessionId }, { sessionId: second.sessionId }] }),
           ),
         })) as { readonly edges: ReadonlyArray<unknown> }
 
@@ -513,7 +510,7 @@ describe("local UI HTTP+SSE server", () => {
 
         const unlinked = (yield* call("POST", "/api/session/unlink", {
           spec: Schema.encodeSync(EdgeMutual)(
-            EdgeMutual.make({ ids: [{ id: launched.sessionId }, { id: second.sessionId }] }),
+            EdgeMutual.make({ sessions: [{ sessionId: launched.sessionId }, { sessionId: second.sessionId }] }),
           ),
         })) as { readonly edges: ReadonlyArray<unknown> }
 
@@ -523,18 +520,18 @@ describe("local UI HTTP+SSE server", () => {
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
 
-        const other = (yield* call("POST", "/api/project/open", { directory: yield* makeRepository })) as {
+        const other = (yield* call("POST", "/api/project/location", { directory: yield* makeRepository })) as {
           readonly projectId: string
         }
 
-        const archived = (yield* call("POST", "/api/project/archive", { project: other.projectId })) as {
+        const archived = (yield* call("POST", `/api/project/${other.projectId}/archive`, {})) as {
           readonly id: string
         }
 
         assert.strictEqual(archived.id, other.projectId)
 
         const listed = (query: string) =>
-          call("GET", `/api/project/list${query}`).pipe(
+          call("GET", `/api/project${query}`).pipe(
             Effect.map((rows) =>
               (rows as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id),
             ),
@@ -543,13 +540,13 @@ describe("local UI HTTP+SSE server", () => {
         assert.notInclude(yield* listed(""), other.projectId)
         assert.include(yield* listed("?all=true"), other.projectId)
       }),
-    ).pipe(Effect.provide(servedWithUi())),
+    ).pipe(Effect.provide(servedWithListener())),
   )
 
-  it.live("lets the UI run user control endpoints that once needed the CLI", () =>
+  it.live("serves user control endpoints that once needed the CLI", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* Ui.Service)
+        const info = Option.getOrThrow(yield* TcpListener.Service)
         const repo = yield* makeRepository
         const entry = yield* asEntry(yield* client, repo)
 
@@ -580,15 +577,15 @@ describe("local UI HTTP+SSE server", () => {
         })) as { readonly id: string }
 
         assert.strictEqual(replied.id, asked.id)
-        assert.isArray(yield* ok("GET", "/api/agent/outdated"))
-        yield* ok("PUT", "/api/mcp/demo", { type: "local", command: ["echo"] })
-        yield* ok("DELETE", "/api/mcp/demo")
+        assert.isArray(((yield* ok("GET", "/api/agent/outdated")) as { readonly data: unknown }).data)
+        yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
+        yield* ok("DELETE", "/api/mcp/server/demo")
 
         const noProject = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
         assert.strictEqual(noProject.status, 403)
         assert.match(noProject.body, /attention\.reply acts on a project/)
       }),
-    ).pipe(Effect.provide(servedWithUi())),
+    ).pipe(Effect.provide(servedWithListener())),
   )
 
   it.live("returns Option.none() when disabled via vibest.json", () =>
@@ -598,33 +595,41 @@ describe("local UI HTTP+SSE server", () => {
       const layout = yield* Effect.provide(Layout, ctx)
       const fsSvc = yield* Effect.provide(FileSystem.FileSystem, ctx)
 
-      yield* fsSvc.writeFileString(layout.config, JSON.stringify({ httpUi: false }))
+      yield* fsSvc.writeFileString(layout.config, JSON.stringify({ tcpListener: false }))
 
-      const uiScope = yield* Scope.make()
-      const uiCtx = yield* Layer.buildWithScope(Ui.layer.pipe(Layer.provide(uiDeps)), uiScope).pipe(Effect.provide(ctx))
-      const endpoint = yield* Effect.provide(Ui.Service, uiCtx)
+      const listenerScope = yield* Scope.make()
+
+      const listenerCtx = yield* Layer.buildWithScope(
+        TcpListener.layer.pipe(Layer.provide(listenerDeps)),
+        listenerScope,
+      ).pipe(Effect.provide(ctx))
+
+      const endpoint = yield* Effect.provide(TcpListener.Service, listenerCtx)
 
       assert.isTrue(Option.isNone(endpoint))
-      yield* Scope.close(uiScope, Exit.void)
+      yield* Scope.close(listenerScope, Exit.void)
       yield* Scope.close(scope, Exit.void)
     }),
   )
 
-  it.live("returns Option.none() when disabled via VIBEST_HTTP_UI=0 or VIBEST_WEBSOCKET=0", () =>
+  it.live("returns Option.none() when disabled via VIBEST_TCP_LISTENER=0", () =>
     Effect.gen(function* () {
-      for (const env of [{ VIBEST_HTTP_UI: "0" }, { VIBEST_WEBSOCKET: "0" }]) {
+      for (const env of [{ VIBEST_TCP_LISTENER: "0" }]) {
         const scope = yield* Scope.make()
         const ctx = yield* Layer.buildWithScope(testProjectBase(), scope)
-        const uiScope = yield* Scope.make()
+        const listenerScope = yield* Scope.make()
 
-        const uiCtx = yield* Layer.buildWithScope(
-          Ui.layer.pipe(Layer.provide(uiDeps), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env)))),
-          uiScope,
+        const listenerCtx = yield* Layer.buildWithScope(
+          TcpListener.layer.pipe(
+            Layer.provide(listenerDeps),
+            Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+          ),
+          listenerScope,
         ).pipe(Effect.provide(ctx))
 
-        const endpoint = yield* Effect.provide(Ui.Service, uiCtx)
+        const endpoint = yield* Effect.provide(TcpListener.Service, listenerCtx)
         assert.isTrue(Option.isNone(endpoint))
-        yield* Scope.close(uiScope, Exit.void)
+        yield* Scope.close(listenerScope, Exit.void)
         yield* Scope.close(scope, Exit.void)
       }
     }),

@@ -67,7 +67,7 @@ run (tools/verify/README.md).
 | #   | Scenario                                                                                       | Pass when                                                                                             |
 | --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `completed`                                            |
+| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `succeeded`                                            |
 | 3   | `report` from the worker                                                                       | the entry session inbox gets it; same-sender messages merge                                           |
 | 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
 | 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
@@ -96,8 +96,10 @@ and `integration stop` ends cleanly.
 - **Flaky under load.** A failed check is run again alone. If it then passes it is reported `flaky-under-load`, which
   still fails the run.
 - **Tiers.** `gate` (the default), `agent` (a real model; an agent
-  runs it and attaches the evidence) and `recorded` (a real-model team run recorded once and replayed from
-  `e2e/recordings/`; CI replays it). An id named on the command line runs whatever its tier. A check that merges
+  runs it and attaches the evidence) and `recorded` (a real-model team run, `e2e/src/scenarios/teams.ts`, recorded once and
+  replayed from `e2e/recordings/<id>.json` with no network; CI only replays). To record or refresh one, delete its file
+  and run the check locally with `VIBEST_E2E_GLM_URL` and `FX_TCPA_KEY` set and the harness versions
+  `.github/actions/e2e-tools` pins (`VIBEST_E2E_HARNESS_PATH` puts a folder of them first on the team's PATH). An id named on the command line runs whatever its tier. A check that merges
   others names them (`covers`), and naming a covered id runs it: D1 covers D2–D4, H1 covers H2 and H3, I7 covers I4, S15
   covers S11.
 - **Result cache.** A check that passed is not run again while its key is unchanged; it prints `CACHED`. The key hashes

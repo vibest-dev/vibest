@@ -1,13 +1,6 @@
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
 
 import type { ProjectGroup } from "./project-groups.ts"
-import { local } from "./project-space.ts"
-import {
-  findProjectForTabId,
-  findProjectForTerminal,
-  type ProjectTabsState,
-  type TerminalTabEntry,
-} from "./project-tabs.ts"
 import type { VibestSession } from "./vibest-model.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
@@ -17,15 +10,6 @@ export interface FocusedVibestSession {
   readonly group: ProjectGroup
   readonly session: VibestSession
 }
-
-export interface FocusedProjectTerminal {
-  readonly kind: "terminal"
-  readonly projectKey: string
-  readonly group: ProjectGroup | null
-  readonly entry: TerminalTabEntry
-}
-
-export type FocusedProjectTarget = FocusedVibestSession | FocusedProjectTerminal
 
 export const resolveActiveFocus = (
   focus: FocusInfo | null,
@@ -87,53 +71,6 @@ export const resolveFocusedVibestSession = (
     const group = bySession.get(`${match.machine}:${match.id}`)
 
     if (group) return { kind: "session", group, session: match }
-  }
-
-  return null
-}
-
-export const resolveFocusedProjectTarget = (
-  tabs: ProjectTabsState,
-  groups: readonly ProjectGroup[],
-  sessions: readonly VibestSession[],
-  allPanes: readonly Pick<PaneInfo, "tab" | "terminal">[],
-  focus: FocusInfo | null,
-): FocusedProjectTarget | null => {
-  const sessionMatch = resolveFocusedVibestSession(groups, sessions, allPanes, focus)
-
-  if (sessionMatch !== null) return sessionMatch
-
-  if (!focus) return null
-
-  const terminals = [
-    ...[focus.terminal, focus.shown].filter((t): t is string => t !== null),
-    ...allPanes.flatMap((p) => (p.tab === focus.tab && p.terminal ? [p.terminal] : [])),
-  ]
-
-  for (const terminal of terminals) {
-    const match = findProjectForTerminal(tabs, terminal)
-
-    if (match) {
-      return {
-        kind: "terminal",
-        projectKey: match.projectKey,
-        group: groups.find((g) => g.key === match.projectKey) ?? null,
-        entry: match.entry,
-      }
-    }
-  }
-
-  if (focus.tab) {
-    const byTab = findProjectForTabId(tabs, focus.tab) ?? findProjectForTabId(tabs, local(focus.tab))
-
-    if (byTab) {
-      return {
-        kind: "terminal",
-        projectKey: byTab.projectKey,
-        group: groups.find((g) => g.key === byTab.projectKey) ?? null,
-        entry: byTab.entry,
-      }
-    }
   }
 
   return null
