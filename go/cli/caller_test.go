@@ -3,6 +3,7 @@ package cli
 import (
 	"testing"
 
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -21,6 +22,26 @@ func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
 			t.Errorf("%s: got %q present=%v", name, got, present)
 		}
 	}
+}
+
+func TestUserCallerNamesTheHarnessAndAppItRunsIn(t *testing.T) {
+	ctx := CallerContext{ProjectID: "prj_1", Detected: harnessdetect.Detect(map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "c1", "CONDUCTOR_SESSION_ID": "w\"1"})}
+	for _, headers := range []sock.Headers{ctx.headers(), mustHeaderList(t, ctx)} {
+		if got := headerOf(headers, sock.HeaderHarness); got != `claude;session="c1"` {
+			t.Errorf("harness: %q", got)
+		}
+		if got := headerOf(headers, sock.HeaderApp); got != `conductor;session="w\"1"` {
+			t.Errorf("app: %q", got)
+		}
+	}
+}
+
+func mustHeaderList(t *testing.T, c CallerContext) sock.Headers {
+	headers, err := c.apiHeaders().HeaderList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return headers
 }
 
 func TestSessionCallerEmitsFullSessionIdentityHeaders(t *testing.T) {

@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os"
+	"strings"
 	"syscall"
 	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -18,6 +21,7 @@ type CallerContext struct {
 	Harness   string
 	Process   string
 	Machine   string
+	Detected  harnessdetect.Result
 }
 
 func callerFromEnv() (CallerContext, bool) {
@@ -29,7 +33,21 @@ func callerFromEnv() (CallerContext, bool) {
 	projectID, _ := sock.NonEmptyEnv("VIBEST_PROJECT_ID")
 	harness, _ := sock.NonEmptyEnv("VIBEST_HARNESS")
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS")
-	return CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Process: process}, true
+	caller := CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Process: process}
+	if sessionID == "" {
+		caller.Detected = harnessdetect.Detect(environment())
+	}
+	return caller, true
+}
+
+func environment() map[string]string {
+	env := map[string]string{}
+	for _, entry := range os.Environ() {
+		if name, value, ok := strings.Cut(entry, "="); ok {
+			env[name] = value
+		}
+	}
+	return env
 }
 
 func (c CallerContext) isSession() bool {
@@ -38,7 +56,15 @@ func (c CallerContext) isSession() bool {
 
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
-		return sock.VibestHeaders{ProjectID: c.ProjectID, Machine: c.Machine, UserAgent: userAgent()}.ToHeaders()
+		return sock.VibestHeaders{
+			ProjectID:      c.ProjectID,
+			Harness:        c.Detected.Harness,
+			HarnessSession: c.Detected.HarnessSessionID,
+			App:            c.Detected.Host,
+			AppSession:     c.Detected.HostSessionID,
+			Machine:        c.Machine,
+			UserAgent:      userAgent(),
+		}.ToHeaders()
 	}
 	return sock.VibestHeaders{
 		SessionID: c.SessionID,
@@ -66,6 +92,10 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
 		headers := api.UserHeaders(optional(c.ProjectID))
 		headers.Machine = optional(c.Machine)
+		headers.Harness = optional(c.Detected.Harness)
+		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
+		headers.App = optional(c.Detected.Host)
+		headers.AppSession = optional(c.Detected.HostSessionID)
 		headers.UserAgent = new(userAgent())
 		return headers
 	}
