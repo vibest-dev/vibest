@@ -119,7 +119,7 @@ describe("vibest.sock", () => {
       )
 
       assert.strictEqual(refused._tag, "Forbidden")
-      assert.include(refused.message, "--split does not go with --session")
+      assert.include(refused.message, "--split does not go with --runtime-session")
       const twinWithSameFirst20 = `${id.slice(0, 20)}${(id[20] === "0" ? "1" : "0").repeat(10)}`
       const row = (yield* sessionStore.getSession(id))!
       yield* sessionStore.insertSession(draftSession(twinWithSameFirst20), row.projectId)

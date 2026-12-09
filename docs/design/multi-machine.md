@@ -73,7 +73,7 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 Exposure:
 
 - **Local machine**: `server.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
-- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
+- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine list`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
 
 ## Machines: A dials B
 
@@ -85,8 +85,8 @@ machines`), then
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
 own id ("<name> is this vibestd") or an id another row already has (`AlreadyAdded`: "this is the vibestd already
 added as <name> (<id8>); use that name"), decided from the result of the `INSERT … ON CONFLICT DO NOTHING`.
-`vibest machine ls` shows each row with its connection state and its load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
-machine rm` stops the connection and deletes the row (`MachineNotFound` when there is none), with no checks: agents and undelivered messages stay on B.
+`vibest machine list` shows each row with its connection state, `vibest machine load [--machine <name>]` reads one machine's load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`. A reading is cached for 5 seconds and not stored. `vibest
+machine remove` stops the connection and deletes the row (`MachineNotFound` when there is none), with no checks: agents and undelivered messages stay on B.
 
 The ssh command is `ssh -S <vibest home>/ssh-<12 hex> -o ControlMaster=no -o BatchMode=yes -o ServerAliveInterval=15
 -o ServerAliveCountMax=3 [-p <port>] <target> <line>` (`sshArgv`, `packages/server/src/machine/ssh.ts`), found on
@@ -128,7 +128,7 @@ then every 10, and a line that was up resets both (remote.rs:302-387). A line gi
 A call (`Machines.link`) to a machine that is `connecting` waits until it leaves that state, at most 30 s
 (herdr-core's `machine_timeout`; `dialed` and `line`, remote/route.rs:297-339); otherwise it fails at once with `MachineUnavailable`
 (`still connecting to <m>; try again in a moment`, `<m> needs a login typed by a person; in a terminal: vibest machine
-login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes back`) or `MachineIncompatible`
+login <m>`, `<m> is unreachable: <why>; vibest machine list shows when it comes back`) or `MachineIncompatible`
 (`needs_update`, its `why`).
 
 `vibest machine login <name>` (user only, `go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
@@ -185,7 +185,7 @@ whose repositories are exactly that set, one to one, no extra and no missing rep
 first pairs every entry with a checkout whose `remote_url` equals `repository`, then pairs the entries left with a
 remaining checkout of the same repository identity as `identity`; another project's URL spelling never decides for
 this one. A repository no project of B holds is refused naming it ("<B> has no checkout of <url>: … run vibest
-project add …"); no project of exactly that set and several such projects are refused, the second listing them with
+project open …"); no project of exactly that set and several such projects are refused, the second listing them with
 their ids and folders and a hint to pass `--project`. A single-repository request keeps the earlier rule: the projects
 holding the repository (by URL when any checkout has it, otherwise by identity) must be exactly one, or it is refused
 listing them, and that project must hold only that repository. Folder names that the file system of B would treat as
@@ -198,7 +198,7 @@ Then B checks every commit before creating anything (`Git.hasCommit`: `git cat-f
 `Session.run` under the request id `<A's id>:<request>`, so the same request from A answers the same session: a single repository whose checkout is the project folder gets the worktree detached at its commit;
 a list, or a single repository inside a project folder, gets the multi-repository layout, one detached worktree per repository at A's commit under A's folder name, so paths in the task stay valid.
 Folder names that are not safe directory names, or repeat, are refused. B never clones, fetches or pulls. B learns a checkout with
-`vibest project add [dir]` (user only). The session is an ordinary B session with no parent and no report-to: it runs as
+`vibest project open [directory]` (user only). The session is an ordinary B session with no parent and no report-to: it runs as
 the agent A's `session.agent` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
 own restart, as it does a local session. Who started it is the `origin` of its `session.created` fact (remote,
 project, reportTo), kept in the session's `origin_*` columns (`reportTo` as `origin_session`): the session on A that
@@ -220,16 +220,16 @@ session id); any other session is `SessionNotFound`, so the answer says nothing 
 
 ## Cloning a project
 
-`vibest project clone <url> [--machine <B>] [--dir <folder>]` (`Project.Clone`, the user or a session; a remote for its
+`vibest project clone <url> [--machine <B>] [--directory <folder>]` (`Project.Clone`, the user or a session; a remote for its
 own machine only) clones a repository and records it as a project, and is the only way vibest clones: `vibest run`
 never clones, fetches or pulls. Without `--machine` it runs in this vibestd; with it, A forwards the call to B over
 the machine's connection (a B whose `remote` list lacks `project.clone` is refused with the advice above). The
-machine that clones picks the folder: `--dir` (relative to its clone base, or absolute; the CLI makes a local one
+machine that clones picks the folder: `--directory` (relative to its clone base, or absolute; the CLI makes a local one
 absolute against its own directory), otherwise the repository name (the last path segment of the URL without `.git`)
 under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
 default `~/code`. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
 <url> <folder>` (any URL git takes: ssh, https, git, any host; no terminal prompt), so it checks out the default
-branch, then records the folder as a project as `vibest project add` does. `Project.Clone` streams git's progress
+branch, then records the folder as a project as `vibest project open` does. `Project.Clone` streams git's progress
 lines and ends with `{ projectId, directory }`; the CLI prints the lines on stderr and the result as JSON. A run on
 B still pins A's commit and refuses when the clone does not have it.
 
@@ -240,7 +240,7 @@ Which remote a checkout is known by is chosen the same way on both machines (`Gi
 `url.<base>.insteadOf` applies) has a network form (not a local path or a `file://` URL): the remote the GitHub CLI marked as default (`remote.<name>.gh-resolved`, only when present),
 then `upstream`, then `origin`, then the others by name. A reads it from each checkout when it runs
 `vibest run --machine`, B from each checkout of its projects when it answers, so a remote added or changed after
-`vibest project add` counts; `remote_url` is recorded with the same choice. A checkout with no such remote is
+`vibest project open` counts; `remote_url` is recorded with the same choice. A checkout with no such remote is
 refused for remote runs, naming it ("<dir> has no remote with a network URL"), on A; on B it matches nothing. The rule
 is the same for every host: GitHub, GitLab with nested groups, Bitbucket, Gitea or a self-hosted server.
 
@@ -271,7 +271,7 @@ refused at once and nothing is written. A pins `start` from the project: its one
 repository identity and its `HEAD` (`Git.head`); a project whose folder holds two or more repositories sends one such
 entry per repository folder, with its folder name, and a folder holding one checkout sends that checkout as the
 single-repository form; the folder is read at each run (not from A's database, so a repository cloned beside a running
-project is sent). A repository without a remote is refused on A, naming it. `--env` and `--session` are
+project is sent). A repository without a remote is refused on A, naming it. `--env` and `--runtime-session` are
 refused with it ("… is not sent to another machine"). `--worktree` is refused because the directory is on this machine, and `--split` because its pane is. The 1 MiB prompt limit is checked on A (`PromptTooLarge`).
 The caller's environment (`callerEnv`) is not forwarded: it names the caller's terminal on A (a pane id, a socket
 path), which means nothing on B. A sends a runtime kind instead. With `--runtime` it is that one; without it, the
@@ -290,14 +290,14 @@ machine (`--machine` naming a machine other than the one the session runs on) is
 machine it was started on.
 
 Addressing follows herdr-core. A session on another machine is `<machine>/<id>`; any request naming one, in its path
-or query, or carrying the `vibest-machine` header (`--machine` on `harness ls`, `project clone` and the other commands
+or query, or carrying the `vibest-machine` header (`--machine` on `harness list`, `project clone` and the other commands
 that take it), is forwarded whole by one middleware (`server/src/machine/forward.ts`) over that machine's line, with
 `vibest-remote-project` set to the caller's project and `vibest-remote-by` set to the calling session, or `user`, and
 B's answer is returned with B's ids turned into addresses. A call to a machine that is not connected fails (after
 waiting up to 30 s for one being dialed); nothing is kept on A to send later. An id prefix without a machine names only
-this machine's sessions. `vibest session link` and `run --with` resolve a prefix among A's sessions and the live
+this machine's sessions. `vibest link` and `run --with` resolve a prefix among A's sessions and the live
 sessions of connected machines.
-`List` (and `vibest ls`) answers `{ sessions, machines }`, as `hc ls` does: `sessions` has the local rows and
+`List` (and `vibest list`) answers a page `{ data, cursor, machines }`, as `hc ls` does: `data` has the local rows and
 each connected machine's rows (addressed `id`, `machine` set), asked of all machines at once, with the issues of A each
 one is on; `machines` lists every added machine, connected or not, with `state`, `since` and, when it is not connected,
 `why`. Each machine is given 3 s, as herdr-core's `terminal_list` (api.rs:291-333): one that does not answer in time, or
@@ -318,7 +318,7 @@ a machine being dialed waits up to 30 s, and to one in another state that is not
 After `Remote.Hello`, A opens `Remote.Outbox`. For each item it runs one transaction (`Db.receiveRemoteItem`): the
 recipient (none: logged and acknowledged); the grant, as herdr-core's `from_machine` (`remote.rs` 833-860): the
 recipient has an edge to that machine (`session_edge` from it to that remote id, which `vibest run --machine`, `--from`,
-`--with` and `session link` write) or the sending session has an edge to it (`session link` records an edge between
+`--with` and `vibest link` write) or the sending session has an edge to it (`vibest link` records an edge between
 sessions on two machines on both: on the machine of its `from` as an edge to the other machine, on the machine of its
 `to` as an `incoming` edge from the sender's id; none: logged as having no link to that machine and acknowledged, and a
 `send` is answered with a held send to the sender saying it was not delivered, so adding a machine gives it no say over
@@ -326,7 +326,7 @@ sessions that did not reach it); an inbox row whose
 `transfer_id` is the outbox id (found: only acknowledged); otherwise a `session.inbox.enqueued` with `transferId` set to that
 id, from the remote agent session with its machine (a `notice` is from `"vibest"`), routed to the recipient while it
 has not ended, else to its nearest living creator on A, else dropped without being handed to an agent. A `notice` has content
-`<name>/<id>: <text>`; a `send` is a `send` row whose content is an `<vibest-agent-message>` carrying `<session-id><name>/<id></session-id>` and `<machine><name></machine>` (a pointer to `vibest result <name>/<id>` follows the text when the item was cut), so every id A shows for a session on B is the address `vibest read` and `vibest result` take. Then `Remote.Ack`. A pipe that drops
+`<name>/<id>: <text>`; a `send` is a `send` row whose content is an `<vibest-agent-message>` carrying `<session-id><name>/<id></session-id>` and `<machine><name></machine>` (a pointer to `vibest get <name>/<id>` follows the text when the item was cut), so every id A shows for a session on B is the address `vibest read` and `vibest get` take. Then `Remote.Ack`. A pipe that drops
 between the commit and the ack sends the item again at the next connect, and `peer_item` finds it wherever the first
 copy was routed. The outbox stream failing (the 45 s silence of a held pipe, for one) counts as the connection going
 down.
@@ -335,7 +335,7 @@ down.
 
 vibest's machine list is the source of truth, and a runtime that can show other machines' terminals mirrors it: it
 gets B when vibest adds or reaches B, gets it back whenever vibest needs it and finds it gone, and loses it at
-`vibest machine rm`. The transport stays vibest's own ssh pipe; the view is an extra on top of it.
+`vibest machine remove`. The transport stays vibest's own ssh pipe; the view is an extra on top of it.
 
 - **What B tells A.** `Remote.Hello` answers `runtimes`: every runtime loaded on B with its `status`, `reason` and
   `link`, an opaque record from the runtime's optional `link()` member (hc: `{core: <B's hc core id>, session: <B's hc
@@ -349,16 +349,16 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   unscoped ones). `remove` fires in `Machine.Remove` after the row is
   deleted, with the last Hello's runtimes (none after a vibestd restart with B unreachable); its notes go into the
   answer. A hook never fails a command; its trouble is a note with a fix. Fires and uses for one machine run one at a
-  time under a per-machine lock, and a hook may hold it up to its 30 s bound, so an `ls` can wait behind a reconnect's
+  time under a per-machine lock, and a hook may hold it up to its 30 s bound, so a `list` can wait behind a reconnect's
   or a plugin load's `connect` for that machine. A plugin that registers only machine hooks (no runtime definition) and loads after the machines are connected
   gets no `connect` for them until the next reconnect, because only a runtime registry commit triggers the catch-up.
 - **`ensure`: check and repair at the moment of use.** Before `List` and `Get` rewrite a remote row of runtime kind
-  `k`, before `Read` names the terminal, before `machine ls` shows "here", and before `run --machine` writes a
+  `k`, before `Read` names the terminal, before `machine list` shows "here", and before `run --machine` writes a
   session with runtime `k`, A asks its runtime of kind `k` with `locate` where B's terminals are. `missing` (the
   runtime has no machine with the link's id) fires `connect` for that runtime and asks again. Still missing: the
-  note is kept for 30 s, during which `ls`, `Get`, `Read` and `machine ls` show it without trying again; `run
+  note is kept for 30 s, during which `List`, `Get`, `Read` and `machine list` show it without trying again; `run
   --machine` always tries, and still starts the agent, answering the note in `notes`. The pause starts when the
-  repair gives up, so a hook that hangs to its 30 s bound is not run again by the next `ls`.
+  repair gives up, so a hook that hangs to its 30 s bound is not run again by the next `list`.
 - **Which runtime B uses.** The forwarding rule of `run --machine` is unchanged by the view (A: remote sessions):
   `--runtime`, else the caller's terminal runtime, else A's entry session's, also when A's runtime of that kind has no
   `locate`. So when A runs in the herdr TUI or Rex and B does not have that runtime, B refuses the session with
@@ -368,9 +368,9 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   runtime takes>}` (hc: `mb/t7@<A's socket>`); not found, `{machine: <name>, id: ""}` and `view` says why (the
   runtime's note, a failed repair, or `<name>'s <kind> agents cannot be shown here; vibest read <id> reads them` when A has no runtime of that kind with `locate`). `vibest read` prints `terminal here: <address>` or `not
   shown here: <view>` on stderr. `Machine.Add` also answers that core note for each kind of B's that A cannot show.
-- **`machine ls`** gives per machine the runtimes of its last Hello (`runtimes`, `runtimesAt`), each with `here:
-  {visible, as?, note?}` from `ensure`, the last hook notes per plugin with their time (`notes`), and `load`
-  (`Machine.Load`) or `loadError` when it could not be read.
+- **`machine list`** gives per machine the runtimes of its last Hello (`runtimes`, `runtimesAt`), each with `here:
+  {visible, as?, note?}` from `ensure`, and the last hook notes per plugin with their time (`notes`);
+  `machine load` reads its load (`Machine.Load`).
 - **Stepping in.** Keys typed into the terminal on A go through the runtime's own link (A's hc core, B's hc core) to
   the harness on B. B records the typed execution as any local one, and what the session sends to A's session reaches it once as an `<vibest-agent-message>` carrying `<session-id><id8></session-id>` and `<machine><name></machine>` through B's outbox.
 
@@ -424,7 +424,7 @@ leader (`setsid`), so the profile A saved keeps reaching B's agents after that s
 carries `detached: no` and the refusal note says to restart that session on B once no agent runs there.
 
 Limits: a profile is found by target string and session, so B saved by the user under another ssh alias gets a second
-profile; herdr has no server id, so a target that now reaches another herdr server goes unnoticed; `vibest ls` cannot
+profile; herdr has no server id, so a target that now reaches another herdr server goes unnoticed; `vibest list` cannot
 say whether herdr's link to B is up; B's `link` is read when A connects, so its version and `detached` are as of then;
 and the catalog is global for the user on A, so the profile shows in every herdr session's TUI there. Agents started on B before agents of other machines opened in `default` live in B's session `vibest`, which the
 mirror does not save, so A shows them as having no saved machine until they end.

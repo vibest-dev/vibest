@@ -229,7 +229,11 @@ describe("vibestd's unified HTTP API", () => {
       const claudeDeny = yield* call(
         "/api/hook/claude/guard",
         { sessionId: worker, harness: "claude" },
-        JSON.stringify({ tool_name: "Bash", tool_input: { command: "VIBEST_SESSION_ID=other vibest ls" }, cwd: repo }),
+        JSON.stringify({
+          tool_name: "Bash",
+          tool_input: { command: "VIBEST_SESSION_ID=other vibest list" },
+          cwd: repo,
+        }),
       )
 
       assert.deepStrictEqual(claudeDeny, { status: 200, body: { deny: identityReason } })
@@ -255,7 +259,7 @@ describe("vibestd's unified HTTP API", () => {
         { sessionId: agyId, harness: "agy" },
         JSON.stringify({
           cwd: repo,
-          toolCall: { name: "run_command", args: { CommandLine: "VIBEST_SESSION_ID=other vibest ls" } },
+          toolCall: { name: "run_command", args: { CommandLine: "VIBEST_SESSION_ID=other vibest list" } },
         }),
       )
 

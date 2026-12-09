@@ -1,42 +1,44 @@
 ---
 name: mcp
-description: Inspect and call MCP servers, tools, resources, and remote SEP-2640 skills via `vibest mcp`, run multi-tool JavaScript in the Psychoscript CodeMode sandbox (`vibest mcp exec`), handle truncated `ToolOutput` spills, and create or manage scheduled/event-driven automations (`vibest automation`). Use whenever working with MCP servers, CodeMode, remote MCP skills/events, or background automations.
+description: Inspect and call MCP servers, tools, resources, and remote SEP-2640 skills via `vibest mcp`, run multi-tool JavaScript in the Psychoscript CodeMode sandbox (`vibest codemode execute`), handle truncated `ToolOutput` spills, and create or manage scheduled/event-driven automations (`vibest automation`). Use whenever working with MCP servers, CodeMode, remote MCP skills/events, or background automations.
 ---
 
 # MCP, CodeMode & Automations
 
-Use `vibest mcp` to discover and invoke MCP servers (configured in `~/.vibest/mcp.json`, added via `vibest mcp add`), `vibest mcp exec` to run sandboxed JavaScript across multiple tools in one call, and `vibest automation` to schedule recurring or event-driven automations.
+Use `vibest mcp` to discover and invoke MCP servers (configured in `~/.vibest/mcp.json`, added via `vibest mcp add`), `vibest codemode execute` to run sandboxed JavaScript across multiple tools in one call, and `vibest automation` to schedule recurring or event-driven automations.
 
 ## Inspect & Discover
 
 - `vibest mcp add <name> -- npx -y @modelcontextprotocol/server-filesystem /dir` — add a local stdio MCP server (use `--` before command arguments like `-y`), or `vibest mcp add <name> --url <url>` for a remote HTTP MCP server.
-- `vibest mcp ls` — list configured MCP servers and their status.
-- `vibest mcp ls <server>` — list tools (with compact TypeScript input signatures), remote skills, and events on `<server>`.
-- `vibest mcp ls <server> <tool>` — full JSON Schema and details for a single tool.
-- `vibest mcp ls [server] --types` — emit TypeScript `declare const tools` declarations for CodeMode (`vibest mcp ls vibest --types` shows built-in read-only `tools.vibest.*`).
-- `vibest mcp ls <server> --skills` — list SEP-2640 remote `skill://` documents advertised by `<server>`.
-- `vibest mcp ls <server> --events` — list SEP-3415 event types advertised by `<server>`.
+- `vibest mcp list` — list configured MCP servers and their status.
+- `vibest mcp tools [--server <server>]` — list the tools of every server, or of `<server>`.
+- `vibest mcp describe <server> <tool>` — full JSON Schema and details for a single tool.
+- `vibest codemode declarations [--server <server>]` — print `{declarations}`, the TypeScript `declare const tools` declarations for CodeMode (`--server vibest` shows built-in read-only `tools.vibest.*`).
+- `vibest mcp skills <server>` — list SEP-2640 remote `skill://` documents advertised by `<server>`.
+- `vibest mcp events <server>` — list SEP-3415 event types advertised by `<server>`.
 - `vibest mcp search <query>` — search cached tool names and descriptions across servers.
+
+Each listing prints a page, `{data, cursor}`.
 
 ## Read & Call
 
 - `vibest mcp read <server> <uri>` — read an MCP resource or SEP-2640 `skill://` document (SHA-256 digest verified).
-- `vibest mcp call <server> <tool> ['<json>']` (or `vibest mcp call <server>.<tool> ['<json>']`) — invoke a single MCP tool with a JSON object argument.
+- `vibest mcp call <server> <tool> ['<json>']` — invoke a single MCP tool with a JSON object argument.
 
-## CodeMode (`vibest mcp exec`)
+## CodeMode (`vibest codemode execute`)
 
-Prefer `vibest mcp exec` over multiple sequential shell calls whenever chaining tools, calling tools in parallel, or filtering/aggregating large results before returning them to context.
+Prefer `vibest codemode execute` over multiple sequential shell calls whenever chaining tools, calling tools in parallel, or filtering/aggregating large results before returning them to context.
 
 ```sh
-vibest mcp exec [--server <s1> ...] [--input '<json>'] [--timeout <ms>] '<js code>'
-vibest mcp exec [--server <s1> ...] [--input '<json>'] --file <path.js>
+vibest codemode execute [--servers <s1> ...] [--bindings '{"input": <json>}'] [--limits '{"timeoutMs": <ms>}'] '<js code>'
+vibest codemode execute [--servers <s1> ...] [--bindings '{"input": <json>}'] --file <path.js>
 ```
 
 - Runs async ES2023 JavaScript in the Psychoscript sandbox (top-level `await` and `return` supported; no `fetch`, `fs`, `process`, or `eval`).
 - Globals available inside the script:
-  - `tools.<server_ident>.<tool_ident>(args)` — hyphenated server/tool names map to `snake_case` identifiers (check exact names with `vibest mcp ls [server] --types`).
+  - `tools.<server_ident>.<tool_ident>(args)` — hyphenated server/tool names map to `snake_case` identifiers (check exact names with `vibest codemode declarations [--server <server>]`).
   - `tools.vibest.*` — built-in read-only Vibest queries such as `tools.vibest.session_list()`, `tools.vibest.project_info()`, `tools.vibest.mcp_list()`, `tools.vibest.automation_list()`.
-  - `input` — parsed JSON value passed via `--input '<json>'`.
+  - each key of `--bindings '<json object>'` as a global, such as `input` from `--bindings '{"input": <json>}'`.
   - `load(key)` / `store(key, value)` — key-value scratch storage within execution.
 - Use `Promise.all([...])` to batch parallel calls and filter/summarize data in JS before returning.
 
@@ -52,22 +54,22 @@ Create scheduled or event-driven background automations:
 vibest automation create <name> \
   (--at '<time>' | --every '<dur>' | --cron '<expr>' | --event-server <s> --event <ev> [--event-args '<json>']) \
   (--prompt '<text>' | --code '<js>' | --code-file <file>) \
-  [--args '<json>'] [--tz <iana>] [--expires '<time>'] [--session <id> | --agent <id>]
+  [--args '<json>'] [--tz <iana>] [--expires '<time>'] [--to-session-id <id> | --to-agent <id>]
 ```
 
 - `--every` accepts durations such as `"30 seconds"`, `"10 minutes"`, `"2 hours"`, or shorthand like `"30s"`, `"10m"`, `"2h"`.
 
-- Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--session <id>` or `--agent <id>`).
-- `--agent <id>` starts one new session of that agent per run, as `vibest run` does: it waits in `vibest ls` when no slot is free, and a run never starts it twice. A run whose start is refused pauses the automation, and `vibest automation get <id>` shows the reason in `lastOutput`.
+- Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--to-session-id <id>` or `--to-agent <id>`).
+- `--to-agent <id>` starts one new session of that agent per run, as `vibest run` does: it waits in `vibest list` when no slot is free, and a run never starts it twice. A run whose start is refused pauses the automation, and `vibest automation get <id>` shows the reason in `lastOutput`.
 - **0-token CodeMode gate (`--code` / `--code-file`)**:
   - Receives `input = { state, now, runs, args, event? }` (plus `tools.*`).
   - Return nothing / `null` (or `{ state }` without `send`) to stay silent and spend **0 LLM tokens**.
   - Return `{ state?, done?, send: { prompt, to? } }` to wake the target session with a message (set `done: true` to mark the automation finished).
 - Manage automations:
-  - `vibest automation ls` — list automations and their status/run counts.
+  - `vibest automation list` — list automations and their status/run counts.
   - `vibest automation get <id>` — inspect full details, `runCount`, `state`, and schedule.
   - `vibest automation pause <id>` / `vibest automation resume <id>` — pause or resume an automation.
   - `vibest automation run-now <id>` — trigger an immediate run and return its result.
-  - `vibest automation update <id> [--at|--every|--cron <when> [--tz <zone>]] [--code-file <file>|--code <js>|--prompt <text>] [--session <id>|--agent <name>]` — change an automation in place; only the given fields change, and the id and history stay. A new script is checked like at create, and once it passes the failure count is cleared and a paused automation resumes.
-  - `vibest automation remove <id>` — delete an automation.
-- Your code automations are yours to keep working. A script is checked against the tools CodeMode offers now when you create it; one that does not fit is refused with the errors. When one of them is paused (its script stopped fitting after an update, it returned an invalid result, or it kept failing), you get a message naming it, why, and the commands to repair it: read the current tools with `vibest mcp ls --types`, fix the script, and run `vibest automation update <id> --code-file <file>` without waiting to be asked. The message goes to one party only: the session that created the automation; if that session is archived, the automation's target instead (a `--session` target gets the message, an `--agent` target is started with it as its task); if neither can take it, the user's attention queue. So when you receive such a message as a target, the repair is yours.
+  - `vibest automation update <id> [--at|--every|--cron <when> [--tz <zone>]] [--code-file <file>|--code <js>|--prompt <text>] [--to-session-id <id>|--to-agent <name>]` — change an automation in place; only the given fields change, and the id and history stay. A new script is checked like at create, and once it passes the failure count is cleared and a paused automation resumes.
+  - `vibest automation remove <id>` — delete an automation; it prints nothing.
+- Your code automations are yours to keep working. A script is checked against the tools CodeMode offers now when you create it; one that does not fit is refused with the errors. When one of them is paused (its script stopped fitting after an update, it returned an invalid result, or it kept failing), you get a message naming it, why, and the commands to repair it: read the current tools with `vibest codemode declarations`, fix the script, and run `vibest automation update <id> --code-file <file>` without waiting to be asked. The message goes to one party only: the session that created the automation; if that session is archived, the automation's target instead (a `--to-session-id` target gets the message, a `--to-agent` target is started with it as its task); if neither can take it, the user's attention queue. So when you receive such a message as a target, the repair is yours.

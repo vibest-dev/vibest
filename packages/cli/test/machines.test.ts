@@ -199,7 +199,7 @@ describe("machine add, ls and rm", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("harness ls --machine asks B's vibestd; a peer is not passed on; an unknown machine is named", () =>
+  it.effect("harness list --machine asks B's vibestd; a peer is not passed on; an unknown machine is named", () =>
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* stack(net)
@@ -526,7 +526,7 @@ describe("machine add, ls and rm", () => {
         assert.include(
           String(yield* Fiber.join(load)),
           "mb did not answer in 3 s",
-          "machine ls waits 3 s, not the dial",
+          "machine list waits 3 s, not the dial",
         )
         yield* TestClock.adjust("26 seconds")
         yield* yieldToIo
@@ -702,7 +702,7 @@ describe("another machine's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(noProject.message, "vibest project add")
+        assert.include(noProject.message, "vibest project open")
         const runsBefore = b.runs.length
 
         const big = yield* Effect.flip(

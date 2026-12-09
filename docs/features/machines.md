@@ -6,10 +6,10 @@ One machine's vibestd (A) can run agents on another machine (B) over ssh. Design
 ## M1. Adding a machine and running on it
 
 `vibest machine add` records B, B records A as a remote, and a second name for the same B is refused. `vibest run
---machine <B>`, run by A's session, starts the session on B, which answers with its own id; the run prints the session's
-address `<B>/<id>`. A's session gets one message (`<session-id>` with the address and `<machine>` tag) with what the session sent, and
-nothing stays waiting on B. `send`, `result`, `read`, `interrupt`, `stop` and `archive` take the address and reach
-the session on B; `ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
+--machine <B>`, run by A's session, starts the session on B, which answers with its own id; the run prints `sessionId` with `machine` `<B>`.
+A's session gets one message (`<session-id>` with the id and `<machine>` tag) with what the session sent, and
+nothing stays waiting on B. `send`, `get`, `read`, `interrupt`, `stop` and `archive` take the id alone and reach
+the session on B; `list` lists it once, with its `machine`. Each checkout is known by one remote, chosen the same way on
 both machines (the GitHub CLI default, then `upstream`, then `origin`, then the others by name; network URLs only),
 and the same repository matches across URL forms and ssh aliases for any host; a checkout with no such remote is refused
 naming it.
@@ -17,12 +17,12 @@ naming it.
 ## M8. A remote execution end sends nothing
 
 When an execution ends on B without the session sending anything, B queues nothing for A, A's session gets no notice, and
-`vibest result <id>` on A returns the execution's reply.
+`vibest get <sessionId>` on A returns the execution's reply.
 
 ## M2. Messages survive a lost connection
 
 A message a session on B sends to A while A's vibestd is stopped, and one sent while the ssh connection is down, each
-arrive once after A connects again; meanwhile `vibest ls` shows the machine as not connected. A message to a session on
+arrive once after A connects again; meanwhile `vibest list` shows the machine as not connected under `machines`. A message to a session on
 B while B is not connected is not kept on A: the send fails at once saying so, and the sender sends it again later.
 
 ## M3. Two machines on one B
@@ -36,7 +36,7 @@ third machine through A: a send to a session on another machine B did not hear f
 
 ## M4. Removing and re-adding a machine
 
-`vibest machine rm` while a task is open, then adding B again under another name, delivers the message once.
+`vibest machine remove` while a task is open, then adding B again under another name, delivers the message once.
 
 ## M5. Clear failures
 
@@ -63,7 +63,7 @@ once over it.
 
 `vibest run --machine` from a project of several repositories (a folder of git repositories) starts the session in B's
 one project that holds exactly those repositories, in one worktree with A's folder names, each repository detached at
-A's commit. B lacking one of the repositories refuses naming it and `vibest project add`; B lacking a commit
+A's commit. B lacking one of the repositories refuses naming it and `vibest project open`; B lacking a commit
 refuses naming the checkout and the commit; several such projects on B are listed and refused; nothing is started on
 B for a refused run, and A handles the refusal as in M17. A reads the folder at each run, so a repository cloned beside a running project is included. Folder
 names that would collide on B's file system are refused. A single-repository project runs as in M1, at A's commit
@@ -72,7 +72,7 @@ even when B keeps that checkout inside a project folder.
 ## M12. A B on another release
 
 Machines connect when their vibest has the same generation, whatever their releases. A B of another generation is
-`needs_update` in `vibest machine ls`, with a `why` naming B's release and the side to update: `run vibest machine
+`needs_update` in `vibest machine list`, with a `why` naming B's release and the side to update: `run vibest machine
 update <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
 releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
 keeps the others. A `vibest run --machine` to an incompatible B fails with that note and B starts nothing. A keeps
@@ -83,7 +83,7 @@ trying such a B, and once B runs a release of the same generation A connects aga
 `vibest machine update <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
 platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest update` there (its agents keep running), and
-A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
+A reconnects at once, so `vibest machine list` shows B connected on this version when the command returns. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
 `vibest machine add <B> <target>`, when B has no vibest or an older one, fails without a terminal naming `--install`
@@ -100,13 +100,13 @@ affect it.
 ## M14. Cloning a project
 
 `vibest project clone <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
-default `~/code`) under the repository name, or into `--dir`, shows git's progress, and prints the new project of B.
+default `~/code`) under the repository name, or into `--directory`, shows git's progress, and prints the new project of B.
 Without `--machine` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
 ## M9. Listing another machine's harnesses
 
-`vibest harness ls --machine <name>` prints the harnesses of that machine in the shape of the local list, asked of that
+`vibest harness list --machine <name>` prints the harnesses of that machine in the shape of the local list, asked of that
 machine's vibestd each time, so a plugin only B has shows up; an agent can run it. An unknown machine and a machine that
 is not connected fail with their own message and print no list.
 
@@ -114,37 +114,35 @@ is not connected fail with their own message and print no list.
 
 Adding a machine shows B's herdr-core terminals in A's herdr-core: a session on B is addressed by its terminal on A;
 typing there starts an execution on B whose message arrives once; a rename is followed; a removed terminal comes back with the
-next `vibest ls`; `vibest machine rm` removes them.
+next `vibest list`; `vibest machine remove` removes them.
 
 ## M10. How loaded a machine is
 
-`vibest status` gives this machine's load, and `vibest machine ls` gives each added machine's under `load`: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read has no `load` and says why in `loadError`; it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
+`vibest status` gives this machine's load, and `vibest machine load --machine <name>` gives an added machine's: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read fails with why; it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
 
 ## M7. B's herdr sessions on A
 
 `vibest run --machine`, run by a session on A, opens in B's default herdr session (`default`), which `vibest machine add` saves on A and which
 still works after B's vibestd restarts it; a plain herdr server on B is refused with a note to restart it; a prompt
-typed there gives one message notice; `vibest ls` adds a removed entry back and `vibest machine rm` removes it.
+typed there gives one message notice; `vibest list` adds a removed entry back and `vibest machine remove` removes it.
 
 ## M15. Machine kind
 
-Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
+Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine list`, and `vibest list` (`machines`); a remote machine that has not yet connected omits `kind`.
 
 ## M16. A session lives on the machine that runs it
 
-A session on B belongs wholly to B: A keeps no row of it. A names it by its address `<B>/<id>`, B's own id behind B's
-name, and every call naming that address (`send`, `send --steer`, `result`, `read`, `interrupt`, `stop`, `archive`,
+A session on B belongs wholly to B: A keeps no row of it. A names it by B's own id, the same on every machine, with `machine` `<B>` beside it in JSON, and every call naming that id (`send`, `send --steer`, `get`, `read`, `interrupt`, `stop`, `archive`,
 reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
-the session on B and, with `run --issue`, the address on A's issue, so A's `vibest issue get` and `vibest ls --issue`
-list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
+the session on B and, with `run --issue`, the session on A's issue, so A's `vibest issue get` and `vibest list --issue`
+list it with its machine. `--machine <B>` on any command that takes it (`harness list`, `machine load`, `project clone`) is sent as the
 `vibest-machine` header and the whole request is answered by B.
 
 A run or a call to a B that is not connected fails at once (after waiting up to 30 s for a B being dialed), saying so,
 and nothing is written on either machine to be sent later. B admits a run or a send with the same request id once, so
 sending it again after an answer was lost is safe: the run answers with the same id and the message arrives once. An
-id prefix without a machine names only this machine's sessions; a session on another machine is reached by its
-address. A machine whose target now answers as a different vibestd is `unreachable`, saying so, and is treated like
-any machine that is not connected; removing it and adding it again reaches the new vibestd. `vibest ls` gives each
+id or a unique prefix of one names a session on this machine or one on another machine that this machine's sessions are linked to. A machine whose target now answers as a different vibestd is `unreachable`, saying so, and is treated like
+any machine that is not connected; removing it and adding it again reaches the new vibestd. `vibest list` gives each
 machine 3 s: a machine that does not answer in time adds none of its own rows and is listed with the state of its line.
 
 ## M17. B refuses a session
@@ -159,7 +157,7 @@ again, and its message arrives on A once.
 
 ## M19. Archiving a session on B
 
-`vibest archive <B>/<id>` archives the session on B, as `vibest archive <id>` does there. While B is not connected it
+`vibest archive <sessionId>` on A archives the session on B, as it does there. While B is not connected it
 fails saying so, and the session stays as it is on B. A project on B is archived the same way: `project.archive` with
 the `vibest-machine` header archives it on B for the user on A (herdr-app's Archive on an mb project); a session on A
 that sends it is refused.

@@ -330,7 +330,7 @@ describe("another machine's terminals here", () => {
     ),
   )
 
-  it.effect("a reconnect fires connect again and adds nothing; machine rm fires remove; a crash is a note", () =>
+  it.effect("a reconnect fires connect again and adds nothing; machine remove fires remove; a crash is a note", () =>
     runs(
       Effect.gen(function* () {
         const { net, A, a } = yield* pair([crasher])

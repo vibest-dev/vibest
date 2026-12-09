@@ -267,7 +267,7 @@ fragile.
   panes and dropped their metadata. A named session that is not running is started headless (`herdr server
   --session <name>`, detached, so it outlives vibestd).
 - **The caller.** Inside herdr its location is its own socket (`HERDR_SOCKET_PATH`), else a session name (`vibest`);
-  `--session` wins. Its terminal is `<session>/<HERDR_PANE_ID>`, the session found by its socket in `herdr session
+  `--runtime-session` wins. Its terminal is `<session>/<HERDR_PANE_ID>`, the session found by its socket in `herdr session
   list`. A harness may hand its shell less environment than it got, so `HERDR_PANE_ID` and `HERDR_SOCKET_PATH` are
   passed on explicitly (`CALLER_ENV`).
 - **The plugin.** `vibest.runtime-herdr` builds its own platform (socket dialing, file system, child processes), so it

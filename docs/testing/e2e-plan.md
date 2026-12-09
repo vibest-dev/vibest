@@ -59,24 +59,24 @@ run (tools/verify/README.md).
 | Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                          |
 | Integrations  | each harness loads vibest's plugin from the built `harnesses/` (`pi -e`, `--plugin-dir`) beside the user's own; `doctor` without `VIBEST_HARNESSES` |
 | Guard         | a real agent of each harness is refused herdr and another project's folder (I3, I9, I16)                                                            |
-| Models        | `harness models`, `harness ls`, `harness models <each>`                                                                                             |
+| Models        | `harness models`, `harness list`, `harness models <each>`                                                                                           |
 
 **L2, real harness, fake model by default.** One matrix row per harness (Claude, Pi, agy, grok). Prompts are deterministic:
 "create `out-<nonce>.txt` containing `<nonce>`, then reply `DONE-<nonce>`".
 
-| #   | Scenario                                                                                       | Pass when                                                                                             |
-| --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `succeeded`                                            |
-| 3   | `report` from the worker                                                                       | the entry session inbox gets it; same-sender messages merge                                           |
-| 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
-| 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
-| 6   | `archive` clean                                                                                | pane closed with PID proof, worktree removed, branch kept                                             |
-| 7   | `archive` dirty / unpushed / `--keep-worktree`                                                 | worktree kept, `reasons` names why                                                                    |
-| 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
-| 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest read <id>` shows the pane          |
-| 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
-| 12  | Entry session                                                                                  | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
+| #   | Scenario                                                                                       | Pass when                                                                                          |
+| --- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `get` holds `DONE-<nonce>` as its reply |
+| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `succeeded`                                         |
+| 3   | `report` from the worker                                                                       | the entry session inbox gets it; same-sender messages merge                                        |
+| 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                             |
+| 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                          |
+| 6   | `archive` clean                                                                                | pane closed with PID proof, worktree removed, branch kept                                          |
+| 7   | `archive` dirty / unpushed / `--keep-worktree`                                                 | worktree kept, `reasons` names why                                                                 |
+| 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay             |
+| 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest read <id>` shows the pane       |
+| 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                |
+| 12  | Entry session                                                                                  | `vibest` in the parent workspace, resume after its pane closes, system prompt file written         |
 
 The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
 
@@ -139,7 +139,7 @@ per line) names more values the evidence masks.
   then reports version 0.0.0 and refuses extensions that want a newer Pi.
 - On macOS the temp root is under `/tmp`: `vibest.sock` lives in `VIBEST_HOME`, and a Unix socket path is at most 104
   bytes there. vibest.db stores resolved paths, `/private/tmp`.
-- `vibest run` and a bare `vibest` get `--session <run>` unless they name one: vibest's default session `vibest` is the
+- `vibest run` and a bare `vibest` get `--runtime-session <run>` unless they name one: vibest's default session `vibest` is the
   user's own. A check's own sessions are named `<run>-…`.
 - `World.tty` types the answers on a pseudo-terminal (Python `pty`); its output has CR LF line ends.
 - Integration checks start their agents with `vibest run`, so vibestd knows each session as it would for a user.
@@ -204,9 +204,9 @@ Measured on a 10-core Mac shared with other agents' E2E runs (2026-11-07):
 The load gate admits a new check only while the load average is below the CPU count, so on a machine other runs keep
 above it the checks run nearly one at a time; that is the price of not flaking under load.
 
-`bun tools/bench/src/ls.ts` measures `vibest ls` at 200 and 1000 sessions: the median and p95 of 20 runs, and vibestd's
+`bun tools/bench/src/ls.ts` measures `vibest list` at 200 and 1000 sessions: the median and p95 of 20 runs, and vibestd's
 CPU seconds over 60 idle seconds. It seeds the sessions in a temp home under a runtime kind that is not registered, so no
-runtime is called. `vibest ls` prints JSON already; it has no `--json` flag.
+runtime is called. `vibest list` prints JSON already; it has no `--json` flag.
 
 The unit fakes (`packages/cli/test/fakes.ts`): `until` polls up to 2000 times 10 ms, about 20 s, under the 30 s test
 timeout. `withStdin` feeds a command from a file, not a pipe, so a command that exits without reading raises no EPIPE.
