@@ -22,6 +22,8 @@ import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
 
+export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly by?: Sender | undefined }
+
 const interruptNote = (stopped: boolean) =>
   stopped
     ? "it was working: interrupted, then "
@@ -47,7 +49,7 @@ export const make = Effect.gen(function* () {
   const release = (id: string) =>
     sessionStore.getSession(id).pipe(Effect.flatMap((row) => sessionLive.release(id, sessionEnded(row))))
 
-  const archiveOwned = (id: string, options: { readonly keepWorktree?: boolean | undefined }) =>
+  const archiveOwned = (id: string, options: ArchiveOptions) =>
     Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
       const h = session.process === null ? undefined : yield* live(session)
@@ -61,7 +63,7 @@ export const make = Effect.gen(function* () {
         let stopped = false
 
         if (working && h !== undefined && owned !== undefined) {
-          stopped = yield* interruptAgent(h, session, owned)
+          stopped = yield* interruptAgent(h, session, owned, options.by)
           const still = execution !== undefined && (yield* sessionStore.openExecution(id)) === execution
           reasons.push(
             !stopped
@@ -76,7 +78,7 @@ export const make = Effect.gen(function* () {
       }
 
       if (!archived(session)) {
-        yield* sessionStore.archive(id)
+        yield* sessionStore.archive(id, options.by)
         yield* dropQueue(session, "it was archived")
 
         session = yield* requireSession(sessionStore, id)
@@ -101,11 +103,11 @@ export const make = Effect.gen(function* () {
       return out
     })
 
-  const archiveLocked = (id: string, options: { readonly keepWorktree?: boolean | undefined }) =>
+  const archiveLocked = (id: string, options: ArchiveOptions) =>
     Effect.flatMap(requireSession(sessionStore, id), (session) => terminalLocked(session)(archiveOwned(id, options)))
 
   const archive = Effect.fn("Archive.archive")(
-    function* (id: string, options: { readonly keepWorktree?: boolean | undefined } = {}) {
+    function* (id: string, options: ArchiveOptions = {}) {
       yield* requireSession(sessionStore, id)
 
       return yield* Effect.acquireUseRelease(
@@ -155,7 +157,7 @@ export const make = Effect.gen(function* () {
         )
           return { stopped: false, message: `${id} is not idle; it keeps running` }
         const working = busy(state) || (yield* sessionStore.executionAccepted(id))
-        const interrupted = working ? yield* interruptAgent(h, session, terminal) : false
+        const interrupted = working ? yield* interruptAgent(h, session, terminal, by) : false
 
         if (interrupted && execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 

@@ -614,12 +614,12 @@ export const sessionSql = (
       Effect.map(([row]) => sessionLabel({ id, title: row?.title ?? "" })),
     )
 
-  const archive = (id: string) =>
+  const archive = (id: string, by?: Sender) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null }>`SELECT ended_at FROM session WHERE id = ${id}`
 
       if (row === undefined || row.endedAt !== null) return false
-      yield* publish(SessionEvent.Archived, { sessionId: id })
+      yield* publish(SessionEvent.Archived, { sessionId: id, ...(by !== undefined && { by }) })
       yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "session_archived", { type: "vibest" })
       yield* afterCommitLive(sessionLive.ended(id))
 
@@ -665,7 +665,8 @@ export const sessionSql = (
           { sessionId: id, executionId: execution, failure, ...(reply !== undefined && { reply }) },
           options,
         )
-      } else if (end.outcome === "interrupted")
+      } else if (end.outcome === "interrupted") {
+        const by = yield* sessionLive.interrupter(id, execution)
         yield* publish(
           SessionEvent.ExecutionInterrupted,
           {
@@ -673,10 +674,11 @@ export const sessionSql = (
             executionId: execution,
             ...(end.failure !== undefined && { reason: end.failure.message }),
             ...(reply !== undefined && { reply }),
+            ...(by !== undefined && { by }),
           },
           options,
         )
-      else {
+      } else {
         const observation: ExecutionObservation = end.outcome === "not_started" ? "not_started" : "lost"
         yield* publish(
           SessionEvent.ExecutionUnresolved,

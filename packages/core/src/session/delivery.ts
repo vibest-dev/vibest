@@ -1,3 +1,4 @@
+import type { Sender } from "@vibest/schema/event"
 import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -238,7 +239,7 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, by?: Sender) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -259,7 +260,7 @@ export const make = Effect.gen(function* () {
         if (!(yield* sessionStore.executionAccepted(id)) && !busy(state))
           return { message: `${id} is not working; nothing to interrupt` }
 
-        if (!(yield* interruptAgent(h, session, terminal)))
+        if (!(yield* interruptAgent(h, session, terminal, by)))
           return yield* new SessionBusy({
             sessionId: id,
             message: `${id} did not stop within ${Duration.format(STOP_WAIT)}; it may still be working`,

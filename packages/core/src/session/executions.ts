@@ -1,3 +1,4 @@
+import type { Sender } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { LaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
@@ -112,6 +113,7 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
+    by?: Sender,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
@@ -123,6 +125,9 @@ export const make = Effect.gen(function* () {
         : h.send(terminal, { keys: interrupt.keys }).pipe(Effect.ignore)
 
     const open = yield* sessionStore.openExecution(session.id)
+
+    if (by !== undefined && open !== undefined)
+      yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, by })
 
     const ownInput =
       clearKeys !== undefined &&

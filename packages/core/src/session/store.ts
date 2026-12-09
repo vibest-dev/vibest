@@ -641,7 +641,7 @@ export const make = Effect.gen(function* () {
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
 
-    archive: Effect.fn("SessionStore.archive")((id: string) =>
+    archive: Effect.fn("SessionStore.archive")((id: string, by?: Sender) =>
       tx(
         Effect.gen(function* () {
           const execution = yield* openExecution(sql, id)
@@ -652,7 +652,7 @@ export const make = Effect.gen(function* () {
               execution,
               (yield* startedAt(sql, id, execution)) === null ? "not_started" : "lost",
             )
-          yield* session.archive(id)
+          yield* session.archive(id, by)
         }),
       ).pipe(Effect.orDie),
     ),

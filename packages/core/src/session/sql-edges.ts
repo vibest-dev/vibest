@@ -1,3 +1,4 @@
+import type { Sender } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
@@ -130,7 +131,7 @@ export const queryRemoteEdges = (
 export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
   const { publish, transaction: tx } = bus
 
-  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean) =>
+  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, by?: Sender) =>
     tx(
       Effect.gen(function* () {
         const out: Array<SessionEdge> = []
@@ -149,12 +150,14 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
               sessionId: edge.from,
               to: edge.to,
               ...(remote !== "" && { remote }),
+              ...(by !== undefined && { by }),
             })
           else if (!add && exists)
             yield* publish(SessionEvent.Unlinked, {
               sessionId: edge.from,
               to: edge.to,
               ...(remote !== "" && { remote }),
+              ...(by !== undefined && { by }),
             })
 
           out.push({ from: edge.from, to: edge.to, ...(remote !== "" && { remote }) })
@@ -244,12 +247,12 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
         queryRemoteEdges(sql, fromSessionId, target, remoteId).pipe(Effect.orDie),
     ),
 
-    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>) =>
-      mutateEdges(edges, true),
+    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, by?: Sender) =>
+      mutateEdges(edges, true, by),
     ),
 
-    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>) =>
-      mutateEdges(edges, false),
+    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, by?: Sender) =>
+      mutateEdges(edges, false, by),
     ),
   }
 }

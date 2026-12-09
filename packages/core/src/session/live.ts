@@ -1,3 +1,4 @@
+import type { Sender } from "@vibest/schema/event"
 import type { AgentStatus } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
@@ -12,6 +13,7 @@ export interface Tracked {
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
+  readonly interruptedBy: Ref.Ref<{ readonly execution: number; readonly by: Sender } | undefined>
 }
 
 const newTracked: Effect.Effect<Tracked> = Effect.all({
@@ -22,6 +24,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
+  interruptedBy: Ref.make<{ readonly execution: number; readonly by: Sender } | undefined>(undefined),
 })
 
 export const make = Effect.gen(function* () {
@@ -104,6 +107,17 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => statuses.get(id) ?? "unknown"),
   )
 
+  const interrupter = (id: string, execution: number) =>
+    SynchronizedRef.get(tracked).pipe(
+      Effect.flatMap((map) =>
+        Option.match(HashMap.get(map, id), {
+          onNone: () => Effect.succeed(undefined),
+          onSome: (r) =>
+            Effect.map(Ref.get(r.interruptedBy), (found) => (found?.execution === execution ? found.by : undefined)),
+        }),
+      ),
+    )
+
   const isPrompting = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
@@ -139,6 +153,7 @@ export const make = Effect.gen(function* () {
 
   return {
     track,
+    interrupter,
     isPrompting,
     stop,
     forget,

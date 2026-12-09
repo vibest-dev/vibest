@@ -141,10 +141,11 @@ export interface Interface {
   readonly interrupt: (
     id: string,
     only?: number,
+    by?: Sender,
   ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,
-    options?: { readonly keepWorktree?: boolean | undefined },
+    options?: Archive.ArchiveOptions,
   ) => Effect.Effect<
     ArchiveOutcome | undefined,
     NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError
