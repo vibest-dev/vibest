@@ -103,9 +103,9 @@ const PATH_PARAMETERS = new Set([
   "secret",
   "server",
   "tool",
-  "integrationID",
-  "attemptID",
-  "credentialID",
+  "integrationId",
+  "attemptId",
+  "credentialId",
 ])
 
 const OLD_NOT_FOUND = /^(NoSuch|Unknown)|NotFoundError$/

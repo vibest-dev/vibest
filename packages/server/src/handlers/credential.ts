@@ -19,10 +19,10 @@ export const CredentialHandler = HttpApiBuilder.group(VibestApi, "server.credent
         ),
       )
       .handle("credential.activate", ({ params }) =>
-        userOnly("credential.activate").pipe(Effect.andThen(credentials.activate(params.credentialID))),
+        userOnly("credential.activate").pipe(Effect.andThen(credentials.activate(params.credentialId))),
       )
       .handle("credential.remove", ({ params }) =>
-        userOnly("credential.remove").pipe(Effect.andThen(credentials.remove(params.credentialID))),
+        userOnly("credential.remove").pipe(Effect.andThen(credentials.remove(params.credentialId))),
       )
   }),
 )

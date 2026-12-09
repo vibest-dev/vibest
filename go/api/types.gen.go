@@ -57,8 +57,8 @@ var EndpointAutomationRunNow = Endpoint{ID: "automation.runNow", Method: "POST",
 var EndpointCodemodeDeclarations = Endpoint{ID: "codemode.declarations", Method: "GET", Path: "/api/codemode/declarations", SSE: false}
 var EndpointCodemodeExecute = Endpoint{ID: "codemode.execute", Method: "POST", Path: "/api/codemode/execute", SSE: false}
 var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path: "/api/credential", SSE: false}
-var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialID}", SSE: false}
-var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialID}/activate", SSE: false}
+var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialId}", SSE: false}
+var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false}
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
@@ -75,11 +75,11 @@ var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false}
 var EndpointIntegrationList = Endpoint{ID: "integration.list", Method: "GET", Path: "/api/integration", SSE: false}
-var EndpointIntegrationConnectKey = Endpoint{ID: "integration.connectKey", Method: "POST", Path: "/api/integration/{integrationID}/connect/key", SSE: false}
-var EndpointIntegrationOauthConnect = Endpoint{ID: "integration.oauthConnect", Method: "POST", Path: "/api/integration/{integrationID}/connect/oauth", SSE: false}
-var EndpointIntegrationOauthStatus = Endpoint{ID: "integration.oauthStatus", Method: "GET", Path: "/api/integration/{integrationID}/connect/oauth/{attemptID}", SSE: false}
-var EndpointIntegrationOauthCancel = Endpoint{ID: "integration.oauthCancel", Method: "DELETE", Path: "/api/integration/{integrationID}/connect/oauth/{attemptID}", SSE: false}
-var EndpointIntegrationOauthComplete = Endpoint{ID: "integration.oauthComplete", Method: "POST", Path: "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete", SSE: false}
+var EndpointIntegrationConnectKey = Endpoint{ID: "integration.connectKey", Method: "POST", Path: "/api/integration/{integrationId}/connect/key", SSE: false}
+var EndpointIntegrationOauthConnect = Endpoint{ID: "integration.oauthConnect", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth", SSE: false}
+var EndpointIntegrationOauthStatus = Endpoint{ID: "integration.oauthStatus", Method: "GET", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false}
+var EndpointIntegrationOauthCancel = Endpoint{ID: "integration.oauthCancel", Method: "DELETE", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false}
+var EndpointIntegrationOauthComplete = Endpoint{ID: "integration.oauthComplete", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete", SSE: false}
 var EndpointIssueList = Endpoint{ID: "issue.list", Method: "GET", Path: "/api/issue", SSE: false}
 var EndpointIssueCreate = Endpoint{ID: "issue.create", Method: "POST", Path: "/api/issue", SSE: false}
 var EndpointIssueGet = Endpoint{ID: "issue.get", Method: "GET", Path: "/api/issue/{issueId}", SSE: false}
@@ -3025,8 +3025,8 @@ func (v *IntegrationOAuthMethod) UnmarshalJSON(data []byte) error {
 
 type IntegrationAttemptNotFoundEncoded struct {
 	Tag           string `json:"_tag"`
-	IntegrationId string `json:"integrationID"`
-	AttemptId     string `json:"attemptID"`
+	IntegrationId string `json:"integrationId"`
+	AttemptId     string `json:"attemptId"`
 	Message       string `json:"message"`
 }
 
@@ -3040,8 +3040,8 @@ func (v *IntegrationAttemptNotFoundEncoded) UnmarshalJSON(data []byte) error {
 
 type IntegrationMethodNotFoundEncoded struct {
 	Tag           string `json:"_tag"`
-	IntegrationId string `json:"integrationID"`
-	MethodId      string `json:"methodID"`
+	IntegrationId string `json:"integrationId"`
+	MethodId      string `json:"methodId"`
 	Message       string `json:"message"`
 }
 
@@ -3055,7 +3055,7 @@ func (v *IntegrationMethodNotFoundEncoded) UnmarshalJSON(data []byte) error {
 
 type IntegrationNotFoundEncoded struct {
 	Tag           string `json:"_tag"`
-	IntegrationId string `json:"integrationID"`
+	IntegrationId string `json:"integrationId"`
 	Message       string `json:"message"`
 }
 
@@ -4469,8 +4469,8 @@ func (v *ModelRef) UnmarshalJSON(data []byte) error {
 
 type ModelNotFoundEncoded struct {
 	Tag        string `json:"_tag"`
-	ProviderId string `json:"providerID"`
-	ModelId    string `json:"modelID"`
+	ProviderId string `json:"providerId"`
+	ModelId    string `json:"modelId"`
 	Message    string `json:"message"`
 }
 
@@ -4824,7 +4824,7 @@ func (v *ProviderRequestErrorEncodedReason) UnmarshalJSON(data []byte) error {
 
 type ProviderRequestErrorEncoded struct {
 	Tag          string                            `json:"_tag"`
-	ProviderId   string                            `json:"providerID"`
+	ProviderId   string                            `json:"providerId"`
 	Reason       ProviderRequestErrorEncodedReason `json:"reason"`
 	Message      string                            `json:"message"`
 	Status       *int64                            `json:"status,omitzero"`
@@ -5379,8 +5379,8 @@ func (v *SubscriptionPage) UnmarshalJSON(data []byte) error {
 
 type UnsupportedModelErrorEncoded struct {
 	Tag        string `json:"_tag"`
-	ProviderId string `json:"providerID"`
-	ModelId    string `json:"modelID"`
+	ProviderId string `json:"providerId"`
+	ModelId    string `json:"modelId"`
 	Capability string `json:"capability"`
 	Message    string `json:"message"`
 }

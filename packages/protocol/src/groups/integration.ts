@@ -14,7 +14,7 @@ import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
-const attemptParams = { integrationID: Integration.ID, attemptID: Integration.AttemptID }
+const attemptParams = { integrationId: Integration.ID, attemptId: Integration.AttemptID }
 
 const endpoints = HttpApiGroup.make("server.integration").add(
   HttpApiEndpoint.get("integration.list", "/api/integration", {
@@ -25,8 +25,8 @@ const endpoints = HttpApiGroup.make("server.integration").add(
       description: "Retrieve available integrations and their authentication methods.",
     }),
   ),
-  HttpApiEndpoint.post("integration.connectKey", "/api/integration/:integrationID/connect/key", {
-    params: { integrationID: Integration.ID },
+  HttpApiEndpoint.post("integration.connectKey", "/api/integration/:integrationId/connect/key", {
+    params: { integrationId: Integration.ID },
     payload: Schema.Struct({ key: Schema.String, label: Schema.optional(Schema.String) }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden, IntegrationNotFound, InvalidRequestError, ServiceUnavailableError],
@@ -35,8 +35,8 @@ const endpoints = HttpApiGroup.make("server.integration").add(
       description: "Run a key authentication method and store the resulting credential.",
     }),
   ),
-  HttpApiEndpoint.post("integration.oauthConnect", "/api/integration/:integrationID/connect/oauth", {
-    params: { integrationID: Integration.ID },
+  HttpApiEndpoint.post("integration.oauthConnect", "/api/integration/:integrationId/connect/oauth", {
+    params: { integrationId: Integration.ID },
     success: Integration.Attempt,
     error: [Forbidden, IntegrationNotFound, IntegrationMethodNotFound, InvalidRequestError, ServiceUnavailableError],
   }).pipe(
@@ -44,7 +44,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
       description: "Start an OAuth attempt and return the authorization details.",
     }),
   ),
-  HttpApiEndpoint.get("integration.oauthStatus", "/api/integration/:integrationID/connect/oauth/:attemptID", {
+  HttpApiEndpoint.get("integration.oauthStatus", "/api/integration/:integrationId/connect/oauth/:attemptId", {
     params: attemptParams,
     success: Integration.AttemptStatus,
     error: [Forbidden, IntegrationAttemptNotFound],
@@ -53,7 +53,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
   ),
   HttpApiEndpoint.post(
     "integration.oauthComplete",
-    "/api/integration/:integrationID/connect/oauth/:attemptID/complete",
+    "/api/integration/:integrationId/connect/oauth/:attemptId/complete",
     {
       params: attemptParams,
       payload: Schema.Struct({ code: Schema.optional(Schema.String) }),
@@ -66,7 +66,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
         "Hand an OAuth attempt the redirect URL copied from the browser; the result arrives through the attempt status.",
     }),
   ),
-  HttpApiEndpoint.delete("integration.oauthCancel", "/api/integration/:integrationID/connect/oauth/:attemptID", {
+  HttpApiEndpoint.delete("integration.oauthCancel", "/api/integration/:integrationId/connect/oauth/:attemptId", {
     params: attemptParams,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],

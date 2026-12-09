@@ -11261,7 +11261,7 @@
           "summary": "List integrations"
         }
       },
-      "/api/integration/{integrationID}/connect/key": {
+      "/api/integration/{integrationId}/connect/key": {
         "post": {
           "tags": [
             "integration"
@@ -11269,7 +11269,7 @@
           "operationId": "integration.connectKey",
           "parameters": [
             {
-              "name": "integrationID",
+              "name": "integrationId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.ID"
@@ -11380,7 +11380,7 @@
           }
         }
       },
-      "/api/integration/{integrationID}/connect/oauth": {
+      "/api/integration/{integrationId}/connect/oauth": {
         "post": {
           "tags": [
             "integration"
@@ -11388,7 +11388,7 @@
           "operationId": "integration.oauthConnect",
           "parameters": [
             {
-              "name": "integrationID",
+              "name": "integrationId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.ID"
@@ -11480,7 +11480,7 @@
           "summary": "Begin OAuth connection"
         }
       },
-      "/api/integration/{integrationID}/connect/oauth/{attemptID}": {
+      "/api/integration/{integrationId}/connect/oauth/{attemptId}": {
         "get": {
           "tags": [
             "integration"
@@ -11488,7 +11488,7 @@
           "operationId": "integration.oauthStatus",
           "parameters": [
             {
-              "name": "integrationID",
+              "name": "integrationId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.ID"
@@ -11496,7 +11496,7 @@
               "required": true
             },
             {
-              "name": "attemptID",
+              "name": "attemptId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.AttemptID"
@@ -11581,7 +11581,7 @@
           "operationId": "integration.oauthCancel",
           "parameters": [
             {
-              "name": "integrationID",
+              "name": "integrationId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.ID"
@@ -11589,7 +11589,7 @@
               "required": true
             },
             {
-              "name": "attemptID",
+              "name": "attemptId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.AttemptID"
@@ -11654,7 +11654,7 @@
           "summary": "Cancel OAuth connection"
         }
       },
-      "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete": {
+      "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete": {
         "post": {
           "tags": [
             "integration"
@@ -11662,7 +11662,7 @@
           "operationId": "integration.oauthComplete",
           "parameters": [
             {
-              "name": "integrationID",
+              "name": "integrationId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.ID"
@@ -11670,7 +11670,7 @@
               "required": true
             },
             {
-              "name": "attemptID",
+              "name": "attemptId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Integration.AttemptID"
@@ -11846,7 +11846,7 @@
           "summary": "List credentials"
         }
       },
-      "/api/credential/{credentialID}/activate": {
+      "/api/credential/{credentialId}/activate": {
         "post": {
           "tags": [
             "credential"
@@ -11854,7 +11854,7 @@
           "operationId": "credential.activate",
           "parameters": [
             {
-              "name": "credentialID",
+              "name": "credentialId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Credential.ID"
@@ -11929,7 +11929,7 @@
           "summary": "Activate credential"
         }
       },
-      "/api/credential/{credentialID}": {
+      "/api/credential/{credentialId}": {
         "delete": {
           "tags": [
             "credential"
@@ -11937,7 +11937,7 @@
           "operationId": "credential.remove",
           "parameters": [
             {
-              "name": "credentialID",
+              "name": "credentialId",
               "in": "path",
               "schema": {
                 "$ref": "#/components/schemas/Credential.ID"
@@ -21045,7 +21045,7 @@
                 "ProviderRequestError"
               ]
             },
-            "providerID": {
+            "providerId": {
               "type": "string"
             },
             "reason": {
@@ -21089,7 +21089,7 @@
           },
           "required": [
             "_tag",
-            "providerID",
+            "providerId",
             "reason",
             "message"
           ],
@@ -21104,10 +21104,10 @@
                 "UnsupportedModelError"
               ]
             },
-            "providerID": {
+            "providerId": {
               "type": "string"
             },
-            "modelID": {
+            "modelId": {
               "type": "string"
             },
             "capability": {
@@ -21119,8 +21119,8 @@
           },
           "required": [
             "_tag",
-            "providerID",
-            "modelID",
+            "providerId",
+            "modelId",
             "capability",
             "message"
           ],
@@ -21135,10 +21135,10 @@
                 "ModelNotFound"
               ]
             },
-            "providerID": {
+            "providerId": {
               "type": "string"
             },
-            "modelID": {
+            "modelId": {
               "type": "string"
             },
             "message": {
@@ -21147,8 +21147,8 @@
           },
           "required": [
             "_tag",
-            "providerID",
-            "modelID",
+            "providerId",
+            "modelId",
             "message"
           ],
           "additionalProperties": false
@@ -21803,10 +21803,10 @@
                 "IntegrationAttemptNotFound"
               ]
             },
-            "integrationID": {
+            "integrationId": {
               "type": "string"
             },
-            "attemptID": {
+            "attemptId": {
               "type": "string"
             },
             "message": {
@@ -21815,8 +21815,8 @@
           },
           "required": [
             "_tag",
-            "integrationID",
-            "attemptID",
+            "integrationId",
+            "attemptId",
             "message"
           ],
           "additionalProperties": false
@@ -22062,10 +22062,10 @@
                 "IntegrationMethodNotFound"
               ]
             },
-            "integrationID": {
+            "integrationId": {
               "type": "string"
             },
-            "methodID": {
+            "methodId": {
               "type": "string"
             },
             "message": {
@@ -22074,8 +22074,8 @@
           },
           "required": [
             "_tag",
-            "integrationID",
-            "methodID",
+            "integrationId",
+            "methodId",
             "message"
           ],
           "additionalProperties": false
@@ -22089,7 +22089,7 @@
                 "IntegrationNotFound"
               ]
             },
-            "integrationID": {
+            "integrationId": {
               "type": "string"
             },
             "message": {
@@ -22098,7 +22098,7 @@
           },
           "required": [
             "_tag",
-            "integrationID",
+            "integrationId",
             "message"
           ],
           "additionalProperties": false

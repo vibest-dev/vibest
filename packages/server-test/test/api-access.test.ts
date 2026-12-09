@@ -14,7 +14,7 @@ import { authed, FakeRuntime, makeRepository, projectOf, until } from "@vibest/t
 import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, Option, Schema, Stream } from "effect"
 
-const attempt = { integrationID: Integration.ID.make("x"), attemptID: Integration.AttemptID.make("con_a") }
+const attempt = { integrationId: Integration.ID.make("x"), attemptId: Integration.AttemptID.make("con_a") }
 
 const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
   model: { providerID: "p", id: "m" },
@@ -199,13 +199,13 @@ describe("vibest.sock access and endpoint coverage", () => {
         [
           "integration.connectKey",
           c["server.integration"]["integration.connectKey"]({
-            params: { integrationID: Integration.ID.make("x") },
+            params: { integrationId: Integration.ID.make("x") },
             payload: { key: "k" },
           }),
         ],
         [
           "integration.oauthConnect",
-          c["server.integration"]["integration.oauthConnect"]({ params: { integrationID: Integration.ID.make("x") } }),
+          c["server.integration"]["integration.oauthConnect"]({ params: { integrationId: Integration.ID.make("x") } }),
         ],
         ["integration.oauthStatus", c["server.integration"]["integration.oauthStatus"]({ params: attempt })],
         [
@@ -216,11 +216,11 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["credential.list", c["server.credential"]["credential.list"]({})],
         [
           "credential.activate",
-          c["server.credential"]["credential.activate"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+          c["server.credential"]["credential.activate"]({ params: { credentialId: Credential.ID.make("cred_a") } }),
         ],
         [
           "credential.remove",
-          c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+          c["server.credential"]["credential.remove"]({ params: { credentialId: Credential.ID.make("cred_a") } }),
         ],
         ["secret.list", c["server.secret"]["secret.list"]({})],
         ["secret.set", c["server.secret"]["secret.set"]({ params: { secret: "k" }, payload: { value: "v" } })],
