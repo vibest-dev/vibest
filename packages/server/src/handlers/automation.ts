@@ -6,7 +6,7 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
-import { Effect, Predicate } from "effect"
+import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as CallerChecks from "./caller.ts"
@@ -22,10 +22,10 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
       id: string,
     ) =>
       Effect.gen(function* () {
-        const caller = yield* Caller
+        const caller = CallerChecks.callingSession(yield* Caller)
         const info = yield* automation.get(id)
 
-        if (!Predicate.isTagged(caller, "Session") || info.sessionId === caller.sessionId) return info.id
+        if (caller === undefined || info.sessionId === caller.sessionId) return info.id
 
         const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
         const reachable = creator !== undefined && !archived(creator)
@@ -43,11 +43,16 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
     return handlers
       .handle("automation.create", ({ payload }) =>
         Effect.gen(function* () {
-          const caller = yield* Caller
+          const caller = CallerChecks.callingSession(yield* Caller)
+
+          if (caller !== undefined && !caller.here)
+            return yield* new Forbidden({
+              method: "automation.create",
+              message: `session ${caller.sessionId} runs on another machine; it creates its automations there`,
+            })
           const project = yield* checks.project("automation.create")
 
-          if (!Predicate.isTagged(caller, "Session"))
-            return yield* automation.create({ ...payload, projectId: project.id })
+          if (caller === undefined) return yield* automation.create({ ...payload, projectId: project.id })
 
           if (payload.trigger.type === "event") {
             yield* checks.requireMcpServer("automation.create", payload.trigger.server)
