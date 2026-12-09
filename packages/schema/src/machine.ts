@@ -159,7 +159,7 @@ export const OutboxItem = Schema.Struct({
   recipient: Schema.String,
   kind: Schema.Literals(["send", "notice"]),
   content: Schema.String,
-  by: Schema.optional(AgentFrom),
+  actor: Schema.optional(AgentFrom),
   cut: Schema.optional(Schema.Boolean),
 })
 

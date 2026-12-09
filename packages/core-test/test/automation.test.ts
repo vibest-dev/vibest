@@ -26,6 +26,7 @@ import {
   AUTOMATION_FOLDER_MIGRATION_ID,
   ONE_MACHINE_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
+  ACTOR_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -683,6 +684,7 @@ describe("Automation core", () => {
               AUTOMATION_FOLDER_MIGRATION_ID,
               ONE_MACHINE_MIGRATION_ID,
               VOCABULARY_MIGRATION_ID,
+              ACTOR_MIGRATION_ID,
             ],
           )
           assert.deepStrictEqual(

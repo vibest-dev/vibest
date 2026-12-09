@@ -15,6 +15,7 @@ import {
 } from "../fake-model.ts"
 import { alive, expect, row, runId, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
+import actors from "./actors.ts"
 import { piProject } from "./exits.ts"
 import handoff from "./handoff.ts"
 import sessionStop from "./session-stop.ts"
@@ -700,4 +701,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sessionStop, ...handoff]
+export default [...checks, ...sessionStop, ...handoff, ...actors]

@@ -71,7 +71,10 @@ export type DirectoryChanged = Event.Payload<typeof DirectoryChanged>
 export const Archived = Event.durable({
   type: "session.archived",
   ...options,
-  schema: Base,
+  schema: {
+    ...Base,
+    actor: optional(Sender),
+  },
 })
 
 export type Archived = Event.Payload<typeof Archived>
@@ -83,6 +86,7 @@ export const Linked = Event.durable({
     ...Base,
     to: Text,
     remote: optional(Text),
+    actor: optional(Sender),
   },
 })
 
@@ -95,6 +99,7 @@ export const Unlinked = Event.durable({
     ...Base,
     to: Text,
     remote: optional(Text),
+    actor: optional(Sender),
   },
 })
 
@@ -158,6 +163,7 @@ export const ExecutionInterrupted = Event.durable({
     executionId: PositiveInt,
     reason: optional(Text),
     reply: optional(Schema.String),
+    actor: optional(Sender),
   },
 })
 
@@ -266,7 +272,7 @@ export const Handoff = Event.durable({
     runtime: Schema.String,
     routing: optional(Routing),
     process: optional(PositiveInt),
-    by: Sender,
+    actor: Sender,
   },
 })
 
