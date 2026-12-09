@@ -54,16 +54,6 @@ const MACHINE_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
-
-declare function setTimeout(callback: () => void, ms: number): number
-declare function clearTimeout(handle: number): void
-
-const afterClose = Effect.callback<void>((resume) => {
-  const handle = setTimeout(() => resume(Effect.void), 100)
-
-  return Effect.sync(() => clearTimeout(handle))
-})
-
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
 
 export const REPAIR_PAUSE = Duration.seconds(30)
@@ -328,6 +318,7 @@ const make = Effect.gen(function* () {
           onSuccess: () => Effect.void,
           onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
+        Effect.andThen(Effect.sleep(Duration.millis(100))),
       )
 
       yield* link.exited.pipe(Effect.raceFirst(outbox))
@@ -354,7 +345,6 @@ const make = Effect.gen(function* () {
           backoff = RETRY_FIRST
           logins = 0
           yield* set(name, { state: "connecting", kind })
-          yield* afterClose
           continue
         }
 
