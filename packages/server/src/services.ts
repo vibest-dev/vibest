@@ -43,13 +43,13 @@ import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
 
+import { EventFeed } from "./event-feed.ts"
 import * as Listing from "./listing.ts"
 import { Inbound } from "./machine/inbound.ts"
 import { Load } from "./machine/load.ts"
 import { Machines } from "./machine/machines.ts"
-import { RemoteWatch } from "./machine/remote-watch.ts"
+import { Relay } from "./machine/relay.ts"
 import { Remote } from "./machine/remote.ts"
-import { WatchFeed } from "./watch-feed.ts"
 
 export const services = LayerNode.group([
   Bus.node,
@@ -99,8 +99,8 @@ export const services = LayerNode.group([
   SessionLaunch.node,
   Load.node,
   Machines.node,
-  RemoteWatch.node,
+  Relay.node,
   Remote.node,
   Listing.node,
-  WatchFeed.node,
+  EventFeed.node,
 ])

@@ -1,5 +1,6 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
 import { Entry } from "@vibest/schema/entry"
+import { Event } from "@vibest/schema/event"
 import { Issue } from "@vibest/schema/issue"
 import {
   Machine,
@@ -39,7 +40,7 @@ import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import { BooleanFromQuery, IntFromQuery } from "../schemas.ts"
+import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery } from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
@@ -112,11 +113,16 @@ const endpoints = HttpApiGroup.make("server.session").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("session.status", "/api/session/:sessionId/status", {
-    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
-    success: Session.Status,
-    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
-  }).pipe(described("Get session status: the agent's observed status, finished turns and git state", "agent")),
+  HttpApiEndpoint.get("session.status", "/api/session/status", {
+    headers: ProjectHeaders,
+    success: Session.Statuses,
+    error: [Forbidden, ProjectNotFound],
+  }).pipe(
+    described(
+      "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
+      "agent",
+    ),
+  ),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
     params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
@@ -379,6 +385,24 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
     .pipe(described("Mark session seen", "user")),
+  HttpApiEndpoint.get("experimental.session.log", "/api/experimental/session/:sessionId/log", {
+    params: Schema.Struct({ sessionId: Schema.String }),
+    query: Schema.Struct({
+      after: Schema.optional(NonNegativeIntFromQuery).annotateKey({
+        description: "Only events after this sequence number: 0 or left out reads from the start, cursor.next reads on",
+      }),
+      limit: PageQuery.limit,
+    }),
+    success: Page("SessionLog", Event.Stored),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  })
+    .middleware(UserMiddleware)
+    .pipe(
+      described("Read the session log", "user", {
+        description:
+          "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+      }),
+    ),
 )
 
 export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

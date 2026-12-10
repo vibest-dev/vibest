@@ -1,24 +1,27 @@
-import { SessionNotFound } from "@vibest/schema/session"
+import { EventStream } from "@vibest/schema/event-stream"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
-import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { BooleanFromQuery, NonNegativeIntFromQuery, StoredEvent } from "../schemas.ts"
+import { EventDeliveryFailed, Forbidden } from "../errors.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: Schema.Struct({
-      sessionId: Schema.optional(Schema.String),
-      after: Schema.optional(NonNegativeIntFromQuery),
-      follow: Schema.optional(BooleanFromQuery),
+      types: Schema.optional(Schema.ArrayEnsure(EventStream.Types)).annotate({
+        description:
+          "Only send events of these types, plus the first server.connected. When omitted, all events are sent.",
+      }),
+    }).annotate({ identifier: "EventSubscribeQuery" }),
+    success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
+    error: [Forbidden, EventDeliveryFailed],
+  }).pipe(
+    described("Subscribe to events", "user", {
+      description:
+        "One live stream of every public event. The first event, server.connected, carries only this stream's id; then project, session, machine, harness and issue rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected machine's events follow with machine set, starting with its own server.connected, the signal to read that machine's lists. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
     }),
-    success: HttpApiSchema.StreamSse({ data: StoredEvent, keepAlive: "15 seconds" }),
-    error: [Forbidden, SessionNotFound],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Read the stored event log, of one session or all, and optionally follow it", "user")),
+  ),
 )
 
 export type EventEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
@@ -29,6 +32,6 @@ export const EventGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "event",
-      description: "The stored event log of sessions, read or followed as a stream",
+      description: "The live event stream: rows and facts as they happen",
     }),
   )

@@ -26,7 +26,7 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"type":"connected","extra":1}`, `{"type":"connected"}`},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","type":"failed"}`, `{"type":"failed","error":"boom"}`},
-		{"WatchEvent", func() any { return new(WatchEvent) }, `{"type":"machine.removed","machine":"mini"}`, `{"type":"machine.removed","machine":"mini"}`},
+		{"EventSubscribeEvent", func() any { return new(EventSubscribeEvent) }, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":true}`, `{"key":"k","op":"eq","value":true}`},
@@ -89,9 +89,9 @@ func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
 	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"type":"connected"}` {
 		t.Fatalf("got %s", got)
 	}
-	var watch WatchEvent
-	if err := decodeInto([]byte(`{"type":"machine.removed","machine":"mini"}`), &watch); err != nil || watch.MachineRemoved == nil || watch.MachineRemoved.Machine != "mini" {
-		t.Fatalf("decoded %+v, %v", watch, err)
+	var event EventSubscribeEvent
+	if err := decodeInto([]byte(`{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`), &event); err != nil || event.ProjectRemoved == nil || *event.ProjectRemoved.Machine != "mini" || event.ProjectRemoved.Data.ProjectId != "prj_1" {
+		t.Fatalf("decoded %+v, %v", event, err)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestEndpointsMetadata(t *testing.T) {
 	}{
 		{"server.ping", "GET", "/api/server/ping", false},
 		{"event.subscribe", "GET", "/api/event", true},
-		{"watch.subscribe", "GET", "/api/watch", true},
+		{"experimental.session.log", "GET", "/api/experimental/session/{sessionId}/log", false},
 		{"project.clone", "POST", "/api/project/clone", true},
 	}
 	for _, c := range cases {

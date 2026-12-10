@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { ephemeral } from "./event.ts"
 import { MachineKind } from "./machine.ts"
 
 export * as Server from "./server.ts"
@@ -44,6 +45,13 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "ServerInfo" })
 
 export type Info = typeof Info.Type
+
+export const Event = {
+  Connected: ephemeral({
+    type: "server.connected",
+    schema: { stream: Schema.String.annotate({ description: "This stream's random id" }) },
+  }),
+}
 
 export const Concurrency = Schema.Struct({
   max: Schema.NullOr(Schema.Number),

@@ -4,6 +4,7 @@ import path from "node:path"
 import type { Schema } from "effect"
 
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
+import { EventView, type ViewEvent, type ViewLists, type ViewSession, type ViewStatus } from "./world/event-view.ts"
 
 const unixHttp = (
   socketPath: string,
@@ -38,49 +39,6 @@ const unixHttp = (
     req.on("error", reject)
 
     if (body !== undefined) req.write(body)
-    req.end()
-  })
-
-const firstSseEvent = (socketPath: string, urlPath: string, headers: Readonly<Record<string, string>>) =>
-  new Promise<{ readonly status: number; readonly data: unknown }>((resolve, reject) => {
-    let settled = false
-
-    const finish = (err?: Error, value?: { readonly status: number; readonly data: unknown }) => {
-      if (settled) return
-      settled = true
-      req.destroy()
-
-      if (err !== undefined) reject(err)
-      else resolve(value!)
-    }
-
-    const req = http.request({ socketPath, method: "GET", path: urlPath, headers }, (res) => {
-      const status = res.statusCode ?? 0
-      let buf = ""
-      res.on("data", (chunk: Buffer) => {
-        buf += chunk.toString("utf8")
-
-        if (status >= 400) return
-
-        for (const line of buf.split("\n")) {
-          if (!line.startsWith("data:")) continue
-          const payload = line.slice(5).trim()
-
-          if (payload === "") continue
-          finish(undefined, { status, data: JSON.parse(payload) as unknown })
-
-          return
-        }
-      })
-      res.on("end", () => {
-        if (settled) return
-
-        if (status >= 400) finish(new Error(`${urlPath} (${status}): ${buf}`))
-        else finish(new Error(`${urlPath} ended before first SSE event`))
-      })
-    })
-
-    req.on("error", (e) => finish(e))
     req.end()
   })
 
@@ -137,40 +95,40 @@ export const vibestdAs = async (
   return { status: reply.status, body: reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown) }
 }
 
-export const vibestdFirstEventAs = async (
-  w: { readonly vibestHome: string },
-  headers: Readonly<Record<string, string>>,
-  urlPath: string,
-) => {
-  const socketPath = path.join(w.vibestHome, "vibest.sock")
+const listed = async (socketPath: string, headers: Readonly<Record<string, string>>): Promise<ViewLists> => {
+  const sessions: Array<ViewSession> = []
+  let cursor: string | undefined
 
-  return (
-    await firstSseEvent(socketPath, urlPath, { [PROTOCOL_HEADER]: await vibestdProtocol(socketPath), ...headers })
-  ).data
+  do {
+    const query = `allProjects=true&limit=500${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`
+
+    const page = JSON.parse((await unixHttp(socketPath, "GET", `/api/session?${query}`, headers)).body) as {
+      data: Array<ViewSession>
+      cursor: { next?: string }
+    }
+
+    sessions.push(...page.data)
+    cursor = page.cursor.next
+  } while (cursor !== undefined)
+
+  const statuses = Object.values(
+    JSON.parse((await unixHttp(socketPath, "GET", "/api/session/status", headers)).body) as Record<string, ViewStatus>,
+  )
+
+  return { sessions, statuses }
 }
 
-export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
-  const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const reply = await firstSseEvent(socketPath, "/api/watch", await cliHeadersAt(socketPath, repo))
-
-  return reply.data
-}
-
-export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, repo: string) => {
+export const vibestdEvents = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
   const headers = await cliHeadersAt(socketPath, repo)
-
-  const events: Array<{
-    readonly type: string
-    readonly machine?: string
-    readonly harness?: { readonly harnessId: string }
-  }> = []
+  const events: Array<ViewEvent> = []
+  const view = new EventView()
 
   const req = http.request(
     {
       socketPath,
       method: "GET",
-      path: "/api/watch",
+      path: "/api/event",
       headers,
     },
     (res) => {
@@ -181,8 +139,17 @@ export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, rep
         buf = lines.pop() ?? ""
 
         for (const line of lines)
-          if (line.startsWith("data:") && line.slice(5).trim() !== "")
-            events.push(JSON.parse(line.slice(5)) as (typeof events)[number])
+          if (line.startsWith("data:") && line.slice(5).trim() !== "") {
+            const event = JSON.parse(line.slice(5)) as ViewEvent
+            events.push(event)
+            const read = view.arrive(event)
+
+            if (read !== null)
+              void listed(socketPath, headers).then(
+                (lists) => view.answer(read, lists),
+                () => undefined,
+              )
+          }
       })
     },
   )
@@ -190,5 +157,5 @@ export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, rep
   req.on("error", () => undefined)
   req.end()
 
-  return { events, close: () => req.destroy() }
+  return { events, view, close: () => req.destroy() }
 }
