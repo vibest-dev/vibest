@@ -113,8 +113,7 @@ All live state comes from one connection to vibestd's event stream (`GET /api/ev
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.state` (projects, sessions, machines), `vibest.harnesses` (each machine's harnesses), `vibest.issues` (the latest
 issue rows) and `vibest.replies` (the recent turn-end replies); the other mods read those values. Other machines' events
-come on the same stream, relayed by vibestd with `machine` set; a machine's `server.connected` replaces what was shown
-for it. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
+come on the same stream, relayed by vibestd with `machine` set. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
 The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's `server.connected` arrives, so a
@@ -123,7 +122,7 @@ within about 15 seconds. Every request carries the protocol number the mods were
 `@vibest/schema/version`, a constant-only module), never the one in
 `vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
-answer is never shown. Each machine's harnesses come in its `server.connected` and then as `harness.updated`.
+answer is never shown. A machine's harness changes come as `harness.updated`.
 
 The reply feed reads the followed session's history once with `experimental.session.log` and adds the turn-end replies
 the stream brings after it (`vibest.replies`), deduplicated by event id.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { harnessesConnected } from "./harness-list.ts"
 import { LOCAL, type WatchedState } from "./vibest-model.ts"
 import {
   applyFrame,
@@ -33,51 +34,24 @@ const SESSION = (status: string) =>
 const HARNESS = (type: string) =>
   `{"harnessId":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}`
 
-const connected = (
-  data: { projects?: string; sessions?: string; machines?: string; harnesses?: string },
-  machine?: string,
-) =>
-  event(
-    "server.connected",
-    `{"projects":[${data.projects ?? ""}],"sessions":[${data.sessions ?? ""}],"machines":[${data.machines ?? ""}],"harnesses":[${data.harnesses ?? ""}]}`,
-    machine,
-  )
+const connected = (machine?: string) => event("server.connected", '{"stream":"s"}', machine)
 
 const step = (state: WatchedState, frame: WatchFrame): WatchedState => applyFrame(state, frame)
 
 describe("applyFrame", () => {
   const snap = step(
     emptyState("Connecting…"),
-    result(connected({ projects: PROJECT, sessions: SESSION("working"), harnesses: HARNESS("missing") })),
+    result(
+      connected(),
+      event("project.updated", `{"project":${PROJECT}}`),
+      event("session.updated", `{"session":${SESSION("working")}}`),
+    ),
   )
 
-  it("replaces the state with the local server.connected and clears the note", () => {
+  it("clears the note on server.connected and folds the rows after it", () => {
     expect(snap.note).toBe("")
     expect(snap.projects[0]).toMatchObject({ id: "p1", machine: LOCAL, directory: "/r", openAttention: 0 })
     expect(snap.sessions[0]).toMatchObject({ terminal: "t1r", branch: "main", machine: LOCAL })
-    expect(snap.harnesses).toEqual([{ machine: LOCAL, harnesses: [{ id: "pi", availability: "missing" }] }])
-  })
-
-  it("replaces only that machine's projects, sessions and harnesses on a machine's server.connected", () => {
-    const remote = PROJECT.replace('"openAttentionCount":0', '"openAttentionCount":0,"machine":"mini"')
-    const remoteSession = SESSION("idle").replace('"parentSessionId":null', '"parentSessionId":null,"machine":"mini"')
-
-    const first = step(
-      snap,
-      result(connected({ projects: remote, sessions: remoteSession, harnesses: HARNESS("available") }, "mini")),
-    )
-
-    const again = step(first, result(connected({}, "mini")))
-
-    expect(first.projects.map((p) => p.machine)).toEqual([LOCAL, "mini"])
-    expect(first.sessions.map((s) => [s.machine, s.terminal])).toEqual([
-      [LOCAL, "t1r"],
-      ["mini", "mini/t1r"],
-    ])
-    expect(again.projects.map((p) => p.machine)).toEqual([LOCAL])
-    expect(again.sessions.map((s) => s.machine)).toEqual([LOCAL])
-    expect(again.harnesses.map((list) => list.machine)).toEqual([LOCAL, "mini"])
-    expect(step(again, result(connected({}))).harnesses.map((list) => list.machine)).toEqual([LOCAL])
   })
 
   it("keeps only the checked-out branches of a multi-repository session", () => {
@@ -133,12 +107,12 @@ describe("applyFrame", () => {
 
   it("forgets a machine's harness list when it disconnects, not when it only reports again", () => {
     const MINI = (state: string) => result(event("machine.updated", `{"machine":{"name":"mini","status":"${state}"}}`))
-    const up = step(step(snap, MINI("connected")), result(connected({ harnesses: HARNESS("available") }, "mini")))
+    const up = harnessesConnected(step(snap, MINI("connected")), "mini", [JSON.parse(HARNESS("available"))])
 
-    expect(step(up, MINI("connected")).harnesses).toHaveLength(2)
-    expect(step(up, MINI("unreachable")).harnesses).toHaveLength(1)
+    expect(step(up, MINI("connected")).harnesses).toHaveLength(1)
+    expect(step(up, MINI("unreachable")).harnesses).toHaveLength(0)
     expect(
-      step(up, result(event("harness.updated", `{"harness":${HARNESS("missing")}}`, "mini"))).harnesses[1],
+      step(up, result(event("harness.updated", `{"harness":${HARNESS("missing")}}`, "mini"))).harnesses[0],
     ).toEqual({
       machine: "mini",
       harnesses: [{ id: "pi", availability: "missing" }],

@@ -1248,10 +1248,11 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   the runtime's seen mark; a project carries `activity`, the first of blocked, done, working its live sessions show,
   else idle (herdr's order: a finished agent waiting for the user outranks a busy one). `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
-- `event.subscribe` (user only) is one live stream: `server.connected` with the current projects, sessions, machines,
-  harnesses and `machineKind` first, then the rows (`*.updated`, `*.removed`, `issue.updated`) and the public stored facts
-  as they commit; the event feed reads each `server.connected` between batches, so nothing is missed or repeated. Each
-  connected machine's stream is relayed per client with `machine` set. A reader that falls 2 MiB behind is failed with
+- `event.subscribe` (user only, optional `types`) is one live stream: `server.connected` with only the stream id
+  first, then the rows (`*.updated`, `*.removed`, `issue.updated`) and the public stored facts as they commit. The
+  reader is added before `server.connected` is sent, so a client that reads the list endpoints after it, keeps the events
+  that arrive meanwhile and applies them after the answer misses nothing. Each connected machine's stream is relayed per
+  client with `machine` set; its `server.connected` is the signal to read that machine's lists. A reader that falls 2 MiB behind is failed with
   `EventDeliveryFailed`; nothing is replayed. `experimental.session.log` reads one session's stored facts a page at a time
   after a `seq` (`Bus.logPage`), an ended session too, forwarded by address to the machine that has it.
 - `server.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and

@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -7,12 +8,18 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.event").add(
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
+    query: Schema.Struct({
+      types: Schema.optional(Schema.ArrayEnsure(EventStream.Types)).annotate({
+        description:
+          "Only send events of these types, plus the first server.connected. When omitted, all events are sent.",
+      }),
+    }).annotate({ identifier: "EventSubscribeQuery" }),
     success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
     error: [Forbidden, EventDeliveryFailed],
   }).pipe(
     described("Subscribe to events", "user", {
       description:
-        "One live stream of every public event. The first event, server.connected, carries the current projects, sessions, machines and harnesses; then project, session, machine, harness and issue rows (*.updated, *.removed) keep that state current, and the public stored facts arrive as they commit. State comes from server.connected and the rows only; facts are for reacting and feeds, never folded into state. Each connected machine's events follow with machine set, starting with its own server.connected. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again.",
+        "One live stream of every public event. The first event, server.connected, carries only this stream's id; then project, session, machine, harness and issue rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected machine's events follow with machine set, starting with its own server.connected, the signal to read that machine's lists. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
     }),
   ),
 )
@@ -25,6 +32,6 @@ export const EventGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "event",
-      description: "The live event stream: current state first, then rows and facts as they happen",
+      description: "The live event stream: rows and facts as they happen",
     }),
   )

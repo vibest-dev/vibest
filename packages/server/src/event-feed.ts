@@ -15,28 +15,11 @@ import type { WatchSession } from "@vibest/protocol/schemas"
 import { isPublicEventType, type PublicDurableEvent, PublicEvents } from "@vibest/schema/durable-event-manifest"
 import { address } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
-import type { ListedMachine } from "@vibest/schema/machine"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import {
-  Cause,
-  Clock,
-  Context,
-  Data,
-  Deferred,
-  Effect,
-  Layer,
-  Match,
-  PubSub,
-  Queue,
-  Schema,
-  type Scope,
-  Stream,
-} from "effect"
+import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
 
 import * as Listing from "./listing.ts"
-import { Kind } from "./machine/kind.ts"
-import { ListScope } from "./machine/remote.ts"
 import { sseFrame } from "./sse.ts"
 
 export * as EventFeed from "./event-feed.ts"
@@ -80,39 +63,23 @@ export const addressed = (session: WatchSession): WatchSession => ({
   ),
 })
 
-const userForm = (item: EventStream.Item): EventStream.Item => {
-  if (item.type === "session.updated") return { ...item, data: { session: addressed(item.data.session) } }
-
-  if (item.type === "server.connected")
-    return { ...item, data: { ...item.data, sessions: item.data.sessions.map(addressed) } }
-
-  return item
-}
+const userForm = (item: EventStream.Item): EventStream.Item =>
+  item.type === "session.updated" ? { ...item, data: { session: addressed(item.data.session) } } : item
 
 const isFact = (event: BusEvent): event is PublicDurableEvent => "durable" in event && isPublicEventType(event.type)
 
 interface Subscriber {
   readonly queue: Queue.Queue<string, EventDeliveryFailed>
   readonly user: boolean
+  readonly types: ReadonlySet<string> | undefined
   queued: number
 }
 
-interface Connect {
-  readonly subscriber: Subscriber
-  readonly machines: ReadonlyArray<ListedMachine>
-  readonly ready: Deferred.Deferred<void>
-}
-
-type Step = Data.TaggedEnum<{
-  Batch: { readonly batch: ReadonlyArray<BusEvent> }
-  Connect: { readonly connect: Connect }
-}>
-
-const Step = Data.taggedEnum<Step>()
+const selected = (subscriber: Subscriber, type: string) => subscriber.types === undefined || subscriber.types.has(type)
 
 export interface SubscribeInput {
   readonly user: boolean
-  readonly machines: ReadonlyArray<ListedMachine>
+  readonly types?: ReadonlyArray<string> | undefined
 }
 
 export interface Interface {
@@ -129,9 +96,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const bus = yield* Bus.Service
     const listing = yield* Listing.Service
-    const { kind: machineKind } = yield* Kind.HostKind
     const subscribers = new Set<Subscriber>()
-    const connects = yield* Queue.unbounded<Connect>()
     const ids = Identifier.make()
 
     const item = (change: EventStream.Change) =>
@@ -159,14 +124,15 @@ export const layer = Layer.effect(
         let user: string | undefined
 
         for (const subscriber of subscribers)
-          offer(subscriber, subscriber.user ? (user ??= frame(userForm(event))) : (plain ??= frame(event)))
+          if (selected(subscriber, event.type))
+            offer(subscriber, subscriber.user ? (user ??= frame(userForm(event))) : (plain ??= frame(event)))
       })
 
     const publishFact = (event: PublicDurableEvent) =>
       Effect.sync(() => {
         const text = factFrame(event)
 
-        for (const subscriber of subscribers) offer(subscriber, text)
+        for (const subscriber of subscribers) if (selected(subscriber, event.type)) offer(subscriber, text)
       })
 
     const failAll = (message: string) =>
@@ -192,52 +158,10 @@ export const layer = Layer.effect(
             ),
       )
 
-    const connected = (machines: ReadonlyArray<ListedMachine>) =>
-      Effect.gen(function* () {
-        const sessions = yield* listing.watched(yield* listing.listed(ListScope.All(), false, true))
-
-        return yield* item({
-          type: "server.connected",
-          data: {
-            machineKind,
-            projects: yield* listing.snapshotProjects(sessions),
-            sessions,
-            machines,
-            harnesses: yield* listing.harnessRows,
-          },
-        })
-      })
-
-    const connect = ({ subscriber, machines, ready }: Connect) =>
-      connected(machines).pipe(
-        Effect.map((state) => {
-          offer(subscriber, frame(subscriber.user ? userForm(state) : state))
-          subscribers.add(subscriber)
-        }),
-        Effect.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause)
-            ? Effect.failCause(cause)
-            : Effect.logError("The event feed could not read the current state", cause).pipe(
-                Effect.andThen(
-                  Effect.sync(() => fail(subscriber, "unreadable", "vibestd could not read the current state")),
-                ),
-              ),
-        ),
-        Effect.ensuring(Deferred.succeed(ready, undefined)),
-      )
-
     const subscription = yield* bus.subscribe(followed)
 
-    yield* Stream.merge(
-      Stream.fromEffectRepeat(PubSub.takeAll(subscription)).pipe(Stream.map((batch) => Step.Batch({ batch }))),
-      Stream.fromQueue(connects).pipe(Stream.map((connect) => Step.Connect({ connect }))),
-    ).pipe(
-      Stream.runForEach(
-        Match.valueTags({
-          Batch: ({ batch }) => publishBatch(batch),
-          Connect: ({ connect: request }) => connect(request),
-        }),
-      ),
+    yield* Stream.fromEffectRepeat(PubSub.takeAll(subscription)).pipe(
+      Stream.runForEach(publishBatch),
       Effect.forkScoped,
     )
 
@@ -247,15 +171,20 @@ export const layer = Layer.effect(
           Effect.map(Queue.unbounded<string, EventDeliveryFailed>(), (queue): Subscriber => ({
             queue,
             user: input.user,
+            types: input.types === undefined || input.types.length === 0 ? undefined : new Set(input.types),
             queued: 0,
           })),
           (subscriber) =>
             Effect.sync(() => subscribers.delete(subscriber)).pipe(Effect.andThen(Queue.shutdown(subscriber.queue))),
         )
 
-        const ready = yield* Deferred.make<void>()
-        yield* Queue.offer(connects, { subscriber, machines: input.machines, ready })
-        yield* Deferred.await(ready)
+        const now = yield* Clock.currentTimeMillis
+        const connected = yield* item({ type: "server.connected", data: { stream: ids.ascending(now) } })
+
+        yield* Effect.sync(() => {
+          offer(subscriber, frame(connected))
+          subscribers.add(subscriber)
+        })
 
         return Stream.fromQueue(subscriber.queue).pipe(
           Stream.tap((text) => Effect.sync(() => (subscriber.queued -= text.length))),
@@ -269,5 +198,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Listing.node, Kind.hostKindNode],
+  deps: [Bus.node, Listing.node],
 })

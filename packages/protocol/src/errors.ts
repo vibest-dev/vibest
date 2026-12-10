@@ -113,8 +113,7 @@ export class EventDeliveryFailed extends GuidedError<EventDeliveryFailed>()(
   { reason: Schema.Literals(["lagged", "unreadable"]), message: Schema.String },
   503,
   () => ({
-    action:
-      "Subscribe again: the first event, server.connected, carries the current state; events after the failure were not sent.",
+    action: "Subscribe again and read the lists again after server.connected; events after the failure were not sent.",
   }),
 ) {}
 

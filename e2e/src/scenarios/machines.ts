@@ -713,7 +713,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's event stream gets B's harness rows in mb's server.connected, tagged machine mb, once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's event stream relays mb's server.connected tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -745,14 +745,8 @@ const checks: ReadonlyArray<Check> = [
           `the entry session's list: ${JSON.stringify(fromAgent)}`,
         )
         await until(
-          "A's event stream relays mb's grok row",
-          async () =>
-            events.events.some(
-              (e) =>
-                e.machine === "mb" &&
-                ((e.type === "server.connected" && (e.data?.harnesses ?? []).some((h) => h.harnessId === "grok")) ||
-                  (e.type === "harness.updated" && e.data?.harness?.harnessId === "grok")),
-            ),
+          "A's event stream relays mb's server.connected",
+          async () => events.events.some((e) => e.machine === "mb" && e.type === "server.connected"),
           30_000,
         )
         events.close()

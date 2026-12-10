@@ -2,7 +2,7 @@ import { PublicEvents } from "@vibest/schema/durable-event-manifest"
 import { Event } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
-import { ListedMachine, MachineKind } from "@vibest/schema/machine"
+import { ListedMachine } from "@vibest/schema/machine"
 import { HarnessInfo } from "@vibest/schema/session"
 import { Schema } from "effect"
 
@@ -12,13 +12,7 @@ export * as EventStream from "./event-stream.ts"
 
 export const ServerConnected = Event.ephemeral({
   type: "server.connected",
-  schema: {
-    machineKind: Schema.optional(MachineKind),
-    projects: Schema.Array(ProjectRow),
-    sessions: Schema.Array(WatchSession),
-    machines: Schema.Array(ListedMachine),
-    harnesses: Schema.Array(HarnessInfo),
-  },
+  schema: { stream: Schema.String.annotate({ description: "This stream's random id" }) },
 })
 
 export const ProjectUpdated = Event.ephemeral({ type: "project.updated", schema: { project: ProjectRow } })
@@ -91,5 +85,7 @@ export type Item = typeof Item.Type
 export type ItemOf<T extends Item["type"]> = Extract<Item, { readonly type: T }>
 
 export type ViewType = (typeof ViewEvents)[number]["type"]
+
+export const Types = Schema.Literals(Definitions.map((definition) => definition.type))
 
 export type Change = { readonly [T in ViewType]: { readonly type: T; readonly data: ItemOf<T>["data"] } }[ViewType]

@@ -41,49 +41,6 @@ const unixHttp = (
     req.end()
   })
 
-const firstSseEvent = (socketPath: string, urlPath: string, headers: Readonly<Record<string, string>>) =>
-  new Promise<{ readonly status: number; readonly data: unknown }>((resolve, reject) => {
-    let settled = false
-
-    const finish = (err?: Error, value?: { readonly status: number; readonly data: unknown }) => {
-      if (settled) return
-      settled = true
-      req.destroy()
-
-      if (err !== undefined) reject(err)
-      else resolve(value!)
-    }
-
-    const req = http.request({ socketPath, method: "GET", path: urlPath, headers }, (res) => {
-      const status = res.statusCode ?? 0
-      let buf = ""
-      res.on("data", (chunk: Buffer) => {
-        buf += chunk.toString("utf8")
-
-        if (status >= 400) return
-
-        for (const line of buf.split("\n")) {
-          if (!line.startsWith("data:")) continue
-          const payload = line.slice(5).trim()
-
-          if (payload === "") continue
-          finish(undefined, { status, data: JSON.parse(payload) as unknown })
-
-          return
-        }
-      })
-      res.on("end", () => {
-        if (settled) return
-
-        if (status >= 400) finish(new Error(`${urlPath} (${status}): ${buf}`))
-        else finish(new Error(`${urlPath} ended before first SSE event`))
-      })
-    })
-
-    req.on("error", (e) => finish(e))
-    req.end()
-  })
-
 const vibestdProtocol = async (socketPath: string) => {
   const ping = await unixHttp(socketPath, "GET", "/api/server/ping", {})
   const parsed = JSON.parse(ping.body) as { protocol?: number }
@@ -137,13 +94,6 @@ export const vibestdAs = async (
   return { status: reply.status, body: reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown) }
 }
 
-export const vibestdConnected = async (w: { readonly vibestHome: string }, repo: string) => {
-  const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const reply = await firstSseEvent(socketPath, "/api/event", await cliHeadersAt(socketPath, repo))
-
-  return reply.data
-}
-
 export const vibestdEvents = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
   const headers = await cliHeadersAt(socketPath, repo)
@@ -152,8 +102,13 @@ export const vibestdEvents = async (w: { readonly vibestHome: string }, repo: st
     readonly type: string
     readonly machine?: string
     readonly data?: {
-      readonly harness?: { readonly harnessId: string }
-      readonly harnesses?: ReadonlyArray<{ readonly harnessId: string }>
+      readonly session?: {
+        readonly sessionId: string
+        readonly projectId: string
+        readonly status: string
+        readonly finishedTurns: number | null
+      }
+      readonly project?: { readonly projectId: string; readonly status: string }
     }
   }> = []
 

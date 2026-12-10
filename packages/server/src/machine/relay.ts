@@ -21,24 +21,11 @@ const UPSTREAM_RETRY = Host.reconnectSchedule({ first: Machines.RETRY_FIRST, max
 
 const RELAY_BACKLOG = 1024
 
-export const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
-  machine.status === "connected" && link !== undefined && !link.offered.has("event.subscribe")
-    ? {
-        ...machine,
-        status: "needs_update",
-        why: `${machine.name} runs vibest ${link.version}, which has no event.subscribe; ${link.advice}`,
-      }
-    : machine
-
-export interface Opened {
-  readonly machines: ReadonlyArray<ListedMachine>
-  readonly frames: Stream.Stream<string>
-}
-
 export interface Interface {
   readonly open: (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
-  ) => Effect.Effect<Opened, never, Scope.Scope>
+    types: ReadonlyArray<EventStream.Item["type"]> | undefined,
+  ) => Effect.Effect<Stream.Stream<string>, never, Scope.Scope>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Relay") {}
@@ -63,17 +50,7 @@ const make = Effect.gen(function* () {
 
     if (item.type.startsWith("machine.")) return Effect.succeed(undefined)
 
-    if (item.type === "server.connected")
-      return Effect.map(shown(name, item.data.sessions), (sessions) => ({
-        ...item,
-        ...at,
-        data: {
-          ...item.data,
-          projects: item.data.projects.map((project) => ({ ...project, ...at })),
-          sessions,
-          machines: [],
-        },
-      }))
+    if (item.type === "server.connected") return Effect.succeed({ ...item, ...at })
 
     if (item.type === "session.updated")
       return Effect.map(shown(name, [item.data.session]), ([session]) => ({
@@ -91,15 +68,23 @@ const make = Effect.gen(function* () {
     return Effect.map(Address.localized(sessionStore, name, item), (localized) => ({ ...localized, ...at }))
   }
 
-  const open = (item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>) =>
+  const open = (
+    item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
+    types: ReadonlyArray<EventStream.Item["type"]> | undefined,
+  ) =>
     Effect.gen(function* () {
+      const query = types === undefined ? {} : { types }
+      const wanted = (type: string) => types === undefined || types.length === 0 || types.some((t) => t === type)
+
       const out = yield* Queue.bounded<string>(RELAY_BACKLOG)
       const upstreams = yield* FiberMap.make<string>()
       const links = new Map<string, Line.Link>()
 
       const follow = (name: string, link: Line.Link) =>
         link
-          .stream(Stream.unwrap(withHeaders(link.client["server.event"]["event.subscribe"](), peerHeaders(self.id))))
+          .stream(
+            Stream.unwrap(withHeaders(link.client["server.event"]["event.subscribe"]({ query }), peerHeaders(self.id))),
+          )
           .pipe(
             Stream.runForEach((event) =>
               Effect.flatMap(relayed(name, event), (shownItem) =>
@@ -118,25 +103,23 @@ const make = Effect.gen(function* () {
 
       const sync = (machine: ListedMachine, link: Line.Link | undefined) =>
         Effect.gen(function* () {
-          const listed = listedFor(machine, link)
-
-          if (listed.status === "connected" && link !== undefined) {
-            if (links.get(listed.name) !== link) {
-              links.set(listed.name, link)
-              yield* FiberMap.run(upstreams, listed.name, follow(listed.name, link), { startImmediately: true })
+          if (machine.status === "connected" && link !== undefined) {
+            if (links.get(machine.name) !== link) {
+              links.set(machine.name, link)
+              yield* FiberMap.run(upstreams, machine.name, follow(machine.name, link), { startImmediately: true })
             }
 
-            return listed
+            return machine
           }
 
-          links.delete(listed.name)
-          yield* FiberMap.remove(upstreams, listed.name)
+          links.delete(machine.name)
+          yield* FiberMap.remove(upstreams, machine.name)
 
-          return listed
+          return machine
         })
 
       const states = yield* machines.watchStates
-      const initial = yield* Effect.forEach(states.initial, ({ machine, link }) => sync(machine, link))
+      yield* Effect.forEach(states.initial, ({ machine, link }) => sync(machine, link), { discard: true })
 
       yield* states.changes.pipe(
         Stream.runForEach((change) =>
@@ -144,8 +127,13 @@ const make = Effect.gen(function* () {
             Match.tagsExhaustive({
               Updated: ({ machine, link }) =>
                 sync(machine, link).pipe(
-                  Effect.flatMap((listed) => item({ type: "machine.updated", data: { machine: listed } })),
-                  Effect.flatMap((updated) => Queue.offer(out, frame(updated))),
+                  Effect.flatMap((machine) =>
+                    wanted("machine.updated")
+                      ? item({ type: "machine.updated", data: { machine } }).pipe(
+                          Effect.flatMap((updated) => Queue.offer(out, frame(updated))),
+                        )
+                      : Effect.void,
+                  ),
                 ),
               Removed: ({ name }) =>
                 Effect.suspend(() => {
@@ -159,7 +147,7 @@ const make = Effect.gen(function* () {
         Effect.forkScoped,
       )
 
-      return { machines: initial, frames: Stream.fromQueue(out) }
+      return Stream.fromQueue(out)
     })
 
   return Service.of({ open })

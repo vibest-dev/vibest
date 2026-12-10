@@ -3,7 +3,7 @@ import type { ProjectRow, WatchSession } from "@vibest/protocol/schemas"
 import type { ActionBy } from "@vibest/schema/guided-error"
 import type { Issue } from "@vibest/schema/issue"
 
-import { harnessChanged, harnessesConnected, withoutHarnessList } from "./harness-list.ts"
+import { harnessChanged, withoutHarnessList } from "./harness-list.ts"
 import { turnReplyOf } from "./turn-replies.ts"
 import {
   type HarnessList,
@@ -137,26 +137,7 @@ const turnEnded = (state: WatchedState, event: Item): WatchedState => {
 }
 
 const apply: Handlers = {
-  "server.connected": (state, event) => {
-    const where = event.machine ?? LOCAL
-    const base = where === LOCAL ? { ...emptyState(""), issues: state.issues, replies: state.replies } : state
-    const kept = withoutMachine(base, where)
-
-    return harnessesConnected(
-      {
-        ...kept,
-        projects: [...kept.projects, ...event.data.projects.map(project)],
-        sessions: [...kept.sessions, ...event.data.sessions.map(session)],
-        ...(where === LOCAL && {
-          machines: event.data.machines.map(machine),
-          machineKind: event.data.machineKind ?? null,
-        }),
-        note: "",
-      },
-      where,
-      event.data.harnesses,
-    )
-  },
+  "server.connected": (state) => ({ ...state, note: "" }),
   "project.updated": (state, event) => ({
     ...state,
     projects: upsert(state.projects, project(event.data.project)),

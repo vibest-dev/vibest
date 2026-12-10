@@ -17,23 +17,24 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
     const feed = yield* EventFeed.Service
     const relay = yield* Relay.Service
 
-    return handlers.handleRaw("event.subscribe", () =>
+    return handlers.handleRaw("event.subscribe", ({ query }) =>
       Effect.gen(function* () {
         const caller = yield* Caller
+        const types = query.types
 
         yield* userOnly("event.subscribe")
 
         const frames = Stream.unwrap(
           Effect.gen(function* () {
-            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ user: false, machines: [] })
+            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ user: false, types })
 
-            const opened = yield* relay.open(feed.item)
-            const local = yield* feed.subscribe({ user: true, machines: opened.machines })
+            const relayed = yield* relay.open(feed.item, types)
+            const local = yield* feed.subscribe({ user: true, types })
             const connected = yield* Deferred.make<void>()
 
             return Stream.merge(
               local.pipe(Stream.tap(() => Deferred.succeed(connected, undefined))),
-              Stream.unwrap(Effect.as(Deferred.await(connected), opened.frames)),
+              Stream.unwrap(Effect.as(Deferred.await(connected), relayed)),
             )
           }),
         )

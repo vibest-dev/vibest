@@ -6209,334 +6209,131 @@ func (v *DebugHeapDumpResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventServerConnectedDataMachineKind string
+type EventSubscribeQueryTypesString string
 
-const EventSubscribeEventServerConnectedDataMachineKindServer EventSubscribeEventServerConnectedDataMachineKind = "server"
-const EventSubscribeEventServerConnectedDataMachineKindCloud EventSubscribeEventServerConnectedDataMachineKind = "cloud"
-const EventSubscribeEventServerConnectedDataMachineKindLinux EventSubscribeEventServerConnectedDataMachineKind = "linux"
-const EventSubscribeEventServerConnectedDataMachineKindDesktop EventSubscribeEventServerConnectedDataMachineKind = "desktop"
-const EventSubscribeEventServerConnectedDataMachineKindLaptop EventSubscribeEventServerConnectedDataMachineKind = "laptop"
-const EventSubscribeEventServerConnectedDataMachineKindMacMini EventSubscribeEventServerConnectedDataMachineKind = "mac-mini"
-const EventSubscribeEventServerConnectedDataMachineKindMacStudio EventSubscribeEventServerConnectedDataMachineKind = "mac-studio"
+const EventSubscribeQueryTypesStringServerConnected EventSubscribeQueryTypesString = "server.connected"
+const EventSubscribeQueryTypesStringProjectUpdated EventSubscribeQueryTypesString = "project.updated"
+const EventSubscribeQueryTypesStringProjectRemoved EventSubscribeQueryTypesString = "project.removed"
+const EventSubscribeQueryTypesStringSessionUpdated EventSubscribeQueryTypesString = "session.updated"
+const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesString = "session.removed"
+const EventSubscribeQueryTypesStringMachineUpdated EventSubscribeQueryTypesString = "machine.updated"
+const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
+const EventSubscribeQueryTypesStringIssueUpdated EventSubscribeQueryTypesString = "issue.updated"
+const EventSubscribeQueryTypesStringProjectCreated EventSubscribeQueryTypesString = "project.created"
+const EventSubscribeQueryTypesStringProjectMoved EventSubscribeQueryTypesString = "project.moved"
+const EventSubscribeQueryTypesStringProjectRepositoriesChanged EventSubscribeQueryTypesString = "project.repositories.changed"
+const EventSubscribeQueryTypesStringProjectArchived EventSubscribeQueryTypesString = "project.archived"
+const EventSubscribeQueryTypesStringProjectUnarchived EventSubscribeQueryTypesString = "project.unarchived"
+const EventSubscribeQueryTypesStringSessionCreated EventSubscribeQueryTypesString = "session.created"
+const EventSubscribeQueryTypesStringSessionHandoffDone EventSubscribeQueryTypesString = "session.handoff.done"
+const EventSubscribeQueryTypesStringSessionRenamed EventSubscribeQueryTypesString = "session.renamed"
+const EventSubscribeQueryTypesStringSessionDirectoryChanged EventSubscribeQueryTypesString = "session.directory.changed"
+const EventSubscribeQueryTypesStringSessionArchived EventSubscribeQueryTypesString = "session.archived"
+const EventSubscribeQueryTypesStringSessionLinked EventSubscribeQueryTypesString = "session.linked"
+const EventSubscribeQueryTypesStringSessionUnlinked EventSubscribeQueryTypesString = "session.unlinked"
+const EventSubscribeQueryTypesStringSessionExecutionAllocated EventSubscribeQueryTypesString = "session.execution.allocated"
+const EventSubscribeQueryTypesStringSessionExecutionStarted EventSubscribeQueryTypesString = "session.execution.started"
+const EventSubscribeQueryTypesStringSessionExecutionSucceeded EventSubscribeQueryTypesString = "session.execution.succeeded"
+const EventSubscribeQueryTypesStringSessionExecutionFailed EventSubscribeQueryTypesString = "session.execution.failed"
+const EventSubscribeQueryTypesStringSessionExecutionInterrupted EventSubscribeQueryTypesString = "session.execution.interrupted"
+const EventSubscribeQueryTypesStringSessionExecutionUnresolved EventSubscribeQueryTypesString = "session.execution.unresolved"
+const EventSubscribeQueryTypesStringSessionExecutionInputTyped EventSubscribeQueryTypesString = "session.execution.input.typed"
+const EventSubscribeQueryTypesStringSessionInboxEnqueued EventSubscribeQueryTypesString = "session.inbox.enqueued"
+const EventSubscribeQueryTypesStringSessionInboxDelivered EventSubscribeQueryTypesString = "session.inbox.delivered"
+const EventSubscribeQueryTypesStringSessionInboxFailed EventSubscribeQueryTypesString = "session.inbox.failed"
+const EventSubscribeQueryTypesStringSessionInboxDropped EventSubscribeQueryTypesString = "session.inbox.dropped"
+const EventSubscribeQueryTypesStringMachineAdded EventSubscribeQueryTypesString = "machine.added"
+const EventSubscribeQueryTypesStringMachineRemoved EventSubscribeQueryTypesString = "machine.removed"
 
-func (v EventSubscribeEventServerConnectedDataMachineKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "machine.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.allocated", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.execution.input.typed", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "machine.added", "machine.removed"}}
 }
 
-func (v *EventSubscribeEventServerConnectedDataMachineKind) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventServerConnectedDataProjectsItemStatus string
+type EventSubscribeQueryTypesVariant2Item string
 
-const EventSubscribeEventServerConnectedDataProjectsItemStatusBlocked EventSubscribeEventServerConnectedDataProjectsItemStatus = "blocked"
-const EventSubscribeEventServerConnectedDataProjectsItemStatusDone EventSubscribeEventServerConnectedDataProjectsItemStatus = "done"
-const EventSubscribeEventServerConnectedDataProjectsItemStatusWorking EventSubscribeEventServerConnectedDataProjectsItemStatus = "working"
-const EventSubscribeEventServerConnectedDataProjectsItemStatusIdle EventSubscribeEventServerConnectedDataProjectsItemStatus = "idle"
+const EventSubscribeQueryTypesVariant2ItemServerConnected EventSubscribeQueryTypesVariant2Item = "server.connected"
+const EventSubscribeQueryTypesVariant2ItemProjectUpdated EventSubscribeQueryTypesVariant2Item = "project.updated"
+const EventSubscribeQueryTypesVariant2ItemProjectRemoved EventSubscribeQueryTypesVariant2Item = "project.removed"
+const EventSubscribeQueryTypesVariant2ItemSessionUpdated EventSubscribeQueryTypesVariant2Item = "session.updated"
+const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryTypesVariant2Item = "session.removed"
+const EventSubscribeQueryTypesVariant2ItemMachineUpdated EventSubscribeQueryTypesVariant2Item = "machine.updated"
+const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
+const EventSubscribeQueryTypesVariant2ItemIssueUpdated EventSubscribeQueryTypesVariant2Item = "issue.updated"
+const EventSubscribeQueryTypesVariant2ItemProjectCreated EventSubscribeQueryTypesVariant2Item = "project.created"
+const EventSubscribeQueryTypesVariant2ItemProjectMoved EventSubscribeQueryTypesVariant2Item = "project.moved"
+const EventSubscribeQueryTypesVariant2ItemProjectRepositoriesChanged EventSubscribeQueryTypesVariant2Item = "project.repositories.changed"
+const EventSubscribeQueryTypesVariant2ItemProjectArchived EventSubscribeQueryTypesVariant2Item = "project.archived"
+const EventSubscribeQueryTypesVariant2ItemProjectUnarchived EventSubscribeQueryTypesVariant2Item = "project.unarchived"
+const EventSubscribeQueryTypesVariant2ItemSessionCreated EventSubscribeQueryTypesVariant2Item = "session.created"
+const EventSubscribeQueryTypesVariant2ItemSessionHandoffDone EventSubscribeQueryTypesVariant2Item = "session.handoff.done"
+const EventSubscribeQueryTypesVariant2ItemSessionRenamed EventSubscribeQueryTypesVariant2Item = "session.renamed"
+const EventSubscribeQueryTypesVariant2ItemSessionDirectoryChanged EventSubscribeQueryTypesVariant2Item = "session.directory.changed"
+const EventSubscribeQueryTypesVariant2ItemSessionArchived EventSubscribeQueryTypesVariant2Item = "session.archived"
+const EventSubscribeQueryTypesVariant2ItemSessionLinked EventSubscribeQueryTypesVariant2Item = "session.linked"
+const EventSubscribeQueryTypesVariant2ItemSessionUnlinked EventSubscribeQueryTypesVariant2Item = "session.unlinked"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionAllocated EventSubscribeQueryTypesVariant2Item = "session.execution.allocated"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionStarted EventSubscribeQueryTypesVariant2Item = "session.execution.started"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionSucceeded EventSubscribeQueryTypesVariant2Item = "session.execution.succeeded"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionFailed EventSubscribeQueryTypesVariant2Item = "session.execution.failed"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionInterrupted EventSubscribeQueryTypesVariant2Item = "session.execution.interrupted"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionUnresolved EventSubscribeQueryTypesVariant2Item = "session.execution.unresolved"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionInputTyped EventSubscribeQueryTypesVariant2Item = "session.execution.input.typed"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxEnqueued EventSubscribeQueryTypesVariant2Item = "session.inbox.enqueued"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxDelivered EventSubscribeQueryTypesVariant2Item = "session.inbox.delivered"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxFailed EventSubscribeQueryTypesVariant2Item = "session.inbox.failed"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxDropped EventSubscribeQueryTypesVariant2Item = "session.inbox.dropped"
+const EventSubscribeQueryTypesVariant2ItemMachineAdded EventSubscribeQueryTypesVariant2Item = "machine.added"
+const EventSubscribeQueryTypesVariant2ItemMachineRemoved EventSubscribeQueryTypesVariant2Item = "machine.removed"
 
-func (v EventSubscribeEventServerConnectedDataProjectsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataProjectsItemStatus", variants: []string{"blocked", "done", "working", "idle"}}
+func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "machine.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.allocated", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.execution.input.typed", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "machine.added", "machine.removed"}}
 }
 
-func (v *EventSubscribeEventServerConnectedDataProjectsItemStatus) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventServerConnectedDataProjectsItemRepositoriesItem struct {
-	Path     string  `json:"path"`
-	Identity *string `json:"identity" vibest:"nullable"`
+type EventSubscribeQueryTypes struct {
+	String   *EventSubscribeQueryTypesString
+	Variant2 *[]EventSubscribeQueryTypesVariant2Item
 }
 
-func (v EventSubscribeEventServerConnectedDataProjectsItemRepositoriesItem) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeQueryTypes) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.String != nil:
+		return json.Marshal(v.String)
+	case v.Variant2 != nil:
+		return json.Marshal(v.Variant2)
+	}
+	return nil, emptyEnum("EventSubscribeQueryTypes")
+}
+
+func (v EventSubscribeQueryTypes) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeQueryTypes", untagged: true}
+}
+
+func (v *EventSubscribeQueryTypes) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeQuery struct {
+	Types *EventSubscribeQueryTypes `json:"types,omitzero"`
+}
+
+func (v EventSubscribeQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventServerConnectedDataProjectsItemRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataProjectsItem struct {
-	ProjectId          string                                                               `json:"projectId"`
-	Directory          *string                                                              `json:"directory" vibest:"nullable"`
-	Status             EventSubscribeEventServerConnectedDataProjectsItemStatus             `json:"status"`
-	Repositories       []EventSubscribeEventServerConnectedDataProjectsItemRepositoriesItem `json:"repositories"`
-	OpenAttentionCount Float                                                                `json:"openAttentionCount"`
-	Machine            *string                                                              `json:"machine,omitzero"`
-}
-
-func (v EventSubscribeEventServerConnectedDataProjectsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataProjectsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemStatus string
-
-const EventSubscribeEventServerConnectedDataSessionsItemStatusIdle EventSubscribeEventServerConnectedDataSessionsItemStatus = "idle"
-const EventSubscribeEventServerConnectedDataSessionsItemStatusWorking EventSubscribeEventServerConnectedDataSessionsItemStatus = "working"
-const EventSubscribeEventServerConnectedDataSessionsItemStatusBlocked EventSubscribeEventServerConnectedDataSessionsItemStatus = "blocked"
-const EventSubscribeEventServerConnectedDataSessionsItemStatusDone EventSubscribeEventServerConnectedDataSessionsItemStatus = "done"
-const EventSubscribeEventServerConnectedDataSessionsItemStatusUnknown EventSubscribeEventServerConnectedDataSessionsItemStatus = "unknown"
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataSessionsItemStatus", variants: []string{"idle", "working", "blocked", "done", "unknown"}}
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemExitReason string
-
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonExited EventSubscribeEventServerConnectedDataSessionsItemExitReason = "exited"
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonRestart EventSubscribeEventServerConnectedDataSessionsItemExitReason = "restart"
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonHandoff EventSubscribeEventServerConnectedDataSessionsItemExitReason = "handoff"
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonArchived EventSubscribeEventServerConnectedDataSessionsItemExitReason = "archived"
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonLaunchFailed EventSubscribeEventServerConnectedDataSessionsItemExitReason = "launch_failed"
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonSuperseded EventSubscribeEventServerConnectedDataSessionsItemExitReason = "superseded"
-const EventSubscribeEventServerConnectedDataSessionsItemExitReasonStopped EventSubscribeEventServerConnectedDataSessionsItemExitReason = "stopped"
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemExitReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataSessionsItemExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemExitReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemTerminal struct {
-	Runtime string            `json:"runtime"`
-	Machine *string           `json:"machine,omitzero"`
-	Target  map[string]string `json:"target"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemTerminal) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemTerminal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemGit struct {
-	Branch  string  `json:"branch"`
-	Pushed  bool    `json:"pushed"`
-	Saved   bool    `json:"saved"`
-	Why     string  `json:"why"`
-	Unknown *string `json:"unknown,omitzero"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemGit) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemGit) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome string
-
-const EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcomeOk EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome = "ok"
-const EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcomeRefused EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome = "refused"
-const EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcomeCrashed EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome = "crashed"
-const EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcomeTimeout EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome = "timeout"
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemChangesItem struct {
-	Field     string          `json:"field"`
-	From      json.RawMessage `json:"from,omitzero"`
-	To        json.RawMessage `json:"to,omitzero"`
-	Overwrote *string         `json:"overwrote,omitzero"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItem struct {
-	Plugin     string                                                                          `json:"plugin"`
-	Hook       string                                                                          `json:"hook"`
-	Outcome    EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemOutcome       `json:"outcome"`
-	DurationMs Float                                                                           `json:"durationMs"`
-	Changes    []EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItemChangesItem `json:"changes"`
-	Reason     *string                                                                         `json:"reason,omitzero"`
-	Error      *string                                                                         `json:"error,omitzero"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemRouting struct {
-	Decisions map[string]string                                                    `json:"decisions"`
-	Trace     []EventSubscribeEventServerConnectedDataSessionsItemRoutingTraceItem `json:"trace"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemRouting) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemRouting) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome string
-
-const EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcomeSucceeded EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome = "succeeded"
-const EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcomeFailed EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome = "failed"
-const EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcomeInterrupted EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome = "interrupted"
-const EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcomeLost EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome = "lost"
-const EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcomeNotStarted EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome = "not_started"
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemExecution struct {
-	ExecutionId Float                                                               `json:"executionId"`
-	Outcome     *EventSubscribeEventServerConnectedDataSessionsItemExecutionOutcome `json:"outcome" vibest:"nullable"`
-	Summary     string                                                              `json:"summary"`
-	EndedAt     *Float                                                              `json:"endedAt" vibest:"nullable"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemExecution) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemExecution) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItemToItem struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItemToItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItemToItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataSessionsItem struct {
-	SessionId       string                                                        `json:"sessionId"`
-	Title           string                                                        `json:"title"`
-	Agent           string                                                        `json:"agent"`
-	Issues          []string                                                      `json:"issues"`
-	Harness         string                                                        `json:"harness"`
-	Provider        *string                                                       `json:"provider" vibest:"nullable"`
-	Model           *string                                                       `json:"model" vibest:"nullable"`
-	Status          EventSubscribeEventServerConnectedDataSessionsItemStatus      `json:"status"`
-	StartedAt       *Float                                                        `json:"startedAt" vibest:"nullable"`
-	ExitedAt        *Float                                                        `json:"exitedAt" vibest:"nullable"`
-	ExitReason      *EventSubscribeEventServerConnectedDataSessionsItemExitReason `json:"exitReason" vibest:"nullable"`
-	Waiting         bool                                                          `json:"waiting"`
-	ArchivedAt      *Float                                                        `json:"archivedAt" vibest:"nullable"`
-	ProjectId       string                                                        `json:"projectId"`
-	Runtime         string                                                        `json:"runtime"`
-	Terminal        *EventSubscribeEventServerConnectedDataSessionsItemTerminal   `json:"terminal" vibest:"nullable"`
-	Worktree        string                                                        `json:"worktree"`
-	RepositoryRoot  *string                                                       `json:"repositoryRoot" vibest:"nullable"`
-	Git             *EventSubscribeEventServerConnectedDataSessionsItemGit        `json:"git" vibest:"nullable"`
-	Routing         *EventSubscribeEventServerConnectedDataSessionsItemRouting    `json:"routing,omitzero"`
-	CreatedAt       Float                                                         `json:"createdAt"`
-	LastActiveAt    Float                                                         `json:"lastActiveAt"`
-	Task            *string                                                       `json:"task" vibest:"nullable"`
-	Execution       *EventSubscribeEventServerConnectedDataSessionsItemExecution  `json:"execution" vibest:"nullable"`
-	Machine         *string                                                       `json:"machine,omitzero"`
-	View            *string                                                       `json:"view,omitzero"`
-	ParentSessionId *string                                                       `json:"parentSessionId" vibest:"nullable"`
-	FinishedTurns   *Float                                                        `json:"finishedTurns" vibest:"nullable"`
-	To              []EventSubscribeEventServerConnectedDataSessionsItemToItem    `json:"to"`
-}
-
-func (v EventSubscribeEventServerConnectedDataSessionsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataSessionsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataMachinesItemStatus string
-
-const EventSubscribeEventServerConnectedDataMachinesItemStatusConnecting EventSubscribeEventServerConnectedDataMachinesItemStatus = "connecting"
-const EventSubscribeEventServerConnectedDataMachinesItemStatusConnected EventSubscribeEventServerConnectedDataMachinesItemStatus = "connected"
-const EventSubscribeEventServerConnectedDataMachinesItemStatusNeedsLogin EventSubscribeEventServerConnectedDataMachinesItemStatus = "needs_login"
-const EventSubscribeEventServerConnectedDataMachinesItemStatusNeedsUpdate EventSubscribeEventServerConnectedDataMachinesItemStatus = "needs_update"
-const EventSubscribeEventServerConnectedDataMachinesItemStatusUnreachable EventSubscribeEventServerConnectedDataMachinesItemStatus = "unreachable"
-
-func (v EventSubscribeEventServerConnectedDataMachinesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataMachinesItemStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *EventSubscribeEventServerConnectedDataMachinesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataMachinesItemKind string
-
-const EventSubscribeEventServerConnectedDataMachinesItemKindServer EventSubscribeEventServerConnectedDataMachinesItemKind = "server"
-const EventSubscribeEventServerConnectedDataMachinesItemKindCloud EventSubscribeEventServerConnectedDataMachinesItemKind = "cloud"
-const EventSubscribeEventServerConnectedDataMachinesItemKindLinux EventSubscribeEventServerConnectedDataMachinesItemKind = "linux"
-const EventSubscribeEventServerConnectedDataMachinesItemKindDesktop EventSubscribeEventServerConnectedDataMachinesItemKind = "desktop"
-const EventSubscribeEventServerConnectedDataMachinesItemKindLaptop EventSubscribeEventServerConnectedDataMachinesItemKind = "laptop"
-const EventSubscribeEventServerConnectedDataMachinesItemKindMacMini EventSubscribeEventServerConnectedDataMachinesItemKind = "mac-mini"
-const EventSubscribeEventServerConnectedDataMachinesItemKindMacStudio EventSubscribeEventServerConnectedDataMachinesItemKind = "mac-studio"
-
-func (v EventSubscribeEventServerConnectedDataMachinesItemKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventServerConnectedDataMachinesItemKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *EventSubscribeEventServerConnectedDataMachinesItemKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventServerConnectedDataMachinesItem struct {
-	Name            string                                                   `json:"name"`
-	Status          EventSubscribeEventServerConnectedDataMachinesItemStatus `json:"status"`
-	StatusChangedAt Float                                                    `json:"statusChangedAt"`
-	Why             *string                                                  `json:"why,omitzero"`
-	Kind            *EventSubscribeEventServerConnectedDataMachinesItemKind  `json:"kind,omitzero"`
-}
-
-func (v EventSubscribeEventServerConnectedDataMachinesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedDataMachinesItem) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventServerConnectedData struct {
-	MachineKind *EventSubscribeEventServerConnectedDataMachineKind   `json:"machineKind,omitzero"`
-	Projects    []EventSubscribeEventServerConnectedDataProjectsItem `json:"projects"`
-	Sessions    []EventSubscribeEventServerConnectedDataSessionsItem `json:"sessions"`
-	Machines    []EventSubscribeEventServerConnectedDataMachinesItem `json:"machines"`
-	Harnesses   []HarnessInfo                                        `json:"harnesses"`
+	Stream string `json:"stream"`
 }
 
 func (v EventSubscribeEventServerConnectedData) MarshalJSON() ([]byte, error) {

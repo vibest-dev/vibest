@@ -10,14 +10,15 @@ never edit by hand.
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).
 
 `event.subscribe` (`GET /api/event`, user only): one live stream. Every item is `{ eventId, createdAt, machine?, type,
-durable?, data }`. The first is `server.connected`: every project with a directory, every session `List({ all: true })`
-answers, the added machines, this machine's harnesses and its `machineKind`. After it come rows as they commit
+durable?, data }`; `?types=` keeps only the named types (`server.connected` always comes). The first is
+`server.connected`, which carries only `{ stream }`, this stream's id. After it come rows as they commit
 (`project.updated`, `project.removed`, `session.updated`, `session.removed`, `machine.updated`, `harness.updated`,
-`issue.updated`) and the public stored facts (`durable` set). State is built from `server.connected` and the rows only;
-the facts are for reacting. Each connected machine's events follow with `machine` set, starting with its own
-`server.connected`, which replaces what the client showed for that machine. When the client stops reading, the stream
-fails with `EventDeliveryFailed` instead of buffering without bound; on that or any other end, subscribe again and take
-the new `server.connected` as the truth. One session's stored facts are read a page at a time with
+`issue.updated`) and the public stored facts (`durable` set). A client reads the current state from the list endpoints
+once `server.connected` arrives, keeps the events that arrive while a read is in flight and applies them after its
+answer, in order, so an older row from a read never replaces a newer one from the stream. Each connected machine's events
+follow with `machine` set, starting with its own `server.connected`: the signal to read that machine's lists through the
+local vibestd with the machine header. When the client stops reading, the stream fails with `EventDeliveryFailed`
+instead of buffering without bound; on that or any other end, subscribe again and read again. One session's stored facts are read a page at a time with
 `GET /api/experimental/session/{sessionId}/log?after=<seq>`.
 
 With capability `projects`: each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session

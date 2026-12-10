@@ -30,7 +30,7 @@ import {
   SESSIONS,
   until,
   vibestd,
-  vibestdConnected,
+  vibestdEvents,
   type World,
 } from "../world.ts"
 import { project } from "./inbox.ts"
@@ -38,14 +38,6 @@ import { project } from "./inbox.ts"
 type Entry = { sessionId: string; agent: string; status: string; execution: { outcome: string | null } | null }
 
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
-
-type Watched = {
-  type: string
-  data: {
-    projects: Array<{ projectId: string; status: string }>
-    sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
-  }
-}
 
 type HcListed = { address: string; name?: string | null; state: string }
 
@@ -488,7 +480,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S36",
     title:
-      "herdr-core runtime: a subagent execution that ended unwatched is done in Watch, for it and its project; Session.Seen raises herdr.seen to that execution and it is idle",
+      "herdr-core runtime: a subagent execution that ended unwatched is done on the event stream, for it and its project; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -513,6 +505,8 @@ const checks: ReadonlyArray<Check> = [
         })
         await entryInLs<Entry>(w, repo, 60_000)
 
+        const events = await vibestdEvents(w, repo)
+
         const sub = await runId(
           w,
           ["pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
@@ -522,47 +516,41 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
-        let last: Watched | undefined
-
-        const snapshot = async () => {
-          const first = (await vibestdConnected(w, repo)) as Watched | undefined
-          expect(
-            first?.type === "server.connected",
-            `the event stream did not start with server.connected: ${JSON.stringify(first).slice(0, 400)}`,
+        const rows = () =>
+          events.events.flatMap((e) =>
+            e.type === "session.updated" && e.data?.session?.sessionId === sub ? [e.data.session] : [],
           )
-          last = first
 
-          return first!
-        }
-
-        const subOf = (watched: Watched) => watched.data.sessions.find((s) => s.sessionId === sub)
+        const isDone = (s: ReturnType<typeof rows>[number]) => s.status === "done" && (s.finishedTurns ?? 0) >= 1
         await until(
           "the subagent done on the event stream after its execution",
-          async () => {
-            const s = subOf(await snapshot())
-
-            return s?.status === "done" && (s.finishedTurns ?? 0) >= 1
-          },
+          () => rows().some(isDone),
           180_000,
         ).catch(async (e: Error) => {
-          throw new Error(
-            `${e.message}; last server.connected: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`,
-          )
+          throw new Error(`${e.message}; rows: ${JSON.stringify(rows())}\nterminals:\n${await core.screens()}`)
         })
-        const { finishedTurns: finished, projectId } = subOf(last!)!
-        expect(
-          last!.data.projects.find((p) => p.projectId === projectId)?.status === "done",
-          `the project is not done: ${JSON.stringify(last!.data.projects)}`,
+
+        const done = rows().find(isDone)!
+        const finished = done.finishedTurns
+        await until(
+          "the project done on the event stream",
+          async () =>
+            events.events.some(
+              (e) =>
+                e.type === "project.updated" &&
+                e.data?.project?.projectId === done.projectId &&
+                e.data?.project?.status === "done",
+            ),
+          30_000,
         )
         const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
-        await until(
-          "the subagent idle after Session.Seen",
-          async () => subOf(await snapshot())?.status === "idle",
-          30_000,
-        ).catch((e: Error) => {
-          throw new Error(`${e.message}; last server.connected: ${JSON.stringify(last)}`)
-        })
+        await until("the subagent idle after Session.Seen", async () => rows().at(-1)?.status === "idle", 30_000).catch(
+          (e: Error) => {
+            throw new Error(`${e.message}; rows: ${JSON.stringify(rows())}`)
+          },
+        )
+        events.close()
 
         const at = runtimeOf(w, sub)
 

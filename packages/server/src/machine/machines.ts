@@ -228,14 +228,28 @@ const make = Effect.gen(function* () {
       readonly since: number
       readonly why?: string | undefined
       readonly kind?: MachineKind | undefined
+      readonly link?: Link | undefined
     },
-  ): ListedMachine => ({
-    name,
-    status: entry.status,
-    statusChangedAt: entry.since,
-    ...(entry.why !== undefined && entry.status !== "connected" && { why: entry.why }),
-    ...(entry.kind !== undefined && { kind: entry.kind }),
-  })
+  ): ListedMachine => {
+    const link = entry.status === "connected" ? entry.link : undefined
+
+    if (link !== undefined && !link.offered.has("event.subscribe"))
+      return {
+        name,
+        status: "needs_update",
+        statusChangedAt: entry.since,
+        why: `${name} runs vibest ${link.version}, which has no event.subscribe; ${link.advice}`,
+        ...(entry.kind !== undefined && { kind: entry.kind }),
+      }
+
+    return {
+      name,
+      status: entry.status,
+      statusChangedAt: entry.since,
+      ...(entry.why !== undefined && entry.status !== "connected" && { why: entry.why }),
+      ...(entry.kind !== undefined && { kind: entry.kind }),
+    }
+  }
 
   const set = (name: string, entry: Omit<Entry, "since">) =>
     Effect.gen(function* () {

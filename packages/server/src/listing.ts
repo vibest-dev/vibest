@@ -1,6 +1,6 @@
 import { type BusEvent } from "@vibest/core/bus"
 import { archived, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
-import { Harness, harnessGet, harnessList } from "@vibest/core/harness"
+import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Project } from "@vibest/core/project"
@@ -14,7 +14,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import type { EventStream } from "@vibest/protocol/event-stream"
 import {
   type ProjectRepository,
-  type ProjectRow,
   type SessionExecution,
   type SessionInfo,
   type WatchSession,
@@ -206,22 +205,6 @@ export const sessionListing = (deps: {
       )
     })
 
-  const snapshotProjects = (sessions: ReadonlyArray<WatchSession>) =>
-    Effect.flatMap(projectStore.watchProjects(), (rows) =>
-      Effect.forEach(
-        rows,
-        (row) =>
-          Effect.map(resolveRepositories(row.projectId, row.directory, true), (repositories): ProjectRow => ({
-            ...row,
-            status: projectActivity(
-              sessions.flatMap((s) => (s.projectId === row.projectId && s.exitedAt === null ? [s.status] : [])),
-            ),
-            repositories,
-          })),
-        { concurrency: 8 },
-      ),
-    )
-
   const projectStatuses = (id: string) =>
     Effect.gen(function* () {
       return yield* Effect.forEach(
@@ -270,8 +253,6 @@ export const sessionListing = (deps: {
 
   const withHarnesses = <A, E>(effect: Effect.Effect<A, E, Harness.Service | Harnesses.Service>) =>
     effect.pipe(Effect.provideService(Harness.Service, harness), Effect.provideService(Harnesses.Service, harnesses))
-
-  const harnessRows = withHarnesses(harnessList)
 
   const watchHarness = (id: string) =>
     withHarnesses(harnessGet(id)).pipe(
@@ -339,7 +320,7 @@ export const sessionListing = (deps: {
       ]
     })
 
-  return { listed, onIssue, watched, snapshotProjects, harnessRows, watchDeltas }
+  return { listed, onIssue, watchDeltas }
 }
 
 export type Interface = ReturnType<typeof sessionListing>

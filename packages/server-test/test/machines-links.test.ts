@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Bus, SessionChanged } from "@vibest/core/bus"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
+import type { EventStream } from "@vibest/protocol/event-stream"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
@@ -152,16 +154,23 @@ describe("cross-machine directed session graph", () => {
 
       assert.isTrue(aInbox.some((r) => r.content.includes("remote to local")))
 
-      const [snap] = yield* until(
-        a.cli(
-          a.raw["server.event"]
-            ["event.subscribe"]()
-            .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(2), Stream.runCollect))),
-        ),
-        (chunk) => {
-          const sessions = chunk.flatMap((event) => (event.type === "server.connected" ? event.data.sessions : []))
-          const localRow = sessions.find((s) => s.sessionId === local.sessionId && s.machine === undefined)
-          const remoteRow = sessions.find((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
+      const seen: Array<EventStream.Item> = []
+      yield* a.cli(a.raw["server.event"]["event.subscribe"]({ query: {} })).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+        Effect.forkScoped,
+      )
+      yield* until(
+        Effect.sync(() => seen.flatMap((e) => (e.type === "server.connected" ? [e.machine] : []))),
+        (machines) => machines.includes(undefined) && machines.includes("mb"),
+      )
+      yield* a.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: local.sessionId })))
+      yield* b.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: remoteId })))
+
+      const rows = yield* until(
+        Effect.sync(() => seen.flatMap((e) => (e.type === "session.updated" ? [e.data.session] : []))),
+        (sessions) => {
+          const localRow = sessions.findLast((s) => s.sessionId === local.sessionId && s.machine === undefined)
+          const remoteRow = sessions.findLast((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
 
           return (
             localRow !== undefined &&
@@ -173,7 +182,7 @@ describe("cross-machine directed session graph", () => {
         },
       )
 
-      assert.isDefined(snap)
+      assert.isNotEmpty(rows)
 
       yield* asEntry(
         a.raw["server.session"]["session.unlink"]({

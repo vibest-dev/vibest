@@ -1,7 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders } from "@vibest/client/client"
-import { withHeaders } from "@vibest/client/unix-http"
-import type { EventStream } from "@vibest/protocol/event-stream"
 import { randomId } from "@vibest/schema/id"
 import {
   classifyChassisType,
@@ -16,9 +13,6 @@ import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-
-const isConnected = (e: EventStream.Item): e is Extract<EventStream.Item, { type: "server.connected" }> =>
-  e.type === "server.connected"
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
   Layer.succeed(
@@ -232,31 +226,8 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
       assert.strictEqual(sessions.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(sessions.machines.find((m) => m.name === "offline-box")?.kind)
 
-      const snapChunk = yield* until(
-        withHeaders(
-          a.raw["server.event"]
-            ["event.subscribe"]()
-            .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          cliHeaders(),
-        ),
-        (chunk) => {
-          const first = chunk[0]
-
-          return (
-            first !== undefined &&
-            isConnected(first) &&
-            first.data.machines.some((m) => m.name === "racknerd" && m.status === "connected" && m.kind === "cloud")
-          )
-        },
-      )
-
-      const snapshot = snapChunk[0]!
-      assert.isTrue(isConnected(snapshot))
-
-      if (!isConnected(snapshot)) return
-
-      assert.strictEqual(snapshot.data.machineKind, "mac-mini")
-      assert.strictEqual(snapshot.data.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
+      const ping = yield* a.cli(a.raw["server.server"]["server.ping"]({}))
+      assert.strictEqual(ping.machineKind, "mac-mini")
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
