@@ -30,9 +30,12 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by an event migration at open,
-  in the transaction that also rebuilds the read model. Only the projectors and the import
-  write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
+- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log.
+  A stored fact is never rewritten or deleted (triggers `event_no_update` and `event_no_delete`); it keeps the version
+  it was written with and is read through that version's decoder in the definition's `previous`. The tables are the
+  working state: a migration changes them directly, and they are never rebuilt from the log, at open or by a migration.
+  `Bus.rebuild` and `equalToReplay` are test tools that check a replay of the log equals the tables. Only the
+  projectors write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
 - `--env` values are never stored: not in the database, logs or telemetry. They reach the terminal only when it
   opens. An in-place restart, a resume in the terminal the exit left, or a harness change in the same pane keeps them (the
@@ -282,7 +285,7 @@ manifest round-trips.
    `kv.event_log` UUID.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
-   `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it
+   `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, and restores the trigger. Any failure rolls all of it
    back, trigger included.
    After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
    symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
