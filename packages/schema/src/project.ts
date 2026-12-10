@@ -89,7 +89,11 @@ export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
   }),
 ) {}
 
-export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
+export class ProjectNotFound extends GuidedError<
+  ProjectNotFound,
+  | { readonly projectId: string; readonly directory?: never }
+  | { readonly directory: string; readonly projectId?: never }
+>()(
   "ProjectNotFound",
   {
     projectId: Schema.optionalKey(Schema.String),
