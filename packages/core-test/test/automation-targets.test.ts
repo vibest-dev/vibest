@@ -14,6 +14,8 @@ describe("Automation targets", () => {
     () =>
       Effect.gen(function* () {
         const OTHER = "ses_000000000002SessionOtherAA"
+        const FOREIGN = "ses_000000000006SessionForeign"
+        const ELSEWHERE = "prj_000000000002ProjectBBBBBBB"
 
         const pauseOnce = (missing: ReadonlyArray<string>, to: AutomationSchema.Target) =>
           Effect.gen(function* () {
@@ -25,6 +27,27 @@ describe("Automation targets", () => {
 
             return yield* Effect.gen(function* () {
               const automation = yield* Automation.Service
+              const bus = yield* Bus.Service
+
+              const session = (sessionId: string, project: string) =>
+                bus.publish(SessionEvent.Created, {
+                  sessionId,
+                  project,
+                  agent: "general",
+                  name: sessionId,
+                  directory: "/tmp/worktree",
+                  harness: "claude",
+                  runtime: "herdr",
+                })
+
+              yield* bus.transaction(
+                Effect.all([
+                  bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/a", repositories: [] }),
+                  bus.publish(ProjectEvent.Created, { projectId: ELSEWHERE, directory: "/tmp/b", repositories: [] }),
+                  session(OTHER, PROJECT_ID),
+                  session(FOREIGN, ELSEWHERE),
+                ]),
+              )
 
               const created = yield* automation.create({
                 name: "gate",
@@ -55,7 +78,10 @@ describe("Automation targets", () => {
           toSession.sent.map((s) => s.id),
           [OTHER],
         )
-        assert.include(toSession.sent[0]!.message, "its target repairs it")
+        assert.include(toSession.sent[0]!.message, "only the user can change it now")
+
+        const toForeign = yield* pauseOnce([SESSION_ID], { sessionId: FOREIGN })
+        assert.deepStrictEqual(toForeign.sent, [])
       }),
   )
   it.effect(
@@ -148,7 +174,7 @@ describe("Automation targets", () => {
       }),
   )
   it.effect(
-    "an agent run starts in the creating session's worktree while it lives, otherwise in the project's directory",
+    "an agent run starts in the creating session's worktree; once that session is archived the automation pauses instead of running as it",
     () =>
       Effect.gen(function* () {
         const harness = makeHarness()
@@ -185,12 +211,14 @@ describe("Automation targets", () => {
 
           yield* automation.runNow(bySession.id)
           yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
-          yield* automation.runNow(bySession.id)
+          const paused = yield* automation.runNow(bySession.id)
 
           assert.deepStrictEqual(
             harness.ran.map((run) => run.root),
-            ["/tmp/worktree", "/tmp/project"],
+            ["/tmp/worktree"],
           )
+          assert.strictEqual(paused.status, "paused")
+          assert.include(paused.lastOutput ?? "", "was archived")
         }).pipe(Effect.provide(harness.layer))
       }),
   )

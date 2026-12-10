@@ -3,10 +3,12 @@ import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { connect } from "@vibest/client/client"
+import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
@@ -417,6 +419,119 @@ describe("vibestd /api/automation endpoints", () => {
 
         assert.strictEqual(told.length, 1)
         assert.include(told[0]!.content, `vibest automation resume ${created.id}`)
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
+  )
+
+  it.effect(
+    "AUTO12: a session changes or runs only the automations it created; one the user created, or whose creator is archived, only the user changes, and an archived creator's automation pauses instead of sending as it",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const bus = yield* Bus.Service
+        const { sql } = yield* Database.Service
+        const repo = yield* makeRepository
+        const elsewhere = yield* makeRepository
+        const rawClient = yield* connect(layout.socket)
+        const cli = yield* asCli(rawClient, repo)
+        const otherCli = yield* asCli(rawClient, elsewhere)
+
+        const claim = (client: typeof cli, id: string) =>
+          client["server.session"]["session.claim"]({
+            headers: {},
+            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id } },
+          })
+
+        const creator = yield* claim(cli, "test/auto12-creator")
+        const foreign = yield* claim(otherCli, "test/auto12-foreign")
+        const as = (sessionId: string) => authed(rawClient, sessionHeaders({ sessionId, projectId: creator.projectId }))
+
+        const intruder = yield* as(creator.sessionId)["server.session"]["session.run"]({
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "another session" },
+        })
+
+        const target = yield* as(creator.sessionId)["server.session"]["session.run"]({
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "the target" },
+        })
+
+        const trigger = { type: "every", every: "5 minutes" } as const
+
+        const refused = (call: Effect.Effect<unknown, unknown>, says: string) =>
+          Effect.gen(function* () {
+            const exit = yield* Effect.exit(call)
+
+            assert.isTrue(Exit.isFailure(exit) && String(exit.cause).includes(says), String(exit))
+          })
+
+        const byUser = yield* cli["server.automation"]["automation.create"]({
+          headers: {},
+          payload: {
+            name: "users",
+            trigger,
+            action: { type: "prompt", prompt: "from the user", to: { sessionId: target.sessionId } },
+          },
+        })
+
+        const byUserCode = yield* cli["server.automation"]["automation.create"]({
+          headers: {},
+          payload: { name: "users-code", trigger, action: { type: "code", code: "return null" } },
+        })
+
+        const automation = as(intruder.sessionId)["server.automation"]
+        const userOnly = "the user created this automation; only the user changes it"
+
+        yield* refused(
+          automation["automation.update"]({
+            params: { automationId: byUser.id },
+            payload: { to: { sessionId: foreign.sessionId }, prompt: "not from the user" },
+          }),
+          userOnly,
+        )
+        yield* refused(automation["automation.runNow"]({ params: { automationId: byUser.id } }), userOnly)
+        yield* refused(
+          automation["automation.update"]({
+            params: { automationId: byUserCode.id },
+            payload: { code: "return { send: { prompt: 'x' } }" },
+          }),
+          userOnly,
+        )
+
+        const owned = yield* as(creator.sessionId)["server.automation"]["automation.create"]({
+          headers: {},
+          payload: {
+            name: "owned",
+            trigger,
+            action: { type: "prompt", prompt: "from the creator", to: { sessionId: target.sessionId } },
+          },
+        })
+
+        const params = { params: { automationId: owned.id } }
+
+        const updated = yield* as(creator.sessionId)["server.automation"]["automation.update"]({
+          ...params,
+          payload: { prompt: "from the creator, updated" },
+        })
+
+        assert.strictEqual(updated.action.type === "prompt" && updated.action.prompt, "from the creator, updated")
+
+        yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: creator.sessionId }))
+
+        yield* refused(
+          automation["automation.update"]({ ...params, payload: { prompt: "as the archived creator" } }),
+          `only the session that created it (${creator.sessionId})`,
+        )
+
+        const paused = yield* cli["server.automation"]["automation.runNow"](params)
+
+        assert.strictEqual(paused.status, "paused")
+        assert.include(paused.lastOutput ?? "", "was archived")
+
+        const sent = yield* sql<{ n: number }>`
+          SELECT count(*) AS n FROM inbox
+          WHERE recipient_session_id = ${target.sessionId} AND content LIKE '%from the creator%'
+        `
+
+        assert.strictEqual(sent[0]!.n, 0)
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )

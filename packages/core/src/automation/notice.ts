@@ -50,6 +50,7 @@ export interface Deps {
   readonly attention: AttentionStore.Interface
   readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, ProjectNotFound>
   readonly entryOf: (projectId: string) => Effect.Effect<string | undefined>
+  readonly projectOfSession: (sessionId: string) => Effect.Effect<string | undefined>
 }
 
 export interface Project {
@@ -58,7 +59,7 @@ export interface Project {
 }
 
 export const make =
-  ({ sessions, attention, projectOf, entryOf }: Deps) =>
+  ({ sessions, attention, projectOf, entryOf, projectOfSession }: Deps) =>
   (info: Automation.Info, reason: string, at: number): Effect.Effect<void> => {
     const text = pausedText(info, reason)
 
@@ -77,7 +78,7 @@ export const make =
     )
 
     const request = `aut:${info.id}:paused:${at}`
-    const forTarget = `The session that created this automation can no longer be reached, so its target repairs it.\n${text}`
+    const forTarget = `The session that created this automation can no longer be reached, and only the user can change it now; pass this on to the user.\n${text}`
 
     const tellSession = <E>(id: string, message: string, otherwise: Effect.Effect<void, E>) =>
       sessions.send(id, message, { type: "vibest" }, request).pipe(
@@ -119,7 +120,11 @@ export const make =
       target === undefined
         ? askUser
         : "sessionId" in target
-          ? tellSession(target.sessionId, forTarget, askUser)
+          ? projectOfSession(target.sessionId).pipe(
+              Effect.flatMap((projectId) =>
+                projectId === info.projectId ? tellSession(target.sessionId, forTarget, askUser) : askUser,
+              ),
+            )
           : startAgent(target.agent)
 
     const tell = info.sessionId === undefined ? activateTarget : tellSession(info.sessionId, text, activateTarget)

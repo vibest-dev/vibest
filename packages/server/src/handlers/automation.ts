@@ -1,5 +1,4 @@
 import { Automation } from "@vibest/core/automation"
-import { archived } from "@vibest/core/database/rows"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
@@ -32,16 +31,12 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
 
         if (caller === undefined || info.sessionId === caller.sessionId) return info.id
 
-        const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
-        const reachable = creator !== undefined && !archived(creator)
-
-        if (!reachable && info.projectId === caller.projectId) return info.id
-
         return yield* new Forbidden({
           method,
-          message: !reachable
-            ? `${method} ${info.id}: the automation belongs to project ${info.projectId}; only its sessions or the user change it`
-            : `${method} ${info.id}: only the session that created it (${creator.id}) or the user changes this automation; ask that session`,
+          message:
+            info.sessionId === undefined
+              ? `${method} ${info.id}: the user created this automation; only the user changes it`
+              : `${method} ${info.id}: only the session that created it (${info.sessionId}) or the user changes this automation; ask that session`,
         })
       })
 

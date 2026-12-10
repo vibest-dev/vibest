@@ -116,15 +116,21 @@ export const make = Effect.gen(function* () {
     attention,
     projectOf: (info) => projectOfAutomation(info),
     entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
+    projectOfSession: (sessionId) =>
+      sessionStore.sessionIdentity(sessionId).pipe(Effect.map((identity) => identity?.projectId)),
   })
 
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
-    const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
-
-    const worktree =
-      creator === undefined || archived(creator) ? undefined : yield* sessionStore.sessionDirectory(creator.id)
+    const worktree = info.sessionId === undefined ? undefined : yield* sessionStore.sessionDirectory(info.sessionId)
 
     return worktree || (yield* projectOfAutomation(info)).directory
+  })
+
+  const creatorGone = Effect.fn("Automation.creatorGone")(function* (info: Automation.Info) {
+    if (info.sessionId === undefined) return false
+    const creator = yield* sessionStore.getSession(info.sessionId)
+
+    return creator !== undefined && archived(creator)
   })
 
   const { pauseWith, executeRow } = createExecutor({
@@ -134,6 +140,7 @@ export const make = Effect.gen(function* () {
     sessions,
     resolveMcpScope,
     folderOf,
+    creatorGone,
   })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({

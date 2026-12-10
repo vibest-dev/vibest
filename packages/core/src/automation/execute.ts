@@ -30,6 +30,7 @@ export interface ExecuteDeps {
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
   readonly folderOf: (info: Automation.Info) => Effect.Effect<string, ProjectNotFound>
+  readonly creatorGone: (info: Automation.Info) => Effect.Effect<boolean>
 }
 
 export interface ExecuteOptions {
@@ -42,7 +43,15 @@ interface DeliveryOutcome {
   readonly messageId: string
 }
 
-export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolveMcpScope, folderOf }: ExecuteDeps) => {
+export const createExecutor = ({
+  store,
+  notifyPaused,
+  codemode,
+  sessions,
+  resolveMcpScope,
+  folderOf,
+  creatorGone,
+}: ExecuteDeps) => {
   const pauseWith = Effect.fn("Automation.pauseWith")(function* (
     row: AutomationRow,
     now: number,
@@ -218,6 +227,17 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
     const dueAt = row.nextDueAt ?? now
     const late = !options?.manual && options?.event === undefined && now - dueAt >= LATE_AFTER
     const outcomeTag: Automation.Outcome = late ? "late" : "fired"
+
+    if (yield* creatorGone(info)) {
+      yield* pauseWith(
+        row,
+        now,
+        `Its creating session ${info.sessionId} was archived; an automation acts only as the one who created it, so only the user can change it now`,
+        { lastRunAt: now },
+      )
+
+      return
+    }
 
     if (info.action.type === "prompt") {
       const promptText = options?.event
