@@ -166,12 +166,12 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 1, status: "available", resetTime: null }],
+            limits: [{ window: "5h", percent: 1, status: "available", resetAt: null }],
           })
           yield* subs.report({
             harness: "pi",
             provider: "example-proxy",
-            limits: [{ window: "monthly", percent: 7, status: "available", resetTime: null }],
+            limits: [{ window: "monthly", percent: 7, status: "available", resetAt: null }],
           })
           yield* subs.report({ harness: "nope", limits: [] })
           yield* subs.poll
@@ -224,7 +224,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 1, status: "available", resetTime: 5 }],
+            limits: [{ window: "5h", percent: 1, status: "available", resetAt: 5 }],
           })
           yield* subs.poll
 
@@ -247,7 +247,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 9, status: "available", resetTime: null }],
+            limits: [{ window: "5h", percent: 9, status: "available", resetAt: null }],
           })
           yield* subs.poll
 
@@ -272,7 +272,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 8, status: "available", resetTime: null }],
+            limits: [{ window: "5h", percent: 8, status: "available", resetAt: null }],
           })
           const pending = yield* Effect.forkChild(subs.poll)
           yield* TestClock.adjust("10 seconds")
@@ -384,7 +384,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
 
   it.effect("a plugin report is what session.start.before receives", () =>
     Effect.gen(function* () {
-      const limits = [{ window: "monthly", percent: 3, status: "limited" as const, resetTime: 9 }]
+      const limits = [{ window: "monthly", percent: 3, status: "limited" as const, resetAt: 9 }]
       let seen: unknown
 
       const plugin = Plugin.define({

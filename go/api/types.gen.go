@@ -545,7 +545,7 @@ type AutomationCreateInput struct {
 	Trigger   AutomationTrigger `json:"trigger"`
 	Action    AutomationAction  `json:"action"`
 	SessionId *string           `json:"sessionId,omitzero"`
-	Expires   *string           `json:"expires,omitzero"`
+	ExpiresAt *string           `json:"expiresAt,omitzero"`
 }
 
 func (v AutomationCreateInput) MarshalJSON() ([]byte, error) {
@@ -3420,7 +3420,7 @@ type IssueDetailSessionsItem struct {
 	Git            *IssueDetailSessionsItemGit        `json:"git" vibest:"nullable"`
 	Routing        *IssueDetailSessionsItemRouting    `json:"routing,omitzero"`
 	CreatedAt      Float                              `json:"createdAt"`
-	LastActive     Float                              `json:"lastActive"`
+	LastActiveAt   Float                              `json:"lastActiveAt"`
 	Task           *string                            `json:"task" vibest:"nullable"`
 	Execution      *IssueDetailSessionsItemExecution  `json:"execution" vibest:"nullable"`
 	Machine        *string                            `json:"machine,omitzero"`
@@ -3699,19 +3699,19 @@ func (v *MachinePageDataItemNotesItem) UnmarshalJSON(data []byte) error {
 }
 
 type MachinePageDataItem struct {
-	Name        string                            `json:"name"`
-	Target      string                            `json:"target"`
-	Id          string                            `json:"id"`
-	State       MachinePageDataItemState          `json:"state"`
-	Since       Float                             `json:"since"`
-	Why         *string                           `json:"why,omitzero"`
-	ConnectedAt Float                             `json:"connectedAt"`
-	Vibestd     *string                           `json:"vibestd,omitzero"`
-	Version     *string                           `json:"version,omitzero"`
-	Kind        *MachinePageDataItemKind          `json:"kind,omitzero"`
-	Runtimes    []MachinePageDataItemRuntimesItem `json:"runtimes,omitzero"`
-	RuntimesAt  *Float                            `json:"runtimesAt,omitzero"`
-	Notes       []MachinePageDataItemNotesItem    `json:"notes,omitzero"`
+	Name            string                            `json:"name"`
+	Target          string                            `json:"target"`
+	Id              string                            `json:"id"`
+	State           MachinePageDataItemState          `json:"state"`
+	StatusChangedAt Float                             `json:"statusChangedAt"`
+	Why             *string                           `json:"why,omitzero"`
+	ConnectedAt     Float                             `json:"connectedAt"`
+	Vibestd         *string                           `json:"vibestd,omitzero"`
+	Version         *string                           `json:"version,omitzero"`
+	Kind            *MachinePageDataItemKind          `json:"kind,omitzero"`
+	Runtimes        []MachinePageDataItemRuntimesItem `json:"runtimes,omitzero"`
+	RuntimesAt      *Float                            `json:"runtimesAt,omitzero"`
+	Notes           []MachinePageDataItemNotesItem    `json:"notes,omitzero"`
 }
 
 func (v MachinePageDataItem) MarshalJSON() ([]byte, error) {
@@ -5483,7 +5483,7 @@ type SessionPageDataItem struct {
 	Git            *SessionPageDataItemGit        `json:"git" vibest:"nullable"`
 	Routing        *SessionPageDataItemRouting    `json:"routing,omitzero"`
 	CreatedAt      Float                          `json:"createdAt"`
-	LastActive     Float                          `json:"lastActive"`
+	LastActiveAt   Float                          `json:"lastActiveAt"`
 	Task           *string                        `json:"task" vibest:"nullable"`
 	Execution      *SessionPageDataItemExecution  `json:"execution" vibest:"nullable"`
 	Machine        *string                        `json:"machine,omitzero"`
@@ -5533,11 +5533,11 @@ func (v *SessionPageMachinesItemKind) UnmarshalJSON(data []byte) error {
 }
 
 type SessionPageMachinesItem struct {
-	Name  string                       `json:"name"`
-	State SessionPageMachinesItemState `json:"state"`
-	Since Float                        `json:"since"`
-	Why   *string                      `json:"why,omitzero"`
-	Kind  *SessionPageMachinesItemKind `json:"kind,omitzero"`
+	Name            string                       `json:"name"`
+	State           SessionPageMachinesItemState `json:"state"`
+	StatusChangedAt Float                        `json:"statusChangedAt"`
+	Why             *string                      `json:"why,omitzero"`
+	Kind            *SessionPageMachinesItemKind `json:"kind,omitzero"`
 }
 
 func (v SessionPageMachinesItem) MarshalJSON() ([]byte, error) {
@@ -5653,10 +5653,10 @@ func (v *UsagePageDataItemLimitsItemStatus) UnmarshalJSON(data []byte) error {
 }
 
 type UsagePageDataItemLimitsItem struct {
-	Window    string                            `json:"window"`
-	Percent   Float                             `json:"percent"`
-	Status    UsagePageDataItemLimitsItemStatus `json:"status"`
-	ResetTime *Float                            `json:"resetTime" vibest:"nullable"`
+	Window  string                            `json:"window"`
+	Percent Float                             `json:"percent"`
+	Status  UsagePageDataItemLimitsItemStatus `json:"status"`
+	ResetAt *Float                            `json:"resetAt" vibest:"nullable"`
 }
 
 func (v UsagePageDataItemLimitsItem) MarshalJSON() ([]byte, error) {
@@ -6016,11 +6016,11 @@ func (v *EventSubscribeEventDurable) UnmarshalJSON(data []byte) error {
 }
 
 type EventSubscribeEvent struct {
-	Id      string                     `json:"id"`
-	Type    string                     `json:"type"`
-	Created int64                      `json:"created"`
-	Durable EventSubscribeEventDurable `json:"durable"`
-	Data    json.RawMessage            `json:"data"`
+	Id        string                     `json:"id"`
+	Type      string                     `json:"type"`
+	CreatedAt int64                      `json:"createdAt"`
+	Durable   EventSubscribeEventDurable `json:"durable"`
+	Data      json.RawMessage            `json:"data"`
 }
 
 func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
@@ -6532,19 +6532,19 @@ func (v *MachineConnectResponseNotesItem) UnmarshalJSON(data []byte) error {
 }
 
 type MachineConnectResponse struct {
-	Name        string                               `json:"name"`
-	Target      string                               `json:"target"`
-	Id          string                               `json:"id"`
-	State       MachineConnectResponseState          `json:"state"`
-	Since       Float                                `json:"since"`
-	Why         *string                              `json:"why,omitzero"`
-	ConnectedAt Float                                `json:"connectedAt"`
-	Vibestd     *string                              `json:"vibestd,omitzero"`
-	Version     *string                              `json:"version,omitzero"`
-	Kind        *MachineConnectResponseKind          `json:"kind,omitzero"`
-	Runtimes    []MachineConnectResponseRuntimesItem `json:"runtimes,omitzero"`
-	RuntimesAt  *Float                               `json:"runtimesAt,omitzero"`
-	Notes       []MachineConnectResponseNotesItem    `json:"notes,omitzero"`
+	Name            string                               `json:"name"`
+	Target          string                               `json:"target"`
+	Id              string                               `json:"id"`
+	State           MachineConnectResponseState          `json:"state"`
+	StatusChangedAt Float                                `json:"statusChangedAt"`
+	Why             *string                              `json:"why,omitzero"`
+	ConnectedAt     Float                                `json:"connectedAt"`
+	Vibestd         *string                              `json:"vibestd,omitzero"`
+	Version         *string                              `json:"version,omitzero"`
+	Kind            *MachineConnectResponseKind          `json:"kind,omitzero"`
+	Runtimes        []MachineConnectResponseRuntimesItem `json:"runtimes,omitzero"`
+	RuntimesAt      *Float                               `json:"runtimesAt,omitzero"`
+	Notes           []MachineConnectResponseNotesItem    `json:"notes,omitzero"`
 }
 
 func (v MachineConnectResponse) MarshalJSON() ([]byte, error) {
@@ -8467,7 +8467,7 @@ type SessionGetResponse struct {
 	Git            *SessionGetResponseGit        `json:"git" vibest:"nullable"`
 	Routing        *SessionGetResponseRouting    `json:"routing,omitzero"`
 	CreatedAt      Float                         `json:"createdAt"`
-	LastActive     Float                         `json:"lastActive"`
+	LastActiveAt   Float                         `json:"lastActiveAt"`
 	Task           *string                       `json:"task" vibest:"nullable"`
 	Execution      *SessionGetResponseExecution  `json:"execution" vibest:"nullable"`
 	Machine        *string                       `json:"machine,omitzero"`
@@ -8673,7 +8673,7 @@ func (v *SessionReadResponse) UnmarshalJSON(data []byte) error {
 }
 
 type SessionSeenRequest struct {
-	Finished Float `json:"finished"`
+	FinishedAt Float `json:"finishedAt"`
 }
 
 func (v SessionSeenRequest) MarshalJSON() ([]byte, error) {
@@ -8995,13 +8995,13 @@ type WatchSubscribeEventSnapshotSessionsItem struct {
 	Git            *WatchSubscribeEventSnapshotSessionsItemGit        `json:"git" vibest:"nullable"`
 	Routing        *WatchSubscribeEventSnapshotSessionsItemRouting    `json:"routing,omitzero"`
 	CreatedAt      Float                                              `json:"createdAt"`
-	LastActive     Float                                              `json:"lastActive"`
+	LastActiveAt   Float                                              `json:"lastActiveAt"`
 	Task           *string                                            `json:"task" vibest:"nullable"`
 	Execution      *WatchSubscribeEventSnapshotSessionsItemExecution  `json:"execution" vibest:"nullable"`
 	Machine        *string                                            `json:"machine,omitzero"`
 	View           *string                                            `json:"view,omitzero"`
 	ParentId       *string                                            `json:"parentId" vibest:"nullable"`
-	Finished       *Float                                             `json:"finished" vibest:"nullable"`
+	FinishedAt     *Float                                             `json:"finishedAt" vibest:"nullable"`
 	To             []WatchSubscribeEventSnapshotSessionsItemToItem    `json:"to"`
 }
 
@@ -9048,11 +9048,11 @@ func (v *WatchSubscribeEventSnapshotMachinesItemKind) UnmarshalJSON(data []byte)
 }
 
 type WatchSubscribeEventSnapshotMachinesItem struct {
-	Name  string                                       `json:"name"`
-	State WatchSubscribeEventSnapshotMachinesItemState `json:"state"`
-	Since Float                                        `json:"since"`
-	Why   *string                                      `json:"why,omitzero"`
-	Kind  *WatchSubscribeEventSnapshotMachinesItemKind `json:"kind,omitzero"`
+	Name            string                                       `json:"name"`
+	State           WatchSubscribeEventSnapshotMachinesItemState `json:"state"`
+	StatusChangedAt Float                                        `json:"statusChangedAt"`
+	Why             *string                                      `json:"why,omitzero"`
+	Kind            *WatchSubscribeEventSnapshotMachinesItemKind `json:"kind,omitzero"`
 }
 
 func (v WatchSubscribeEventSnapshotMachinesItem) MarshalJSON() ([]byte, error) {
@@ -9317,13 +9317,13 @@ type WatchSubscribeEventSessionSession struct {
 	Git            *WatchSubscribeEventSessionSessionGit        `json:"git" vibest:"nullable"`
 	Routing        *WatchSubscribeEventSessionSessionRouting    `json:"routing,omitzero"`
 	CreatedAt      Float                                        `json:"createdAt"`
-	LastActive     Float                                        `json:"lastActive"`
+	LastActiveAt   Float                                        `json:"lastActiveAt"`
 	Task           *string                                      `json:"task" vibest:"nullable"`
 	Execution      *WatchSubscribeEventSessionSessionExecution  `json:"execution" vibest:"nullable"`
 	Machine        *string                                      `json:"machine,omitzero"`
 	View           *string                                      `json:"view,omitzero"`
 	ParentId       *string                                      `json:"parentId" vibest:"nullable"`
-	Finished       *Float                                       `json:"finished" vibest:"nullable"`
+	FinishedAt     *Float                                       `json:"finishedAt" vibest:"nullable"`
 	To             []WatchSubscribeEventSessionSessionToItem    `json:"to"`
 }
 
@@ -9370,11 +9370,11 @@ func (v *WatchSubscribeEventMachineMachineKind) UnmarshalJSON(data []byte) error
 }
 
 type WatchSubscribeEventMachineMachine struct {
-	Name  string                                 `json:"name"`
-	State WatchSubscribeEventMachineMachineState `json:"state"`
-	Since Float                                  `json:"since"`
-	Why   *string                                `json:"why,omitzero"`
-	Kind  *WatchSubscribeEventMachineMachineKind `json:"kind,omitzero"`
+	Name            string                                 `json:"name"`
+	State           WatchSubscribeEventMachineMachineState `json:"state"`
+	StatusChangedAt Float                                  `json:"statusChangedAt"`
+	Why             *string                                `json:"why,omitzero"`
+	Kind            *WatchSubscribeEventMachineMachineKind `json:"kind,omitzero"`
 }
 
 func (v WatchSubscribeEventMachineMachine) MarshalJSON() ([]byte, error) {

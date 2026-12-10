@@ -164,7 +164,7 @@ export const sqlNotices = (sessionId: string) =>
     return rows.map((r) => unwrapped(r.message))
   })
 
-export const limited = { window: "5h", percent: 100, status: "limited" as const, resetTime: null }
+export const limited = { window: "5h", percent: 100, status: "limited" as const, resetAt: null }
 
 export const readyCandidates = Effect.gen(function* () {
   const fake = yield* FakeRuntime

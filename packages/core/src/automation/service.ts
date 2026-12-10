@@ -267,11 +267,11 @@ export const make = Effect.gen(function* () {
 
     let expiresAt: number | null = null
 
-    if (input.expires !== undefined) {
-      const parsed = parseTime(input.expires, zone, now)
+    if (input.expiresAt !== undefined) {
+      const parsed = parseTime(input.expiresAt, zone, now)
 
       if (Option.isNone(parsed)) {
-        return yield* new Automation.InvalidError({ message: `Invalid expires time: ${input.expires}` })
+        return yield* new Automation.InvalidError({ message: `Invalid expires time: ${input.expiresAt}` })
       }
 
       if (parsed.value <= now) {

@@ -37,7 +37,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
           Stream.map(({ id, type, created, durable, data }) => ({
             id,
             type,
-            created,
+            createdAt: created,
             durable,
             data,
           })),

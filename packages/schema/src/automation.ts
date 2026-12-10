@@ -203,7 +203,7 @@ export const CreateInput = Schema.Struct({
   trigger: Trigger,
   action: Action,
   sessionId: optional(SessionId),
-  expires: optional(Schema.String),
+  expiresAt: optional(Schema.String),
 }).annotate({ identifier: "AutomationCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type

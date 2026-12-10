@@ -38,7 +38,7 @@ const server = async (): Promise<Server | null> => {
 }
 
 interface SeenParams {
-  readonly finished: number
+  readonly finishedAt: number
 }
 
 interface ReplyAttentionParams {
@@ -131,7 +131,7 @@ export const sendMessage = async (id: string, message: string): Promise<void> =>
 }
 
 export const markSeen = async (id: string, finished: number): Promise<void> => {
-  await call<object>("POST", `/api/session/${id}/seen`, { finished })
+  await call<object>("POST", `/api/session/${id}/seen`, { finishedAt: finished })
 }
 
 const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> => {

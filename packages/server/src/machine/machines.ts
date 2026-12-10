@@ -232,7 +232,7 @@ const make = Effect.gen(function* () {
   ): ListedMachine => ({
     name,
     state: entry.state,
-    since: entry.since,
+    statusChangedAt: entry.since,
     ...(entry.why !== undefined && entry.state !== "connected" && { why: entry.why }),
     ...(entry.kind !== undefined && { kind: entry.kind }),
   })

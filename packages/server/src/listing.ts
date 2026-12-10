@@ -76,7 +76,7 @@ export const toInfo = (
   git: session.git ?? null,
   ...(session.process?.routing && { routing: session.process.routing }),
   createdAt: session.createdAt,
-  lastActive: session.lastActive,
+  lastActiveAt: session.lastActive,
   task: brief?.task ?? null,
   execution: executionOf(session),
 })
@@ -199,7 +199,7 @@ export const sessionListing = (deps: {
             ...info,
             status: unseenDone(info.status, seen),
             parentId: parents.get(info.sessionId) ?? null,
-            finished: seen?.finished ?? null,
+            finishedAt: seen?.finished ?? null,
             to: resolveEdgeRefs(edges.get(info.sessionId) ?? [], machineByRemote),
           })),
         { concurrency: "unbounded" },

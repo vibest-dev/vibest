@@ -183,7 +183,7 @@ const make = Effect.gen(function* () {
       const shown = listedFor(rawMachine, link)
       const existing = mirrors.get(shown.name)
 
-      if (existing !== undefined && shown.since < existing.machine.since) return
+      if (existing !== undefined && shown.statusChangedAt < existing.machine.statusChangedAt) return
 
       const mirror: Mirror = existing ?? {
         machine: shown,

@@ -88,11 +88,11 @@ const remoteSession = (sessionId: string, projectId: string, name: string) => ({
   repositoryRoot: `/remote/${name}`,
   git: null,
   createdAt: 1000,
-  lastActive: 1000,
+  lastActiveAt: 1000,
   task: null,
   execution: null,
   parentId: null,
-  finished: null,
+  finishedAt: null,
   to: [],
 })
 

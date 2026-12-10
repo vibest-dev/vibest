@@ -148,7 +148,7 @@ export const MachineInfo = Schema.Struct({
   target: Schema.String,
   id: Schema.String,
   state: MachineState,
-  since: Schema.Number,
+  statusChangedAt: Schema.Number,
   why: Schema.optional(Schema.String),
   connectedAt: Schema.Number,
   vibestd: Schema.optional(Schema.String),
@@ -161,7 +161,7 @@ export const MachineInfo = Schema.Struct({
 
 export type MachineInfo = typeof MachineInfo.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "why", "kind"]))
+export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "statusChangedAt", "why", "kind"]))
 
 export type ListedMachine = typeof ListedMachine.Type
 

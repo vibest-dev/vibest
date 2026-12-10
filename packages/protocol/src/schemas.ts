@@ -116,7 +116,7 @@ export const SessionInfo = Schema.Struct({
   git: Schema.NullOr(GitInfo),
   routing: Schema.optional(Routing),
   createdAt: Schema.Number,
-  lastActive: Schema.Number,
+  lastActiveAt: Schema.Number,
   task: Schema.NullOr(Schema.String),
   execution: Schema.NullOr(SessionExecution),
   machine: Schema.optional(MachineName),
@@ -179,7 +179,7 @@ export type SessionEdge = typeof SessionEdge.Type
 export const WatchSession = Schema.Struct({
   ...SessionInfo.fields,
   parentId: Schema.NullOr(Schema.String),
-  finished: Schema.NullOr(Schema.Number),
+  finishedAt: Schema.NullOr(Schema.Number),
   to: Schema.Array(SessionRef),
 })
 
@@ -210,7 +210,7 @@ export type WatchEvent = typeof WatchEvent.Type
 export const StoredEvent = Schema.Struct({
   id: Event.ID,
   type: Schema.String,
-  created: Schema.Int,
+  createdAt: Schema.Int,
   durable: Event.DurableEnvelope,
   data: Schema.Unknown,
 })

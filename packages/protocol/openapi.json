@@ -3078,7 +3078,7 @@
                           }
                         ]
                       },
-                      "lastActive": {
+                      "lastActiveAt": {
                         "anyOf": [
                           {
                             "type": "number"
@@ -3304,7 +3304,7 @@
                       "repositoryRoot",
                       "git",
                       "createdAt",
-                      "lastActive",
+                      "lastActiveAt",
                       "task",
                       "execution"
                     ],
@@ -7569,7 +7569,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "finished": {
+                    "finishedAt": {
                       "anyOf": [
                         {
                           "type": "number"
@@ -7586,7 +7586,7 @@
                     }
                   },
                   "required": [
-                    "finished"
+                    "finishedAt"
                   ],
                   "additionalProperties": false
                 }
@@ -16808,7 +16808,7 @@
                           "unreachable"
                         ]
                       },
-                      "since": {
+                      "statusChangedAt": {
                         "anyOf": [
                           {
                             "type": "number"
@@ -17043,7 +17043,7 @@
                       "target",
                       "id",
                       "state",
-                      "since",
+                      "statusChangedAt",
                       "connectedAt"
                     ],
                     "additionalProperties": false
@@ -18913,7 +18913,7 @@
                             "type": {
                               "type": "string"
                             },
-                            "created": {
+                            "createdAt": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
@@ -18948,7 +18948,7 @@
                           "required": [
                             "id",
                             "type",
-                            "created",
+                            "createdAt",
                             "durable",
                             "data"
                           ],
@@ -19631,7 +19631,7 @@
                                           }
                                         ]
                                       },
-                                      "lastActive": {
+                                      "lastActiveAt": {
                                         "anyOf": [
                                           {
                                             "type": "number"
@@ -19759,7 +19759,7 @@
                                           }
                                         ]
                                       },
-                                      "finished": {
+                                      "finishedAt": {
                                         "anyOf": [
                                           {
                                             "type": "number"
@@ -19826,11 +19826,11 @@
                                       "repositoryRoot",
                                       "git",
                                       "createdAt",
-                                      "lastActive",
+                                      "lastActiveAt",
                                       "task",
                                       "execution",
                                       "parentId",
-                                      "finished",
+                                      "finishedAt",
                                       "to"
                                     ],
                                     "additionalProperties": false
@@ -19854,7 +19854,7 @@
                                           "unreachable"
                                         ]
                                       },
-                                      "since": {
+                                      "statusChangedAt": {
                                         "anyOf": [
                                           {
                                             "type": "number"
@@ -19902,7 +19902,7 @@
                                     "required": [
                                       "name",
                                       "state",
-                                      "since"
+                                      "statusChangedAt"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -20455,7 +20455,7 @@
                                         }
                                       ]
                                     },
-                                    "lastActive": {
+                                    "lastActiveAt": {
                                       "anyOf": [
                                         {
                                           "type": "number"
@@ -20583,7 +20583,7 @@
                                         }
                                       ]
                                     },
-                                    "finished": {
+                                    "finishedAt": {
                                       "anyOf": [
                                         {
                                           "type": "number"
@@ -20650,11 +20650,11 @@
                                     "repositoryRoot",
                                     "git",
                                     "createdAt",
-                                    "lastActive",
+                                    "lastActiveAt",
                                     "task",
                                     "execution",
                                     "parentId",
-                                    "finished",
+                                    "finishedAt",
                                     "to"
                                   ],
                                   "additionalProperties": false
@@ -20726,7 +20726,7 @@
                                         "unreachable"
                                       ]
                                     },
-                                    "since": {
+                                    "statusChangedAt": {
                                       "anyOf": [
                                         {
                                           "type": "number"
@@ -20774,7 +20774,7 @@
                                   "required": [
                                     "name",
                                     "state",
-                                    "since"
+                                    "statusChangedAt"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -22440,7 +22440,7 @@
                       "unreachable"
                     ]
                   },
-                  "since": {
+                  "statusChangedAt": {
                     "anyOf": [
                       {
                         "type": "number"
@@ -22675,7 +22675,7 @@
                   "target",
                   "id",
                   "state",
-                  "since",
+                  "statusChangedAt",
                   "connectedAt"
                 ],
                 "additionalProperties": false
@@ -22794,7 +22794,7 @@
                             "limited"
                           ]
                         },
-                        "resetTime": {
+                        "resetAt": {
                           "anyOf": [
                             {
                               "type": "number"
@@ -22817,7 +22817,7 @@
                         "window",
                         "percent",
                         "status",
-                        "resetTime"
+                        "resetAt"
                       ],
                       "additionalProperties": false
                     }
@@ -23675,7 +23675,7 @@
                       }
                     ]
                   },
-                  "lastActive": {
+                  "lastActiveAt": {
                     "anyOf": [
                       {
                         "type": "number"
@@ -23815,7 +23815,7 @@
                   "repositoryRoot",
                   "git",
                   "createdAt",
-                  "lastActive",
+                  "lastActiveAt",
                   "task",
                   "execution"
                 ],
@@ -26558,7 +26558,7 @@
             "sessionId": {
               "type": "string"
             },
-            "expires": {
+            "expiresAt": {
               "type": "string"
             }
           },
@@ -29693,7 +29693,7 @@
                       }
                     ]
                   },
-                  "lastActive": {
+                  "lastActiveAt": {
                     "anyOf": [
                       {
                         "type": "number"
@@ -29833,7 +29833,7 @@
                   "repositoryRoot",
                   "git",
                   "createdAt",
-                  "lastActive",
+                  "lastActiveAt",
                   "task",
                   "execution"
                 ],
@@ -29861,7 +29861,7 @@
                       "unreachable"
                     ]
                   },
-                  "since": {
+                  "statusChangedAt": {
                     "anyOf": [
                       {
                         "type": "number"
@@ -29909,7 +29909,7 @@
                 "required": [
                   "name",
                   "state",
-                  "since"
+                  "statusChangedAt"
                 ],
                 "additionalProperties": false
               }

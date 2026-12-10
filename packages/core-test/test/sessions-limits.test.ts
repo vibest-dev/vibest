@@ -66,7 +66,7 @@ describe.concurrent("Session", () => {
       const pane = (yield* herdr.agent(id))!.terminal
       yield* (yield* Subscriptions.Service).report({
         harness: "agy",
-        limits: [{ window: "5h", percent: 100, status: "limited", resetTime }],
+        limits: [{ window: "5h", percent: 100, status: "limited", resetAt: resetTime }],
       })
       yield* herdr.endExecution(id)
       yield* (yield* Integration.Service).executionEnd(
