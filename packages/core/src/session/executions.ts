@@ -1,6 +1,6 @@
 import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
-import { LaunchFailed, NotReady } from "@vibest/schema/session"
+import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect"
@@ -361,7 +361,7 @@ export const make = Effect.gen(function* () {
       Effect.andThen(paneTail(h, terminal)),
       Effect.flatMap((tail) =>
         Effect.fail(
-          new LaunchFailed({
+          new SessionLaunchFailed({
             message: `${adapter.binary} exited before it was ready${tail.trim() === "" ? "" : `: ${tail.trim()}`}`,
           }),
         ),

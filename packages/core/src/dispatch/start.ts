@@ -1,6 +1,6 @@
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { AllocationFailed, NoRuntime } from "@vibest/schema/session"
+import { ExecutionAllocationFailed, NoRuntime } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
@@ -132,7 +132,7 @@ export const make = Effect.gen(function* () {
               Effect.onError(() => dropAttachments),
               Effect.mapError(
                 (e) =>
-                  new AllocationFailed({
+                  new ExecutionAllocationFailed({
                     message: `cannot copy the attached files into ${filesFolder}: ${e.message}`,
                   }),
               ),
@@ -148,7 +148,7 @@ export const make = Effect.gen(function* () {
 
   const reserveWorktree = (root: string, folders: boolean) =>
     Effect.gen(function* () {
-      const refuse = (message: string) => new AllocationFailed({ message })
+      const refuse = (message: string) => new ExecutionAllocationFailed({ message })
 
       const repository = folders
         ? path.basename(root)
@@ -189,7 +189,7 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  const allocating = (e: { readonly message: string }) => new AllocationFailed({ message: e.message })
+  const allocating = (e: { readonly message: string }) => new ExecutionAllocationFailed({ message: e.message })
 
   const undoUnlessOwned = <A, E, R>(
     acquire: Effect.Effect<A, E, R>,
@@ -207,7 +207,7 @@ export const make = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       const listed = yield* listProjectRepositories(root).pipe(
-        Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
+        Effect.mapError((e) => new ExecutionAllocationFailed({ message: `${root}: ${e.message}` })),
       )
 
       const folders = pin.folders ?? listed

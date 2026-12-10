@@ -81,12 +81,14 @@ describe("the remote caller", () => {
       )
 
       const hello = yield* as(
-        client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "mac-mini", callsMe: "mb" } }),
+        client["server.remote"]["remote.hello"]({ payload: { machineId: remote, name: "mac-mini", callsMe: "mb" } }),
       )
 
-      assert.deepStrictEqual({ id: hello.id, name: hello.name }, { id: self.id, name: self.name })
+      assert.deepStrictEqual({ id: hello.machineId, name: hello.name }, { id: self.id, name: self.name })
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini" }])
-      yield* as(client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "mac-mini-2", callsMe: "mb" } }))
+      yield* as(
+        client["server.remote"]["remote.hello"]({ payload: { machineId: remote, name: "mac-mini-2", callsMe: "mb" } }),
+      )
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini-2" }])
 
       const answered: Array<string | undefined> = []
@@ -109,7 +111,7 @@ describe("the remote caller", () => {
 
       const other = yield* Effect.exit(
         withHeaders(
-          client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "x", callsMe: "y" } }),
+          client["server.remote"]["remote.hello"]({ payload: { machineId: remote, name: "x", callsMe: "y" } }),
           peerHeaders(randomId()),
         ),
       )
@@ -125,11 +127,11 @@ describe("the remote caller", () => {
       const client = yield* connect(layout.socket)
 
       const hello = yield* withHeaders(
-        client["server.remote"]["remote.hello"]({ payload: { id: self.id, name: "me", callsMe: "loop" } }),
+        client["server.remote"]["remote.hello"]({ payload: { machineId: self.id, name: "me", callsMe: "loop" } }),
         peerHeaders(self.id),
       )
 
-      assert.strictEqual(hello.id, self.id)
+      assert.strictEqual(hello.machineId, self.id)
       assert.deepStrictEqual(yield* remotes, [])
     }).pipe(Effect.scoped, Effect.provide(served())),
   )
@@ -176,16 +178,16 @@ describe("machine add, ls and rm", () => {
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
         )
 
-        assert.strictEqual(added.id, b.id)
+        assert.strictEqual(added.machineId, b.id)
         assert.strictEqual(added.vibestd, "test-host")
         assert.include(net.argv[0]!.join(" "), "BatchMode=yes")
 
         const [listed] = yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.state === "connected",
+          (rows) => rows[0]?.status === "connected",
         )
 
-        assert.strictEqual(listed!.id, b.id)
+        assert.strictEqual(listed!.machineId, b.id)
         assert.strictEqual(listed!.vibestd, "test-host")
         assert.lengthOf(net.argv, 1, "add dials once and keeps that connection")
         assert.deepStrictEqual(yield* b.run(remotes), [{ id: a.id, name: "test-host" }])
@@ -194,7 +196,7 @@ describe("machine add, ls and rm", () => {
           a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb-again", target: "b-host" } })),
         )
 
-        assert.strictEqual(again._tag, "AlreadyAdded")
+        assert.strictEqual(again._tag, "MachineAlreadyAdded")
         assert.include(again.message, "this is the vibestd already added as mb")
         assert.strictEqual(
           (yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))).length,
@@ -298,7 +300,7 @@ describe("machine add, ls and rm", () => {
 
       const first = (yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (r) => r[0]?.state === "connected",
+        (r) => r[0]?.status === "connected",
       ))[0]!
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
@@ -306,7 +308,7 @@ describe("machine add, ls and rm", () => {
 
       const down = (yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (r) => r[0]?.state === "unreachable",
+        (r) => r[0]?.status === "unreachable",
       ))[0]!
 
       assert.match(down.why ?? "", /closed|refused/)
@@ -314,7 +316,7 @@ describe("machine add, ls and rm", () => {
 
       const back = (yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (r) => r[0]?.state === "connected",
+        (r) => r[0]?.status === "connected",
       ))[0]!
 
       assert.isAbove(back.connectedAt, first.connectedAt - 1)
@@ -345,7 +347,7 @@ describe("machine add, ls and rm", () => {
 
       const down = (yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("Welcome"),
+        (r) => r[0]?.status === "unreachable" && (r[0].why ?? "").includes("Welcome"),
       ))[0]!
 
       assert.include(down.why ?? "", "shell startup files")
@@ -353,7 +355,7 @@ describe("machine add, ls and rm", () => {
 
       yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (r) => r[0]?.state === "connected",
+        (r) => r[0]?.status === "connected",
       )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -369,14 +371,14 @@ describe("machine add, ls and rm", () => {
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connected",
+          (r) => r[0]?.status === "connected",
         )
         const refused = (attempt: number) => `ssh: connect to host b-host port 22: Connection refused ${attempt}`
         net.fail("b-host", 255, refused(0))
         yield* net.cutAll("b-host")
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "unreachable",
+          (r) => r[0]?.status === "unreachable",
         )
         let wait = Duration.toMillis(RETRY_FIRST)
 
@@ -408,14 +410,14 @@ describe("machine add, ls and rm", () => {
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connected",
+          (r) => r[0]?.status === "connected",
         )
         net.fail("b-host", 255, "user@b-host: Permission denied (publickey,password).")
         yield* net.cutAll("b-host")
 
         const [login] = yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "needs_login",
+          (r) => r[0]?.status === "needs_login",
         )
 
         assert.strictEqual(login!.why, "b-host wants a login typed by a person (a password or a code)")
@@ -437,12 +439,12 @@ describe("machine add, ls and rm", () => {
         assert.include(String(failed), "mb needs a login typed by a person; in a terminal: vibest machine login mb")
         net.route("b-host", b.layout.socket)
         const now = yield* a.cli(a.raw["server.machine"]["machine.connect"]({ params: { machine: "mb" } }))
-        assert.strictEqual(now.state, "connected")
+        assert.strictEqual(now.status, "connected")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "add answers its failure typed by the state the machine would have: needs_login, needs_update (vibest missing), unreachable; a saved machine whose vibest is gone needs an update",
+    "add answers its failure typed by the status the machine would have: needs_login, needs_update (vibest missing), unreachable; a saved machine whose vibest is gone needs an update",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -459,7 +461,7 @@ describe("machine add, ls and rm", () => {
         const missing = yield* add("bare-host")
         const down = yield* add("down-host")
         assert.deepStrictEqual(
-          [login, missing, down].map((e) => [e._tag, "state" in e ? e.state : undefined]),
+          [login, missing, down].map((e) => [e._tag, "status" in e ? e.status : undefined]),
           [
             ["MachineUnavailable", "needs_login"],
             ["MachineIncompatible", undefined],
@@ -478,7 +480,7 @@ describe("machine add, ls and rm", () => {
 
         const [gone] = yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "needs_update",
+          (r) => r[0]?.status === "needs_update",
         )
 
         assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest machine upgrade mb")
@@ -496,7 +498,7 @@ describe("machine add, ls and rm", () => {
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connected",
+          (r) => r[0]?.status === "connected",
         )
         const harnesses = a.on("mb", a.raw["server.harness"]["harness.list"]())
 
@@ -504,7 +506,7 @@ describe("machine add, ls and rm", () => {
         yield* net.cutAll("b-host")
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connecting",
+          (r) => r[0]?.status === "connecting",
         )
         const waiting = yield* Effect.forkChild(harnesses)
         yield* TestClock.adjust("10 seconds")
@@ -517,7 +519,7 @@ describe("machine add, ls and rm", () => {
         yield* net.cutAll("b-host")
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connecting",
+          (r) => r[0]?.status === "connecting",
         )
         const late = yield* Effect.forkChild(Effect.flip(harnesses))
 
@@ -540,7 +542,7 @@ describe("machine add, ls and rm", () => {
         yield* release
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connected",
+          (r) => r[0]?.status === "connected",
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -557,18 +559,18 @@ describe("machine add, ls and rm", () => {
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connected",
+          (r) => r[0]?.status === "connected",
         )
         net.route("b-host", c.layout.socket)
         yield* net.cutAll("b-host")
 
         const different = (yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "unreachable" && (r[0].why ?? "").includes("a different vibestd"),
+          (r) => r[0]?.status === "unreachable" && (r[0].why ?? "").includes("a different vibestd"),
         ))[0]!
 
         assert.strictEqual(different.why, `a different vibestd answers there (${c.id.slice(0, 8)})`)
-        assert.strictEqual(different.id, b.id)
+        assert.strictEqual(different.machineId, b.id)
         const dials = net.argv.length
         yield* TestClock.adjust("10 minutes")
         yield* yieldToIo
@@ -579,10 +581,10 @@ describe("machine add, ls and rm", () => {
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
         )
 
-        assert.strictEqual(readded.id, c.id)
+        assert.strictEqual(readded.machineId, c.id)
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.state === "connected" && r[0].id === c.id,
+          (r) => r[0]?.status === "connected" && r[0].machineId === c.id,
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -614,7 +616,7 @@ describe("another machine's vibestd runs agents here", () => {
               title: "x",
               start: { repository: REMOTE, commit: COMMIT },
               prompt: "x",
-              request: randomId(),
+              requestId: randomId(),
             },
           }),
         ),
@@ -684,7 +686,7 @@ describe("another machine's vibestd runs agents here", () => {
                 title: "x",
                 start: { repository: REMOTE, commit: "fedcba9" },
                 prompt: "x",
-                request: randomId(),
+                requestId: randomId(),
               },
             }),
           ),
@@ -700,7 +702,7 @@ describe("another machine's vibestd runs agents here", () => {
                 title: "x",
                 start: { repository: "other", commit: COMMIT },
                 prompt: "x",
-                request: randomId(),
+                requestId: randomId(),
               },
             }),
           ),
@@ -717,7 +719,7 @@ describe("another machine's vibestd runs agents here", () => {
                 title: "x",
                 start: { repository: REMOTE, commit: COMMIT },
                 prompt: "é".repeat(PROMPT_MAX / 2 + 1),
-                request: randomId(),
+                requestId: randomId(),
               },
             }),
           ),
@@ -743,16 +745,22 @@ describe("another machine's vibestd runs agents here", () => {
       assert.isUndefined(result, "a forward writes no local delivery row")
       const item = yield* Queue.take(items)
       assert.deepStrictEqual(
-        { session: item.sessionId, recipient: item.recipient, kind: item.kind, content: item.content, cut: item.cut },
-        { session, recipient: A_ENTRY, kind: "notice", content: "General Agent completed", cut: undefined },
+        {
+          session: item.sessionId,
+          recipient: item.recipientSessionId,
+          type: item.type,
+          content: item.content,
+          truncated: item.truncated,
+        },
+        { session, recipient: A_ENTRY, type: "notice", content: "General Agent completed", truncated: undefined },
       )
       assert.lengthOf(yield* b.run(outboxRows), 1)
-      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }))
+      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { itemIds: [item.itemId] } }))
       assert.deepStrictEqual(yield* b.run(outboxRows), [])
       const big = "é".repeat(OUTBOX_ITEM_MAX)
       yield* finish(b.db, session, big)
       const cut = yield* Queue.take(items)
-      assert.isTrue(cut.cut)
+      assert.isTrue(cut.truncated)
       assert.strictEqual(new TextEncoder().encode(cut.content).length, OUTBOX_ITEM_MAX)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -766,17 +774,17 @@ describe("another machine's vibestd runs agents here", () => {
       yield* b.db.inbox.insertInbox({ sessionId: session, message: "two" })
       const first = yield* call.outbox.pipe(Stream.take(2), Stream.runCollect)
       assert.deepStrictEqual(
-        first.map((i) => [i.kind, i.content]),
+        first.map((i) => [i.type, i.content]),
         [
           ["notice", "one"],
           ["notice", "two"],
         ],
       )
-      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { ids: [first[0]!.id] } }))
+      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { itemIds: [first[0]!.itemId] } }))
       const again = yield* call.outbox.pipe(Stream.take(1), Stream.runCollect)
       assert.deepStrictEqual(
-        again.map((i) => i.id),
-        [first[1]!.id],
+        again.map((i) => i.itemId),
+        [first[1]!.itemId],
       )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

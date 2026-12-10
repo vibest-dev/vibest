@@ -14,8 +14,8 @@ and not seen.
 ```ts
 subscription(): Effect<Subscription, never>            // one per (harness, provider, machine)
 interface Subscription { account: Account; limits: ReadonlyArray<Limit> }
-interface Account { kind: "subscription" | "api-key" | "none"; plan?: string; provider?: string }
-interface Limit { window: string; percent: number /* 0–100 */; status: "available" | "limited"; resetTime: number | null /* epoch ms */ }
+interface Account { type: "subscription" | "api_key" | "none"; plan?: string; provider?: string }
+interface Limit { window: string; percent: number /* 0–100 */; status: "available" | "limited"; resetAt: number | null /* epoch ms */ }
 ```
 
 - A Subscription is per `(harness, provider, machine)`. `provider` is empty for a single-login harness (Claude

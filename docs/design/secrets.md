@@ -60,7 +60,7 @@ in vibestd's own config (`mcp.json` headers, `bearerToken`, `environment`, `oaut
 ## Redaction points
 
 `Secret.redact` replaces known values only: user secrets, key credentials, OAuth access and refresh tokens and client
-secrets, 8 characters or longer, longest first, exact match. The UNVAULTED detector runs only in `secret.read`; on API
+secrets, 8 characters or longer, longest first, exact match. The UNVAULTED detector runs only in `secret.readFile`; on API
 responses it would mangle ids and SHAs.
 
 | Where                                          | How                                                                                                                                                                                                                                                                                                                                                                                                                                             |

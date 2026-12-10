@@ -247,7 +247,7 @@ describe("the TCP listener", () => {
         })
 
         const first = yield* sse.nextEvent("snapshot")
-        assert.isTrue(Predicate.isTagged(first, "Snapshot"))
+        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "snapshot")
 
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
@@ -266,7 +266,8 @@ describe("the TCP listener", () => {
         for (let i = 0; i < 10 && !sawDelta; i++) {
           const ev = yield* sse.nextEvent(`delta-${i}`)
 
-          if (Predicate.isTagged(ev, "Session") || Predicate.isTagged(ev, "Project")) sawDelta = true
+          if (Predicate.hasProperty(ev, "type") && (ev.type === "session.updated" || ev.type === "project.updated"))
+            sawDelta = true
         }
 
         assert.isTrue(sawDelta, "expected live Project or Session delta over SSE")
@@ -301,7 +302,7 @@ describe("the TCP listener", () => {
         assert.strictEqual(outbox.status, 403)
         assert.match(outbox.body, /remote\.outbox is for another vibestd/)
 
-        const ready = yield* ask("POST", "/api/hook/ready", {})
+        const ready = yield* ask("POST", "/api/hook/claude/ready", {})
         assert.strictEqual(ready.status, 403)
         assert.match(ready.body, /hook\.ready is an agent's own/)
 
@@ -334,30 +335,30 @@ describe("the TCP listener", () => {
         const ask = (method: string, path: string, body?: RequestBody) =>
           httpReq(info.port, method, path, headers, body)
 
-        const ids = (body: string) =>
-          (JSON.parse(body) as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id)
+        const ids = (body: string, key: "issueId" | "attentionId") =>
+          (JSON.parse(body) as { readonly data: ReadonlyArray<Record<string, string>> }).data.map((row) => row[key])
 
         const listed = yield* ask("GET", "/api/issue")
         assert.strictEqual(listed.status, 200, listed.body)
-        assert.deepStrictEqual(ids(listed.body), [issue.id])
+        assert.deepStrictEqual(ids(listed.body, "issueId"), [issue.issueId])
 
         const got = yield* ask("GET", `/api/issue/${issue.number}`)
         assert.strictEqual(got.status, 200, got.body)
-        assert.strictEqual((JSON.parse(got.body) as { readonly id: string }).id, issue.id)
+        assert.strictEqual((JSON.parse(got.body) as { readonly issueId: string }).issueId, issue.issueId)
 
         const items = yield* ask("GET", "/api/attention")
         assert.strictEqual(items.status, 200, items.body)
-        assert.lengthOf(ids(items.body), 1)
+        assert.lengthOf(ids(items.body, "attentionId"), 1)
 
         const resolved = yield* ask("POST", "/api/attention/resolve", { all: true })
         assert.strictEqual(resolved.status, 200, resolved.body)
-        assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
+        assert.lengthOf((JSON.parse(resolved.body) as { readonly data: ReadonlyArray<unknown> }).data, 1)
 
         const project = yield* ask("GET", "/api/project/current")
         assert.strictEqual(project.status, 200, project.body)
 
         const global = { [AUTHORIZATION_HEADER]: bearer(info.token), [PROTOCOL_HEADER]: String(PROTOCOL) }
-        const everywhere = yield* httpReq(info.port, "GET", `/api/issue/${issue.id}`, global)
+        const everywhere = yield* httpReq(info.port, "GET", `/api/issue/${issue.issueId}`, global)
         assert.strictEqual(everywhere.status, 200, everywhere.body)
 
         const byNumber = yield* httpReq(info.port, "GET", `/api/issue/${issue.number}`, global)
@@ -396,7 +397,7 @@ describe("the TCP listener", () => {
         })
 
         const first = yield* sse.nextEvent("spoof-snapshot")
-        assert.isTrue(Predicate.isTagged(first, "Snapshot"))
+        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "snapshot")
 
         const afterIntegration = (yield* sessionStore.getSession(id))?.process?.integration
         assert.deepStrictEqual(afterIntegration, beforeIntegration)
@@ -453,12 +454,15 @@ describe("the TCP listener", () => {
         assert.isArray(((yield* call("GET", "/api/machine")) as { readonly data: unknown }).data)
 
         const harnesses = (yield* call("GET", "/api/harness")) as {
-          readonly data: ReadonlyArray<{ readonly id: string }>
+          readonly data: ReadonlyArray<{ readonly harnessId: string }>
         }
 
-        const first = harnesses.data[0]!.id
+        const first = harnesses.data[0]!.harnessId
 
-        assert.strictEqual(((yield* call("GET", `/api/harness/${first}`)) as { readonly id: string }).id, first)
+        assert.strictEqual(
+          ((yield* call("GET", `/api/harness/${first}`)) as { readonly harnessId: string }).harnessId,
+          first,
+        )
         assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 
@@ -512,7 +516,7 @@ describe("the TCP listener", () => {
 
         assert.strictEqual(unlinked.edges.length, 2)
 
-        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finished: 1 })
+        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finishedTurns: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
 
@@ -521,20 +525,22 @@ describe("the TCP listener", () => {
         }
 
         const archived = (yield* call("POST", `/api/project/${other.projectId}/archive`, {})) as {
-          readonly id: string
+          readonly projectId: string
         }
 
-        assert.strictEqual(archived.id, other.projectId)
+        assert.strictEqual(archived.projectId, other.projectId)
 
         const listed = (query: string) =>
           call("GET", `/api/project${query}`).pipe(
             Effect.map((rows) =>
-              (rows as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id),
+              (rows as { readonly data: ReadonlyArray<{ readonly projectId: string }> }).data.map(
+                (row) => row.projectId,
+              ),
             ),
           )
 
         assert.notInclude(yield* listed(""), other.projectId)
-        assert.include(yield* listed("?all=true"), other.projectId)
+        assert.include(yield* listed("?archived=true"), other.projectId)
       }),
     ).pipe(Effect.provide(servedWithListener())),
   )
@@ -568,16 +574,16 @@ describe("the TCP listener", () => {
             }),
           )
 
-        const replied = (yield* ok("POST", `/api/attention/${asked.id}/reply`, {
+        const replied = (yield* ok("POST", `/api/attention/${asked.attentionId}/reply`, {
           message: "the first",
-        })) as { readonly id: string }
+        })) as { readonly attentionId: string }
 
-        assert.strictEqual(replied.id, asked.id)
+        assert.strictEqual(replied.attentionId, asked.attentionId)
         assert.isArray(((yield* ok("GET", "/api/agent/outdated")) as { readonly data: unknown }).data)
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 
-        const noProject = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
+        const noProject = yield* call("POST", `/api/attention/${asked.attentionId}/reply`, { message: "again" })
         assert.strictEqual(noProject.status, 403)
         assert.match(noProject.body, /attention\.reply acts on a project/)
       }),

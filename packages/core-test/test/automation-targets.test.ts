@@ -70,12 +70,12 @@ describe("Automation targets", () => {
                 action: { type: "code", code: "return 42", to },
               })
 
-              if (movedTo !== undefined) yield* retarget(created.id, movedTo)
-              const paused = yield* automation.runNow(created.id)
+              if (movedTo !== undefined) yield* retarget(created.automationId, movedTo)
+              const paused = yield* automation.runNow(created.automationId)
 
               assert.strictEqual(paused.status, "paused")
 
-              return { id: created.id, sent: harness.sent, ran: harness.ran }
+              return { id: created.automationId, sent: harness.sent, ran: harness.ran }
             }).pipe(Effect.provide(harness.layer))
           })
 
@@ -122,7 +122,7 @@ describe("Automation targets", () => {
             })
             .pipe(Effect.flip)
 
-          assert.strictEqual(refusedAtCreate._tag, "AutomationInvalidError")
+          assert.strictEqual(refusedAtCreate._tag, "InvalidAutomation")
           assert.include(refusedAtCreate.message, `${FOREIGN} belongs to another project`)
 
           const created = yield* automation.create({
@@ -133,20 +133,22 @@ describe("Automation targets", () => {
             action: prompt({ sessionId: OTHER }),
           })
 
-          const refusedAtUpdate = yield* automation.update(created.id, { to: { sessionId: FOREIGN } }).pipe(Effect.flip)
+          const refusedAtUpdate = yield* automation
+            .update(created.automationId, { to: { sessionId: FOREIGN } })
+            .pipe(Effect.flip)
 
-          assert.strictEqual(refusedAtUpdate._tag, "AutomationInvalidError")
+          assert.strictEqual(refusedAtUpdate._tag, "InvalidAutomation")
 
-          yield* automation.runNow(created.id)
+          yield* automation.runNow(created.automationId)
           assert.deepStrictEqual(harness.sent[0], {
             id: OTHER,
             message: "go",
-            request: `aut:${created.id}:1`,
+            request: `aut:${created.automationId}:1`,
             sender: { type: "session", sessionId: SESSION_ID },
           })
 
-          yield* retarget(created.id, FOREIGN)
-          const paused = yield* automation.runNow(created.id)
+          yield* retarget(created.automationId, FOREIGN)
+          const paused = yield* automation.runNow(created.automationId)
 
           assert.strictEqual(paused.status, "paused")
           assert.include(paused.lastOutput ?? "", "belongs to another project")
@@ -163,14 +165,14 @@ describe("Automation targets", () => {
             action: prompt({ sessionId: OTHER }),
           })
 
-          yield* automation.runNow(byUser.id)
+          yield* automation.runNow(byUser.automationId)
           assert.deepStrictEqual(harness.sent[2]!.sender, { type: "user" })
 
           const agentByUser = yield* automation
             .create({ name: "u", projectId: PROJECT_ID, trigger, action: prompt({ agent: "general" }) })
             .pipe(Effect.flip)
 
-          assert.strictEqual(agentByUser._tag, "AutomationInvalidError")
+          assert.strictEqual(agentByUser._tag, "InvalidAutomation")
         }).pipe(Effect.provide(harness.layer))
       }),
   )
@@ -192,7 +194,7 @@ describe("Automation targets", () => {
           action: { type: "prompt", prompt: "go", to: { agent: "general" } },
         })
 
-        const paused = yield* automation.runNow(created.id)
+        const paused = yield* automation.runNow(created.automationId)
 
         assert.strictEqual(paused.status, "paused")
         assert.deepStrictEqual(harness.ran, [])
@@ -234,9 +236,9 @@ describe("Automation targets", () => {
             action: { type: "prompt", prompt: "go", to: { agent: "general" } },
           })
 
-          yield* automation.runNow(created.id)
+          yield* automation.runNow(created.automationId)
           yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
-          const paused = yield* automation.runNow(created.id)
+          const paused = yield* automation.runNow(created.automationId)
 
           assert.strictEqual(paused.status, "paused")
           assert.include(

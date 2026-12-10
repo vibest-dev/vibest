@@ -13,7 +13,7 @@ inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` 
 log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
 dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools (except the read-only `vibest.automation_list` and
 `vibest.automation_get`) before
-any invocation, immediately pausing the automation with `ToolDenied` if attempted. Return values are decoded strictly
+any invocation, immediately pausing the automation with error kind `tool_denied` if attempted. Return values are decoded strictly
 (`null` or `{ state?, done?, send?: { prompt, to? } }`, rejecting excess properties). When `send` is omitted, zero LLM
 tokens are spent and no session message or run occurs; when `send` is present, state and `done` commit only after
 session delivery succeeds.

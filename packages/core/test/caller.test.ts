@@ -6,61 +6,61 @@ describe("where the entry session runs", () => {
   const herdr = { id: "herdr", terminal: { session: "vibest", pane: "p1" } } satisfies CallerHit
   it("no detected runtime is refused, and --runtime launches one", () => {
     const refused = attachPlace({ runtime: undefined, hits: [] })
-    assert.strictEqual(refused.in, "refused")
-    assert.match(refused.in === "refused" ? refused.message : "", /pass --runtime/)
+    assert.strictEqual(refused.type, "refused")
+    assert.match(refused.type === "refused" ? refused.message : "", /pass --runtime/)
     assert.deepStrictEqual(attachPlace({ runtime: "herdr", hits: [] }), {
-      in: "launch",
+      type: "launch",
       runtime: "herdr",
     })
   })
   it("one detected runtime starts the entry session in that terminal", () => {
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [hc] }), {
-      in: "terminal",
+      type: "terminal",
       runtime: "hc",
       terminal: hc.terminal,
     })
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [herdr] }), {
-      in: "terminal",
+      type: "terminal",
       runtime: "herdr",
       terminal: herdr.terminal,
     })
-    assert.strictEqual(attachPlace({ runtime: undefined, hits: [{ ...herdr, terminal: undefined }] }).in, "refused")
+    assert.strictEqual(attachPlace({ runtime: undefined, hits: [{ ...herdr, terminal: undefined }] }).type, "refused")
   })
   it("two detected runtimes follow load order, and --runtime overrides", () => {
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [hc, herdr] }), {
-      in: "terminal",
+      type: "terminal",
       runtime: "hc",
       terminal: hc.terminal,
     })
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [herdr, hc] }), {
-      in: "terminal",
+      type: "terminal",
       runtime: "herdr",
       terminal: herdr.terminal,
     })
     assert.deepStrictEqual(attachPlace({ runtime: "herdr", hits: [herdr, hc] }), {
-      in: "terminal",
+      type: "terminal",
       runtime: "herdr",
       terminal: herdr.terminal,
     })
     assert.deepStrictEqual(attachPlace({ runtime: "hc", hits: [herdr] }), {
-      in: "launch",
+      type: "launch",
       runtime: "hc",
     })
   })
   it("detach always chooses launch even inside a detected runtime terminal", () => {
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [hc], detach: true }), {
-      in: "launch",
+      type: "launch",
       runtime: "hc",
     })
     assert.deepStrictEqual(attachPlace({ runtime: "hc", hits: [hc], detach: true }), {
-      in: "launch",
+      type: "launch",
       runtime: "hc",
     })
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [{ ...hc, terminal: undefined }], detach: true }), {
-      in: "launch",
+      type: "launch",
       runtime: "hc",
     })
-    assert.strictEqual(attachPlace({ runtime: undefined, hits: [], detach: true }).in, "refused")
+    assert.strictEqual(attachPlace({ runtime: undefined, hits: [], detach: true }).type, "refused")
   })
 })
 

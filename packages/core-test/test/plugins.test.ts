@@ -266,10 +266,10 @@ describe("plugins: start hook", () => {
       )
 
       const listed = yield* plugins.list
-      assert.deepInclude(listed[0], { id: "broken", status: "failed" })
+      assert.deepInclude(listed[0], { pluginId: "broken", status: "failed" })
       assert.include(listed[0]!.error, "setup boom")
-      assert.deepInclude(listed[1], { id: "ok", status: "active", calls: 0 })
-      assert.deepInclude(listed[2], { id: "ok", status: "failed", error: "Duplicate plugin ID: ok" })
+      assert.deepInclude(listed[1], { pluginId: "ok", status: "active", calls: 0 })
+      assert.deepInclude(listed[2], { pluginId: "ok", status: "failed", error: "Duplicate plugin ID: ok" })
       assert.deepStrictEqual(
         (yield* plugins.start(event)).trace.map((t) => [t.plugin, t.outcome]),
         [["ok", "ok"]],
@@ -304,7 +304,7 @@ describe("plugins: start hook", () => {
       assert.strictEqual(decision.model, "m")
       const listed = yield* plugins.list
       assert.deepStrictEqual(
-        listed.map((p) => [p.id, p.status]),
+        listed.map((p) => [p.pluginId, p.status]),
         [
           ["session", "failed"],
           ["worker", "failed"],
@@ -338,7 +338,7 @@ describe("plugins: start hook", () => {
       yield* TestClock.adjust("5 seconds")
       const plugins = yield* Fiber.join(building)
       assert.deepStrictEqual(
-        (yield* plugins.list).map((p) => [p.id, p.status, p.error]),
+        (yield* plugins.list).map((p) => [p.pluginId, p.status, p.error]),
         [
           ["hang", "failed", "setup timed out"],
           ["ok", "active", undefined],
@@ -366,7 +366,7 @@ describe("plugins: start hook", () => {
       const plugins = yield* Fiber.join(joined)
       assert.isTrue(Option.isSome(plugins), "the setup's teardown waited past the setup timeout")
       assert.deepStrictEqual(
-        (yield* Option.getOrThrow(plugins).list).map((p) => [p.id, p.status, p.error]),
+        (yield* Option.getOrThrow(plugins).list).map((p) => [p.pluginId, p.status, p.error]),
         [["pro", "failed", "setup timed out"]],
       )
     }),
@@ -403,7 +403,7 @@ describe("plugins: start hook", () => {
         yield* plugins.start(event)
         assert.deepStrictEqual(calls, ["a", "b", "a"])
         assert.deepStrictEqual(
-          (yield* plugins.list).map((p) => [p.id, p.status, p.calls]),
+          (yield* plugins.list).map((p) => [p.pluginId, p.status, p.calls]),
           [
             ["a", "active", 2],
             ["b", "active", 1],
@@ -474,7 +474,7 @@ describe("plugins: loading", () => {
         yield* config(["./x", "./y", "-b", "vibest-plugin-npm@1.0.0", "./a-file.ts"])
         const first = yield* settledAfterLoad(dir)
         assert.deepStrictEqual(
-          (yield* first.list).map((p) => [p.id, p.status]),
+          (yield* first.list).map((p) => [p.pluginId, p.status]),
           [
             ["a", "active"],
             [path.join(plugins, "broken.ts"), "failed"],
@@ -485,9 +485,9 @@ describe("plugins: loading", () => {
           ],
         )
         const listed = yield* first.list
-        assert.include(listed.find((p) => p.id.endsWith("broken.ts"))!.error, "Plugin.define")
-        assert.include(listed.find((p) => p.id.startsWith("vibest-plugin-npm"))!.error, "not supported yet")
-        assert.match(listed.find((p) => p.id === "a")!.revision, /^[0-9a-f]{12}$/)
+        assert.include(listed.find((p) => p.pluginId.endsWith("broken.ts"))!.error, "Plugin.define")
+        assert.include(listed.find((p) => p.pluginId.startsWith("vibest-plugin-npm"))!.error, "not supported yet")
+        assert.match(listed.find((p) => p.pluginId === "a")!.revision, /^[0-9a-f]{12}$/)
         assert.strictEqual((yield* first.start(event)).model, "from-f")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     LOADING_TIMEOUT,
@@ -501,7 +501,7 @@ describe("plugins: loading", () => {
         yield* config(["./x", "file://["])
         const invalid = yield* settledAfterLoad(dir)
         assert.deepStrictEqual(
-          (yield* invalid.list).map((p) => p.id),
+          (yield* invalid.list).map((p) => p.pluginId),
           [],
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -516,7 +516,7 @@ describe("plugins: loading", () => {
         yield* config(["-*", "./y", "./x"])
         const second = yield* settledAfterLoad(dir)
         assert.deepStrictEqual(
-          (yield* second.list).map((p) => p.id),
+          (yield* second.list).map((p) => p.pluginId),
           ["y", "x"],
         )
         assert.strictEqual((yield* second.start(event)).model, "from-x")
@@ -604,15 +604,15 @@ describe("plugins: tool.execute.before hook", () => {
 
       const listed = yield* plugins.list
       assert.deepInclude(
-        listed.find((p) => p.id === "crasher"),
+        listed.find((p) => p.pluginId === "crasher"),
         { calls: 3, crashed: 3, refused: 0 },
       )
       assert.deepInclude(
-        listed.find((p) => p.id === "effect-tool"),
+        listed.find((p) => p.pluginId === "effect-tool"),
         { calls: 3, refused: 1 },
       )
       assert.deepInclude(
-        listed.find((p) => p.id === "promise-tool"),
+        listed.find((p) => p.pluginId === "promise-tool"),
         { calls: 2, refused: 1 },
       )
     }),
@@ -670,11 +670,11 @@ describe("plugins: tool.execute.before hook", () => {
 
       const listed = yield* plugins.list
       assert.deepInclude(
-        listed.find((p) => p.id === "slow-tool"),
+        listed.find((p) => p.pluginId === "slow-tool"),
         { calls: 1, timedOut: 1, refused: 0 },
       )
       assert.deepInclude(
-        listed.find((p) => p.id === "after-slow"),
+        listed.find((p) => p.pluginId === "after-slow"),
         { calls: 1, timedOut: 0, refused: 1 },
       )
       yield* TestClock.adjust(pastToolSleep)

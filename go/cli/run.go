@@ -127,21 +127,21 @@ func sessionRefs[T any](ids []string, item func(string) T) []T {
 
 func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) api.SessionRunRequest {
 	request := api.SessionRunRequest{
-		Title:          m.Optional("title"),
-		Prompt:         prompt,
-		Provider:       m.Optional("provider"),
-		Model:          m.Optional("model"),
-		Env:            runEnv(m.Values("envs")),
-		Agent:          m.Optional("agent"),
-		CallerEnv:      callerEnv,
-		RuntimeSession: m.Optional("runtime_session"),
-		Worktree:       m.Optional("worktree"),
-		Split:          m.Optional("split"),
-		Runtime:        m.Optional("runtime"),
-		Request:        optional(requestID),
-		Machine:        m.Optional("machine"),
-		ProjectId:      m.Optional("project"),
-		IssueId:        m.Optional("issue"),
+		Title:             m.Optional("title"),
+		Prompt:            prompt,
+		Provider:          m.Optional("provider"),
+		Model:             m.Optional("model"),
+		Env:               runEnv(m.Values("envs")),
+		Agent:             m.Optional("agent"),
+		CallerEnv:         callerEnv,
+		RuntimeSessionId:  m.Optional("runtime_session"),
+		WorktreeSessionId: m.Optional("worktree"),
+		SplitSessionId:    m.Optional("split"),
+		Runtime:           m.Optional("runtime"),
+		RequestId:         optional(requestID),
+		Machine:           m.Optional("machine"),
+		ProjectId:         m.Optional("project"),
+		IssueId:           m.Optional("issue"),
 		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunRequestFromItem {
 			return api.SessionRunRequestFromItem{SessionId: id}
 		}),
@@ -180,7 +180,7 @@ func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api
 			return ran, err
 		}
 		for _, choice := range choices.Data {
-			if choice.Id == prompt {
+			if choice.HarnessId == prompt {
 				return ran, validationError(guidance("InvalidInput", "the prompt is missing: "+prompt+" is a harness", "Give the prompt after it: `vibest run "+prompt+" -- <prompt>`; nothing was started.", "caller"))
 			}
 		}

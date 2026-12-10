@@ -212,7 +212,7 @@ describe.concurrent("Session", () => {
       )
       assert.strictEqual(yield* owner.sessionStore.currentProcessId(id), reporter)
       assert.deepStrictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), {
-        process: reporter,
+        processId: reporter,
       })
     }),
   )

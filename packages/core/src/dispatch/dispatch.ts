@@ -3,7 +3,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   describeRun,
   NoCallingSession,
   NoHarnessChosen,
@@ -345,10 +345,10 @@ export const make = Effect.gen(function* () {
       const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.harnessId)),
       )
 
-      if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
+      if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
       const target = input.machine.id === decision.machine ? input.machine.target : undefined
       const runtimeKind = rt.id
@@ -412,7 +412,7 @@ export const make = Effect.gen(function* () {
             if (
               shared !== undefined &&
               !(yield* listProjectRepositories(root).pipe(
-                Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
+                Effect.mapError((e) => new ExecutionAllocationFailed({ message: `${root}: ${e.message}` })),
               ))
             )
               yield* copyIncluded(root, cwd).pipe(Effect.mapError(allocating))
@@ -448,7 +448,7 @@ export const make = Effect.gen(function* () {
                   if (retried !== undefined) return { before: retried }
 
                   if (input.env !== undefined && !(yield* roomNow))
-                    return yield* new AllocationFailed({
+                    return yield* new ExecutionAllocationFailed({
                       message: "no free slot; --env cannot be kept for a later start",
                     })
 
@@ -467,7 +467,7 @@ export const make = Effect.gen(function* () {
                         yield* issueStore
                           .update(
                             input.projectId,
-                            boundIssue.id,
+                            boundIssue.issueId,
                             { addSessions: [id] },
                             input.parentSessionId === undefined
                               ? { type: "vibest" }

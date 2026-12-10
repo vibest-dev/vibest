@@ -57,10 +57,10 @@ const pinned = ({ wanted, row }: Paired) => ({
 
 const outboxItem = (row: OutboxRow): OutboxItem => {
   const base = {
-    id: row.id,
+    itemId: row.id,
     sessionId: row.sessionId,
-    recipient: row.reportTo,
-    kind: row.kind,
+    recipientSessionId: row.reportTo,
+    type: row.kind,
     ...(row.actor !== null && { actor: row.actor }),
   }
 
@@ -68,7 +68,7 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
 
   return read === row.content.length
     ? { ...base, content: row.content }
-    : { ...base, content: row.content.slice(0, read), cut: true }
+    : { ...base, content: row.content.slice(0, read), truncated: true }
 }
 
 const make = Effect.gen(function* () {
@@ -266,7 +266,7 @@ const make = Effect.gen(function* () {
         provider: input.provider,
         model: input.model,
         runtime: input.runtime,
-        request: `${remote}:${input.request}`,
+        request: `${remote}:${input.requestId}`,
         ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
           ? { commit: target.pairs[0]!.wanted.commit }
           : { folders: target.pairs.map(pinned) }),

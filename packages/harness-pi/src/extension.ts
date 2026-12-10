@@ -258,7 +258,8 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
         connect(layout.socket).pipe(
           Effect.flatMap((client) =>
             client["server.hook"]["hook.ready"]({
-              payload: { harness: "pi", harnessSessionId },
+              params: { harness: "pi" },
+              payload: { harnessSessionId },
             }),
           ),
         ),
@@ -321,7 +322,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
               customType: "vibest",
               content: taken.content,
               display: true,
-              details: { ids: taken.ids, detail: taken.detail },
+              details: { ids: taken.messageIds, detail: taken.detail },
             },
             { triggerTurn: true },
           )
@@ -385,12 +386,13 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
                     pluginVersion: VERSION,
                     ...(current !== undefined && { process: current }),
                   }),
-                  (client) => client["server.hook"]["hook.ready"]({ payload: { pid: process.pid } }),
+                  (client) =>
+                    client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: process.pid } }),
                   { start: false },
                 ),
               ),
               Effect.tap((answer) =>
-                answer.process === undefined ? Effect.void : Ref.set(processId, String(answer.process)),
+                answer.processId === undefined ? Effect.void : Ref.set(processId, String(answer.processId)),
               ),
               Effect.timeout("2 seconds"),
               Effect.tap((answer) => interrupts.launch(answer.executionId)),

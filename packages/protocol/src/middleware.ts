@@ -9,9 +9,9 @@ import {
   ServerStopping,
   Forbidden,
   InvalidCaller,
-  InvalidRequestError,
+  InvalidRequest,
   ProtocolRejected,
-  UnknownError,
+  Unknown,
   UnsupportedMediaType,
 } from "./errors.ts"
 
@@ -79,6 +79,24 @@ export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCall
   },
 ) {}
 
+export class InvalidRequestError extends GuidedError<InvalidRequestError>()(
+  "InvalidRequestError",
+  {
+    message: Schema.String,
+    kind: Schema.optional(Schema.String),
+    field: Schema.optional(Schema.String),
+  },
+  400,
+  () => ({ action: "Fix the request as the message says and send it again; nothing was done." }),
+) {}
+
+export class StableSchemaErrorMiddleware extends HttpApiMiddleware.Service<StableSchemaErrorMiddleware>()(
+  "vibest/StableSchemaErrorMiddleware",
+  {
+    error: [InvalidRequestError],
+  },
+) {}
+
 export class RemoteCallsMiddleware extends HttpApiMiddleware.Service<RemoteCallsMiddleware>()(
   "vibest/RemoteCallsMiddleware",
   {
@@ -94,12 +112,12 @@ export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMidd
 ) {}
 
 export class DefectMiddleware extends HttpApiMiddleware.Service<DefectMiddleware>()("vibest/DefectMiddleware", {
-  error: [UnknownError, EndpointNotFound, UnsupportedMediaType],
+  error: [Unknown, EndpointNotFound, UnsupportedMediaType],
 }) {}
 
 export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaErrorMiddleware>()(
   "vibest/SchemaErrorMiddleware",
   {
-    error: [InvalidRequestError],
+    error: [InvalidRequest],
   },
 ) {}

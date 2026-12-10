@@ -47,7 +47,7 @@ describe("vibestd /api/automation endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, workDir)
 
-          yield* client["server.project"]["project.open"]({ payload: { directory: workDir } })
+          yield* client["server.project"]["project.add"]({ payload: { directory: workDir } })
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)
@@ -80,22 +80,31 @@ describe("vibestd /api/automation endpoints", () => {
           })
 
           assert.strictEqual(created.status, "active")
-          assert.isTrue(created.id.startsWith("aut_"))
+          assert.isTrue(created.automationId.startsWith("aut_"))
 
           const listed = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
           assert.strictEqual(listed.data.length, 1)
 
-          const run1 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
+          const run1 = yield* client["server.automation"]["automation.runNow"]({
+            params: { automationId: created.automationId },
+          })
+
           assert.strictEqual(run1.runCount, 1)
           assert.strictEqual(run1.status, "active")
           assert.deepStrictEqual(run1.state, { seen: 1 })
 
-          const run2 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
+          const run2 = yield* client["server.automation"]["automation.runNow"]({
+            params: { automationId: created.automationId },
+          })
+
           assert.strictEqual(run2.runCount, 2)
           assert.strictEqual(run2.status, "active")
           assert.deepStrictEqual(run2.state, { seen: 2 })
 
-          const run3 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
+          const run3 = yield* client["server.automation"]["automation.runNow"]({
+            params: { automationId: created.automationId },
+          })
+
           assert.strictEqual(run3.runCount, 3)
           assert.strictEqual(run3.status, "done")
           assert.deepStrictEqual(run3.state, { seen: 3 })
@@ -109,20 +118,23 @@ describe("vibestd /api/automation endpoints", () => {
             },
           })
 
-          const paused = yield* client["server.automation"]["automation.pause"]({ params: { automationId: second.id } })
+          const paused = yield* client["server.automation"]["automation.pause"]({
+            params: { automationId: second.automationId },
+          })
+
           assert.strictEqual(paused.status, "paused")
 
           const resumed = yield* client["server.automation"]["automation.resume"]({
-            params: { automationId: second.id },
+            params: { automationId: second.automationId },
           })
 
           assert.strictEqual(resumed.status, "active")
 
-          yield* client["server.automation"]["automation.remove"]({ params: { automationId: second.id } })
+          yield* client["server.automation"]["automation.remove"]({ params: { automationId: second.automationId } })
           const afterRemove = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
           assert.strictEqual(afterRemove.data.length, 1)
 
-          const deletedRows = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${second.id}`
+          const deletedRows = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${second.automationId}`
           assert.strictEqual(deletedRows.length, 0)
 
           const autoEvents = yield* sql<{ type: string }>`SELECT type FROM event WHERE type LIKE 'automation.%'`
@@ -178,7 +190,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual(codeAuto.projectId, claimed.projectId)
 
         const afterCode = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: codeAuto.id },
+          params: { automationId: codeAuto.automationId },
         })
 
         assert.strictEqual(afterCode.runCount, 1)
@@ -208,7 +220,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual(promptAuto.sessionId, claimed.sessionId)
 
         yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: promptAuto.id },
+          params: { automationId: promptAuto.automationId },
         })
 
         const inboxAfterPrompt = yield* sql<{ content: string }>`
@@ -246,7 +258,7 @@ describe("vibestd /api/automation endpoints", () => {
         })
 
         const afterForbidden = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: forbiddenAuto.id },
+          params: { automationId: forbiddenAuto.automationId },
         })
 
         assert.strictEqual(afterForbidden.status, "paused")
@@ -273,7 +285,7 @@ describe("vibestd /api/automation endpoints", () => {
         })
 
         const afterQuery = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: queryAuto.id },
+          params: { automationId: queryAuto.automationId },
         })
 
         assert.strictEqual(afterQuery.runCount, 1, afterQuery.lastOutput ?? "no output")
@@ -329,7 +341,7 @@ describe("vibestd /api/automation endpoints", () => {
         const outsider = as(foreign.sessionId, foreign.projectId)["server.automation"]
         const automation = as(second.sessionId)["server.automation"]
 
-        for (const id of [bySession.id, byUser.id]) {
+        for (const id of [bySession.automationId, byUser.automationId]) {
           const params = { params: { automationId: id } }
 
           for (const call of [
@@ -404,7 +416,7 @@ describe("vibestd /api/automation endpoints", () => {
           }),
         )
 
-        assert.strictEqual(crossProject._tag, "AutomationInvalidError")
+        assert.strictEqual(crossProject._tag, "InvalidAutomation")
         assert.include(crossProject.message, `${foreign.sessionId} belongs to another project`)
 
         const created = yield* automation["automation.create"]({
@@ -416,13 +428,13 @@ describe("vibestd /api/automation endpoints", () => {
           },
         })
 
-        const params = { params: { automationId: created.id } }
+        const params = { params: { automationId: created.automationId } }
 
         const retargeted = yield* Effect.flip(
           automation["automation.update"]({ ...params, payload: { to: { sessionId: foreign.sessionId } } }),
         )
 
-        assert.strictEqual(retargeted._tag, "AutomationInvalidError")
+        assert.strictEqual(retargeted._tag, "InvalidAutomation")
 
         const senders = () =>
           sql<{ senderType: string; senderSessionId: string | null }>`
@@ -433,7 +445,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual((yield* automation["automation.runNow"](params)).lastOutcome, "fired")
         assert.deepStrictEqual(yield* senders(), [{ senderType: "session", senderSessionId: creator.sessionId }])
 
-        yield* sql`UPDATE automation SET action = json_set(action, '$.to.sessionId', ${foreign.sessionId}) WHERE id = ${created.id}`
+        yield* sql`UPDATE automation SET action = json_set(action, '$.to.sessionId', ${foreign.sessionId}) WHERE id = ${created.automationId}`
 
         const paused = yield* automation["automation.runNow"](params)
 
@@ -442,7 +454,7 @@ describe("vibestd /api/automation endpoints", () => {
 
         const told = yield* sql<{ content: string }>`
           SELECT content FROM inbox
-          WHERE recipient_session_id = ${creator.sessionId} AND sender_type = 'vibest' AND content LIKE ${`%${created.id}%`}
+          WHERE recipient_session_id = ${creator.sessionId} AND sender_type = 'vibest' AND content LIKE ${`%${created.automationId}%`}
         `
 
         assert.strictEqual(told.length, 1)

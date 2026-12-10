@@ -104,7 +104,7 @@ export const createExecutor = ({
       })
     }
 
-    const messageId = isCodeAction ? `aut:${info.id}:${run}:send` : `aut:${info.id}:${run}`
+    const messageId = isCodeAction ? `aut:${info.automationId}:${run}:send` : `aut:${info.automationId}:${run}`
 
     yield* checkTarget(info.sessionId, info.projectId, resolved)
 

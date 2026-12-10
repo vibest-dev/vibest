@@ -29,11 +29,11 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
         const caller = CallerChecks.callingSession(yield* Caller)
         const info = yield* automation.get(id)
 
-        if (caller === undefined || caller.projectId === info.projectId) return info.id
+        if (caller === undefined || caller.projectId === info.projectId) return info.automationId
 
         return yield* new Forbidden({
           method,
-          message: `${method} ${info.id}: the automation belongs to project ${info.projectId}; only a session of that project or the user changes it`,
+          message: `${method} ${info.automationId}: the automation belongs to project ${info.projectId}; only a session of that project or the user changes it`,
         })
       })
 
@@ -81,7 +81,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
             page,
           })
 
-          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.id]))
+          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.automationId]))
         }),
       )
       .handle("automation.get", ({ params }) => automation.get(params.automationId))

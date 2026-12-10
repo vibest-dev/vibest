@@ -525,7 +525,7 @@ describe("pi-vibest", () => {
         },
       ])
       assert.deepStrictEqual(
-        yield* bash('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready'),
+        yield* bash('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready'),
         [
           {
             block: true,

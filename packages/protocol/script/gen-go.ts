@@ -708,10 +708,10 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
   const hidden = texts(member(cli, "hide"))
   const args = texts(member(cli, "args"))
   const bodyOrder = fields.flatMap((field) => (field.place === "Body" ? [field.field] : []))
-  const requestId = fields.some((field) => field.place === "Body" && field.field === "request")
+  const requestId = fields.some((field) => field.place === "Body" && field.field === "requestId")
 
   const params = fields.flatMap((field) =>
-    (field.place === "Body" && field.field === "request") || hidden.includes(field.field)
+    (field.place === "Body" && field.field === "requestId") || hidden.includes(field.field)
       ? []
       : [renderParam(root, cli, args, field)],
   )

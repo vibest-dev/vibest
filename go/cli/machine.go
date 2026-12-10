@@ -240,7 +240,7 @@ func machineRemove(m *Matches) int {
 }
 
 func machineAddedLine(added api.MachineAddResponse) string {
-	prefix := []rune(added.Id)
+	prefix := []rune(added.MachineId)
 	if len(prefix) > 8 {
 		prefix = prefix[:8]
 	}

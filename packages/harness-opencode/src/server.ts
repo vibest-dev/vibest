@@ -149,17 +149,17 @@ const integration = (ctx: Context, sessionId: string) =>
           )
         })
 
-      const ready = (payload: {
-        readonly pid?: number
-        readonly harness?: string
-        readonly harnessSessionId?: string
-      }) =>
+      const ready = (payload: { readonly pid?: number; readonly harnessSessionId?: string }) =>
         Effect.gen(function* () {
-          const answer = yield* withVibest(yield* claim, (client) => client["server.hook"]["hook.ready"]({ payload }), {
-            start: false,
-          })
+          const answer = yield* withVibest(
+            yield* claim,
+            (client) => client["server.hook"]["hook.ready"]({ params: { harness: HARNESS }, payload }),
+            {
+              start: false,
+            },
+          )
 
-          if (answer.process !== undefined) yield* Ref.set(processId, String(answer.process))
+          if (answer.processId !== undefined) yield* Ref.set(processId, String(answer.processId))
 
           if (payload.pid !== undefined) yield* launch(answer.executionId)
         }).pipe(
@@ -191,7 +191,7 @@ const integration = (ctx: Context, sessionId: string) =>
             ctx.session.prompt({
               sessionID: session,
               text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
-              metadata: { vibest: { ids: [...taken.ids] } },
+              metadata: { vibest: { ids: [...taken.messageIds] } },
               delivery: "queue",
             }),
           ).pipe(Effect.tapError(() => Ref.set(busy, false)))
@@ -260,7 +260,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
-            yield* ready({ harness: HARNESS, harnessSessionId: conversationOf(event.sessionID) })
+            yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
           }
 
           if (event.prompt.text.trim() === "") return

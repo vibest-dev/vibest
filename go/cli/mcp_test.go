@@ -28,8 +28,8 @@ func TestStripOptionalNullFieldsAcrossMcpLsPayloads(t *testing.T) {
 		raw, want string
 	}{
 		{transformServerList,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}],"cursor":{}}`},
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}],"cursor":{}}`},
 		{transformToolInfo,
 			`{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}`,
 			`{"server":"fs","name":"read","description":"Read","signature":"read()","inputSchema":{}}`},
@@ -125,7 +125,7 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 
 	inspect, requests := h.mockScript(t, []string{"mcp", "get", "fs"},
 		ok200(`{"data":[{"server":"fs","name":"read","title":null,"description":"Read file","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}],"cursor":{}}`),
-		reply("502 Bad Gateway", `{"_tag":"McpToolCallError","server":"fs","tool":"skills","message":"unsupported"}`),
+		reply("502 Bad Gateway", `{"_tag":"McpToolCallFailed","server":"fs","tool":"skills","message":"unsupported"}`),
 		ok200(`{"data":[{"name":"changed","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{}}`))
 	configWant(t, inspect, 0, `{"server":"fs","tools":[{"server":"fs","name":"read","description":"Read file","signature":"read()","inputSchema":{}}],"skills":[],"events":[{"name":"changed","delivery":["sse"]}]}`+"\n", "")
 	if len(requests) != 3 || requests[0].Route != "/api/mcp/tool?server=fs" || requests[1].Route != "/api/mcp/server/fs/skill" || requests[2].Route != "/api/mcp/server/fs/event" {
@@ -145,15 +145,15 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--working-directory", "/work", "--", "npx", "-y", "srv"}, "200 OK",
-		`{"name":"fs","type":"local","exposure":"skill","status":{"status":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
-	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"status":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
+		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
+	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
 	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"cwd":"/work"}` {
 		t.Fatalf("add request %+v", req)
 	}
 
 	out, req = h.configCall(t, []string{"mcp", "search", "read"}, "200 OK", `{"data":[],"cursor":{}}`)
 	configWant(t, out, 0, `{"data":[],"cursor":{}}`+"\n", "")
-	if req.Route != "/api/mcp/tool/search?q=read" {
+	if req.Route != "/api/mcp/tool/search?query=read" {
 		t.Fatalf("search route %q", req.Route)
 	}
 

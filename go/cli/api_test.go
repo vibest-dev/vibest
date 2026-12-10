@@ -47,11 +47,11 @@ func TestApiRepeatsArrayFlagsAndMergesDataUnderFlags(t *testing.T) {
 }
 
 func TestApiPutsQueryFieldsInTheQuery(t *testing.T) {
-	got := apiCase(t, "api", "session.list", "--all", "--limit", "5")
+	got := apiCase(t, "api", "session.list", "--all-projects", "--limit", "5")
 	if got.code != 0 {
 		t.Fatalf("exit %d: %s", got.code, got.stderr)
 	}
-	if request := lastRequest(t, got); request[0] != "GET" || request[1] != "/api/session?all=true&limit=5" {
+	if request := lastRequest(t, got); request[0] != "GET" || request[1] != "/api/session?allProjects=true&limit=5" {
 		t.Fatalf("request %v", request)
 	}
 }
@@ -139,7 +139,7 @@ func TestApiSearchListsTheOperationsMatchingEveryWord(t *testing.T) {
 	}
 	got = apiCase(t, "api", "--search", "secret")
 	lines := strings.Split(strings.TrimSuffix(got.stdout, "\n"), "\n")
-	if got.code != 0 || len(lines) != len(searchOperations("secret")) || !strings.Contains(got.stdout, "\nsecret.read      Read a file with placeholders\n") {
+	if got.code != 0 || len(lines) != len(searchOperations("secret")) || !strings.Contains(got.stdout, "\nsecret.readFile   Read a file with placeholders\n") {
 		t.Fatalf("got %+v", got)
 	}
 	got = apiCase(t, "api", "--search", "no such words")
@@ -165,8 +165,8 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := call("api", "project.create", "--directory", "combo", "--from", "app", "--from", "/abs/sdk")
-	want := `{"directory":"` + filepath.Join(here, "combo") + `","from":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
+	got := call("api", "project.create", "--directory", "combo", "--repositories", "app", "--repositories", "/abs/sdk")
+	want := `{"directory":"` + filepath.Join(here, "combo") + `","repositories":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
 	if !sameJSON(t, got[1], want) || got[2] != "" {
 		t.Errorf("local: %q", got)
 	}
@@ -178,7 +178,7 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	if got[0] != "/api/machine/load?machine=mini" || got[2] != "" {
 		t.Errorf("machine field: %q", got)
 	}
-	got = call("api", "project.open", "--directory", "repo", "--machine", "mini")
+	got = call("api", "project.add", "--directory", "repo", "--machine", "mini")
 	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != "mini" {
 		t.Errorf("remote path: %q", got)
 	}

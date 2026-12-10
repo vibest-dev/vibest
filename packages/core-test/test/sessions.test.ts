@@ -171,33 +171,37 @@ describe.concurrent("Session", () => {
       const ready = (reporter: number, pid = 4242) => integration.ready(id, pid, undefined, reporter)
 
       assert.deepStrictEqual(yield* ready(process + 1), {}, "a process that is not this launch's")
-      assert.deepStrictEqual(yield* ready(process), { process, executionId: launch })
-      assert.deepStrictEqual(yield* ready(process), { process, executionId: launch }, "asked again before it runs")
+      assert.deepStrictEqual(yield* ready(process), { processId: process, executionId: launch })
+      assert.deepStrictEqual(
+        yield* ready(process),
+        { processId: process, executionId: launch },
+        "asked again before it runs",
+      )
       yield* integration.prompt(
         { id, harness: "pi", process },
         JSON.stringify({ type: "accepted", executionId: launch }),
       )
-      assert.deepStrictEqual(yield* ready(process), { process }, "a reload or a second process once it runs")
+      assert.deepStrictEqual(yield* ready(process), { processId: process }, "a reload or a second process once it runs")
 
       yield* sessionStore.closeExecution(id, launch, "succeeded")
       const typed = (yield* sessions.userPrompt(id, "typed in the pane", undefined, process))!
       assert.notStrictEqual(typed, launch)
-      assert.deepStrictEqual(yield* ready(process), { process }, "an execution a person typed")
+      assert.deepStrictEqual(yield* ready(process), { processId: process }, "an execution a person typed")
       yield* sessionStore.closeExecution(id, typed, "succeeded")
 
       const relaunched = yield* nextProcess(id)
       const queued = (yield* sessionStore.startExecution(id, 1)).execution
-      assert.deepStrictEqual(yield* ready(relaunched, 4343), { process: relaunched, executionId: queued })
+      assert.deepStrictEqual(yield* ready(relaunched, 4343), { processId: relaunched, executionId: queued })
       assert.deepStrictEqual(
         yield* ready(process, 4344),
-        { process: relaunched, executionId: queued },
+        { processId: relaunched, executionId: queued },
         "restarted in place in the same terminal, still carrying the old process id",
       )
       yield* sessionStore.closeExecution(id, queued, "succeeded")
       yield* sessionStore.startExecution(id, 2)
       assert.deepStrictEqual(
         yield* ready(relaunched, 4343),
-        { process: relaunched },
+        { processId: relaunched },
         "the next execution of a process that had one",
       )
     }),

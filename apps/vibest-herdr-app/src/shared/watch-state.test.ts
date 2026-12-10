@@ -16,16 +16,16 @@ const wire = (text: string): WatchFrame => JSON.parse(text)
 
 const step = (state: WatchedState, frame: WatchFrame): WatchedState => applyFrame(state, frame, 0)
 
-const PROJECT = `{"id":"p1","directory":"/r","activity":"working","repositories":[]}`
+const PROJECT = `{"projectId":"p1","directory":"/r","status":"working","repositories":[]}`
 
 const SESSION = (status: string) =>
-  `{"id":"s1","name":"entry","agent":"general","harness":"pi","status":"${status}","projectId":"p1",` +
-  `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"git":{"branch":"main"},"lastActive":5,"parentId":null}`
+  `{"sessionId":"s1","title":"entry","agent":"general","harness":"pi","status":"${status}","projectId":"p1",` +
+  `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"git":{"branch":"main"},"lastActiveAt":5,"parentSessionId":null}`
 
 describe("applyFrame", () => {
   const snap = step(
     emptyState("Connecting…"),
-    wire(`{"result":[{"_tag":"Snapshot","projects":[${PROJECT}],"sessions":[${SESSION("working")}],"machines":[]}]}`),
+    wire(`{"result":[{"type":"snapshot","projects":[${PROJECT}],"sessions":[${SESSION("working")}],"machines":[]}]}`),
   )
 
   it("replaces the state with a snapshot and clears the note", () => {
@@ -37,18 +37,18 @@ describe("applyFrame", () => {
   it("keeps only the checked-out branches of a multi-repository session", () => {
     const multi = SESSION("idle").replace('"branch":"main"', '"branch":"web=fix/a\\napi=\\nweb2=main"')
 
-    expect(step(snap, wire(`{"result":[{"_tag":"Session","session":${multi}}]}`)).sessions[0]?.branch).toBe(
+    expect(step(snap, wire(`{"result":[{"type":"session.updated","session":${multi}}]}`)).sessions[0]?.branch).toBe(
       "fix/a, main",
     )
   })
 
   it("prefixes a remote session's terminal with its machine, and drops other runtimes", () => {
-    const remote = SESSION("idle").replace('"parentId":null', '"parentId":null,"machine":"mac-mini"')
+    const remote = SESSION("idle").replace('"parentSessionId":null', '"parentSessionId":null,"machine":"mac-mini"')
     const rex = SESSION("idle").replace('"runtime":"hc"', '"runtime":"rex"')
 
     const state = step(
       snap,
-      wire(`{"result":[{"_tag":"Session","session":${remote}},{"_tag":"Session","session":${rex}}]}`),
+      wire(`{"result":[{"type":"session.updated","session":${remote}},{"type":"session.updated","session":${rex}}]}`),
     )
 
     expect(state.sessions.map((s) => [s.machine, s.terminal])).toEqual([
@@ -58,19 +58,22 @@ describe("applyFrame", () => {
   })
 
   it("upserts sessions and drops ended ones by id and machine", () => {
-    const blocked = step(snap, wire(`{"result":[{"_tag":"Session","session":${SESSION("blocked")}}]}`))
+    const blocked = step(snap, wire(`{"result":[{"type":"session.updated","session":${SESSION("blocked")}}]}`))
 
     expect(blocked.sessions.map((s) => s.status)).toEqual(["blocked"])
 
-    const ended = step(blocked, wire(`{"result":[{"_tag":"SessionEnded","id":"s1","projectId":"p1"}]}`))
+    const ended = step(blocked, wire(`{"result":[{"type":"session.ended","sessionId":"s1","projectId":"p1"}]}`))
 
     expect(ended.sessions).toEqual([])
   })
 
   it("keeps a project in place when it updates", () => {
-    const two = step(snap, wire(`{"result":[{"_tag":"Project","project":${PROJECT.replace("p1", "p2")}}]}`))
+    const two = step(snap, wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace("p1", "p2")}}]}`))
 
-    const updated = step(two, wire(`{"result":[{"_tag":"Project","project":${PROJECT.replace("working", "done")}}]}`))
+    const updated = step(
+      two,
+      wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace("working", "done")}}]}`),
+    )
 
     expect(updated.projects.map((p) => [p.id, p.activity])).toEqual([
       ["p1", "done"],
@@ -79,7 +82,7 @@ describe("applyFrame", () => {
   })
 
   it("drops a removed project and its sessions, not a session that shares its id", () => {
-    const removed = step(snap, wire(`{"result":[{"_tag":"ProjectRemoved","id":"p1"}]}`))
+    const removed = step(snap, wire(`{"result":[{"type":"project.removed","projectId":"p1"}]}`))
 
     expect(removed.projects).toEqual([])
     expect(removed.sessions).toEqual([])
@@ -87,25 +90,29 @@ describe("applyFrame", () => {
 
   it("drops only the named machine's project when a removal carries a machine", () => {
     const remote = PROJECT.replace('"repositories":[]', '"repositories":[],"machine":"m1"')
-    const both = step(snap, wire(`{"result":[{"_tag":"Project","project":${remote}}]}`))
-    const removed = step(both, wire(`{"result":[{"_tag":"ProjectRemoved","id":"p1","machine":"m1"}]}`))
+    const both = step(snap, wire(`{"result":[{"type":"project.updated","project":${remote}}]}`))
+    const removed = step(both, wire(`{"result":[{"type":"project.removed","projectId":"p1","machine":"m1"}]}`))
 
     expect(removed.projects.map((p) => p.machine)).toEqual([LOCAL])
     expect(removed.sessions).toHaveLength(1)
   })
 
   it("tracks machines and says it is reconnecting when the watch ends with an error", () => {
-    const up = step(snap, wire(`{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"connected"}}]}`))
+    const up = step(
+      snap,
+      wire(`{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"connected"}}]}`),
+    )
 
     expect(up.machines).toEqual([{ name: "mini", state: "connected", why: "" }])
-    expect(step(up, wire(`{"result":[{"_tag":"MachineRemoved","name":"mini"}]}`)).machines).toEqual([])
+    expect(step(up, wire(`{"result":[{"type":"machine.removed","machine":"mini"}]}`)).machines).toEqual([])
     expect(step(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toBe("Reconnecting to vibest…")
   })
 
   const HARNESS = (type: string, machine = "") =>
-    `{"_tag":"Harness","harness":{"id":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
+    `{"type":"harness.updated","harness":{"harnessId":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
 
-  const MINI = (state: string) => `{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"${state}"}}]}`
+  const MINI = (state: string) =>
+    `{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"${state}"}}]}`
 
   it("applies a harness event to the listed harnesses of its machine", () => {
     const listed = harnessesListed(harnessesListed(snap, LOCAL, []), "mini", [])
@@ -122,7 +129,7 @@ describe("applyFrame", () => {
     const listed = harnessesListed(snap, LOCAL, [])
 
     expect(
-      step(listed, wire(`{"result":[{"_tag":"Snapshot","projects":[],"sessions":[],"machines":[]}]}`)).harnesses,
+      step(listed, wire(`{"result":[{"type":"snapshot","projects":[],"sessions":[],"machines":[]}]}`)).harnesses,
     ).toEqual([])
   })
 
@@ -132,7 +139,7 @@ describe("applyFrame", () => {
 
     expect(step(listed, wire(MINI("connected"))).harnesses).toHaveLength(1)
     expect(step(listed, wire(MINI("unreachable"))).harnesses).toEqual([])
-    expect(step(listed, wire(`{"result":[{"_tag":"MachineRemoved","name":"mini"}]}`)).harnesses).toEqual([])
+    expect(step(listed, wire(`{"result":[{"type":"machine.removed","machine":"mini"}]}`)).harnesses).toEqual([])
   })
 
   it("publishes harness lists apart from the rest, so one changing leaves the other's text the same", () => {
@@ -140,7 +147,7 @@ describe("applyFrame", () => {
     const listed = published(harnessesListed(snap, LOCAL, []))
 
     const renamed = published(
-      step(snap, wire(`{"result":[{"_tag":"Project","project":${PROJECT.replace("/r", "/q")}}]}`)),
+      step(snap, wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace("/r", "/q")}}]}`)),
     )
 
     expect(listed.view).toBe(before.view)

@@ -22,7 +22,7 @@ describe("vibest.sock", () => {
         }),
       )
 
-      assert.strictEqual(first._tag, "LaunchFailed")
+      assert.strictEqual(first._tag, "SessionLaunchFailed")
       assert.match(first.message, /no harness to inherit/)
 
       const claimed = yield* c["server.session"]["session.claim"]({
@@ -191,7 +191,10 @@ describe("vibest.sock", () => {
         }),
       )
 
-      assert.ok(Predicate.isTagged(failed, "LaunchFailed") || Predicate.isTagged(failed, "SessionRefused"), failed._tag)
+      assert.ok(
+        Predicate.isTagged(failed, "SessionLaunchFailed") || Predicate.isTagged(failed, "SessionRefused"),
+        failed._tag,
+      )
       assert.strictEqual((yield* sessionStore.latestRoot(projectId))!.id, before)
     }),
     { missingBinary: ["agy"] },
@@ -225,7 +228,7 @@ describe("vibest.sock", () => {
       const failing = yield* Effect.forkChild(Effect.flip(launch))
       yield* held.reached
       yield* held.release("failed")
-      assert.strictEqual((yield* Fiber.join(failing))._tag, "LaunchFailed")
+      assert.strictEqual((yield* Fiber.join(failing))._tag, "SessionLaunchFailed")
       yield* launch
       const id = (yield* sessionStore.latestRoot(projectId))!.id
 
@@ -384,9 +387,9 @@ describe("vibest.sock", () => {
         }),
       )
 
-      assert.strictEqual(wrongAgent._tag, "LaunchFailed")
+      assert.strictEqual(wrongAgent._tag, "SessionLaunchFailed")
 
-      if (Predicate.isTagged(wrongAgent, "LaunchFailed")) {
+      if (Predicate.isTagged(wrongAgent, "SessionLaunchFailed")) {
         assert.include(
           wrongAgent.message,
           "this session runs as coordinator; add --fresh to start a new conversation as general",
@@ -410,7 +413,7 @@ describe("vibest.sock", () => {
         },
       })
 
-      assert.deepStrictEqual(detached.place, { in: "launch", runtime: "herdr" })
+      assert.deepStrictEqual(detached.place, { type: "launch", runtime: "herdr" })
     }),
   )
 })

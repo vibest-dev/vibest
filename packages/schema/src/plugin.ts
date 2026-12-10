@@ -54,7 +54,7 @@ export const Routing = Schema.Struct({
 export type Routing = typeof Routing.Type
 
 export const PluginInfo = Schema.Struct({
-  id: Schema.String,
+  pluginId: Schema.String,
   source: Schema.String,
   revision: Schema.String,
   loadedAt: Schema.Number,

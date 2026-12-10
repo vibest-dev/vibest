@@ -49,7 +49,7 @@ const isArtifactPath = (value: string) =>
 export const isArtifactRef = (value: string) => isArtifactPath(value) || isUrl(value)
 
 export const Info = Schema.Struct({
-  id: ID,
+  issueId: ID,
   projectId: ProjectId,
   number: PositiveInt,
   title: Schema.NonEmptyString,
@@ -106,10 +106,15 @@ export const UpdateInput = Schema.Struct({
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class IssueNotFound extends GuidedError<IssueNotFound>()("IssueNotFound", { ref: Schema.String }, 404, (e) => ({
-  message: `no issue ${e.ref} in this project`,
-  action: "Run `vibest issue ls` and use a listed reference.",
-})) {}
+export class IssueNotFound extends GuidedError<IssueNotFound>()(
+  "IssueNotFound",
+  { issueId: Schema.String },
+  404,
+  (e) => ({
+    message: `no issue ${e.issueId} in this project`,
+    action: "Run `vibest issue ls` and use a listed reference.",
+  }),
+) {}
 
 export class AmbiguousIssue extends GuidedError<AmbiguousIssue>()(
   "AmbiguousIssue",

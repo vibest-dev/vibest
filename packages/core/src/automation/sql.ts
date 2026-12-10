@@ -97,7 +97,7 @@ export const toInfo = (row: AutomationRow): Automation.Info => {
   const eventPosition = parseEventPosition(row.eventPosition)
 
   return {
-    id: Automation.ID.make(row.id),
+    automationId: Automation.ID.make(row.id),
     name: row.name,
     projectId: row.projectId,
     ...(row.sessionId !== null && { sessionId: row.sessionId }),

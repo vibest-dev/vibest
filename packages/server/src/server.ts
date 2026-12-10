@@ -41,7 +41,7 @@ import { RuntimeHandler } from "./handlers/runtime.ts"
 import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
-import { SubscriptionHandler } from "./handlers/subscription.ts"
+import { UsageHandler } from "./handlers/usage.ts"
 import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
@@ -79,7 +79,7 @@ export const handlersCore = Layer.mergeAll(
   GenerateHandler,
   IssueHandler,
   AttentionHandler,
-  SubscriptionHandler,
+  UsageHandler,
   MachineHandler,
   RemoteHandler,
   EventHandler,

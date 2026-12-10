@@ -54,7 +54,7 @@ const otherRelease = async (w: World, version: string) =>
       const from = `GENERATION = ${GENERATION};`
       const at = bytes.indexOf(from)
       expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
-      bytes.write(`GENERATION = ${String(GENERATION - 1).padStart(String(GENERATION).length, "0")};`, at)
+      bytes.write(`GENERATION = ${String(GENERATION - 1).padEnd(String(GENERATION).length, " ")};`, at)
 
       for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1))
         bytes.write(`"${version}"`, i)
@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
-          (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<{ state: string; why?: string }> }).data[0]
+          (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<{ status: string; why?: string }> }).data[0]
 
         const bRuns = async (bin: string) => {
           await install(bin)
@@ -165,7 +165,7 @@ const checks: ReadonlyArray<Check> = [
             async () => {
               const now = await mb()
 
-              return now?.state === "needs_update" && now.why?.includes(advice) === true
+              return now?.status === "needs_update" && now.why?.includes(advice) === true
             },
             60_000,
           )
@@ -185,7 +185,7 @@ const checks: ReadonlyArray<Check> = [
         expect(none === 0, `B has ${none} sessions`)
 
         await bRuns(binary)
-        await until("mb connected again", async () => (await mb())?.state === "connected", 150_000)
+        await until("mb connected again", async () => (await mb())?.status === "connected", 150_000)
         const after = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(after === 0, `B started ${after} sessions for the refused run`)
       } finally {
@@ -245,7 +245,7 @@ const checks: ReadonlyArray<Check> = [
         const listed = async () =>
           (
             JSON.parse((await onA(["machine", "ls"])).stdout) as {
-              data: Array<{ name: string; state: string; version?: string }>
+              data: Array<{ name: string; status: string; version?: string }>
             }
           ).data
 
@@ -278,10 +278,10 @@ const checks: ReadonlyArray<Check> = [
           "the new vibestd on B left the older vibestd's vibestd.pid",
         )
         const first = (await listed())[0]
-        expect(first?.state === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
+        expect(first?.status === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
         await runsOlder()
-        await until("mb needs_update", async () => (await listed())[0]?.state === "needs_update", 60_000)
+        await until("mb needs_update", async () => (await listed())[0]?.status === "needs_update", 60_000)
 
         routes.clear()
 
@@ -302,7 +302,7 @@ const checks: ReadonlyArray<Check> = [
           `machine upgrade: ${updated.code} ${updated.stderr}${updated.stdout}`,
         )
         const now = (await listed())[0]
-        expect(now?.state === "connected" && now.version === buildVersion, `after update: ${JSON.stringify(now)}`)
+        expect(now?.status === "connected" && now.version === buildVersion, `after update: ${JSON.stringify(now)}`)
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
 
         const unreadable = path.join(root, "vibest-unreadable")

@@ -34,8 +34,8 @@ func TestParsesSafeIntegersLikeJavascriptNumbers(t *testing.T) {
 }
 
 func TestTransformAgentListKeepsThePage(t *testing.T) {
-	agents, ok := transformAgentList(parsed(t, `{"data":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"SECRET PROMPT"}],"invalid":[{"id":null,"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}`))
-	if !ok || sock.JSON(agents) != `{"data":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}` {
+	agents, ok := transformAgentList(parsed(t, `{"data":[{"agentId":"general","description":"Does work","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"SECRET PROMPT"}],"invalid":[{"agentId":null,"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"agentId":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}`))
+	if !ok || sock.JSON(agents) != `{"data":[{"agentId":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"agentId":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}` {
 		t.Errorf("agents: %s", sock.JSON(agents))
 	}
 }

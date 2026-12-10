@@ -33,9 +33,9 @@ const attentionCard = (
 ): Element => {
   const linkedIssue = item.issueId ? (issuesById.get(item.issueId) ?? null) : null
   const linkedSession = item.sessionId ? sessionChipInfo(item.sessionId, group?.sessions ?? []) : null
-  const replying = ui.replyingId === item.id
+  const replying = ui.replyingId === item.attentionId
 
-  return card(t, v_flex().id(`attention-${item.id}`).flex_none(), "raised")
+  return card(t, v_flex().id(`attention-${item.attentionId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
     .child(div().text_size(TEXT()).text_color(t.foreground).child(item.summary))
     .when(linkedIssue !== null || linkedSession !== null, (el) =>
@@ -63,7 +63,7 @@ const attentionCard = (
             row.child(
               chipButton(
                 t,
-                `att-ses-${item.id}`,
+                `att-ses-${item.attentionId}`,
                 linkedSession!.label,
                 "terminal",
                 linkedSession!.session?.terminal ? () => showSession(linkedSession!.session!, group) : null,
@@ -77,13 +77,13 @@ const attentionCard = (
         .gap(INLINE_GAP)
         .items_center()
         .child(
-          actionPill(t, `att-reply-${item.id}`, replying ? "Cancel" : "Reply", false, ui.replySending, (cx) =>
-            ui.toggleReply(item.id, cx),
+          actionPill(t, `att-reply-${item.attentionId}`, replying ? "Cancel" : "Reply", false, ui.replySending, (cx) =>
+            ui.toggleReply(item.attentionId, cx),
           ),
         )
         .child(
-          actionPill(t, `att-dismiss-${item.id}`, "Dismiss", false, ui.replySending, (cx) =>
-            ui.dismissAttention(item.id, cx),
+          actionPill(t, `att-dismiss-${item.attentionId}`, "Dismiss", false, ui.replySending, (cx) =>
+            ui.dismissAttention(item.attentionId, cx),
           ),
         ),
     )
@@ -108,8 +108,13 @@ const attentionCard = (
               .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
           )
           .child(
-            actionPill(t, `att-send-${item.id}`, ui.replySending ? "Sending…" : "Send", true, ui.replySending, (cx) =>
-              ui.submitReply(item.id, cx),
+            actionPill(
+              t,
+              `att-send-${item.attentionId}`,
+              ui.replySending ? "Sending…" : "Send",
+              true,
+              ui.replySending,
+              (cx) => ui.submitReply(item.attentionId, cx),
             ),
           ),
       ),

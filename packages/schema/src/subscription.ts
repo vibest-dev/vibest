@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 export const SubscriptionAccount = Schema.Struct({
-  kind: Schema.Literals(["subscription", "api-key", "none"]),
+  type: Schema.Literals(["subscription", "api_key", "none"]),
   plan: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
 })
@@ -12,7 +12,7 @@ export const SubscriptionLimit = Schema.Struct({
   window: Schema.String,
   percent: Schema.Number,
   status: Schema.Literals(["available", "limited"]),
-  resetTime: Schema.NullOr(Schema.Number),
+  resetAt: Schema.NullOr(Schema.Number),
 })
 
 export type SubscriptionLimit = typeof SubscriptionLimit.Type

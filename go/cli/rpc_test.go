@@ -41,8 +41,8 @@ func TestClassifyResponseRendersTaggedRepliesAsSentAndUntaggedByStatus(t *testin
 		want   string
 	}{
 		{404, `{"_tag":"SessionNotFound","sessionId":"ses_1","message":"no session ses_1"}`, "SessionNotFound: no session ses_1"},
-		{404, `{"_tag":"MachineNotFound","machine":"box","machines":[],"message":"unknown machine \"box\"; none is added (vibest machine add)"}`, "MachineNotFound: unknown machine \"box\"; none is added (vibest machine add)"},
-		{404, `{"_tag":"MachineNotFound","machine":"box","machines":["mini","studio"],"message":"unknown machine \"box\"; machines: mini, studio"}`, "MachineNotFound: unknown machine \"box\"; machines: mini, studio"},
+		{404, `{"_tag":"MachineNotFound","machine":"box","known":[],"message":"unknown machine \"box\"; none is added (vibest machine add)"}`, "MachineNotFound: unknown machine \"box\"; none is added (vibest machine add)"},
+		{404, `{"_tag":"MachineNotFound","machine":"box","known":["mini","studio"],"message":"unknown machine \"box\"; machines: mini, studio"}`, "MachineNotFound: unknown machine \"box\"; machines: mini, studio"},
 		{400, `{"_tag":"FutureError","code":123}`, "FutureError"},
 		{500, `{"message":"internal boom"}`, "HTTP 500: internal boom"},
 		{502, "bad gateway\n", "HTTP 502: bad gateway"},

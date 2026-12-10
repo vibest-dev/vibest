@@ -1,4 +1,4 @@
-import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
@@ -132,7 +132,7 @@ export function register(on: On) {
   let abortedFor: number | undefined
 
   const learned = (body: Json | undefined) => {
-    const current = member(body, "process")
+    const current = member(body, "processId")
 
     if (Predicate.isNumber(current)) processId = String(current)
     const execution = member(body, "executionId")
@@ -159,7 +159,13 @@ export function register(on: On) {
       if (!(await identity(host).catch(() => undefined))) return tried()
       const pid = await host.claudeCodePid().catch(() => undefined)
       let answer: { readonly body: Json | undefined } | undefined
-      await report(host, READY_ROUTE, pid === undefined ? {} : { pid }, (body) => (answer = { body }), tried)
+      await report(
+        host,
+        hookRoute("claude", "ready"),
+        pid === undefined ? {} : { pid },
+        (body) => (answer = { body }),
+        tried,
+      )
 
       if (answer !== undefined) await launch(host, learned(answer.body))
       tried()
@@ -267,7 +273,7 @@ export function register(on: On) {
     if (waited.status === 409) return false
     answered(host, waited, "wait")
 
-    const interrupt = member(waited.body, "interrupt")
+    const interrupt = member(waited.body, "interruptExecutionId")
 
     if (Predicate.isNumber(interrupt)) {
       interruptFor = interrupt
@@ -356,7 +362,7 @@ export function register(on: On) {
     return inOrder(() => {
       bound = undefined
 
-      return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.ids }, bind(host))
+      return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.messageIds }, bind(host))
     })
   }
 
@@ -442,7 +448,11 @@ export function register(on: On) {
           if (r.drop !== undefined) {
             forget(line, batch)
             retyped = batch
-            void report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: batch.ids, refused: true })
+            void report(host, hookRoute("claude", "prompt"), {
+              type: "accepted",
+              messageIds: batch.messageIds,
+              refused: true,
+            })
           }
 
           if (queue.length > 0) host.redraw()

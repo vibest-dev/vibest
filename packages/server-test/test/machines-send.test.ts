@@ -50,7 +50,7 @@ describe("a Send retried with the same request across machines", () => {
             yield* asB(from)(
               b.raw["server.session"]["session.send"]({
                 params: { sessionId: to },
-                payload: { message: request, request },
+                payload: { message: request, requestId: request },
               }),
             )
         })
@@ -107,7 +107,7 @@ describe("a Send retried with the same request across machines", () => {
           )
 
         assert.deepStrictEqual(
-          sent.map((row) => row.id),
+          sent.map((row) => row.itemId),
           ids,
         )
         assert.isAbove(reads.length, 1)
