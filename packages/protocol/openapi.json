@@ -494,12 +494,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -557,12 +577,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -757,7 +797,7 @@
               }
             },
             "404": {
-              "description": "MachineNotFound | SessionNotFound",
+              "description": "MachineNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -767,6 +807,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -786,6 +829,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -913,7 +966,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -923,6 +976,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -935,6 +991,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -1043,11 +1109,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -1058,6 +1131,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -1212,11 +1295,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -1227,6 +1317,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -1377,11 +1477,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -1392,6 +1499,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -1497,7 +1614,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1507,6 +1624,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -1526,6 +1646,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -1648,7 +1778,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1658,6 +1788,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -1670,6 +1803,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -1764,7 +1907,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1774,6 +1917,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -1786,6 +1932,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -2191,7 +2347,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -2201,6 +2357,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -2220,6 +2379,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -2409,7 +2578,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | IssueNotFound | SessionNotFound",
+              "description": "ProjectNotFound | IssueNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -2422,6 +2591,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -2441,6 +2613,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -3155,7 +3337,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3165,6 +3347,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -3187,6 +3372,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -3356,7 +3551,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3366,6 +3561,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -3388,6 +3586,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -3697,7 +3905,7 @@
               }
             },
             "404": {
-              "description": "MachineNotFound | ProjectNotFound | AgentNotFound | SessionNotFound | IssueNotFound",
+              "description": "MachineNotFound | ProjectNotFound | AgentNotFound | SessionNotFound | IssueNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3716,6 +3924,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/IssueNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -3744,6 +3955,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -4254,7 +4475,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound | AgentNotFound | MachineNotFound",
+              "description": "ProjectNotFound | SessionNotFound | AgentNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4270,6 +4491,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -4289,6 +4513,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -4654,7 +4888,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound | AgentNotFound",
+              "description": "ProjectNotFound | SessionNotFound | AgentNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4667,6 +4901,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/AgentNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -4686,6 +4923,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -4934,7 +5181,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound | AgentNotFound",
+              "description": "ProjectNotFound | SessionNotFound | AgentNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4947,6 +5194,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/AgentNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -4966,6 +5216,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -5279,7 +5539,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5289,6 +5549,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -5314,6 +5577,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -5529,7 +5802,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5539,6 +5812,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -5564,6 +5840,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -5700,7 +5986,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5710,6 +5996,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -5735,6 +6024,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -5891,7 +6190,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5901,6 +6200,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -5926,6 +6228,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -6230,7 +6542,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound",
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6240,6 +6552,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -6265,6 +6580,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -6470,7 +6795,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | ProjectNotFound | MachineNotFound",
+              "description": "SessionNotFound | ProjectNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6483,6 +6808,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -6505,6 +6833,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -6840,7 +7178,7 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | ProjectNotFound | MachineNotFound",
+              "description": "SessionNotFound | ProjectNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6853,6 +7191,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -6875,6 +7216,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -7136,11 +7487,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -7151,6 +7509,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -7410,11 +7778,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -7425,6 +7800,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -7514,11 +7899,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -7529,6 +7921,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -7693,11 +8095,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -7708,6 +8117,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -7794,11 +8213,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -7809,6 +8235,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -7951,12 +8387,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8053,12 +8509,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8161,11 +8637,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8176,6 +8659,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8270,7 +8763,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | MachineNotFound",
+              "description": "ProjectNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -8280,6 +8773,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -8299,6 +8795,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8374,11 +8880,18 @@
               }
             },
             "404": {
-              "description": "MachineNotFound",
+              "description": "MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8396,6 +8909,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8471,11 +8994,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8486,6 +9016,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8544,11 +9084,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8559,6 +9106,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8664,11 +9221,18 @@
               }
             },
             "404": {
-              "description": "MachineNotFound",
+              "description": "MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -8686,6 +9250,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8770,7 +9344,7 @@
               }
             },
             "404": {
-              "description": "HarnessNotFound | MachineNotFound",
+              "description": "HarnessNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -8780,6 +9354,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -8799,6 +9376,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -8891,7 +9478,7 @@
               }
             },
             "404": {
-              "description": "HarnessNotFound | MachineNotFound",
+              "description": "HarnessNotFound | MachineNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -8901,6 +9488,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -8920,6 +9510,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9024,11 +9624,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9039,6 +9646,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9105,11 +9722,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9120,6 +9744,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9287,12 +9921,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9372,12 +10026,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9443,11 +10117,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9458,6 +10139,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9539,11 +10230,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -9554,6 +10252,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9629,7 +10337,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -9639,6 +10347,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -9651,6 +10362,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9725,7 +10446,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -9735,6 +10456,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -9747,6 +10471,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9814,7 +10548,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -9824,6 +10558,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -9836,6 +10573,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -9910,7 +10657,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -9920,6 +10667,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -9932,6 +10682,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10006,11 +10766,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -10021,6 +10788,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10103,7 +10880,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | McpToolNotFound | SessionNotFound",
+              "description": "McpServerNotFound | McpToolNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -10116,6 +10893,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -10128,6 +10908,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10220,7 +11010,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -10230,6 +11020,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -10242,6 +11035,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10367,7 +11170,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -10377,6 +11180,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -10389,6 +11195,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10473,7 +11289,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -10483,6 +11299,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -10495,6 +11314,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10589,7 +11418,7 @@
               }
             },
             "404": {
-              "description": "McpServerNotFound | SessionNotFound",
+              "description": "McpServerNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -10599,6 +11428,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -10611,6 +11443,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10723,11 +11565,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -10738,6 +11587,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10822,11 +11681,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -10837,6 +11703,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -10918,7 +11794,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -10928,6 +11804,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -10940,6 +11819,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11068,7 +11957,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11078,6 +11967,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11090,6 +11982,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11184,7 +12086,7 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound",
+              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11194,6 +12096,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11206,6 +12111,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11301,7 +12216,7 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound",
+              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11311,6 +12226,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11323,6 +12241,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11399,7 +12327,7 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound",
+              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11409,6 +12337,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11421,6 +12352,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11513,7 +12454,7 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound",
+              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11523,6 +12464,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11535,6 +12479,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11631,7 +12585,7 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound",
+              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11641,6 +12595,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11653,6 +12610,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11725,11 +12692,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -11740,6 +12714,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11822,7 +12806,7 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound",
+              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11832,6 +12816,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -11844,6 +12831,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -11924,11 +12921,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -11939,6 +12943,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12017,7 +13031,7 @@
               }
             },
             "404": {
-              "description": "IntegrationNotFound | SessionNotFound",
+              "description": "IntegrationNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -12027,6 +13041,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -12039,6 +13056,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12153,7 +13180,7 @@
               }
             },
             "404": {
-              "description": "IntegrationNotFound | IntegrationMethodNotFound | SessionNotFound",
+              "description": "IntegrationNotFound | IntegrationMethodNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -12166,6 +13193,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -12178,6 +13208,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12271,7 +13311,7 @@
               }
             },
             "404": {
-              "description": "IntegrationAttemptNotFound | SessionNotFound",
+              "description": "IntegrationAttemptNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -12281,6 +13321,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -12293,6 +13336,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12367,11 +13420,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -12382,6 +13442,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12458,7 +13528,7 @@
               }
             },
             "404": {
-              "description": "IntegrationAttemptNotFound | SessionNotFound",
+              "description": "IntegrationAttemptNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -12468,6 +13538,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -12480,6 +13553,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12569,11 +13652,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -12584,6 +13674,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12662,11 +13762,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -12677,6 +13784,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12755,11 +13872,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -12770,6 +13894,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12846,11 +13980,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -12861,6 +14002,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -12939,11 +14090,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -12954,6 +14112,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13059,7 +14227,7 @@
               }
             },
             "404": {
-              "description": "SecretNotFound | SessionNotFound",
+              "description": "SecretNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13069,6 +14237,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -13081,6 +14252,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13175,7 +14356,7 @@
               }
             },
             "404": {
-              "description": "SecretNotFound | SessionNotFound",
+              "description": "SecretNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13185,6 +14366,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -13197,6 +14381,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13282,11 +14476,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -13297,6 +14498,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13414,11 +14625,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -13429,6 +14647,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13529,7 +14757,7 @@
               }
             },
             "404": {
-              "description": "ModelNotFound | SessionNotFound",
+              "description": "ModelNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13539,6 +14767,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -13551,6 +14782,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13666,7 +14907,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13676,6 +14917,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -13688,6 +14932,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13838,7 +15092,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13848,6 +15102,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -13860,6 +15117,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -13958,7 +15225,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | IssueNotFound | SessionNotFound",
+              "description": "ProjectNotFound | IssueNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13971,6 +15238,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -13990,6 +15260,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14128,7 +15408,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | IssueNotFound | SessionNotFound",
+              "description": "ProjectNotFound | IssueNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -14141,6 +15421,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -14160,6 +15443,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14259,7 +15552,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -14269,6 +15562,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -14281,6 +15577,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14431,7 +15737,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -14441,6 +15747,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -14453,6 +15762,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14554,7 +15873,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | AttentionNotFound | SessionNotFound",
+              "description": "ProjectNotFound | AttentionNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -14567,6 +15886,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -14586,6 +15908,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14723,7 +16055,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | AttentionNotFound | SessionNotFound",
+              "description": "ProjectNotFound | AttentionNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -14736,6 +16068,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -14755,6 +16090,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14847,12 +16192,32 @@
                 }
               }
             },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
             "409": {
               "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -14918,11 +16283,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -14933,6 +16305,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -15073,11 +16455,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -15098,6 +16487,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -15348,7 +16747,7 @@
               }
             },
             "404": {
-              "description": "MachineNotFound | SessionNotFound",
+              "description": "MachineNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -15358,6 +16757,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -15377,6 +16779,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -15721,7 +17133,7 @@
               }
             },
             "404": {
-              "description": "MachineNotFound | SessionNotFound",
+              "description": "MachineNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -15731,6 +17143,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -15743,6 +17158,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -15859,7 +17284,7 @@
               }
             },
             "404": {
-              "description": "MachineNotFound | SessionNotFound",
+              "description": "MachineNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -15869,6 +17294,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -15881,6 +17309,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -16036,11 +17474,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -16051,6 +17496,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -16347,7 +17802,7 @@
               }
             },
             "404": {
-              "description": "AgentNotFound | SessionNotFound",
+              "description": "AgentNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -16357,6 +17812,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
                       }
                     ]
                   }
@@ -16376,6 +17834,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -16831,11 +18299,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -16846,6 +18321,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -16904,11 +18389,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -16919,6 +18411,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -17051,11 +18553,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -17073,6 +18582,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -17248,11 +18767,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -17270,6 +18796,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -17580,11 +19116,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -17595,6 +19138,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -19468,11 +21021,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -19483,6 +21043,16 @@
                 "application/json": {
                   "schema": {
                     "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -19567,11 +21137,18 @@
               }
             },
             "404": {
-              "description": "SessionNotFound",
+              "description": "SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
                   }
                 }
               }
@@ -19589,6 +21166,16 @@
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                       }
                     ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
                   }
                 }
               }
@@ -19646,6 +21233,41 @@
     },
     "components": {
       "schemas": {
+        "UnsupportedMediaTypeEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "UnsupportedMediaType"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "contentType": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "contentType"
+          ],
+          "additionalProperties": false
+        },
+        "Error.ActionBy": {
+          "type": "string",
+          "enum": [
+            "caller",
+            "user"
+          ]
+        },
         "UnknownErrorEncoded": {
           "type": "object",
           "properties": {
@@ -19681,12 +21303,37 @@
           ],
           "additionalProperties": false
         },
-        "Error.ActionBy": {
-          "type": "string",
-          "enum": [
-            "caller",
-            "user"
-          ]
+        "EndpointNotFoundEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "EndpointNotFound"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "method": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "method",
+            "path"
+          ],
+          "additionalProperties": false
         },
         "SessionNotFoundEncoded": {
           "type": "object",

@@ -115,6 +115,26 @@ export class WatchLagged extends GuidedError<WatchLagged>()("WatchLagged", { mes
   action: "Subscribe again and read the current state; events were dropped while this reader lagged.",
 })) {}
 
+export class EndpointNotFound extends GuidedError<EndpointNotFound>()(
+  "EndpointNotFound",
+  { method: Schema.String, path: Schema.String },
+  404,
+  (e) => ({
+    message: `no endpoint answers ${e.method} ${e.path}`,
+    action: "Check the method and path against /openapi.json; nothing was done.",
+  }),
+) {}
+
+export class UnsupportedMediaType extends GuidedError<UnsupportedMediaType>()(
+  "UnsupportedMediaType",
+  { contentType: Schema.String },
+  415,
+  (e) => ({
+    message: `content type ${e.contentType} is not accepted by this endpoint`,
+    action: "Send the body with the content type /openapi.json declares for the endpoint; nothing was done.",
+  }),
+) {}
+
 export class UnknownError extends GuidedError<UnknownError>()(
   "UnknownError",
   {

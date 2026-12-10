@@ -5,12 +5,14 @@ import { Context, Schema } from "effect"
 import { HttpApiMiddleware } from "effect/http-api"
 
 import {
+  EndpointNotFound,
   ServerStopping,
   Forbidden,
   InvalidCaller,
   InvalidRequestError,
   ProtocolRejected,
   UnknownError,
+  UnsupportedMediaType,
 } from "./errors.ts"
 
 export type CallerIdentity =
@@ -92,7 +94,7 @@ export class AdmissionMiddleware extends HttpApiMiddleware.Service<AdmissionMidd
 ) {}
 
 export class DefectMiddleware extends HttpApiMiddleware.Service<DefectMiddleware>()("vibest/DefectMiddleware", {
-  error: [UnknownError],
+  error: [UnknownError, EndpointNotFound, UnsupportedMediaType],
 }) {}
 
 export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaErrorMiddleware>()(
