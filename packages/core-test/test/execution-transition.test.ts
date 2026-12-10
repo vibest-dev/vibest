@@ -342,6 +342,13 @@ const cases: ReadonlyArray<Case> = [
     verdict: { kind: "watching", idleSeen: undefined },
   },
   {
+    name: "an unstarted execution the runtime reports working does not expire after the confirm deadline",
+    rows: [row(3, { open: true, allocatedAt: 1 })],
+    input: observed({ state: "working" }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: undefined },
+  },
+  {
     name: "a working session forgets the idleness it saw and arms nothing",
     rows: [row(3, { open: true, started: true })],
     input: observed({ state: "working", idleSeen: { execution: 3, at: 1 } }),
