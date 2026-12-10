@@ -14,7 +14,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
 import { newSessionId, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, served } from "@vibest/testkit/machines-fakes"
+import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Layer, Predicate, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
@@ -218,7 +218,9 @@ describe("remote projects leave the client when the machine is gone", () => {
         const sessionSeen = (id: string) =>
           Effect.sync(() => seen.some((e) => Predicate.isTagged(e, "Session") && e.session.id === id))
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: "flaky-host" } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: ssh("flaky-host") } }),
+        )
         yield* untilVirtual(sessionSeen(s2), (ok) => ok)
         assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded ${s1}`, `ProjectRemoved ${p1}`])
 
@@ -232,7 +234,9 @@ describe("remote projects leave the client when the machine is gone", () => {
           `ProjectRemoved ${p2}`,
         ])
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: ssh("gone-host") } }),
+        )
         yield* untilVirtual(sessionSeen(s3), (ok) => ok)
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { name: "gone-box" } }))
         yield* untilVirtual(removals("gone-box"), (r) => r.includes("MachineRemoved"))
