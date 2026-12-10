@@ -1,5 +1,4 @@
 import {
-  AllDurableDefinitions,
   type AnyDurableDefinition,
   decodeRow,
   type DurableEvent,
@@ -24,11 +23,9 @@ import {
   Option,
   Predicate,
   PubSub,
-  Queue,
   Ref,
   Schema,
   type Scope,
-  Stream,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
@@ -165,57 +162,6 @@ type Logged = StoredRow & { readonly position: number }
 const readLog = (sql: SqlClient.SqlClient, after: number) =>
   sql<Logged>`SELECT position, id, aggregate_id, seq, created, type, data
     FROM event WHERE position > ${after} ORDER BY position LIMIT ${REPLAY_PAGE}`
-
-type Cursor = { readonly aggregate: string; readonly after: number } | { readonly log: number }
-
-type Step = readonly [ReadonlyArray<DurableEvent>, Cursor]
-
-const readPage = (sql: SqlClient.SqlClient, cursor: Cursor, until: number | undefined) =>
-  "aggregate" in cursor
-    ? sql<Logged>`SELECT position, id, aggregate_id, seq, created, type, data
-        FROM event WHERE aggregate_id = ${cursor.aggregate} AND seq > ${cursor.after} AND seq <= ${until ?? Number.MAX_SAFE_INTEGER}
-        ORDER BY seq LIMIT ${REPLAY_PAGE}`
-    : sql<Logged>`SELECT position, id, aggregate_id, seq, created, type, data
-        FROM event WHERE position > ${cursor.log} AND position <= ${until ?? Number.MAX_SAFE_INTEGER}
-        ORDER BY position LIMIT ${REPLAY_PAGE}`
-
-const watermark = (sql: SqlClient.SqlClient, cursor: Cursor) => {
-  const latest: Effect.Effect<ReadonlyArray<{ latest: number }>, SqlError.SqlError> = "aggregate" in cursor
-    ? sql<{
-        latest: number
-      }>`SELECT coalesce(max(seq), 0) AS latest FROM event WHERE aggregate_id = ${cursor.aggregate}`
-    : sql<{ latest: number }>`SELECT coalesce(max(position), 0) AS latest FROM event`
-
-  return latest.pipe(Effect.map((rows) => rows[0]!.latest))
-}
-
-const advance = (cursor: Cursor, page: ReadonlyArray<Logged>): Cursor => {
-  const last = page[page.length - 1]!
-
-  return "aggregate" in cursor ? { aggregate: cursor.aggregate, after: last.seq } : { log: last.position }
-}
-
-const followEvents = (
-  sql: SqlClient.SqlClient,
-  wake: Effect.Effect<void>,
-  start: Cursor,
-  follow: boolean,
-): Stream.Stream<DurableEvent, SqlError.SqlError | InvalidDurableEvent> =>
-  Stream.unwrap(
-    Effect.map(follow ? Effect.undefined : watermark(sql, start), (until) =>
-      Stream.unfold(start, (cursor) =>
-        readPage(sql, cursor, until).pipe(
-          Effect.flatMap((page) =>
-            page.length > 0
-              ? Effect.forEach(page, decodeRow).pipe(Effect.map((decoded): Step => [decoded, advance(cursor, page)]))
-              : follow
-                ? wake.pipe(Effect.andThen(Effect.succeed<Step>([[], cursor])))
-                : Effect.undefined,
-          ),
-        ),
-      ).pipe(Stream.flattenIterable),
-    ),
-  )
 
 const dropProjection = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
@@ -467,33 +413,6 @@ const make = Effect.gen(function* () {
     else apply()
   })
 
-  const log = (input: {
-    readonly aggregate?: string | undefined
-    readonly after?: number | undefined
-    readonly follow: boolean
-  }) => {
-    const start: Cursor =
-      input.aggregate === undefined ? { log: 0 } : { aggregate: input.aggregate, after: input.after ?? 0 }
-
-    if (!input.follow) return followEvents(sql, Effect.void, start, false).pipe(Stream.orDie)
-
-    return Stream.unwrap(
-      Effect.gen(function* () {
-        const wake = yield* Queue.sliding<void>(1)
-        yield* Stream.fromSubscription(yield* subscribe(AllDurableDefinitions)).pipe(
-          Stream.runForEach((event) =>
-            input.aggregate === undefined || event.durable.aggregateId === input.aggregate
-              ? Queue.offer(wake, undefined)
-              : Effect.void,
-          ),
-          Effect.forkScoped,
-        )
-
-        return followEvents(sql, Queue.take(wake), start, true).pipe(Stream.orDie)
-      }),
-    )
-  }
-
   const logPage = (aggregate: string, after: number, limit: number) =>
     sql<Logged>`SELECT position, id, aggregate_id, seq, created, type, data
       FROM event WHERE aggregate_id = ${aggregate} AND seq > ${after} ORDER BY seq LIMIT ${limit + 1}`.pipe(
@@ -526,7 +445,7 @@ const make = Effect.gen(function* () {
     }),
   )
 
-  return { subscribe, publish, transaction, afterCommit, log, logPage, project, rebuild }
+  return { subscribe, publish, transaction, afterCommit, logPage, project, rebuild }
 })
 
 export type Interface = Effect.Success<typeof make>
