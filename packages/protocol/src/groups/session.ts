@@ -74,7 +74,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
       all: Schema.optional(BooleanFromQuery),
-      issue: Schema.optional(Schema.String),
+      issueId: Schema.optional(Schema.String),
       ...PageQuery,
     }),
     success: Schema.Struct({
@@ -100,7 +100,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
             short: "a",
             help: "Every project's sessions, not only this one",
           },
-          issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+          issueId: {
+            name: "issue",
+            help: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+          },
           ...PAGE_FIELDS,
         },
         output: "sessions",

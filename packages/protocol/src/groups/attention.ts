@@ -36,7 +36,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         args: ["summary"],
         fields: {
           summary: "What the user needs to decide or do",
-          issue: "The issue it is about: its number (1 or I-1) or id (iss_…)",
+          issueId: { name: "issue", help: "The issue it is about: its number (1 or I-1) or id (iss_…)" },
         },
       },
     }),

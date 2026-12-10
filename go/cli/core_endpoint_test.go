@@ -60,7 +60,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		{[]string{"ls"}, "GET", "/api/session?stopped=false", ""},
 		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&all=true", ""},
 		{[]string{"ls", "--stopped"}, "GET", "/api/session?stopped=true", ""},
-		{[]string{"ls", "--issue", "I-2"}, "GET", "/api/session?stopped=false&issue=I-2", ""},
+		{[]string{"ls", "--issue", "I-2"}, "GET", "/api/session?stopped=false&issueId=I-2", ""},
 		{[]string{"result", "ses_a"}, "GET", "/api/session/ses_a", ""},
 		{[]string{"interrupt", "ses_1"}, "POST", "/api/session/ses_1/interrupt", ""},
 		{[]string{"archive", "--keep-worktree", "ses_3"}, "POST", "/api/session/ses_3/archive", `{"keepWorktree":true}`},
@@ -364,7 +364,7 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 	checks := []struct{ cmd, method, route, body, resp string }{
 		{"attention ls", "GET", "/api/attention?all=false", "", page},
 		{"attention ls --all", "GET", "/api/attention?all=true", "", page},
-		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issue":"35"}`, item},
+		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issueId":"35"}`, item},
 		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
 		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, list},
 		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, list},

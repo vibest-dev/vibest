@@ -152,7 +152,7 @@ export const make = Effect.gen(function* () {
       .pipe(
         Effect.flatMap((directory) =>
           directory === undefined
-            ? Effect.fail(new ProjectNotFound({ project: info.projectId }))
+            ? Effect.fail(new ProjectNotFound({ projectId: info.projectId }))
             : Effect.succeed({ id: info.projectId, directory }),
         ),
       )

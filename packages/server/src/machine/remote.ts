@@ -288,7 +288,12 @@ const make = Effect.gen(function* () {
       const bytes = new TextEncoder().encode(input.prompt).length
 
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
-      const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
+
+      const start = {
+        ...(yield* pin(from.project)),
+        ...(input.projectId !== undefined && { projectId: input.projectId }),
+      }
+
       const runtime = input.runtime ?? callerKind(yield* runtimes.callers, input.callerEnv)
       const viewer = runtime === undefined ? undefined : (yield* runtimes.all).find((r) => r.id === runtime)
 

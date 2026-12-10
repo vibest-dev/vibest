@@ -55,7 +55,7 @@ describe("AttentionStore", () => {
         const again = yield* attention.open(
           project,
           ASKER,
-          { summary: "pick a name: a or b", issue: "I-1" },
+          { summary: "pick a name: a or b", issueId: "I-1" },
           agent(ASKER),
         )
 
@@ -66,7 +66,7 @@ describe("AttentionStore", () => {
           "InvalidAttention",
         )
         assert.strictEqual(
-          (yield* Effect.flip(attention.open(project, ASKER, { summary: "x", issue: "I-9" }, agent(ASKER))))._tag,
+          (yield* Effect.flip(attention.open(project, ASKER, { summary: "x", issueId: "I-9" }, agent(ASKER))))._tag,
           "InvalidAttention",
         )
 
@@ -76,7 +76,7 @@ describe("AttentionStore", () => {
         const blocked = yield* attention.open(
           project,
           BUILDER,
-          { summary: "review the plan", issue: "1" },
+          { summary: "review the plan", issueId: "1" },
           agent(BUILDER),
         )
 

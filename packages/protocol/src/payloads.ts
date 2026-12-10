@@ -25,12 +25,12 @@ export const RunPayload = Schema.Struct({
   runtime: Schema.optional(Schema.String),
   request: Schema.optional(Schema.String),
   machine: Schema.optional(MachineName),
-  project: Schema.optional(Schema.String),
+  projectId: Schema.optional(Schema.String),
   files: Attachments,
   from: Schema.optional(Schema.Array(SessionRef)),
   to: Schema.optional(Schema.Array(SessionRef)),
   with: Schema.optional(Schema.Array(SessionRef)),
-  issue: Schema.optional(Schema.String),
+  issueId: Schema.optional(Schema.String),
 })
 
 export type RunPayload = typeof RunPayload.Type
