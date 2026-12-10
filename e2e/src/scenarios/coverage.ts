@@ -391,18 +391,18 @@ const codemode: ReadonlyArray<Check> = [
       expect(sum.parsed?.ok === true && sum.parsed.value === 4, `return 2+2: ${sum.text}`)
       const confined = await executed(w, "return process.env")
       expect(
-        confined.parsed?.ok === false && confined.parsed.error?.kind === "ScriptError",
+        confined.parsed?.ok === false && confined.parsed.error?.kind === "script_error",
         `process.env: ${confined.text}`,
       )
       const evaluated = await executed(w, 'return eval("1")')
       expect(
-        evaluated.parsed?.ok === false && evaluated.parsed.error?.kind === "ScriptError",
+        evaluated.parsed?.ok === false && evaluated.parsed.error?.kind === "script_error",
         `eval: ${evaluated.text}`,
       )
       const syntax = await executed(w, "return {")
-      expect(syntax.parsed?.ok === false && syntax.parsed.error?.kind === "ParseError", `parse: ${syntax.text}`)
+      expect(syntax.parsed?.ok === false && syntax.parsed.error?.kind === "parse_error", `parse: ${syntax.text}`)
       const timed = await executed(w, "while (true) {}", ["--timeout", "1000"])
-      expect(timed.parsed?.ok === false && timed.parsed.error?.kind === "Timeout", `while true: ${timed.text}`)
+      expect(timed.parsed?.ok === false && timed.parsed.error?.kind === "timeout", `while true: ${timed.text}`)
 
       const script = path.join(w.root, "echo-stdio.mjs")
       const pidfile = path.join(w.root, "echo.pid")
@@ -422,7 +422,7 @@ const codemode: ReadonlyArray<Check> = [
       const rolled = await executed(w, 'store("k", 1); throw new Error("nope")')
       expect(
         rolled.parsed?.ok === false &&
-          rolled.parsed.error?.kind === "ScriptError" &&
+          rolled.parsed.error?.kind === "script_error" &&
           rolled.parsed.storeWrites === undefined,
         `rollback: ${rolled.text}`,
       )

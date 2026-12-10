@@ -13,7 +13,7 @@ export const piAccount = (check: Schema.Json | undefined): SubscriptionAccount =
 
   if (c?.status !== "ready") return withProvider({ kind: "none" })
 
-  return withProvider({ kind: c.authType === "api_key" ? "api-key" : "subscription" })
+  return withProvider({ kind: c.authType === "api_key" ? "api_key" : "subscription" })
 }
 
 export const providersFromList = (text: string): ReadonlyArray<string> | undefined => {

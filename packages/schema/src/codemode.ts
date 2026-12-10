@@ -38,14 +38,14 @@ export const ToolCallRecord = Schema.Struct({
 export type ToolCallRecord = typeof ToolCallRecord.Type
 
 export const ErrorKind = Schema.Literals([
-  "ParseError",
-  "ScriptError",
-  "Timeout",
-  "MemoryLimit",
-  "Aborted",
-  "ToolLimit",
-  "ToolDenied",
-  "SandboxError",
+  "parse_error",
+  "script_error",
+  "timeout",
+  "memory_limit",
+  "aborted",
+  "tool_limit",
+  "tool_denied",
+  "sandbox_error",
 ]).annotate({ identifier: "CodeModeErrorKind" })
 
 export type ErrorKind = typeof ErrorKind.Type

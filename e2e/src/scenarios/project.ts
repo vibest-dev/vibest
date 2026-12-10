@@ -506,7 +506,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           refused.status === 409 &&
             body?._tag === "ProjectArchiveRefused" &&
-            body.reason?.type === "live-sessions" &&
+            body.reason?.type === "live_sessions" &&
             JSON.stringify(body.reason.sessionIds) === JSON.stringify([live]) &&
             (body.message ?? "").includes("live sessions"),
           `archive with a live session: ${JSON.stringify(refused)}`,

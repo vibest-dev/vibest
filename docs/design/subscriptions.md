@@ -14,7 +14,7 @@ and not seen.
 ```ts
 subscription(): Effect<Subscription, never>            // one per (harness, provider, machine)
 interface Subscription { account: Account; limits: ReadonlyArray<Limit> }
-interface Account { kind: "subscription" | "api-key" | "none"; plan?: string; provider?: string }
+interface Account { kind: "subscription" | "api_key" | "none"; plan?: string; provider?: string }
 interface Limit { window: string; percent: number /* 0–100 */; status: "available" | "limited"; resetTime: number | null /* epoch ms */ }
 ```
 

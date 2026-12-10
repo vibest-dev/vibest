@@ -354,7 +354,7 @@ export class HarnessUnavailable extends GuidedError<HarnessUnavailable>()(
   },
 ) {}
 
-export const HarnessListingReason = Schema.Literals(["timeout", "no-list", "failed"]).annotate({
+export const HarnessListingReason = Schema.Literals(["timeout", "no_list", "failed"]).annotate({
   identifier: "Harness.ListingReason",
 })
 

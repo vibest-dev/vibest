@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 export const SubscriptionAccount = Schema.Struct({
-  kind: Schema.Literals(["subscription", "api-key", "none"]),
+  kind: Schema.Literals(["subscription", "api_key", "none"]),
   plan: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
 })

@@ -44,7 +44,7 @@ export const make = Effect.gen(function* () {
     if (live.length > 0 && options.force !== true)
       return yield* new ProjectArchiveRefused({
         message: `${projectId} still has live sessions: ${live.join(", ")}; archive them with vibest archive <id>, or pass --force to archive them with the project`,
-        reason: { type: "live-sessions", sessionIds: live },
+        reason: { type: "live_sessions", sessionIds: live },
       })
 
     const archivedSessions = unarchived.map((row) => row.id)
@@ -56,7 +56,7 @@ export const make = Effect.gen(function* () {
           (e) =>
             new ProjectArchiveRefused({
               message: `archiving ${id} failed: ${e.message}`,
-              reason: { type: "session-archive-failed", sessionId: id },
+              reason: { type: "session_archive_failed", sessionId: id },
             }),
         ),
       )

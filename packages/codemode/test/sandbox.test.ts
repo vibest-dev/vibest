@@ -78,7 +78,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
       assert.strictEqual(result.ok, false)
 
       if (!result.ok) {
-        assert.strictEqual(result.error.kind, "Timeout")
+        assert.strictEqual(result.error.kind, "timeout")
       }
     }),
   )
@@ -117,7 +117,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
       assert.strictEqual(failResult.ok, false)
 
       if (!failResult.ok) {
-        assert.strictEqual(failResult.error.kind, "ScriptError")
+        assert.strictEqual(failResult.error.kind, "script_error")
         assert.include(failResult.error.message, "boom")
         assert.isFalse("storeWrites" in failResult)
       }
@@ -179,7 +179,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
       assert.strictEqual(result.ok, false)
 
       if (!result.ok) {
-        assert.strictEqual(result.error.kind, "ToolLimit")
+        assert.strictEqual(result.error.kind, "tool_limit")
       }
     }),
   )
@@ -295,7 +295,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
           assert.strictEqual(denied.ok, false, code)
 
           if (!denied.ok) {
-            assert.strictEqual(denied.error.kind, "ToolDenied", code)
+            assert.strictEqual(denied.error.kind, "tool_denied", code)
             assert.include(denied.error.message, "automation.create")
           }
         }
@@ -310,7 +310,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         assert.strictEqual(syntaxRes.ok, false)
 
         if (!syntaxRes.ok) {
-          assert.strictEqual(syntaxRes.error.kind, "ParseError")
+          assert.strictEqual(syntaxRes.error.kind, "parse_error")
         }
       }),
   )

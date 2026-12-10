@@ -8,7 +8,7 @@ export const claudeAccount = (status: Schema.Json | undefined): SubscriptionAcco
 
   if (s?.loggedIn !== true) return { kind: "none" }
 
-  if (s.authMethod !== "claude.ai") return { kind: "api-key" }
+  if (s.authMethod !== "claude.ai") return { kind: "api_key" }
 
   return Predicate.isString(s.subscriptionType)
     ? { kind: "subscription", plan: s.subscriptionType }

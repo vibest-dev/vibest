@@ -197,7 +197,7 @@ describe("Automation core", () => {
         executeCode: () =>
           Effect.succeed({
             ok: false,
-            error: { kind: "ScriptError", message: "transient upstream error" },
+            error: { kind: "script_error", message: "transient upstream error" },
             logs: [],
             calls: [],
           }),
@@ -452,7 +452,7 @@ describe("Automation core", () => {
               if (allowed !== undefined && Result.isFailure(allowed)) {
                 return {
                   ok: false,
-                  error: { kind: "ToolDenied", message: allowed.failure },
+                  error: { kind: "tool_denied", message: allowed.failure },
                   logs: [],
                   calls: [],
                 }
@@ -858,7 +858,7 @@ describe("Automation core", () => {
         executeCode: () =>
           Effect.succeed({
             ok: false,
-            error: { kind: "ScriptError", message: "boom" },
+            error: { kind: "script_error", message: "boom" },
             logs: [],
             calls: [],
           }),

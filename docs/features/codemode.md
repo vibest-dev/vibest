@@ -19,8 +19,8 @@ Inside the VM, `tools` is exposed as a lazy `Host.namespace` (`tools.<server>.<t
 concurrently. MCP servers are never eagerly spawned or queried up front during execution: `vibestd` checks configured
 server eligibility (`disabled`, `codemode !== false`, optional `--server` allowlist) and spawns/invokes only the
 specific server called at runtime. An optional host `allowTool(path)` policy hook runs before every tool invocation and
-fails with `error.kind: "ToolDenied"` on violation (uncatchable by script `try/catch`). Syntax errors fail with
-`error.kind: "ParseError"`, and `checkToolCalls(code, tools, servers)` checks a script without running it: it parses
+fails with `error.kind: "tool_denied"` on violation (uncatchable by script `try/catch`). Syntax errors fail with
+`error.kind: "parse_error"`, and `checkToolCalls(code, tools, servers)` checks a script without running it: it parses
 the script and reports each `tools.<server>.<tool>` of the given servers that the tools do not declare under that exact
 name, and each call whose object literal argument (or missing argument) has a name the tool does not take or lacks one it
 requires.

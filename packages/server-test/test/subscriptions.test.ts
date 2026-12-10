@@ -193,7 +193,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           ["claude", "", "subscription", "max", undefined, undefined],
           ["pi", "anthropic", "none", undefined, undefined, undefined],
           ["pi", "custom-proxy", "none", undefined, undefined, undefined],
-          ["pi", "example-proxy", "api-key", undefined, undefined, 7],
+          ["pi", "example-proxy", "api_key", undefined, undefined, 7],
         ],
       )
 

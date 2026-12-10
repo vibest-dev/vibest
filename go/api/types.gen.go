@@ -934,17 +934,17 @@ func (v *CodeModeDeclarationsResult) UnmarshalJSON(data []byte) error {
 
 type CodeModeErrorKind string
 
-const CodeModeErrorKindParseError CodeModeErrorKind = "ParseError"
-const CodeModeErrorKindScriptError CodeModeErrorKind = "ScriptError"
-const CodeModeErrorKindTimeout CodeModeErrorKind = "Timeout"
-const CodeModeErrorKindMemoryLimit CodeModeErrorKind = "MemoryLimit"
-const CodeModeErrorKindAborted CodeModeErrorKind = "Aborted"
-const CodeModeErrorKindToolLimit CodeModeErrorKind = "ToolLimit"
-const CodeModeErrorKindToolDenied CodeModeErrorKind = "ToolDenied"
-const CodeModeErrorKindSandboxError CodeModeErrorKind = "SandboxError"
+const CodeModeErrorKindParseError CodeModeErrorKind = "parse_error"
+const CodeModeErrorKindScriptError CodeModeErrorKind = "script_error"
+const CodeModeErrorKindTimeout CodeModeErrorKind = "timeout"
+const CodeModeErrorKindMemoryLimit CodeModeErrorKind = "memory_limit"
+const CodeModeErrorKindAborted CodeModeErrorKind = "aborted"
+const CodeModeErrorKindToolLimit CodeModeErrorKind = "tool_limit"
+const CodeModeErrorKindToolDenied CodeModeErrorKind = "tool_denied"
+const CodeModeErrorKindSandboxError CodeModeErrorKind = "sandbox_error"
 
 func (v CodeModeErrorKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "CodeModeErrorKind", variants: []string{"ParseError", "ScriptError", "Timeout", "MemoryLimit", "Aborted", "ToolLimit", "ToolDenied", "SandboxError"}}
+	return serdeEnum{name: "CodeModeErrorKind", variants: []string{"parse_error", "script_error", "timeout", "memory_limit", "aborted", "tool_limit", "tool_denied", "sandbox_error"}}
 }
 
 func (v *CodeModeErrorKind) UnmarshalJSON(data []byte) error {
@@ -2371,11 +2371,11 @@ func (v *HarnessListing) UnmarshalJSON(data []byte) error {
 type HarnessListingReason string
 
 const HarnessListingReasonTimeout HarnessListingReason = "timeout"
-const HarnessListingReasonNoList HarnessListingReason = "no-list"
+const HarnessListingReasonNoList HarnessListingReason = "no_list"
 const HarnessListingReasonFailed HarnessListingReason = "failed"
 
 func (v HarnessListingReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HarnessListingReason", variants: []string{"timeout", "no-list", "failed"}}
+	return serdeEnum{name: "HarnessListingReason", variants: []string{"timeout", "no_list", "failed"}}
 }
 
 func (v *HarnessListingReason) UnmarshalJSON(data []byte) error {
@@ -4827,15 +4827,15 @@ type ProjectArchiveReason struct {
 func (v ProjectArchiveReason) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.LiveSessions != nil:
-		return marshalTagged("type", "live-sessions", v.LiveSessions)
+		return marshalTagged("type", "live_sessions", v.LiveSessions)
 	case v.SessionArchiveFailed != nil:
-		return marshalTagged("type", "session-archive-failed", v.SessionArchiveFailed)
+		return marshalTagged("type", "session_archive_failed", v.SessionArchiveFailed)
 	}
 	return nil, emptyEnum("ProjectArchiveReason")
 }
 
 func (v ProjectArchiveReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectArchiveReason", tag: "type", variants: []string{"live-sessions", "session-archive-failed"}}
+	return serdeEnum{name: "ProjectArchiveReason", tag: "type", variants: []string{"live_sessions", "session_archive_failed"}}
 }
 
 func (v *ProjectArchiveReason) UnmarshalJSON(data []byte) error {
@@ -5525,11 +5525,11 @@ func (v *SessionRefusedEncoded) UnmarshalJSON(data []byte) error {
 type SubscriptionPageDataItemAccountKind string
 
 const SubscriptionPageDataItemAccountKindSubscription SubscriptionPageDataItemAccountKind = "subscription"
-const SubscriptionPageDataItemAccountKindApiKey SubscriptionPageDataItemAccountKind = "api-key"
+const SubscriptionPageDataItemAccountKindApiKey SubscriptionPageDataItemAccountKind = "api_key"
 const SubscriptionPageDataItemAccountKindNone SubscriptionPageDataItemAccountKind = "none"
 
 func (v SubscriptionPageDataItemAccountKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SubscriptionPageDataItemAccountKind", variants: []string{"subscription", "api-key", "none"}}
+	return serdeEnum{name: "SubscriptionPageDataItemAccountKind", variants: []string{"subscription", "api_key", "none"}}
 }
 
 func (v *SubscriptionPageDataItemAccountKind) UnmarshalJSON(data []byte) error {

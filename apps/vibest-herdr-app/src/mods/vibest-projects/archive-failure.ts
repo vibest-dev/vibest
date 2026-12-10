@@ -8,4 +8,4 @@ export const archiveOffer = (
   force: boolean,
   refused: { readonly tag: string; readonly reason?: RefusalReason },
 ): "confirm" | "failure" =>
-  !force && refused.tag === "ProjectArchiveRefused" && refused.reason?.type === "live-sessions" ? "confirm" : "failure"
+  !force && refused.tag === "ProjectArchiveRefused" && refused.reason?.type === "live_sessions" ? "confirm" : "failure"

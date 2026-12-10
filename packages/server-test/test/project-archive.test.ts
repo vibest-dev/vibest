@@ -149,7 +149,7 @@ describe("project archive", () => {
       assert.strictEqual(error?._tag, "ProjectArchiveRefused")
 
       if (error?._tag === "ProjectArchiveRefused")
-        assert.deepStrictEqual(error.reason, { type: "live-sessions", sessionIds: [entryId] })
+        assert.deepStrictEqual(error.reason, { type: "live_sessions", sessionIds: [entryId] })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
       assert.isFalse(archived((yield* sessionStore.getSession(exitedChildId))!))
 
@@ -184,7 +184,7 @@ describe("project archive", () => {
       assert.strictEqual(error?._tag, "ProjectArchiveRefused")
 
       if (error?._tag === "ProjectArchiveRefused") {
-        assert.deepStrictEqual(error.reason, { type: "session-archive-failed", sessionId: entryId })
+        assert.deepStrictEqual(error.reason, { type: "session_archive_failed", sessionId: entryId })
         assert.isTrue(error.message.includes(entryId), error.message)
       }
 

@@ -21744,7 +21744,7 @@
           "type": "string",
           "enum": [
             "timeout",
-            "no-list",
+            "no_list",
             "failed"
           ]
         },
@@ -22801,7 +22801,7 @@
                         "type": "string",
                         "enum": [
                           "subscription",
-                          "api-key",
+                          "api_key",
                           "none"
                         ]
                       },
@@ -26809,14 +26809,14 @@
         "CodeModeErrorKind": {
           "type": "string",
           "enum": [
-            "ParseError",
-            "ScriptError",
-            "Timeout",
-            "MemoryLimit",
-            "Aborted",
-            "ToolLimit",
-            "ToolDenied",
-            "SandboxError"
+            "parse_error",
+            "script_error",
+            "timeout",
+            "memory_limit",
+            "aborted",
+            "tool_limit",
+            "tool_denied",
+            "sandbox_error"
           ]
         },
         "CodeModeExecutionSuccess": {
@@ -30016,7 +30016,7 @@
                 "type": {
                   "type": "string",
                   "enum": [
-                    "live-sessions"
+                    "live_sessions"
                   ]
                 },
                 "sessionIds": {
@@ -30038,7 +30038,7 @@
                 "type": {
                   "type": "string",
                   "enum": [
-                    "session-archive-failed"
+                    "session_archive_failed"
                   ]
                 },
                 "sessionId": {
