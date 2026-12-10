@@ -29,7 +29,7 @@ const installScript = `set -e; command -v curl >/dev/null || { echo "vibest's in
 	`[ $(($(wc -c < "$t/payload.tar"))) -eq "$n" ] || { echo "the copy arrived incomplete; nothing was changed" >&2; exit 3; }; ` +
 	`tar -xf "$t/payload.tar" -C "$t"; VIBEST_DOWNLOAD_URL="file://$t" sh "$t/install.sh"`
 
-const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL_DIR:-$HOME/.local/share/vibest}/bin"); ` + handedOverEnv + `=$1 exec "$b/vibest" upgrade`
+const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL_DIR:-$HOME/.local/share/vibest}/bin"); exec "$b/vibest" upgrade --installed-version "$1"`
 
 var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 

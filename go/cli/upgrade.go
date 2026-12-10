@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	handedOverEnv = "VIBEST_UPDATE_INSTALLED"
 	reinstallLine = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
 	clearLine     = "\r\x1b[2K"
 )
@@ -37,6 +36,7 @@ func upgradeCommand() *Command {
 			{ID: "stable", Long: "stable", Help: "Upgrade to the newest stable release only", Action: SetTrue},
 			{ID: "yes", Long: "yes", Help: "Restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
+			{ID: "installed_version", Long: "installed-version", ValueName: "installed-version", Hide: true},
 		},
 		Run: upgradeRun,
 	}
@@ -46,10 +46,12 @@ type upgradeRequest struct {
 	beta, stable, yes bool
 	restartAfter      bool
 	afterPid          uint32
+	installed         string
 }
 
 func upgradeRun(m *Matches) int {
-	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes")}
+	installed, _ := m.Value("installed_version")
+	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes"), installed: installed}
 	if pid, ok := m.Int("restart_agents_after"); ok {
 		if pid < 0 || pid > math.MaxUint32 {
 			WriteStderrLine("vibest: invalid command arguments")
@@ -100,9 +102,9 @@ func runUpgrade(request upgradeRequest) error {
 	if err != nil {
 		return err
 	}
-	handedOver, err := checkHandedOver(selfCmd)
-	if err != nil {
-		return err
+	handedOver := request.installed != ""
+	if handedOver && request.installed != Version {
+		return errors.New("UpgradeFailed: the package manager finished installing vibest " + request.installed + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it installed " + request.installed + " somewhere else. Nothing else was changed: vibestd was not touched")
 	}
 	selfExe := selfCmd[0]
 	method := update.DetectInstallMethod(selfCmd, selfExe)
@@ -269,15 +271,6 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 	return nil, errors.New("UpgradeFailed: " + shown + " " + reason + ". " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(shown, reason) + " Once that is fixed, run vibest upgrade again")
 }
 
-func checkHandedOver(selfCmd []string) (bool, error) {
-	expected, ok := sock.NonEmptyEnv(handedOverEnv)
-	_ = os.Unsetenv(handedOverEnv)
-	if ok && expected != Version {
-		return false, errors.New("UpgradeFailed: the package manager finished installing vibest " + expected + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it installed " + expected + " somewhere else. Nothing else was changed: vibestd was not touched")
-	}
-	return ok, nil
-}
-
 func lowerASCIIBytes(text string) string {
 	lower := []byte(text)
 	for i, b := range lower {
@@ -401,11 +394,11 @@ func installedVibest(method update.InstallMethod, selfExe string) (string, bool)
 }
 
 func handOver(h handover, yes bool) error {
-	argv := []string{h.entry, "upgrade"}
+	argv := []string{h.entry, "upgrade", "--installed-version", h.latest}
 	if yes {
 		argv = append(argv, "--yes")
 	}
-	err := execProgram(h.entry, argv, append(os.Environ(), handedOverEnv+"="+h.latest))
+	err := execProgram(h.entry, argv, os.Environ())
 	return errors.New("UpgradeFailed: the new vibest is installed, but " + h.entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again to move vibestd and the agents onto it")
 }
 
