@@ -17,9 +17,9 @@ import (
 
 const (
 	pingProbeTimeout = time.Second
-	mismatchAction   = "vibest update"
+	mismatchAction   = "vibest upgrade"
 	unknownEffect    = "It is unknown whether the call took effect: check its target before retrying a write; run `vibest server status` if it keeps failing."
-	noCurrentDir     = "IoError: could not determine current directory"
+	noCurrentDir     = "CurrentDirectoryUnavailable: could not determine current directory"
 )
 
 var (
