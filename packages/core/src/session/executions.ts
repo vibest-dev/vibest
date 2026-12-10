@@ -3,11 +3,11 @@ import { sessionLabel } from "@vibest/schema/id"
 import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect"
+import { Context, Data, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import {
@@ -25,16 +25,12 @@ import {
 } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
+import { notReadyMessage, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
 
 export * as Executions from "./executions.ts"
 
-export const HANDOFF_UNPROVED = "unproved"
-
-export const READY_TIMEOUT = Duration.seconds(60)
-export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STOP_WAIT = Duration.seconds(10)
 export const HOOK_GRACE = Duration.seconds(10)
-const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
 
 export type Pickup = Data.TaggedEnum<{
   Taken: {}
@@ -55,8 +51,6 @@ export const busyOf = (seen: AgentSeen) => {
   return state !== undefined && busy(state)
 }
 
-const settled = (seen: AgentSeen) => seen !== "absent" && seen !== "unknown"
-
 const sameTerminal = (a: Terminal, b: Terminal) => canonicalTarget(a) === canonicalTarget(b)
 
 export const make = Effect.gen(function* () {
@@ -65,49 +59,11 @@ export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const { track } = yield* SessionLive.Service
   const inbox = yield* Inbox.Service
+  const typed = yield* Typed.Service
+  const { awaitReady } = typed
 
   const reportedStatus = (id: string) =>
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
-
-  const awaitReady = Effect.fn("Executions.awaitReady")(
-    (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: string, candidate?: number) =>
-      Effect.gen(function* () {
-        const reports = adapter.ready === "integration"
-        const reported = candidate === undefined ? reportedStatus(id) : Effect.succeed("unknown" as const)
-        const step = adapter.startup ? yield* adapter.startup : undefined
-        const screen = h.read(terminal, 40).pipe(Effect.orElseSucceed(() => ""))
-
-        const look = Effect.gen(function* () {
-          const seen = yield* sessionState(h, terminal, reported)
-          const ready = (yield* sessionStore.readyAt(id, candidate)) !== undefined || (!reports && seen === "idle")
-
-          return { seen, ready }
-        })
-
-        return yield* look.pipe(
-          Effect.flatMap((now) => {
-            if (now.ready || step === undefined) return Effect.succeed(now)
-
-            return step({
-              screen,
-              sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
-            }).pipe(Effect.as(now))
-          }),
-          Effect.repeat({ until: (now) => now.ready, schedule: STARTUP_DIALOG_POLL }),
-          Effect.timeoutOrElse({
-            duration: READY_TIMEOUT,
-            orElse: () =>
-              Effect.fail(
-                new NotReady({
-                  sessionId: id,
-                  message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
-                }),
-              ),
-          }),
-          Effect.map((now): AgentStatus => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
-        )
-      }),
-  )
 
   const interruptAgent = Effect.fn("Executions.interruptAgent")(function* (
     h: Runtime,
@@ -117,7 +73,6 @@ export const make = Effect.gen(function* () {
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
-    const clearKeys = adapter?.clearKeys
 
     const stop =
       interrupt === undefined || interrupt === "integration"
@@ -129,10 +84,7 @@ export const make = Effect.gen(function* () {
     if (actor !== undefined && open !== undefined)
       yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, actor })
 
-    const ownInput =
-      clearKeys !== undefined &&
-      open !== undefined &&
-      open === (yield* Ref.get((yield* track(session.id)).typedByVibest))
+    const clear = yield* typed.clearAfterInterrupt(h, session, terminal, open)
 
     const settledNow = agentState(h, terminal).pipe(
       Effect.map((seen) => {
@@ -166,89 +118,10 @@ export const make = Effect.gen(function* () {
       settledNow,
     ).pipe(Effect.provideService(Bus.Service, bus))
 
-    if (stopped && ownInput)
-      yield* h
-        .send(terminal, { keys: [...clearKeys] })
-        .pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("clear keys not sent after the interrupt", { "session.id": session.id, error }),
-          ),
-        )
+    if (stopped) yield* clear
 
     return stopped
   }, Effect.scoped)
-
-  const prompt = Effect.fn("Executions.prompt")(function* (
-    h: Runtime,
-    session: SessionRow,
-    terminal: Terminal,
-    text: string,
-    onHandover: Effect.Effect<void> = Effect.void,
-  ) {
-    const kept = yield* sessionStore.openExecution(session.id)
-    const adapter = yield* harnesses.get(harnessIdOf(session))
-    const state = yield* awaitReady(h, terminal, adapter, session.id)
-    const open = yield* sessionStore.openExecution(session.id)
-
-    if (open !== undefined && open !== kept) return undefined
-
-    const begun =
-      open === undefined
-        ? yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(session.id, at))
-        : { execution: open, opened: true }
-
-    if (!begun.opened) return undefined
-    const execution = begun.execution
-    const already = yield* sessionStore.executionWasAccepted(session.id, execution)
-
-    const standing = Effect.map(sessionStore.openExecution(session.id), (now) =>
-      now === execution ? ("mine" as const) : now === undefined ? ("closed" as const) : ("busy" as const),
-    )
-
-    yield* onHandover
-    const r = yield* track(session.id)
-    yield* sessionStore.setStatus(session.id, state)
-
-    const missed = sessionStore.closeExecution(session.id, execution, "not_started")
-
-    yield* Ref.set(r.typedByVibest, execution)
-
-    const send = Ref.set(r.prompting, true).pipe(
-      Effect.andThen(h.send(terminal, { text })),
-      Effect.ensuring(Ref.set(r.prompting, false)),
-    )
-
-    yield* send.pipe(
-      Effect.catchTag("RuntimeError", (error) =>
-        Effect.gen(function* () {
-          if (already) return
-
-          const after = yield* standing
-
-          if (after === "closed" || error.code === "unreachable" || after === "busy") return yield* Effect.fail(error)
-          yield* missed
-
-          return yield* error
-        }),
-      ),
-    )
-
-    const seen = stateOf(
-      yield* sessionState(h, terminal, Effect.succeed(state)).pipe(Effect.orElseSucceed(() => state)),
-    )
-
-    if (seen === "working" || seen === "blocked") yield* sessionStore.setStatus(session.id, seen)
-
-    return HANDOFF_UNPROVED
-  }, Effect.scoped)
-
-  const openFirst = Effect.fn("Executions.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
-    const { execution } = yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(id, at))
-    yield* Ref.set((yield* track(id)).typedByVibest, execution)
-    yield* onHandover
-
-    return execution
-  })
 
   const launched = Effect.fn("Executions.launched")(function* (
     h: Runtime,
@@ -321,10 +194,10 @@ export const make = Effect.gen(function* () {
     if (took !== undefined) return took
     const screen = yield* paneTail(h, terminal)
     const shows = terminalShows(session.id, shownTail(screen))
-    const notReady = adapter.ready === "integration" && (yield* sessionStore.readyAt(session.id)) === undefined
+    const notReady = pulls(adapter) && (yield* sessionStore.readyAt(session.id)) === undefined
 
     const message = notReady
-      ? `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)${shows}`
+      ? `${notReadyMessage(adapter)}${shows}`
       : `${sessionLabel(session)} did not start working on its first message (${adapter.binary} may be signed out: sign in with ${adapter.binary})${shows}`
 
     yield* sessionStore.closeExecution(session.id, execution, "not_started", { failure: { message } })
@@ -371,7 +244,7 @@ export const make = Effect.gen(function* () {
     return yield* awaitReady(h, terminal, adapter, id, process).pipe(Effect.raceFirst(exited))
   }, Effect.scoped)
 
-  return { awaitReady, awaitCandidate, interruptAgent, prompt, openFirst, launched }
+  return { awaitCandidate, interruptAgent, launched }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -383,5 +256,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node, Inbox.node],
+  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node, Inbox.node, Typed.node],
 })

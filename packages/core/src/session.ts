@@ -50,7 +50,9 @@ export {
   SessionBusy,
 } from "@vibest/schema/session"
 
-export { CONFIRM_TIMEOUT, READY_TIMEOUT, STOP_WAIT } from "./session/executions.ts"
+export { STOP_WAIT } from "./session/executions.ts"
+
+export { CONFIRM_TIMEOUT, READY_TIMEOUT } from "./session/typed.ts"
 
 export { HOOK_GRACE, START_TIMEOUT } from "./session/reconcile.ts"
 

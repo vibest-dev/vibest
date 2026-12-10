@@ -194,7 +194,6 @@ const readyOnStart = LayerNode.make({
       const fake = yield* FakeRuntime
       const processes = yield* FakeProcesses
       const sessionStore = yield* SessionStore.Service
-      const harnesses = yield* Harnesses.Service
       let pid = 50_000
       const pidsBySession = new Map<string, number>()
       yield* Ref.set(fake.onStarted, (session, launch) =>
@@ -212,9 +211,7 @@ const readyOnStart = LayerNode.make({
           const execution =
             launch?.working && process !== undefined ? yield* sessionStore.launchExecution(session, process) : undefined
 
-          const harness = launch?.harness
-
-          if (execution !== undefined && harness !== undefined && harnesses.find(harness)?.ready === "integration")
+          if (execution !== undefined)
             if (yield* sessionStore.acceptExecution(session, execution))
               yield* sessionStore.setStatus(session, "working")
         }),
@@ -232,7 +229,7 @@ const readyOnStart = LayerNode.make({
       )
     }),
   ),
-  deps: [runtimeNode, fakeProcesses, SessionStore.node, Harnesses.node],
+  deps: [runtimeNode, fakeProcesses, SessionStore.node],
 })
 
 const startupReconciled = LayerNode.make({
