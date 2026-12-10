@@ -115,7 +115,7 @@ top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishe
 issue rows) and `vibest.replies` (the recent turn-end replies); the other mods read those values. Other machines' events
 come on the same stream, relayed by vibestd with `machine` set. On each `server.connected` (the stream's own, or another
 machine's relayed one, each time it connects) the owner reads that machine's lists through vibestd (`project.list`,
-`session.list`, `session.status` for each session, `harness.list`, and for this machine `machine.list` and
+`session.list`, `session.status` (every session's status in one map), `harness.list`, and for this machine `machine.list` and
 `server.ping`); the events that arrive meanwhile for that machine are kept and applied after the lists, in order
 (`ListOrder` in `watch-state.ts`). Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.

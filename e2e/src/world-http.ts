@@ -111,13 +111,8 @@ const listed = async (socketPath: string, headers: Readonly<Record<string, strin
     cursor = page.cursor.next
   } while (cursor !== undefined)
 
-  const statuses = await Promise.all(
-    sessions.map(
-      async (session) =>
-        JSON.parse(
-          (await unixHttp(socketPath, "GET", `/api/session/${session.sessionId}/status`, headers)).body,
-        ) as ViewStatus,
-    ),
+  const statuses = Object.values(
+    JSON.parse((await unixHttp(socketPath, "GET", "/api/session/status", headers)).body) as Record<string, ViewStatus>,
   )
 
   return { sessions, statuses }

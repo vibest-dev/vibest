@@ -10,14 +10,16 @@ const answered = Metric.frequency("vibest_http_requests", {
 
 const UNMATCHED = "(unmatched)"
 
-const templates = Object.values(VibestApi.groups).flatMap((group) =>
-  Object.values(group.endpoints).map((endpoint) => ({
-    identifier: endpoint.identifier,
-    method: endpoint.method,
-    path: endpoint.path,
-    pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
-  })),
-)
+const templates = Object.values(VibestApi.groups)
+  .flatMap((group) =>
+    Object.values(group.endpoints).map((endpoint) => ({
+      identifier: endpoint.identifier,
+      method: endpoint.method,
+      path: endpoint.path,
+      pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
+    })),
+  )
+  .toSorted((a, b) => a.path.split(":").length - b.path.split(":").length)
 
 export const endpointOf = (method: string, url: string) => {
   const path = url.split(/[?#]/, 1)[0]!

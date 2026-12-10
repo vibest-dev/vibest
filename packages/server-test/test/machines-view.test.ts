@@ -193,7 +193,11 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(A.connects, 1)
         const events = (yield* a.run(FakeRuntime)).events
         const foreign = { id: `${row.terminal!.target["id"]}@/a.sock` }
-        const status = here(a.raw["server.session"]["session.status"]({ params: { sessionId: ran.sessionId } }))
+
+        const status = here(a.raw["server.session"]["session.status"]({ headers: {} })).pipe(
+          Effect.map((all) => all[ran.sessionId]),
+        )
+
         const before = yield* status
         yield* PubSub.publish(events, { type: "status", terminal: foreign, status: "working" })
         yield* PubSub.publish(events, { type: "exited", terminal: foreign })

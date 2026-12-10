@@ -382,13 +382,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return yield* sessions.result(resolved)
         }),
       )
-      .handle("session.status", ({ params: { sessionId: id } }) =>
-        Effect.gen(function* () {
-          const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.status")).scope)
-
-          return yield* sessions.status(resolved)
-        }),
-      )
+      .handle("session.status", () => Effect.flatMap(listScope(true), listing.statuses))
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),

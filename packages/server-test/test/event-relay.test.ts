@@ -346,6 +346,17 @@ describe("the event stream with remote machines", () => {
         )
         assert.isTrue(forwarded.data.every((session) => session.machine === "box2"))
 
+        const statuses = yield* withHeaders(a.raw["server.session"]["session.status"]({ headers: {} }), {
+          ...cliHeaders(),
+          [MACHINE_HEADER]: "box2",
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        })
+
+        assert.deepStrictEqual(Object.keys(statuses).sort(), forwarded.data.map((session) => session.sessionId).sort())
+        assert.isTrue(
+          Object.entries(statuses).every(([id, status]) => status.sessionId === id && status.machine === "box2"),
+        )
+
         yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
 
         const archived = yield* cli.next(

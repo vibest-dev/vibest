@@ -120,11 +120,16 @@ const endpoints = HttpApiGroup.make("server.session").add(
       },
     }),
   ),
-  HttpApiEndpoint.get("session.status", "/api/session/:sessionId/status", {
-    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
-    success: Session.Status,
-    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
-  }).pipe(described("Get session status: the agent's observed status, finished turns and git state", "agent")),
+  HttpApiEndpoint.get("session.status", "/api/session/status", {
+    headers: ProjectHeaders,
+    success: Session.Statuses,
+    error: [Forbidden, ProjectNotFound],
+  }).pipe(
+    described(
+      "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
+      "agent",
+    ),
+  ),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
     params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),

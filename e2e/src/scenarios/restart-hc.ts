@@ -120,14 +120,11 @@ const checks: ReadonlyArray<Check> = [
 
         expect(restarted(sub), `the subagent ${sub} was not restarted: ${out}`)
 
-        const statuses = () =>
-          Promise.all(
-            [before.id, sub].map((id) =>
-              w.json<{ sessionId: string; status: string }>(["api", "session.status", "--session-id", id], {
-                cwd: repo,
-              }),
-            ),
-          )
+        const statuses = async () => {
+          const all = await w.json<Record<string, { status: string }>>(["api", "session.status"], { cwd: repo })
+
+          return [before.id, sub].flatMap((id) => (all[id] === undefined ? [] : [all[id]]))
+        }
 
         await until(
           "the entry session and the subagent idle once their restarted harnesses reported ready",

@@ -71,6 +71,10 @@ export const Status = Schema.Struct({
 
 export type Status = typeof Status.Type
 
+export const Statuses = Schema.Record(SessionId, Status).annotate({ identifier: "SessionStatuses" })
+
+export type Statuses = typeof Statuses.Type
+
 export const Reply = Schema.Struct({
   executionId: Schema.Number,
   outcome: ExecutionOutcome,

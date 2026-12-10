@@ -118,6 +118,7 @@ var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "
 var EndpointSessionLaunch = Endpoint{ID: "session.launch", Method: "POST", Path: "/api/session/launch", SSE: false}
 var EndpointSessionLink = Endpoint{ID: "session.link", Method: "POST", Path: "/api/session/link", SSE: false}
 var EndpointSessionRun = Endpoint{ID: "session.run", Method: "POST", Path: "/api/session/run", SSE: false}
+var EndpointSessionStatus = Endpoint{ID: "session.status", Method: "GET", Path: "/api/session/status", SSE: false}
 var EndpointSessionUnlink = Endpoint{ID: "session.unlink", Method: "POST", Path: "/api/session/unlink", SSE: false}
 var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/session/{sessionId}", SSE: false}
 var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{sessionId}/archive", SSE: false}
@@ -126,7 +127,6 @@ var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST",
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false}
 var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false}
-var EndpointSessionStatus = Endpoint{ID: "session.status", Method: "GET", Path: "/api/session/{sessionId}/status", SSE: false}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false}
 var EndpointUsageList = Endpoint{ID: "usage.list", Method: "GET", Path: "/api/usage", SSE: false}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false}
@@ -229,6 +229,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionLaunch,
 	EndpointSessionLink,
 	EndpointSessionRun,
+	EndpointSessionStatus,
 	EndpointSessionUnlink,
 	EndpointSessionGet,
 	EndpointSessionArchive,
@@ -237,7 +238,6 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionRead,
 	EndpointSessionSeen,
 	EndpointSessionSend,
-	EndpointSessionStatus,
 	EndpointSessionStop,
 	EndpointUsageList,
 	EndpointWorktreeList,
@@ -6707,6 +6707,8 @@ func (v *SessionStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionStatuses = map[string]json.RawMessage
+
 type StoredEventDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10442,6 +10444,8 @@ func (v *SessionRunResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionStatusResponse = SessionStatuses
+
 type SessionUnlinkRequest = SessionLinkInput
 
 type SessionUnlinkResponseEdgesItemFrom struct {
@@ -10694,8 +10698,6 @@ func (v SessionSendResponse) MarshalJSON() ([]byte, error) {
 func (v *SessionSendResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
-
-type SessionStatusResponse = SessionStatus
 
 type SessionStopResponse struct {
 	SessionId string  `json:"sessionId"`

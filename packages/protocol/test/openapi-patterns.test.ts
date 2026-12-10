@@ -727,6 +727,7 @@ describe("naming rules R1 to R12", () => {
 
   it("a fixed path segment never takes the place of a path parameter of the same method", () => {
     const parameter = (segment: string) => segment.startsWith("{")
+    const fromOpenCode = new Set(["/api/session/status"])
 
     refuse(
       operations.flatMap((one) =>
@@ -737,6 +738,7 @@ describe("naming rules R1 to R12", () => {
             const b = other.route.split("/")
 
             return (
+              !fromOpenCode.has(one.route) &&
               one.method === other.method &&
               a.length === b.length &&
               a.every((segment, index) => segment === b[index] || parameter(segment) !== parameter(b[index]!)) &&

@@ -172,22 +172,19 @@ const LIMIT = "500"
 const lists = async (machine: string): Promise<Lists> => {
   const local = machine === LOCAL
 
-  const [projects, sessions, harnesses, machines, ping] = await Promise.all([
+  const [projects, sessions, statuses, harnesses, machines, ping] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, machine })),
     everyPage((cursor) => call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, machine })),
+    call("session.status", { machine }),
     call("harness.list", { machine }),
     local ? call("machine.list") : undefined,
     local ? call("server.ping") : undefined,
   ])
 
-  const statuses = await Promise.all(
-    sessions.map((session) => call("session.status", { params: { sessionId: session.sessionId }, machine })),
-  )
-
   return {
     projects,
     sessions,
-    statuses: statuses.flatMap((status) => (status === null ? [] : [status])),
+    statuses: Object.values(statuses ?? {}),
     harnesses: harnesses?.data ?? [],
     ...(machines !== undefined && { machines: machines?.data ?? [] }),
     ...(ping !== undefined && { machineKind: ping?.machineKind ?? null }),

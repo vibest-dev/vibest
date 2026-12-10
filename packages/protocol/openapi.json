@@ -1993,7 +1993,7 @@
           }
         }
       },
-      "/api/session/{sessionId}/status": {
+      "/api/session/status": {
         "get": {
           "tags": [
             "session"
@@ -2001,23 +2001,22 @@
           "operationId": "session.status",
           "parameters": [
             {
-              "name": "sessionId",
-              "in": "path",
+              "name": "vibest-project-id",
+              "in": "header",
               "schema": {
-                "type": "string",
-                "description": "A session id (ses_…), or a unique prefix of one"
+                "type": "string"
               },
-              "required": true
+              "required": false
             }
           ],
           "security": [],
           "responses": {
             "200": {
-              "description": "SessionStatus",
+              "description": "SessionStatuses",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SessionStatus"
+                    "$ref": "#/components/schemas/SessionStatuses"
                   }
                 }
               }
@@ -2050,16 +2049,16 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
+              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/EndpointNotFoundEncoded"
@@ -2070,21 +2069,11 @@
               }
             },
             "409": {
-              "description": "AmbiguousSession | MachineIncompatible | ProtocolRejected",
+              "description": "ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/AmbiguousSessionEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
                   }
                 }
               }
@@ -2108,19 +2097,9 @@
                   }
                 }
               }
-            },
-            "503": {
-              "description": "MachineUnavailable",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                  }
-                }
-              }
             }
           },
-          "summary": "Get session status: the agent's observed status, finished turns and git state"
+          "summary": "Get session statuses: a map from session id to the agent's observed status, finished turns and git state"
         }
       },
       "/api/session/{sessionId}/read": {
@@ -30754,6 +30733,15 @@
             "prompt",
             "callerEnv"
           ],
+          "additionalProperties": false
+        },
+        "SessionStatuses": {
+          "type": "object",
+          "patternProperties": {
+            "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$": {
+              "$ref": "#/components/schemas/SessionStatus"
+            }
+          },
           "additionalProperties": false
         },
         "SessionResult": {

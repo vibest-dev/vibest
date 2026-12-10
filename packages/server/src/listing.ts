@@ -154,7 +154,9 @@ export const sessionListing = (deps: {
       ]
     })
 
-  return { listed, onIssue, watchDeltas }
+  const statuses = (scope: ListScope) => sessions.statuses(filterOf(scope))
+
+  return { listed, onIssue, statuses, watchDeltas }
 }
 
 export type Interface = ReturnType<typeof sessionListing>

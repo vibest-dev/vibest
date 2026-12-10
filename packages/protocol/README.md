@@ -12,8 +12,9 @@ never edit by hand.
 `event.subscribe` (`GET /api/event`, user only): one live stream. Every item is `{ eventId, createdAt, machine?, type,
 durable?, data }`; `?types=` keeps only the named types (`server.connected` always comes). The first is
 `server.connected`, which carries only `{ stream }`, this stream's id. After it come rows as they commit
-(`project.updated`, `project.removed`, `session.updated`, `session.removed`, `machine.updated`, `harness.updated`,
-`issue.updated`) and the public stored facts (`durable` set). A client reads the current state from the list endpoints
+(`project.updated`, `project.removed`, `session.updated`, `session.removed`, `session.status`, `machine.updated`,
+`harness.updated`, `issue.updated`) and the public stored facts (`durable` set). A client reads the current state from the list endpoints
+(`project.list`, `session.list`, `session.status`: every session's status in one map, `machine.list`, `harness.list`)
 once `server.connected` arrives, keeps the events that arrive while a read is in flight and applies them after its
 answer, in order, so an older row from a read never replaces a newer one from the stream. Each connected machine's events
 follow with `machine` set, starting with its own `server.connected`: the signal to read that machine's lists through the

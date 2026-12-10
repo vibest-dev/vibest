@@ -33,7 +33,7 @@ export const ROUTES = routes({
   "session.list": ["GET", "/api/session"],
   "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
-  "session.status": ["GET", "/api/session/:sessionId/status"],
+  "session.status": ["GET", "/api/session/status"],
 })
 
 export type OperationId = keyof typeof ROUTES

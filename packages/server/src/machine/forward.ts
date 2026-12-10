@@ -176,7 +176,14 @@ const make = (callerOf: CallerOf) =>
                   : method === "project.list"
                     ? yield* listedProjects(name, text)
                     : method === "session.status"
-                      ? JSON.stringify({ ...JSON.parse(text), machine: name })
+                      ? JSON.stringify(
+                          Object.fromEntries(
+                            Object.entries(JSON.parse(text)).map(([id, status]) => [
+                              id,
+                              { ...Object(status), machine: name },
+                            ]),
+                          ),
+                        )
                       : method === "session.read"
                         ? yield* withTerminal(name, text, yield* get)
                         : text
