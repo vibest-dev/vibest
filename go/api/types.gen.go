@@ -6959,10 +6959,10 @@ func (v *RemoteHelloResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteLinkRequestEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	RemoteId *string `json:"remoteId,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteLinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
@@ -6986,10 +6986,10 @@ func (v *RemoteLinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteLinkResponseEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	RemoteId *string `json:"remoteId,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteLinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
@@ -7206,10 +7206,10 @@ func (v *RemoteRunResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteUnlinkRequestEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	RemoteId *string `json:"remoteId,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteUnlinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
@@ -7233,10 +7233,10 @@ func (v *RemoteUnlinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteUnlinkResponseEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	RemoteId *string `json:"remoteId,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteUnlinkResponseEdgesItem) MarshalJSON() ([]byte, error) {

@@ -95,9 +95,9 @@ const make = Effect.gen(function* () {
     Effect.forEach(edges, (edge) =>
       Effect.gen(function* () {
         const from = edge.incoming === true ? edge.from : yield* resolveLiveLocal(edge.from)
-        const to = edge.remoteId === undefined ? yield* resolveLiveLocal(edge.to) : edge.to
+        const to = edge.machineId === undefined ? yield* resolveLiveLocal(edge.to) : edge.to
 
-        return { from, to, ...(edge.remoteId !== undefined && { remoteId: edge.remoteId }) }
+        return { from, to, ...(edge.machineId !== undefined && { machineId: edge.machineId }) }
       }),
     )
 

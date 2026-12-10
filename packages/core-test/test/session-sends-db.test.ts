@@ -50,7 +50,7 @@ describe("sends from sessions", () => {
         yield* db.remote.sendToRemote(B, remoteId, remote, "orig", id)
         yield* db.remote.ackOutbox(remoteId, [id])
 
-        yield* db.session.linkSessions([{ from: entryId, to: remote, remoteId }])
+        yield* db.session.linkSessions([{ from: entryId, to: remote, machineId: remoteId }])
 
         const back = {
           id,

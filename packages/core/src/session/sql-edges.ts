@@ -10,7 +10,7 @@ import type { Bus } from "../bus.ts"
 export type SessionEdge = {
   readonly from: string
   readonly to: string
-  readonly remoteId?: string | undefined
+  readonly machineId?: string | undefined
 }
 
 export interface RunLinks {
@@ -137,7 +137,7 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
         const out: Array<SessionEdge> = []
 
         for (const edge of edges) {
-          const remote = edge.remoteId ?? ""
+          const remote = edge.machineId ?? ""
 
           if (remote === "" && edge.from === edge.to) continue
 
@@ -160,7 +160,7 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
               ...(actor !== undefined && { actor }),
             })
 
-          out.push({ from: edge.from, to: edge.to, ...(remote !== "" && { remoteId: remote }) })
+          out.push({ from: edge.from, to: edge.to, ...(remote !== "" && { machineId: remote }) })
         }
 
         return out

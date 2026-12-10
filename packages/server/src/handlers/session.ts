@@ -276,8 +276,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             continue
           }
 
-          if (from.local) localEdges.push({ from: from.id, to: to.id, remoteId: to.remoteId })
-          else onMachine(from.machine, { from: from.id, to: to.id, remoteId: to.remoteId })
+          if (from.local) localEdges.push({ from: from.id, to: to.id, machineId: to.remoteId })
+          else onMachine(from.machine, { from: from.id, to: to.id, machineId: to.remoteId })
 
           if (to.local) localEdges.push({ from: from.id, to: to.id })
           else onMachine(to.machine, { from: from.id, to: to.id, incoming: true })
@@ -437,7 +437,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               remoteId: machine.remoteId,
             }
 
-            yield* sessionStore.linkSessions([{ from: c.sessionId, to: runEp.id, remoteId: runEp.remoteId }])
+            yield* sessionStore.linkSessions([{ from: c.sessionId, to: runEp.id, machineId: runEp.remoteId }])
             yield* linkRunEndpoints(runEp, fromEndpoints, toEndpoints, withEndpoints)
 
             if (bound !== undefined)

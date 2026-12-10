@@ -339,7 +339,7 @@ describe("cross-machine directed session graph", () => {
         b.project,
         { parentSessionId: rbId },
       )
-      yield* b.db.session.linkSessions([{ from: child, to: rcId, remoteId: cId }])
+      yield* b.db.session.linkSessions([{ from: child, to: rcId, machineId: cId }])
 
       const sent = yield* Effect.exit(
         asSession(
