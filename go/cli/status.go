@@ -2,8 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"time"
 	"unicode/utf8"
 
@@ -39,8 +37,8 @@ func isJSONNumber(value any) bool {
 	return ok
 }
 
-func readRecordedPid(path string) any {
-	data, err := os.ReadFile(path)
+func readRecordedPid(home string) any {
+	data, err := sock.ReadServerInfo(home)
 	if err != nil || !utf8.Valid(data) {
 		return nil
 	}
@@ -119,7 +117,7 @@ func buildStatusValue(socket, version string, command []any, ping *sock.Object, 
 func statusRun(m *Matches) int {
 	home := sock.VibestHome()
 	socket := sock.SocketPathIn(home)
-	recordedPid := readRecordedPid(filepath.Join(home, "vibestd.pid"))
+	recordedPid := readRecordedPid(home)
 	ping, _ := probePing(socket)
 	_, isSession := sock.AgentSessionFromEnv()
 	if notice, ok := updateNoticeLine(ping, Version, isSession, !sock.EnvFlag("VIBEST_UPDATE_CHECK", true)); ok {

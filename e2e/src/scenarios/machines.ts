@@ -100,8 +100,14 @@ export const subModel = () => {
   }
 }
 
+export const recordedVibestd = (home: string) =>
+  fs
+    .readFile(path.join(home, "vibestd.json"), "utf8")
+    .catch(() => fs.readFile(path.join(home, "vibestd.pid"), "utf8"))
+    .catch(() => "")
+
 export const stopVibestd = async (home: string) => {
-  const text = await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
+  const text = await recordedVibestd(home)
   const parsed = (text === "" ? {} : JSON.parse(text)) as { pid?: number; socket?: string; command?: Array<string> }
   const pid = parsed.pid
 

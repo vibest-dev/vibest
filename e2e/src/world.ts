@@ -447,7 +447,7 @@ export class World {
   }
 
   async serverPid(): Promise<number | undefined> {
-    const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.pid"), "utf8").catch(() => "")
+    const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.json"), "utf8").catch(() => "")
 
     try {
       const pid = (JSON.parse(text) as { pid?: Schema.Json }).pid
@@ -526,7 +526,7 @@ export class World {
 
   private async noteServer(home: string | undefined) {
     if (home === undefined) return
-    const text = await fsPromises.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
+    const text = await fsPromises.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "")
     let parsed: { pid?: Schema.Json; startedAt?: Schema.Json }
 
     try {

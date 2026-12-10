@@ -142,7 +142,7 @@ func described(ping api.PingResult) string {
 }
 
 func stopByHand(socket string, pid uint64, known bool) string {
-	pidText, unverified := "<pid>", " (its PID is in vibestd.pid next to the socket, not verified)"
+	pidText, unverified := "<pid>", " (its PID is in vibestd.json next to the socket, not verified)"
 	if known {
 		pidText, unverified = strconv.FormatUint(pid, 10), ""
 	}

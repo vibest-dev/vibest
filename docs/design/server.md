@@ -5,8 +5,8 @@ Implementation notes for [surfaces and protocol](architecture.md#13-surfaces-and
 ## Lifecycle and replacement
 
 From omac's `daemon.ts`, `drain.ts`, `replace.ts` (copied): a start lock held by `flock` on
-`vibestd.pid` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
-`vibestd.pid`; only the user's command starts vibestd, never an agent's (it would inherit the agent's
+`vibestd.json` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
+`vibestd.json`; only the user's command starts vibestd, never an agent's (it would inherit the agent's
 sandbox). `server restart` and `update` replace it only after `y` on a terminal, while agents keep running: the old
 one refuses new changes with `ServerStopping`, drains its own operations (admitted requests, deliveries, launches,
 archives; `core/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
@@ -15,13 +15,13 @@ other work waits and wakes once a refused Stop reopens. The start lock's
 file handle must stay referenced for vibestd's whole scope: Bun collects an unreferenced handle within seconds (on
 Linux in about 2-3 s without a forced GC) and the lock goes with it while the process lives, so the finalizer that
 closes the handle is what keeps it (`serve.test.ts` checks it under `Bun.gc`).
-On Bun, `vibestd.pid` is both the record and the start lock: `flock` on the file itself, so readers still read it
+On Bun, `vibestd.json` is both the record and the start lock: `flock` on the file itself, so readers still read it
 while it is held and a killed vibestd leaves no stale lock. It is written in place and never replaced (a new inode
 would be unlocked) or unlinked (a contender may have the old inode open); release empties it. A failed `flock` is
 taken as held by another process without reading errno.
 A replacement never signals a vibestd that answers Ping and never removes its socket or lock; the outcome is what Ping shows afterwards.
 A vibestd from before protocol 29 answers `server.ping` with 404 (a timeout or refused connection is never taken for one); `vibest server restart`, `vibest server stop` and
-`vibest update` stop it with SIGTERM at the pid in `vibestd.pid`, once `ps -p <pid> -o command=` shows `vibest` or
+`vibest update` stop it with SIGTERM at the pid in `vibestd.json`, once `ps -p <pid> -o command=` shows `vibest` or
 `vibestd`, wait 15 s for that pid to exit, and do not ask it first (it cannot refuse with `ServerBusy`).
 A new vibestd that fails after the stop gets the command that starts the old binary again, when it is another file.
 It sends one `server.stop` (the same call on every protocol since 29, so in the running vibestd's
@@ -65,7 +65,7 @@ vibestd runs under a tracer (`packages/server/src/observability.ts`) that record
 
 ## Server start
 
-In `packages/server/src/serve.ts`: take the flock on `vibestd.pid`, retrying while it is busy (a
+In `packages/server/src/serve.ts`: take the flock on `vibestd.json`, retrying while it is busy (a
 vibestd whose socket closed may still run its finalizers, or another starter is mid-attempt; each attempt is a fresh
 connection) and exiting once a vibestd that holds it answers. With the lock held, whatever still answers on
 `vibest.sock` took none (an older vibestd or another program): its socket stays and the start fails, after three

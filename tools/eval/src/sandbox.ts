@@ -172,7 +172,7 @@ const teardownWorld = async (
   hcSocket: string,
   env: NodeJS.ProcessEnv,
 ): Promise<void> => {
-  const pidText = await fsPromises.readFile(path.join(vibestHome, "vibestd.pid"), "utf8").catch(() => "")
+  const pidText = await fsPromises.readFile(path.join(vibestHome, "vibestd.json"), "utf8").catch(() => "")
 
   if (pidText) {
     try {

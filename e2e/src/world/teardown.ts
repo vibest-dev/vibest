@@ -160,7 +160,7 @@ export const endHerdrSocket = async (sock: string, name: string) => {
 }
 
 export const stopRecordedServer = async (root: string) => {
-  for (const file of await pathsNamed(root, "vibestd.pid")) {
+  for (const file of [...(await pathsNamed(root, "vibestd.json")), ...(await pathsNamed(root, "vibestd.pid"))]) {
     const text = await fs.readFile(file, "utf8").catch(() => "")
     let pid: number | undefined
     let socket = ""

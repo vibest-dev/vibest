@@ -637,7 +637,7 @@ func unansweringServer(home string, pingErr error) (api.PingResult, bool) {
 	if status, ok := apiErr.StatusCode(); !ok || status != 404 {
 		return api.PingResult{}, false
 	}
-	data, err := os.ReadFile(filepath.Join(home, "vibestd.pid"))
+	data, err := sock.ReadServerInfo(home)
 	if err != nil {
 		return api.PingResult{}, false
 	}

@@ -53,7 +53,7 @@ export class Layout extends Context.Service<
         home,
         database: path.join(home, "vibest.db"),
         socket: path.join(home, "vibest.sock"),
-        serverInfo: path.join(home, "vibestd.pid"),
+        serverInfo: path.join(home, "vibestd.json"),
         log: path.join(home, "vibestd.log"),
         identity: path.join(home, "identity.json"),
         worktrees: path.join(home, "worktrees"),

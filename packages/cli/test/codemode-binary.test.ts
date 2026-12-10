@@ -20,7 +20,7 @@ const sleepSync = (ms: number) => {
 }
 
 const stopIsolatedServer = (vibestHome: string) => {
-  const pidFile = path.join(vibestHome, "vibestd.pid")
+  const pidFile = path.join(vibestHome, "vibestd.json")
 
   if (!fs.existsSync(pidFile)) return
   const match = /"pid"\s*:\s*(\d+)/.exec(fs.readFileSync(pidFile, "utf8"))

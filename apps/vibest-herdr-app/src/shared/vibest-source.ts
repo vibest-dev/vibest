@@ -32,7 +32,8 @@ const vibestHome = async (): Promise<string> => {
 }
 
 const server = async (): Promise<Server | null> => {
-  const text = await readTextFile(`${await vibestHome()}/vibestd.pid`)
+  const home = await vibestHome()
+  const text = (await readTextFile(`${home}/vibestd.json`)) ?? (await readTextFile(`${home}/vibestd.pid`))
 
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }

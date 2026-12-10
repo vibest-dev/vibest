@@ -18,7 +18,7 @@ Protocol 29 renamed the two calls a `vibest update` uses on another release's vi
 to a protocol 29 release fails once: the new version does not start the old way, and the old `vibest update` links its
 own version again and starts its vibestd again. Such a user runs `install.sh` again
 (`curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh -s -- --beta`) and then
-`vibest server restart`: the new vibest stops the old vibestd with SIGTERM at the pid it recorded in `vibestd.pid`,
+`vibest server restart`: the new vibest stops the old vibestd with SIGTERM at the pid it recorded in `vibestd.json`,
 starts its own, and offers to restart the agents on the old integration. An npm, pnpm or bun install needs nothing: the
 old `vibest update` installs the new version and hands over to its `vibest update`, which replaces the old vibestd the
 same way.

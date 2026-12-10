@@ -291,7 +291,7 @@ const checks: ReadonlyArray<Check> = [
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
 
-      const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "{}")) as {
+      const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "{}")) as {
         pid?: number
       }
 
@@ -310,7 +310,7 @@ const checks: ReadonlyArray<Check> = [
         timeoutMs: 120_000,
       })
 
-      const badPid = JSON.parse(await fs.readFile(path.join(badHome, "vibestd.pid"), "utf8").catch(() => "{}")) as {
+      const badPid = JSON.parse(await fs.readFile(path.join(badHome, "vibestd.json"), "utf8").catch(() => "{}")) as {
         pid?: number
       }
 
@@ -363,7 +363,7 @@ const checks: ReadonlyArray<Check> = [
           traversal.code === 1 && traversal.stderr.startsWith('UnknownSkill: no built-in skill "../core"'),
           `skill get ../core: ${traversal.code} ${traversal.stderr}`,
         )
-        expect(!(await Bun.file(path.join(home, "vibestd.pid")).exists()), "vibest skill started vibestd")
+        expect(!(await Bun.file(path.join(home, "vibestd.json")).exists()), "vibest skill started vibestd")
       } finally {
         await fs.rm(outside, { recursive: true, force: true })
       }
