@@ -17,7 +17,7 @@ export const RuntimeHandler = HttpApiBuilder.group(VibestApi, "server.runtime", 
               : Effect.succeed({ name: runtime.name ?? runtime.id, checks: [] })
             ).pipe(
               Effect.map((report) => ({
-                kind: runtime.id,
+                runtime: runtime.id,
                 status: status.status,
                 ...("reason" in status && { reason: status.reason }),
                 name: report.name,

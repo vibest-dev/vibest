@@ -109,7 +109,7 @@ export const MachineNote = Schema.Struct({
 export type MachineNote = typeof MachineNote.Type
 
 export const RuntimeThere = Schema.Struct({
-  kind: Schema.String,
+  runtime: Schema.String,
   status: Schema.Literals(["online", "offline", "blocked"]),
   reason: Schema.optional(Schema.String),
   link: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -118,7 +118,7 @@ export const RuntimeThere = Schema.Struct({
 export type RuntimeThere = typeof RuntimeThere.Type
 
 export const RuntimeView = Schema.Struct({
-  kind: Schema.String,
+  runtime: Schema.String,
   status: RuntimeThere.fields.status,
   reason: Schema.optional(Schema.String),
   here: Schema.Struct({

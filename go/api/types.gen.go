@@ -3669,10 +3669,10 @@ func (v *MachinePageDataItemRuntimesItemHere) UnmarshalJSON(data []byte) error {
 }
 
 type MachinePageDataItemRuntimesItem struct {
-	Kind   string                                `json:"kind"`
-	Status MachinePageDataItemRuntimesItemStatus `json:"status"`
-	Reason *string                               `json:"reason,omitzero"`
-	Here   MachinePageDataItemRuntimesItemHere   `json:"here"`
+	Runtime string                                `json:"runtime"`
+	Status  MachinePageDataItemRuntimesItemStatus `json:"status"`
+	Reason  *string                               `json:"reason,omitzero"`
+	Here    MachinePageDataItemRuntimesItemHere   `json:"here"`
 }
 
 func (v MachinePageDataItemRuntimesItem) MarshalJSON() ([]byte, error) {
@@ -5092,11 +5092,11 @@ func (v *RuntimeDoctorPageDataItemChecksItem) UnmarshalJSON(data []byte) error {
 }
 
 type RuntimeDoctorPageDataItem struct {
-	Kind   string                                `json:"kind"`
-	Status string                                `json:"status"`
-	Reason *string                               `json:"reason,omitzero"`
-	Name   string                                `json:"name"`
-	Checks []RuntimeDoctorPageDataItemChecksItem `json:"checks"`
+	Runtime string                                `json:"runtime"`
+	Status  string                                `json:"status"`
+	Reason  *string                               `json:"reason,omitzero"`
+	Name    string                                `json:"name"`
+	Checks  []RuntimeDoctorPageDataItemChecksItem `json:"checks"`
 }
 
 func (v RuntimeDoctorPageDataItem) MarshalJSON() ([]byte, error) {
@@ -6516,10 +6516,10 @@ func (v *MachineConnectResponseRuntimesItemHere) UnmarshalJSON(data []byte) erro
 }
 
 type MachineConnectResponseRuntimesItem struct {
-	Kind   string                                   `json:"kind"`
-	Status MachineConnectResponseRuntimesItemStatus `json:"status"`
-	Reason *string                                  `json:"reason,omitzero"`
-	Here   MachineConnectResponseRuntimesItemHere   `json:"here"`
+	Runtime string                                   `json:"runtime"`
+	Status  MachineConnectResponseRuntimesItemStatus `json:"status"`
+	Reason  *string                                  `json:"reason,omitzero"`
+	Here    MachineConnectResponseRuntimesItemHere   `json:"here"`
 }
 
 func (v MachineConnectResponseRuntimesItem) MarshalJSON() ([]byte, error) {
@@ -6985,10 +6985,10 @@ func (v *RemoteHelloResponseRuntimesItemStatus) UnmarshalJSON(data []byte) error
 }
 
 type RemoteHelloResponseRuntimesItem struct {
-	Kind   string                                `json:"kind"`
-	Status RemoteHelloResponseRuntimesItemStatus `json:"status"`
-	Reason *string                               `json:"reason,omitzero"`
-	Link   map[string]string                     `json:"link,omitzero"`
+	Runtime string                                `json:"runtime"`
+	Status  RemoteHelloResponseRuntimesItemStatus `json:"status"`
+	Reason  *string                               `json:"reason,omitzero"`
+	Link    map[string]string                     `json:"link,omitzero"`
 }
 
 func (v RemoteHelloResponseRuntimesItem) MarshalJSON() ([]byte, error) {

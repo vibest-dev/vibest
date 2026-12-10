@@ -103,8 +103,8 @@ func availableRuntimes(client *api.Client, env OnboardEnv) ([]string, error) {
 	hc := findHCIn(env.PathEnv, env.BinDir)
 	var found []string
 	for _, row := range rows {
-		if row.Status == "online" || (row.Kind == hcRuntime && row.Status == "offline" && hc != "") {
-			found = append(found, row.Kind)
+		if row.Status == "online" || (row.Runtime == hcRuntime && row.Status == "offline" && hc != "") {
+			found = append(found, row.Runtime)
 		}
 	}
 	sort.SliceStable(found, func(i, j int) bool { return runtimeRank(found[i]) < runtimeRank(found[j]) })
@@ -117,7 +117,7 @@ func hcOnline(client *api.Client) (bool, error) {
 		return false, err
 	}
 	for _, row := range rows {
-		if row.Kind == hcRuntime && row.Status == "online" {
+		if row.Runtime == hcRuntime && row.Status == "online" {
 			return true, nil
 		}
 	}

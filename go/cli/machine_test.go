@@ -26,9 +26,9 @@ func TestMachineAddedAndNoteLinesMatchTypeScript(t *testing.T) {
 }
 
 func TestMachineInfoAndRemoveNotesStripOptionalNulls(t *testing.T) {
-	raw, _ := sock.ParseJSON([]byte(`{"name":"mini","target":"u@h","id":"m1","state":"connected","since":1,"why":null,"connectedAt":2,"vibestd":null,"version":"0.1","kind":null,"runtimes":[{"kind":"hc","status":"online","reason":null,"here":{"visible":true,"as":null,"note":"ok"}}],"runtimesAt":null,"notes":[{"plugin":null,"message":"m","fix":null,"at":3}]}`))
+	raw, _ := sock.ParseJSON([]byte(`{"name":"mini","target":"u@h","id":"m1","state":"connected","since":1,"why":null,"connectedAt":2,"vibestd":null,"version":"0.1","kind":null,"runtimes":[{"runtime":"hc","status":"online","reason":null,"here":{"visible":true,"as":null,"note":"ok"}}],"runtimesAt":null,"notes":[{"plugin":null,"message":"m","fix":null,"at":3}]}`))
 	machine, ok := transformMachineInfo(raw)
-	if want := `{"name":"mini","target":"u@h","id":"m1","state":"connected","since":1,"connectedAt":2,"version":"0.1","runtimes":[{"kind":"hc","status":"online","here":{"visible":true,"note":"ok"}}],"notes":[{"message":"m","at":3}]}`; !ok || sock.JSON(machine) != want {
+	if want := `{"name":"mini","target":"u@h","id":"m1","state":"connected","since":1,"connectedAt":2,"version":"0.1","runtimes":[{"runtime":"hc","status":"online","here":{"visible":true,"note":"ok"}}],"notes":[{"message":"m","at":3}]}`; !ok || sock.JSON(machine) != want {
 		t.Fatalf("got %s", sock.JSON(machine))
 	}
 	removed, _ := sock.ParseJSON([]byte(`{"notes":[{"plugin":null,"message":"stopped","fix":"none"}]}`))

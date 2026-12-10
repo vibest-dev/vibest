@@ -43,7 +43,7 @@ const plausible = (load: MachineLoad | undefined) =>
   load.executions.working >= 0
 
 type MachineView = {
-  runtimes?: Array<{ kind: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
+  runtimes?: Array<{ runtime: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
 }
 
 export const subModel = () => {
@@ -806,7 +806,7 @@ const checks: ReadonlyArray<Check> = [
         const ssh = await fs.readFile(s.log, "utf8")
         expect(ssh.includes(`HC_SESSION=${s.bEnv.HC_SESSION} exec`), `hc's own dial is not in the ssh log: ${ssh}`)
         const machines = JSON.parse(await s.okA(["machine", "ls"])) as Array<MachineView>
-        const hc = machines[0]?.runtimes?.find((r) => r.kind === "hc")
+        const hc = machines[0]?.runtimes?.find((r) => r.runtime === "hc")
         expect(
           hc?.status === "online" && hc.here.visible && hc.here.as === "mb",
           `machine ls: ${JSON.stringify(machines)}`,

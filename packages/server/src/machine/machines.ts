@@ -125,7 +125,12 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const fired = yield* plugins.machine(
         hook,
-        { name: row.name, target: row.target, vibestd: row.remoteId, runtimes: there.get(row.name)?.runtimes ?? [] },
+        {
+          name: row.name,
+          target: row.target,
+          vibestd: row.remoteId,
+          runtimes: (there.get(row.name)?.runtimes ?? []).map(({ runtime, ...rest }) => ({ ...rest, kind: runtime })),
+        },
         runtime,
       )
 
@@ -149,8 +154,8 @@ const make = Effect.gen(function* () {
   const coreNotes = (name: string) =>
     Effect.map(runtimes.all, (here) =>
       (there.get(name)?.runtimes ?? [])
-        .filter((r) => !here.some((h) => h.id === r.kind && h.locate !== undefined))
-        .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.kind)) })),
+        .filter((r) => !here.some((h) => h.id === r.runtime && h.locate !== undefined))
+        .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.runtime)) })),
     )
 
   const ensure = Effect.fn("Machines.ensure")(
@@ -164,7 +169,7 @@ const make = Effect.gen(function* () {
 
           if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
           const seen = there.get(name)
-          const reported = seen?.runtimes.find((r) => r.kind === kind)
+          const reported = seen?.runtimes.find((r) => r.runtime === kind)
 
           if (reported?.link === undefined)
             return {
@@ -464,11 +469,11 @@ const make = Effect.gen(function* () {
             seen?.runtimes ?? [],
             (r) =>
               (info.state === "connected"
-                ? ensure(info.name, r.kind, new Map())
+                ? ensure(info.name, r.runtime, new Map())
                 : Effect.succeed<View>({ terminals: NONE, note: `${info.name} is ${info.state}` })
               ).pipe(
                 Effect.map((view): RuntimeView => ({
-                  kind: r.kind,
+                  runtime: r.runtime,
                   status: r.status,
                   ...(r.reason !== undefined && { reason: r.reason }),
                   here: {

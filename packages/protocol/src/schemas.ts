@@ -39,7 +39,7 @@ export const RuntimeStatus = Schema.Struct({
 export type RuntimeStatus = typeof RuntimeStatus.Type
 
 export const RuntimeDoctor = Schema.Struct({
-  kind: Schema.String,
+  runtime: Schema.String,
   status: Schema.String,
   reason: Schema.optional(Schema.String),
   name: Schema.String,

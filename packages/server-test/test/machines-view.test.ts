@@ -165,7 +165,7 @@ describe("another machine's terminals here", () => {
         ])
         const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))
         assert.deepStrictEqual(
-          row!.runtimes?.map((r) => [r.kind, r.here]),
+          row!.runtimes?.map((r) => [r.runtime, r.here]),
           [
             [
               "herdr",

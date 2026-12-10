@@ -16888,7 +16888,7 @@
                             "items": {
                               "type": "object",
                               "properties": {
-                                "kind": {
+                                "runtime": {
                                   "type": "string"
                                 },
                                 "status": {
@@ -16943,7 +16943,7 @@
                                 }
                               },
                               "required": [
-                                "kind",
+                                "runtime",
                                 "status",
                                 "here"
                               ],
@@ -17328,7 +17328,7 @@
                             "items": {
                               "type": "object",
                               "properties": {
-                                "kind": {
+                                "runtime": {
                                   "type": "string"
                                 },
                                 "status": {
@@ -17364,7 +17364,7 @@
                                 }
                               },
                               "required": [
-                                "kind",
+                                "runtime",
                                 "status"
                               ],
                               "additionalProperties": false
@@ -22520,7 +22520,7 @@
                         "items": {
                           "type": "object",
                           "properties": {
-                            "kind": {
+                            "runtime": {
                               "type": "string"
                             },
                             "status": {
@@ -22575,7 +22575,7 @@
                             }
                           },
                           "required": [
-                            "kind",
+                            "runtime",
                             "status",
                             "here"
                           ],
@@ -28535,7 +28535,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "kind": {
+                  "runtime": {
                     "type": "string"
                   },
                   "status": {
@@ -28595,7 +28595,7 @@
                   }
                 },
                 "required": [
-                  "kind",
+                  "runtime",
                   "status",
                   "name",
                   "checks"
