@@ -124,7 +124,7 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 	var active []string
 	for _, plugin := range loaded.Data {
 		if plugin.Status == api.PluginPageDataItemStatusActive {
-			active = append(active, plugin.Id)
+			active = append(active, plugin.PluginId)
 		}
 	}
 	if len(active) > 0 {
@@ -138,7 +138,7 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 		if plugin.Error != nil {
 			reason = *plugin.Error
 		}
-		findings = append(findings, doctorProblem(plugin.Id+": "+reason, "fix or remove "+plugin.Source))
+		findings = append(findings, doctorProblem(plugin.PluginId+": "+reason, "fix or remove "+plugin.Source))
 	}
 	return findings
 }

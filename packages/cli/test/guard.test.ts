@@ -246,11 +246,11 @@ describe("Guard.check and tool.execute.before hooks", () => {
 
         const listed = yield* plugins.list
         assert.deepInclude(
-          listed.find((p) => p.id === "effect-guard"),
+          listed.find((p) => p.pluginId === "effect-guard"),
           { calls: 2, refused: 1 },
         )
         assert.deepInclude(
-          listed.find((p) => p.id === "promise-guard"),
+          listed.find((p) => p.pluginId === "promise-guard"),
           { calls: 1, refused: 1 },
         )
       }).pipe(

@@ -28391,7 +28391,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "pluginId": {
                     "type": "string"
                   },
                   "source": {
@@ -28519,7 +28519,7 @@
                   }
                 },
                 "required": [
-                  "id",
+                  "pluginId",
                   "source",
                   "revision",
                   "loadedAt",

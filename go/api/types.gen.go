@@ -4757,7 +4757,7 @@ func (v *PluginPageDataItemStatus) UnmarshalJSON(data []byte) error {
 }
 
 type PluginPageDataItem struct {
-	Id        string                   `json:"id"`
+	PluginId  string                   `json:"pluginId"`
 	Source    string                   `json:"source"`
 	Revision  string                   `json:"revision"`
 	LoadedAt  Float                    `json:"loadedAt"`
