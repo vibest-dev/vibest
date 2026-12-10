@@ -238,6 +238,14 @@ const checks: ReadonlyArray<Check> = [
         )
         expect((await mcpCall(w)).stdout.includes("signed in through OAuth"), "call after the pasted sign-in")
 
+        const issued = fake.state.issued
+        fake.moveIssuer()
+        const moved = await mcpCall(w)
+        expect(
+          moved.code !== 0 && fake.state.issued === issued,
+          `a refresh from an authorization server whose issuer changed is refused: ${moved.stdout}${moved.stderr}`,
+        )
+
         const sealed = await fs.readFile(path.join(w.vibestHome, "secrets.enc"), "utf8")
         expect(!sealed.includes("vbe-oauth"), "secrets.enc holds no plaintext token")
         const files = await fs.readdir(w.vibestHome)

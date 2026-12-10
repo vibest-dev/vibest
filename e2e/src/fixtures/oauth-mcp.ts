@@ -18,7 +18,14 @@ const answer = (method: string, protocolVersion: string | undefined) => {
 }
 
 export const oauthMcpServer = () => {
-  const state = { access: "", refresh: "", issued: 0, rejectRefresh: false, seen: [] as Array<string> }
+  const state = {
+    access: "",
+    refresh: "",
+    issued: 0,
+    rejectRefresh: false,
+    issuer: undefined as string | undefined,
+    seen: [] as Array<string>,
+  }
 
   const tokens = () => {
     state.issued += 1
@@ -65,7 +72,7 @@ export const oauthMcpServer = () => {
 
       if (url.pathname === "/.well-known/oauth-authorization-server")
         return Response.json({
-          issuer: base,
+          issuer: state.issuer ?? base,
           authorization_endpoint: `${base}/authorize`,
           token_endpoint: `${base}/token`,
           registration_endpoint: `${base}/register`,
@@ -110,6 +117,10 @@ export const oauthMcpServer = () => {
     revoke: () => {
       state.access = "revoked"
       state.rejectRefresh = true
+    },
+    moveIssuer: () => {
+      state.issuer = `http://127.0.0.1:${server.port}/elsewhere`
+      state.access = "expired"
     },
     stop: () => server.stop(true),
   }
