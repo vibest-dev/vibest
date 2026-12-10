@@ -11,9 +11,7 @@
     "lint": "cd ../.. && oxlint apps/website"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "5.3.1",
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/geist-mono": "5.3.1"
+    "@fontsource-variable/archivo": "5.3.1"
   },
   "devDependencies": {
     "@vibest/docs": "workspace:*",

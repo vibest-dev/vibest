@@ -11,7 +11,7 @@
   --term: #0c0f15;
   --term-edge: #283041;
   --term-text: #e4e8ef;
-  --term-mute: #8b95a7;
+  --term-mute: #9aa3b4;
   --term-msg: #1d2330;
   --term-orange: #ff8a3d;
   --floor: color-mix(in oklab, var(--studio) 82%, var(--text));
@@ -248,13 +248,13 @@
   background: var(--term);
   border: 1px solid var(--term-edge);
   border-radius: 10px;
-  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 20px 40px -24px rgba(0, 0, 0, 0.7);
   color: var(--term-text);
 }
 
 .slot.lead .term {
   border-color: color-mix(in oklab, var(--term-orange) 50%, var(--term-edge));
-  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.8);
 }
 
 .term-bar {
@@ -615,7 +615,7 @@
   overflow: hidden;
   border-radius: 12px;
   border: 1px solid var(--term-edge);
-  box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.6);
   color: var(--term-text);
 }
 
@@ -758,7 +758,7 @@
   gap: 2px;
   padding: 4px 8px;
   background: #313244;
-  color: #6c7086;
+  color: #a6adc8;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -796,7 +796,7 @@
   display: flex;
   justify-content: space-between;
   margin-bottom: 6px;
-  color: #6c7086;
+  color: #a6adc8;
 }
 
 .tui-title {
@@ -810,7 +810,7 @@
 }
 
 .tui-title span {
-  color: #6c7086;
+  color: #a6adc8;
 }
 
 .tui-title span.working {
@@ -819,7 +819,7 @@
 
 .tui-agent {
   padding-left: 18px;
-  color: #6c7086;
+  color: #a6adc8;
 }
 
 .tui-screen {
@@ -980,7 +980,7 @@
   height: auto;
   border-radius: 14px;
   border: 1px solid var(--edge);
-  box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.6);
 }
 
 .claims {
