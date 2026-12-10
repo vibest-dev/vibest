@@ -131,13 +131,19 @@ export const DefectLive = Layer.succeed(
   DefectMiddleware,
   DefectMiddleware.of((effect, { endpoint }) =>
     effect.pipe(
-      Effect.tapError((cause) =>
-        Predicate.isObject(cause) &&
-        Schema.isSchema(cause.constructor) &&
-        Number(cause.constructor.ast.annotations?.httpApiStatus ?? 500) < 500
-          ? Effect.void
-          : Effect.logError("request failed", { endpoint: endpoint.identifier, cause }),
-      ),
+      Effect.tapError((cause) => {
+        const status =
+          Predicate.isObject(cause) && Schema.isSchema(cause.constructor)
+            ? Number(cause.constructor.ast.annotations?.httpApiStatus ?? 500)
+            : 500
+
+        if (status < 500) return Effect.void
+
+        return (status === 503 ? Effect.logWarning : Effect.logError)("request failed", {
+          endpoint: endpoint.identifier,
+          cause,
+        })
+      }),
     ),
   ),
 )

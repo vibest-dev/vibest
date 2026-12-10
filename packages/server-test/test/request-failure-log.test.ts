@@ -1,10 +1,10 @@
 import { assert, it } from "@effect/vitest"
 import { DefectMiddleware } from "@vibest/protocol/middleware"
-import { ExecutionAllocationFailed, SessionBusy } from "@vibest/schema/session"
+import { ExecutionAllocationFailed, NoRuntime, SessionBusy } from "@vibest/schema/session"
 import { DefectLive } from "@vibest/server/gates"
 import { Effect, Logger } from "effect"
 
-const logged = (error: ExecutionAllocationFailed | SessionBusy) =>
+const logged = (error: ExecutionAllocationFailed | SessionBusy | NoRuntime) =>
   Effect.gen(function* () {
     const lines: Array<{ readonly message: unknown; readonly level: string }> = []
     const middleware = yield* DefectMiddleware
@@ -35,5 +35,15 @@ it.effect("a declared error answered with a 5xx status is logged with its cause;
     assert.include(JSON.stringify(lines[0]!.message), "commondir")
     assert.include(JSON.stringify(lines[0]!.message), "session.run")
     assert.deepStrictEqual(yield* logged(new SessionBusy({ sessionId: "ses_x", message: "busy" })), [])
+  }),
+)
+
+it.effect("a declared 503 answer is logged as a warning, not an error", () =>
+  Effect.gen(function* () {
+    const lines = yield* logged(new NoRuntime({ message: "no runtime is online" }))
+    assert.deepStrictEqual(
+      lines.map((line) => line.level),
+      ["Warn"],
+    )
   }),
 )
