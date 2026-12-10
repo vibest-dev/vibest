@@ -35,6 +35,8 @@
     "vibest/header-name": "error",
     "vibest/actor-name": "error",
     "vibest/actor-of": "error",
+    "vibest/entity-in-schema": "error",
+    "vibest/no-entity-build": "error",
     "eslint/no-unused-vars": "error",
     "eslint/no-unused-expressions": [
       "error",

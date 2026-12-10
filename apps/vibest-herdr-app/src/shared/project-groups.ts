@@ -119,7 +119,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         members: sorted,
         tops: sessions.filter((s) => s.parentId === null && s.terminal !== null).sort(steady),
         sessions: sessions.sort(recent),
-        activity: loudest(sorted.map((m) => m.project.activity)),
+        activity: loudest(sessions.map((s) => s.status)),
       }
     }),
   )

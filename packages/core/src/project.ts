@@ -1,5 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
-import { ProjectInfoResult, ProjectKind, ProjectSearchInput } from "@vibest/schema/project"
+import { type Project as ProjectSchema, ProjectKind, ProjectSearchInput } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
@@ -13,7 +13,7 @@ export * as Project from "./project.ts"
 
 export { ProjectStore } from "./project/store.ts"
 
-export { ProjectInfoResult, ProjectKind, ProjectSearchInput } from "@vibest/schema/project"
+export { ProjectKind, ProjectSearchInput } from "@vibest/schema/project"
 
 const SEARCH_HITS = 50
 const EXTENSIONS = [".md", ".txt", ".json", ".jsonl"]
@@ -35,7 +35,7 @@ export interface RepositoryIdentityEntry {
 }
 
 export interface Interface {
-  readonly info: (scope: ProjectScope) => Effect.Effect<typeof ProjectInfoResult.Type>
+  readonly folder: (scope: ProjectScope) => Effect.Effect<ProjectSchema.Folder>
   readonly search: (scope: ProjectScope, input: typeof ProjectSearchInput.Type) => Effect.Effect<ReadonlyArray<string>>
   readonly repositories: (
     directory: string | null,
@@ -128,7 +128,7 @@ export const layer = Layer.effect(
       )
     })
 
-    const info = Effect.fn("Project.info")((scope: ProjectScope) =>
+    const folder = Effect.fn("Project.folder")((scope: ProjectScope) =>
       Effect.succeed({
         directory: layout.project(scope.id),
         preferences: path.join(layout.project(scope.id), ProjectFolder.preferences),
@@ -163,7 +163,7 @@ export const layer = Layer.effect(
       return hits
     })
 
-    return Service.of({ info, search, repositories })
+    return Service.of({ folder, search, repositories })
   }),
 )
 

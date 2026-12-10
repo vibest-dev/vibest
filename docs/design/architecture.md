@@ -1246,8 +1246,9 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   project moved meanwhile.
 - `Watch` and `Session.Seen` (user only, `projects` capability) serve the desktop. A Watch session carries `finished` (the
   runtime's count of finished executions, null without `seen`) and `status` `done` when it is idle and its finished count is past
-  the runtime's seen mark; a project carries `activity`, the first of blocked, done, working its live sessions show,
-  else idle (herdr's order: a finished agent waiting for the user outranks a busy one). `Session.Seen({id, finished})`
+  the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
+  first of blocked, done, working its sessions show, else idle (herdr's order: a finished agent waiting for the user
+  outranks a busy one). `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
 - `Events({ session?, after?, follow? })` (user only, `events` capability, this machine only, never forwarded to a peer) streams
   facts as `{ aggregate, seq, at, type, data }`: one session's by its `seq` (an ended session too; an unknown id fails

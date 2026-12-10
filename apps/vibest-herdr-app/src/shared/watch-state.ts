@@ -1,5 +1,6 @@
-import type { ProjectRow, WatchEvent, WatchSession } from "@vibest/protocol/schemas"
+import type { WatchEvent, WatchSession } from "@vibest/protocol/schemas"
 import type { ActionBy } from "@vibest/schema/guided-error"
+import type { Project } from "@vibest/schema/project"
 
 import { harnessChanged, withoutHarnessList } from "./harness-list.ts"
 import {
@@ -45,11 +46,10 @@ export const emptyState = (note: string): WatchedState => ({
   note,
 })
 
-const project = (p: ProjectRow, now: number): VibestProject => ({
+const project = (p: Project.Info, now: number): VibestProject => ({
   id: p.projectId,
   machine: p.machine ?? LOCAL,
-  directory: p.directory ?? "",
-  activity: p.status,
+  directory: p.directory,
   repositories: p.repositories,
   changedAt: now,
 })
@@ -98,6 +98,9 @@ const upsert = <T extends { readonly id: string; readonly machine: string }>(lis
     ? list.map((item) => (same(next.id, next.machine)(item) ? next : item))
     : [...list, next]
 
+const touched = (projects: readonly VibestProject[], id: string, where: string, now: number): VibestProject[] =>
+  projects.map((p) => (same(id, where)(p) ? { ...p, changedAt: now } : p))
+
 const apply: Handlers = {
   snapshot: (_state, event, now) => ({
     projects: event.projects.map((p) => project(p, now)),
@@ -110,9 +113,14 @@ const apply: Handlers = {
     ...state,
     projects: upsert(state.projects, project(event.project, now)),
   }),
-  "session.updated": (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.session)) }),
-  "session.ended": (state, event) => ({
+  "session.updated": (state, event, now) => ({
     ...state,
+    projects: touched(state.projects, event.session.projectId, event.session.machine ?? LOCAL, now),
+    sessions: upsert(state.sessions, session(event.session)),
+  }),
+  "session.ended": (state, event, now) => ({
+    ...state,
+    projects: touched(state.projects, event.projectId, event.machine ?? LOCAL, now),
     sessions: state.sessions.filter((s) => !same(event.sessionId, event.machine ?? LOCAL)(s)),
   }),
   "project.removed": (state, event) => {

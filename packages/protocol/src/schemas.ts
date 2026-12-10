@@ -2,7 +2,7 @@ import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { Machine, MachineKind } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
-import { ProjectStatus } from "@vibest/schema/project"
+import { Project } from "@vibest/schema/project"
 import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
@@ -138,24 +138,6 @@ export const SessionStatusInfo = Schema.Struct({
   reply: Schema.optional(Schema.NullOr(SessionReply)),
 })
 
-export const ProjectRepository = Schema.Struct({
-  path: Schema.String,
-  identity: Schema.NullOr(Schema.String),
-})
-
-export type ProjectRepository = typeof ProjectRepository.Type
-
-export const ProjectRow = Schema.Struct({
-  projectId: ProjectId,
-  directory: Schema.NullOr(Schema.String),
-  status: ProjectStatus,
-  repositories: Schema.Array(ProjectRepository),
-  openAttentionCount: Schema.Number,
-  machine: Schema.optional(MachineName),
-})
-
-export type ProjectRow = typeof ProjectRow.Type
-
 export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(SessionRef) })
 
 export const EdgeDirected = Schema.Struct({
@@ -189,13 +171,13 @@ export type WatchSession = typeof WatchSession.Type
 export const WatchEvent = Schema.Union([
   Schema.Struct({
     type: Schema.tag("snapshot"),
-    projects: Schema.Array(ProjectRow),
+    projects: Schema.Array(Project.Info),
     sessions: Schema.Array(WatchSession),
     machines: Schema.Array(Machine.Info),
     machineKind: Schema.optional(MachineKind),
   }),
-  Schema.Struct({ type: Schema.tag("project.updated"), project: ProjectRow }),
-  Schema.Struct({ type: Schema.tag("project.removed"), projectId: ProjectId, machine: Schema.optional(MachineName) }),
+  Project.Event.Updated,
+  Project.Event.Removed,
   Schema.Struct({ type: Schema.tag("session.updated"), session: WatchSession }),
   Schema.Struct({
     type: Schema.tag("session.ended"),

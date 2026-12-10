@@ -162,7 +162,7 @@ srv.settimeout(5.0)
 
 ping_body = b'{"protocol":`+sock.Protocol+`,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"data":[],"cursor":{},"machines":[]}'
-locate_body = b'{"projectId":"prj_mock0000","directory":"/repo"}'
+locate_body = b'{"projectId":"prj_mock0000","directory":"/repo","archivedAt":null,"repositories":[]}'
 
 def respond(conn, body):
     conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + f"Content-Length: {len(body)}\r\n".encode() + b"Connection: close\r\n\r\n" + body)
