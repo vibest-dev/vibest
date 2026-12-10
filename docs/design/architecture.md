@@ -620,7 +620,7 @@ entry session's integration delivers it as new input     ← back in the main co
   `vibest` in a Project directory opens the Project's entry session in the `root` Workspace,
   creating it on first use and resuming it if its pane is gone. The user chats with it like with any CLI agent.
 - **Workers.** Only the entry session runs `vibest run "…" --agent <definition>` (without `--agent`, the
-  default subagent definition from configuration). Every Agent's pane gets `VIBEST_AGENT_ID` at `tab.create`;
+  default subagent definition from configuration). Every Agent's pane gets `VIBEST_SESSION_ID` at `tab.create`;
   the server takes the caller's role from that Agent's stored row (§13) and refuses `run` from any other Agent,
   so subagents never nest. (Today; §1.1 plans nesting, for example a lead that runs workers.) Run from a plain terminal,
   the parent is still the entry session, so every result lands in the main conversation. A subagent may only
