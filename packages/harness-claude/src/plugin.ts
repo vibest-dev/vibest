@@ -26,7 +26,6 @@ type Env =
   | "VIBEST_SESSION_ID"
   | "VIBEST_PROJECT_ID"
   | "VIBEST_HARNESS"
-  | "VIBEST_RUNTIME"
   | "VIBEST_HOME"
   | "VIBEST_PROCESS_ID"
   | "VIBEST_EXECUTION_ID"
@@ -42,8 +41,6 @@ function nativeHost($: EngineInterface) {
           return $.env.get("VIBEST_PROJECT_ID")
         case "VIBEST_HARNESS":
           return $.env.get("VIBEST_HARNESS")
-        case "VIBEST_RUNTIME":
-          return $.env.get("VIBEST_RUNTIME")
         case "VIBEST_HOME":
           return $.env.get("VIBEST_HOME")
         case "VIBEST_PROCESS_ID":

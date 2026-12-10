@@ -36,7 +36,7 @@ try {
   if (values.binary === undefined) await buildProbed(binary)
   const meter = await Meter.create(w, binary)
   const snap = (label: string) => (values.snapshots ? path.join(w.root, `${label}.heapsnapshot`) : undefined)
-  await w.ok(["server", "start"], { env: meter.env })
+  await meter.start(w.repository)
   await Bun.sleep(3_000)
   await meter.sample("started, nothing loaded", { snapshot: snap("start") })
   const work = await workload(w, meter)

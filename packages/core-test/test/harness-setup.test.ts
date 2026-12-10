@@ -5,7 +5,7 @@ import path from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
-import { Layout } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
 
@@ -46,12 +46,11 @@ const world = () => {
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([marked])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
-    Layer.provideMerge(BunServices.layer),
-    Layer.provide(
-      ConfigProvider.layer(
-        ConfigProvider.fromUnknown({ VIBEST_HARNESSES_DIR: shipped, HOME: home, PATH: process.env.PATH ?? "" }),
-      ),
+    Layer.provideMerge(
+      Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped, skills: path.join(root, "skills") })),
     ),
+    Layer.provideMerge(BunServices.layer),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home, PATH: process.env.PATH ?? "" }))),
   )
 
   return { root, home, file, layer, stable: path.join(root, "vibest", "harnesses", "marked") }

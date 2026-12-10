@@ -24,7 +24,7 @@ import * as TcpListener from "@vibest/server/tcp-listener"
 import { makeRepository, testLayer, until } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
-import { ConfigProvider, Duration, Effect, Exit, FileSystem, Layer, Option, Predicate, Schema, Scope } from "effect"
+import { Duration, Effect, Exit, FileSystem, Layer, Option, Predicate, Schema, Scope } from "effect"
 
 const listenerDeps = Layer.merge(
   Layer.succeed(
@@ -615,29 +615,6 @@ describe("the TCP listener", () => {
       assert.isTrue(Option.isNone(endpoint))
       yield* Scope.close(listenerScope, Exit.void)
       yield* Scope.close(scope, Exit.void)
-    }),
-  )
-
-  it.live("returns Option.none() when disabled via VIBEST_TCP_LISTENER=0", () =>
-    Effect.gen(function* () {
-      for (const env of [{ VIBEST_TCP_LISTENER: "0" }]) {
-        const scope = yield* Scope.make()
-        const ctx = yield* Layer.buildWithScope(testProjectBase(), scope)
-        const listenerScope = yield* Scope.make()
-
-        const listenerCtx = yield* Layer.buildWithScope(
-          TcpListener.layer.pipe(
-            Layer.provide(listenerDeps),
-            Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
-          ),
-          listenerScope,
-        ).pipe(Effect.provide(ctx))
-
-        const endpoint = yield* Effect.provide(TcpListener.Service, listenerCtx)
-        assert.isTrue(Option.isNone(endpoint))
-        yield* Scope.close(listenerScope, Exit.void)
-        yield* Scope.close(scope, Exit.void)
-      }
     }),
   )
 })

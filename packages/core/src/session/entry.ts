@@ -406,7 +406,7 @@ const make = Effect.gen(function* () {
 
               yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
-              return { ...claimed, runtime: runtimeEnv(rt.id, pane) }
+              return claimed
             }),
           ),
         }),

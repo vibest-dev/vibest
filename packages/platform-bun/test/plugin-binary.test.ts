@@ -45,7 +45,6 @@ const userEnv = (home: string) => {
   }
 
   delete env.VIBEST_SESSION_ID
-  delete env.VIBEST_AGENT
 
   return env
 }

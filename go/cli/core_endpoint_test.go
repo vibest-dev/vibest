@@ -228,7 +228,7 @@ func TestUnreachableServerReportsServerUnavailableForAgentAndFailedAutostartForC
 	}
 	failing := filepath.Join(h.dir, "failing-server")
 	testkit.WriteExecutable(t, failing, "#!/bin/sh\necho 'MigrationFailed: schema mismatch' >&2\nexit 1\n")
-	cli := baseCommand(h.dir, failing, h.dir, "ls").run(t)
+	cli := baseCommand(h.dir, installedWith(t, failing), h.dir, "ls").run(t)
 	if cli.Code != 1 || cli.Stdout != "" || cli.Stderr != "ServerUnavailable: MigrationFailed: schema mismatch\n" {
 		t.Errorf("%+v", cli)
 	}

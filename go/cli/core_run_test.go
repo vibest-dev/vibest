@@ -189,14 +189,14 @@ finally:
 			}
 		}
 	}()
-	status := baseCommand(dir, script, dir, "status").run(t)
+	status := baseCommand(dir, installedWith(t, script), dir, "status").run(t)
 	if status.Code != 0 {
 		t.Fatalf("%+v", status)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "mock-server.args")); err == nil {
 		t.Fatal("status started a server")
 	}
-	ls := baseCommand(dir, script, dir, "ls").run(t)
+	ls := baseCommand(dir, installedWith(t, script), dir, "ls").run(t)
 	if ls.Code != 0 || ls.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", ls)
 	}
@@ -374,15 +374,16 @@ func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
 	dir := testkit.TempDir(t)
 	stub := filepath.Join(dir, "stub-server")
 	testkit.WriteExecutable(t, stub, vibestdStub())
-	bin, err := filepath.EvalSymlinks(vibestBin)
+	installed := installedWith(t, stub)
+	bin, err := filepath.EvalSymlinks(installed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := baseCommand(dir, stub, dir, "server", "--foreground").run(t)
+	out := baseCommand(dir, installed, dir, "server", "--foreground").run(t)
 	if out.Code != 0 || out.Stdout != "CLI:"+bin+"\nARGC:0\n" {
 		t.Errorf("%+v", out)
 	}
-	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI_PATH=/custom/bin/vibest").run(t)
+	preserved := baseCommand(dir, installed, dir, "server", "--foreground").with("VIBEST_CLI_PATH=/custom/bin/vibest").run(t)
 	if preserved.Code != 0 || !strings.HasPrefix(preserved.Stdout, "CLI:/custom/bin/vibest\n") {
 		t.Errorf("%+v", preserved)
 	}
@@ -436,7 +437,7 @@ func TestExecServerPreservesCanonicalBinPathAsArgv0InPackagedLayout(t *testing.T
 
 func TestMissingVibestdExits127WithClearError(t *testing.T) {
 	dir := testkit.TempDir(t)
-	out := baseCommand(dir, filepath.Join(dir, "missing-vibestd"), dir, "server", "--foreground").run(t)
+	out := baseCommand(dir, vibestBin, dir, "server", "--foreground").run(t)
 	if out.Code != 127 || out.Stdout != "" || !strings.Contains(out.Stderr, "could not find vibestd") {
 		t.Errorf("%+v", out)
 	}
@@ -454,8 +455,8 @@ func TestConnectFastPathSpeaksVBHTTP01DirectlyWithoutExecingCLI(t *testing.T) {
 			_ = conn.Close()
 		}
 	}()
-	cmd := exec.Command(vibestBin, "connect")
-	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_PATH="+h.stub)
+	cmd := exec.Command(h.bin, "connect")
+	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {
@@ -479,7 +480,7 @@ func TestConnectAutostartsServerOnUnavailableAndReportsFailureWithCleanStdout(t 
 	record := filepath.Join(dir, "server-started")
 	stub := filepath.Join(dir, "stub-server")
 	testkit.WriteExecutable(t, stub, "#!/bin/sh\nprintf '%s\\n' \"$*\" > '"+record+"'\necho 'BootFailed: mock server declined to bind'\nexit 1\n")
-	out := baseCommand(dir, stub, dir, "connect").run(t)
+	out := baseCommand(dir, installedWith(t, stub), dir, "connect").run(t)
 	recorded, err := os.ReadFile(record)
 	if out.Code != 1 || out.Stdout != "" || err != nil || strings.TrimSpace(string(recorded)) != "" || !strings.Contains(out.Stderr, "BootFailed: mock server declined to bind") {
 		t.Errorf("%+v %v", out, err)
