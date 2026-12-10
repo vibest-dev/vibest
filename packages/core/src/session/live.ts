@@ -9,7 +9,6 @@ export interface Tracked {
   readonly idleSeen: Ref.Ref<{ readonly execution: number; readonly at: number } | undefined>
   readonly blockedNotified: Ref.Ref<number | undefined>
   readonly prompting: Ref.Ref<boolean>
-  readonly typedByVibest: Ref.Ref<number | undefined>
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
@@ -20,7 +19,6 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
   idleSeen: Ref.make<{ readonly execution: number; readonly at: number } | undefined>(undefined),
   blockedNotified: Ref.make<number | undefined>(undefined),
   prompting: Ref.make(false),
-  typedByVibest: Ref.make<number | undefined>(undefined),
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),

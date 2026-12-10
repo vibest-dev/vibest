@@ -63,7 +63,6 @@ export const pi: Harness.HarnessDefinition = {
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--"],
-  ready: "integration",
   checkProvider: () => undefined,
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),

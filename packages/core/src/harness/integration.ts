@@ -138,7 +138,7 @@ const make = Effect.gen(function* () {
       return
     }
 
-    if ("activity" in prompt) {
+    if (prompt.text === undefined) {
       if (who.process !== undefined && (yield* sessionStore.currentProcessId(who.id)) !== who.process) return
       yield* sessionStore.setStatus(who.id, "working")
 

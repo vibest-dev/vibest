@@ -10,7 +10,7 @@ import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Scope, Stre
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
 import { agentState, alive, RuntimeError, type Runtime } from "../runtime/registry.ts"
@@ -83,7 +83,7 @@ export const layer = Layer.effect(
     const spill = yield* Spill.Service
     const layout = yield* Layout
 
-    const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
+    const pullsId = (harnessId: string) => pulls(harnesses.find(harnessId))
 
     const handedOver = new Map<string, string>()
     const waiting = new Map<string, Set<Subscriber>>()
@@ -185,7 +185,7 @@ export const layer = Layer.effect(
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
 
-      if (session === undefined || !pulls(harnessIdOf(session))) return undefined
+      if (session === undefined || !pullsId(harnessIdOf(session))) return undefined
       const rows = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
       if (rows === undefined) return undefined
@@ -201,7 +201,7 @@ export const layer = Layer.effect(
         const session = yield* sessionStore.getSession(sessionId)
 
         return (
-          session !== undefined && pulls(harnessIdOf(session)) && (yield* inboxStore.inboxReady(sessionId, process))
+          session !== undefined && pullsId(harnessIdOf(session)) && (yield* inboxStore.inboxReady(sessionId, process))
         )
       })
 
@@ -277,7 +277,7 @@ export const layer = Layer.effect(
 
     return Service.of({
       enqueue: inboxStore.insertInbox,
-      pulls,
+      pulls: pullsId,
       take,
       wait,
       render,

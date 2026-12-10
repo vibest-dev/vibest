@@ -16,7 +16,7 @@ import {
   executionStartedAt,
   archived,
 } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
@@ -32,13 +32,14 @@ import {
 } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
-import { CONFIRM_TIMEOUT, HOOK_GRACE } from "./executions.ts"
+import { HOOK_GRACE } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { SessionStore } from "./store.ts"
+import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -149,7 +150,7 @@ export const make = Effect.gen(function* () {
     const verdict = yield* sessionStore.observeExecution(id, {
       type: "observed",
       state: s,
-      needsReady: adapter.ready === "integration",
+      needsReady: pulls(adapter),
       at: yield* Clock.currentTimeMillis,
       confirmWithin: Duration.toMillis(CONFIRM_TIMEOUT),
       hookGrace: Duration.toMillis(HOOK_GRACE),
@@ -319,7 +320,7 @@ export const make = Effect.gen(function* () {
 
       if ((yield* inboxStore.pendingInbox(id)).length === 0) return
 
-      const left = Duration.toMillis(CONFIRM_TIMEOUT) - ((yield* Clock.currentTimeMillis) - executionStartedAt(session))
+      const left = confirmLeft(executionStartedAt(session), yield* Clock.currentTimeMillis)
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )
