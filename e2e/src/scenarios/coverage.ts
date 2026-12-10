@@ -9,7 +9,6 @@ import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-mo
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
 import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { alive, buildVersion, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
-import { mergeConfig } from "../world/config.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
 import { piProject } from "./exits.ts"
@@ -607,7 +606,7 @@ const machines: ReadonlyArray<Check> = [
   {
     id: "M15",
     title:
-      "vibest status and server.ping report the machine kind from machineKind in vibest.json, and it is not stored",
+      "vibest status and server.ping report the machine kind vibestd detected, the same after a restart, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
         const status = await w.json<{ server: { machineKind?: string } }>(["status"])
@@ -616,11 +615,11 @@ const machines: ReadonlyArray<Check> = [
         return { status: status.server.machineKind, ping: ping.machineKind }
       }
 
-      await mergeConfig(w.vibestHome, { machineKind: "mac-studio" })
       await w.ok(["server", "start"])
+      const first = await kindOf()
       expect(
-        JSON.stringify(await kindOf()) === JSON.stringify({ status: "mac-studio", ping: "mac-studio" }),
-        `override: ${JSON.stringify(await kindOf())}`,
+        first.status !== undefined && kinds.includes(first.status) && first.ping === first.status,
+        `detected: ${JSON.stringify(first)}`,
       )
 
       const stored = row<{ n: number }>(
@@ -630,17 +629,9 @@ const machines: ReadonlyArray<Check> = [
 
       expect(stored === 0, "machine kind is a database column")
       await w.stopServer()
-      await mergeConfig(w.vibestHome, { machineKind: "laptop" })
       await w.ok(["server", "start"])
-      expect((await kindOf()).status === "laptop", `kind survived restart: ${JSON.stringify(await kindOf())}`)
-      await w.stopServer()
-      await mergeConfig(w.vibestHome, { machineKind: "not-a-kind" })
-      await w.ok(["server", "start"])
-      const detected = (await kindOf()).status
-      expect(
-        detected !== undefined && detected !== "not-a-kind" && kinds.includes(detected),
-        `invalid override: ${detected}`,
-      )
+      const again = await kindOf()
+      expect(again.status === first.status, `after a restart: ${JSON.stringify(again)}`)
     },
   },
 ]

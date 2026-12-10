@@ -1,7 +1,6 @@
 import { Effect, FileSystem, Option, Schema, Struct } from "effect"
 
 import { Layout } from "./layout.ts"
-import { MachineKind } from "./machine.ts"
 import { ConfigProvider } from "./provider.ts"
 
 export const PluginEntry = Schema.Union([
@@ -17,7 +16,6 @@ export const ConfigFile = Schema.Struct({
   modelsUrl: Schema.optional(Schema.String),
   updateCheck: Schema.optional(Schema.Boolean),
   logLevel: Schema.optional(Schema.Literals(["debug", "info", "warn", "error"])),
-  machineKind: Schema.optional(MachineKind),
   codemode: Schema.optional(
     Schema.Struct({ vibest: Schema.optional(Schema.Union([Schema.Literal(false), Schema.Array(Schema.Json)])) }),
   ),
