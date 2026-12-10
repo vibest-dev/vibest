@@ -46,7 +46,7 @@ const present = (
     ? Effect.void
     : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
 
-const routingOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
+const routingSummaryOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
   Object.keys(decision.decidedBy).length === 0
     ? undefined
     : describeRun({ harness, provider: decision.provider, model: decision.model, decidedBy: decision.decidedBy })
@@ -424,7 +424,7 @@ const make = Effect.gen(function* () {
       const sessionId = claimedId
       yield* run(pane, command).pipe(Effect.mapError((error) => new SessionLaunchFailed({ message: error.message })))
 
-      const routing = routingOf(decision, chosen)
+      const routingSummary = routingSummaryOf(decision, chosen)
 
       return {
         sessionId,
@@ -433,7 +433,7 @@ const make = Effect.gen(function* () {
         terminal: pane,
         place: placeOf(rt, pane),
         attach: rt.attach?.(at.target, pane) ?? null,
-        ...(routing !== undefined && { routing }),
+        ...(routingSummary !== undefined && { routingSummary }),
       }
     }).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : closeLaunched)))
   })
@@ -483,7 +483,7 @@ const make = Effect.gen(function* () {
     yield* runtimes.online(rt)
     const chosenHarness = decision.harness
     const { agent } = decision
-    const routing = routingOf(decision, chosenHarness)
+    const routingSummary = routingSummaryOf(decision, chosenHarness)
 
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
@@ -558,7 +558,7 @@ const make = Effect.gen(function* () {
           harnessSessionId: claimed.harnessSessionId,
           projectId: claimed.projectId,
           runtime: claimed.runtime,
-          ...(routing !== undefined && { routing }),
+          ...(routingSummary !== undefined && { routingSummary }),
           command: { file: file!, args, env: command.env },
         }
       }),

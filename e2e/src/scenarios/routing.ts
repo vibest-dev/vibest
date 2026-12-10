@@ -17,7 +17,7 @@ type Entry = {
   projectId: string
   createdAt: number
   terminal: { runtime: string; target: { pane?: string } } | null
-  routing?: { decidedBy: Record<string, string> }
+  routing?: { decisions: Record<string, string> }
 }
 
 const writePlugin = async (w: World, id: string, effect: string) => {
@@ -144,7 +144,7 @@ const checks: ReadonlyArray<Check> = [
         const id = await runId(w, ["--", ask("routed")])
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decidedBy.provider === "router",
+          e?.harness === "pi" && e.routing?.decisions.provider === "router",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "routed")
@@ -483,7 +483,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const id = await runId(w, ["--", ask("promised")])
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decidedBy.provider === "promised",
+          e?.harness === "pi" && e.routing?.decisions.provider === "promised",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "promised")

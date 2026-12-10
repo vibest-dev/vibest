@@ -154,8 +154,7 @@ describe("vibest run links and vibest session link/unlink", () => {
           return replyJson(res, {
             sessionId: runId,
             harness: params.harness ?? "pi",
-            decidedBy: {},
-            trace: [],
+            routing: { decisions: {}, trace: [] },
           })
         }
 

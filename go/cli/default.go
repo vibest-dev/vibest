@@ -270,8 +270,8 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, pla
 	if err := client.PostJSON(api.EndpointSessionLaunch.Path, request, &opened); err != nil {
 		return entryOutcome{}, err
 	}
-	if opened.Routing != nil {
-		ui.WriteStderr("session: " + *opened.Routing)
+	if opened.RoutingSummary != nil {
+		ui.WriteStderr("session: " + *opened.RoutingSummary)
 	}
 	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Place)
 	if cmd.Detach || len(opened.Attach) == 0 {
@@ -304,8 +304,8 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 	if err := client.PostJSON(api.EndpointSessionClaim.Path, request, &started); err != nil {
 		return entryOutcome{}, err
 	}
-	if started.Routing != nil {
-		ui.WriteStderr("session: " + *started.Routing)
+	if started.RoutingSummary != nil {
+		ui.WriteStderr("session: " + *started.RoutingSummary)
 	}
 	return entryOutcome{Exec: true, File: started.Command.File, Args: started.Command.Args, Env: started.Command.Env, Chdir: chdir}, nil
 }

@@ -335,12 +335,12 @@ const checks: ReadonlyArray<Check> = [
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,
         )
 
-        type Listed = { agent: string; harness: string; routing?: { decidedBy: Record<string, string> } }
+        type Listed = { agent: string; harness: string; routing?: { decisions: Record<string, string> } }
 
         const entry = await entryInLs<Listed>(w, repo, 60_000)
         expect(entry.harness === "pi", `entry session harness ${entry.harness}`)
         expect(
-          entry.routing?.decidedBy["harness"] === "vibest.harness-default",
+          entry.routing?.decisions["harness"] === "vibest.harness-default",
           `harness decided by ${JSON.stringify(entry.routing)}`,
         )
         expect((await core.terminals()).length > 0, "no terminal in the isolated herdr-core")

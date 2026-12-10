@@ -500,7 +500,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               withEndpoints,
             )
 
-          return ran
+          const { decidedBy, trace, ...accepted } = ran
+
+          return { ...accepted, routing: { decidedBy, trace } }
         }),
       )
       .handle("session.launch", ({ payload: input }) =>

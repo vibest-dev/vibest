@@ -87,7 +87,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 		case "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":true,"place":{"in":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","place":"herdr w1:p2","runtime":"herdr","target":{"id":"p2"}}}`
 		case "/api/session/claim":
-			return 200, `{"sessionId":"ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routing":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
+			return 200, `{"sessionId":"ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
 		}
 		return 404, "{}"
 	})
@@ -133,7 +133,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 		case "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"in":"launch","runtime":"hc"},"running":null}`
 		case "/api/session/launch":
-			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"place":"hc t1","attach":["env","HC_SOCKET=/s.sock","hc","attach","t1"],"routing":"claude"}`
+			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"place":"hc t1","attach":["env","HC_SOCKET=/s.sock","hc","attach","t1"],"routingSummary":"claude"}`
 		}
 		return 404, "{}"
 	})

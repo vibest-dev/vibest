@@ -3337,13 +3337,13 @@ func (v *IssueDetailSessionsItemRoutingTraceItemChangesItem) UnmarshalJSON(data 
 }
 
 type IssueDetailSessionsItemRoutingTraceItem struct {
-	Plugin  string                                               `json:"plugin"`
-	Hook    string                                               `json:"hook"`
-	Outcome IssueDetailSessionsItemRoutingTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                                `json:"ms"`
-	Changes []IssueDetailSessionsItemRoutingTraceItemChangesItem `json:"changes"`
-	Reason  *string                                              `json:"reason,omitzero"`
-	Error   *string                                              `json:"error,omitzero"`
+	Plugin     string                                               `json:"plugin"`
+	Hook       string                                               `json:"hook"`
+	Outcome    IssueDetailSessionsItemRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                                `json:"durationMs"`
+	Changes    []IssueDetailSessionsItemRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                              `json:"reason,omitzero"`
+	Error      *string                                              `json:"error,omitzero"`
 }
 
 func (v IssueDetailSessionsItemRoutingTraceItem) MarshalJSON() ([]byte, error) {
@@ -3355,7 +3355,7 @@ func (v *IssueDetailSessionsItemRoutingTraceItem) UnmarshalJSON(data []byte) err
 }
 
 type IssueDetailSessionsItemRouting struct {
-	DecidedBy map[string]string                         `json:"decidedBy"`
+	Decisions map[string]string                         `json:"decisions"`
 	Trace     []IssueDetailSessionsItemRoutingTraceItem `json:"trace"`
 }
 
@@ -5400,13 +5400,13 @@ func (v *SessionPageDataItemRoutingTraceItemChangesItem) UnmarshalJSON(data []by
 }
 
 type SessionPageDataItemRoutingTraceItem struct {
-	Plugin  string                                           `json:"plugin"`
-	Hook    string                                           `json:"hook"`
-	Outcome SessionPageDataItemRoutingTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                            `json:"ms"`
-	Changes []SessionPageDataItemRoutingTraceItemChangesItem `json:"changes"`
-	Reason  *string                                          `json:"reason,omitzero"`
-	Error   *string                                          `json:"error,omitzero"`
+	Plugin     string                                           `json:"plugin"`
+	Hook       string                                           `json:"hook"`
+	Outcome    SessionPageDataItemRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                            `json:"durationMs"`
+	Changes    []SessionPageDataItemRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                          `json:"reason,omitzero"`
+	Error      *string                                          `json:"error,omitzero"`
 }
 
 func (v SessionPageDataItemRoutingTraceItem) MarshalJSON() ([]byte, error) {
@@ -5418,7 +5418,7 @@ func (v *SessionPageDataItemRoutingTraceItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionPageDataItemRouting struct {
-	DecidedBy map[string]string                     `json:"decidedBy"`
+	Decisions map[string]string                     `json:"decisions"`
 	Trace     []SessionPageDataItemRoutingTraceItem `json:"trace"`
 }
 
@@ -7167,51 +7167,64 @@ func (v *RemoteRunRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteRunResponseTraceItemOutcome string
+type RemoteRunResponseRoutingTraceItemOutcome string
 
-const RemoteRunResponseTraceItemOutcomeOk RemoteRunResponseTraceItemOutcome = "ok"
-const RemoteRunResponseTraceItemOutcomeRefused RemoteRunResponseTraceItemOutcome = "refused"
-const RemoteRunResponseTraceItemOutcomeCrashed RemoteRunResponseTraceItemOutcome = "crashed"
-const RemoteRunResponseTraceItemOutcomeTimeout RemoteRunResponseTraceItemOutcome = "timeout"
+const RemoteRunResponseRoutingTraceItemOutcomeOk RemoteRunResponseRoutingTraceItemOutcome = "ok"
+const RemoteRunResponseRoutingTraceItemOutcomeRefused RemoteRunResponseRoutingTraceItemOutcome = "refused"
+const RemoteRunResponseRoutingTraceItemOutcomeCrashed RemoteRunResponseRoutingTraceItemOutcome = "crashed"
+const RemoteRunResponseRoutingTraceItemOutcomeTimeout RemoteRunResponseRoutingTraceItemOutcome = "timeout"
 
-func (v RemoteRunResponseTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RemoteRunResponseTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
+func (v RemoteRunResponseRoutingTraceItemOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "RemoteRunResponseRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
 }
 
-func (v *RemoteRunResponseTraceItemOutcome) UnmarshalJSON(data []byte) error {
+func (v *RemoteRunResponseRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteRunResponseTraceItemChangesItem struct {
+type RemoteRunResponseRoutingTraceItemChangesItem struct {
 	Field     string          `json:"field"`
 	From      json.RawMessage `json:"from,omitzero"`
 	To        json.RawMessage `json:"to,omitzero"`
 	Overwrote *string         `json:"overwrote,omitzero"`
 }
 
-func (v RemoteRunResponseTraceItemChangesItem) MarshalJSON() ([]byte, error) {
+func (v RemoteRunResponseRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RemoteRunResponseTraceItemChangesItem) UnmarshalJSON(data []byte) error {
+func (v *RemoteRunResponseRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteRunResponseTraceItem struct {
-	Plugin  string                                  `json:"plugin"`
-	Hook    string                                  `json:"hook"`
-	Outcome RemoteRunResponseTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                   `json:"ms"`
-	Changes []RemoteRunResponseTraceItemChangesItem `json:"changes"`
-	Reason  *string                                 `json:"reason,omitzero"`
-	Error   *string                                 `json:"error,omitzero"`
+type RemoteRunResponseRoutingTraceItem struct {
+	Plugin     string                                         `json:"plugin"`
+	Hook       string                                         `json:"hook"`
+	Outcome    RemoteRunResponseRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                          `json:"durationMs"`
+	Changes    []RemoteRunResponseRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                        `json:"reason,omitzero"`
+	Error      *string                                        `json:"error,omitzero"`
 }
 
-func (v RemoteRunResponseTraceItem) MarshalJSON() ([]byte, error) {
+func (v RemoteRunResponseRoutingTraceItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RemoteRunResponseTraceItem) UnmarshalJSON(data []byte) error {
+func (v *RemoteRunResponseRoutingTraceItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type RemoteRunResponseRouting struct {
+	Decisions map[string]string                   `json:"decisions"`
+	Trace     []RemoteRunResponseRoutingTraceItem `json:"trace"`
+}
+
+func (v RemoteRunResponseRouting) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *RemoteRunResponseRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7235,8 +7248,7 @@ type RemoteRunResponse struct {
 	Harness   string                       `json:"harness"`
 	Provider  *string                      `json:"provider,omitzero"`
 	Model     *string                      `json:"model,omitzero"`
-	DecidedBy map[string]string            `json:"decidedBy"`
-	Trace     []RemoteRunResponseTraceItem `json:"trace"`
+	Routing   RemoteRunResponseRouting     `json:"routing"`
 	Notes     []RemoteRunResponseNotesItem `json:"notes,omitzero"`
 }
 
@@ -7684,7 +7696,7 @@ type SessionClaimResponse struct {
 	HarnessSessionId *string                     `json:"harnessSessionId" vibest:"nullable"`
 	ProjectId        string                      `json:"projectId"`
 	Runtime          *string                     `json:"runtime,omitzero"`
-	Routing          *string                     `json:"routing,omitzero"`
+	RoutingSummary   *string                     `json:"routingSummary,omitzero"`
 	Command          SessionClaimResponseCommand `json:"command"`
 }
 
@@ -7720,13 +7732,13 @@ func (v *SessionLaunchRequest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionLaunchResponse struct {
-	SessionId string            `json:"sessionId"`
-	ProjectId string            `json:"projectId"`
-	Runtime   string            `json:"runtime"`
-	Terminal  map[string]string `json:"terminal"`
-	Place     string            `json:"place"`
-	Attach    []string          `json:"attach" vibest:"nullable"`
-	Routing   *string           `json:"routing,omitzero"`
+	SessionId      string            `json:"sessionId"`
+	ProjectId      string            `json:"projectId"`
+	Runtime        string            `json:"runtime"`
+	Terminal       map[string]string `json:"terminal"`
+	Place          string            `json:"place"`
+	Attach         []string          `json:"attach" vibest:"nullable"`
+	RoutingSummary *string           `json:"routingSummary,omitzero"`
 }
 
 func (v SessionLaunchResponse) MarshalJSON() ([]byte, error) {
@@ -7998,51 +8010,64 @@ func (v *SessionRunRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionRunResponseTraceItemOutcome string
+type SessionRunResponseRoutingTraceItemOutcome string
 
-const SessionRunResponseTraceItemOutcomeOk SessionRunResponseTraceItemOutcome = "ok"
-const SessionRunResponseTraceItemOutcomeRefused SessionRunResponseTraceItemOutcome = "refused"
-const SessionRunResponseTraceItemOutcomeCrashed SessionRunResponseTraceItemOutcome = "crashed"
-const SessionRunResponseTraceItemOutcomeTimeout SessionRunResponseTraceItemOutcome = "timeout"
+const SessionRunResponseRoutingTraceItemOutcomeOk SessionRunResponseRoutingTraceItemOutcome = "ok"
+const SessionRunResponseRoutingTraceItemOutcomeRefused SessionRunResponseRoutingTraceItemOutcome = "refused"
+const SessionRunResponseRoutingTraceItemOutcomeCrashed SessionRunResponseRoutingTraceItemOutcome = "crashed"
+const SessionRunResponseRoutingTraceItemOutcomeTimeout SessionRunResponseRoutingTraceItemOutcome = "timeout"
 
-func (v SessionRunResponseTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionRunResponseTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
+func (v SessionRunResponseRoutingTraceItemOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionRunResponseRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
 }
 
-func (v *SessionRunResponseTraceItemOutcome) UnmarshalJSON(data []byte) error {
+func (v *SessionRunResponseRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionRunResponseTraceItemChangesItem struct {
+type SessionRunResponseRoutingTraceItemChangesItem struct {
 	Field     string          `json:"field"`
 	From      json.RawMessage `json:"from,omitzero"`
 	To        json.RawMessage `json:"to,omitzero"`
 	Overwrote *string         `json:"overwrote,omitzero"`
 }
 
-func (v SessionRunResponseTraceItemChangesItem) MarshalJSON() ([]byte, error) {
+func (v SessionRunResponseRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRunResponseTraceItemChangesItem) UnmarshalJSON(data []byte) error {
+func (v *SessionRunResponseRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionRunResponseTraceItem struct {
-	Plugin  string                                   `json:"plugin"`
-	Hook    string                                   `json:"hook"`
-	Outcome SessionRunResponseTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                    `json:"ms"`
-	Changes []SessionRunResponseTraceItemChangesItem `json:"changes"`
-	Reason  *string                                  `json:"reason,omitzero"`
-	Error   *string                                  `json:"error,omitzero"`
+type SessionRunResponseRoutingTraceItem struct {
+	Plugin     string                                          `json:"plugin"`
+	Hook       string                                          `json:"hook"`
+	Outcome    SessionRunResponseRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                           `json:"durationMs"`
+	Changes    []SessionRunResponseRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                         `json:"reason,omitzero"`
+	Error      *string                                         `json:"error,omitzero"`
 }
 
-func (v SessionRunResponseTraceItem) MarshalJSON() ([]byte, error) {
+func (v SessionRunResponseRoutingTraceItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRunResponseTraceItem) UnmarshalJSON(data []byte) error {
+func (v *SessionRunResponseRoutingTraceItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionRunResponseRouting struct {
+	Decisions map[string]string                    `json:"decisions"`
+	Trace     []SessionRunResponseRoutingTraceItem `json:"trace"`
+}
+
+func (v SessionRunResponseRouting) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionRunResponseRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8066,8 +8091,7 @@ type SessionRunResponse struct {
 	Harness   string                        `json:"harness"`
 	Provider  *string                       `json:"provider,omitzero"`
 	Model     *string                       `json:"model,omitzero"`
-	DecidedBy map[string]string             `json:"decidedBy"`
-	Trace     []SessionRunResponseTraceItem `json:"trace"`
+	Routing   SessionRunResponseRouting     `json:"routing"`
 	Notes     []SessionRunResponseNotesItem `json:"notes,omitzero"`
 }
 
@@ -8352,13 +8376,13 @@ func (v *SessionGetResponseRoutingTraceItemChangesItem) UnmarshalJSON(data []byt
 }
 
 type SessionGetResponseRoutingTraceItem struct {
-	Plugin  string                                          `json:"plugin"`
-	Hook    string                                          `json:"hook"`
-	Outcome SessionGetResponseRoutingTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                           `json:"ms"`
-	Changes []SessionGetResponseRoutingTraceItemChangesItem `json:"changes"`
-	Reason  *string                                         `json:"reason,omitzero"`
-	Error   *string                                         `json:"error,omitzero"`
+	Plugin     string                                          `json:"plugin"`
+	Hook       string                                          `json:"hook"`
+	Outcome    SessionGetResponseRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                           `json:"durationMs"`
+	Changes    []SessionGetResponseRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                         `json:"reason,omitzero"`
+	Error      *string                                         `json:"error,omitzero"`
 }
 
 func (v SessionGetResponseRoutingTraceItem) MarshalJSON() ([]byte, error) {
@@ -8370,7 +8394,7 @@ func (v *SessionGetResponseRoutingTraceItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionGetResponseRouting struct {
-	DecidedBy map[string]string                    `json:"decidedBy"`
+	Decisions map[string]string                    `json:"decisions"`
 	Trace     []SessionGetResponseRoutingTraceItem `json:"trace"`
 }
 
@@ -8899,13 +8923,13 @@ func (v *WatchSubscribeEventSnapshotSessionsItemRoutingTraceItemChangesItem) Unm
 }
 
 type WatchSubscribeEventSnapshotSessionsItemRoutingTraceItem struct {
-	Plugin  string                                                               `json:"plugin"`
-	Hook    string                                                               `json:"hook"`
-	Outcome WatchSubscribeEventSnapshotSessionsItemRoutingTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                                                `json:"ms"`
-	Changes []WatchSubscribeEventSnapshotSessionsItemRoutingTraceItemChangesItem `json:"changes"`
-	Reason  *string                                                              `json:"reason,omitzero"`
-	Error   *string                                                              `json:"error,omitzero"`
+	Plugin     string                                                               `json:"plugin"`
+	Hook       string                                                               `json:"hook"`
+	Outcome    WatchSubscribeEventSnapshotSessionsItemRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                                                `json:"durationMs"`
+	Changes    []WatchSubscribeEventSnapshotSessionsItemRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                                              `json:"reason,omitzero"`
+	Error      *string                                                              `json:"error,omitzero"`
 }
 
 func (v WatchSubscribeEventSnapshotSessionsItemRoutingTraceItem) MarshalJSON() ([]byte, error) {
@@ -8917,7 +8941,7 @@ func (v *WatchSubscribeEventSnapshotSessionsItemRoutingTraceItem) UnmarshalJSON(
 }
 
 type WatchSubscribeEventSnapshotSessionsItemRouting struct {
-	DecidedBy map[string]string                                         `json:"decidedBy"`
+	Decisions map[string]string                                         `json:"decisions"`
 	Trace     []WatchSubscribeEventSnapshotSessionsItemRoutingTraceItem `json:"trace"`
 }
 
@@ -9221,13 +9245,13 @@ func (v *WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem) Unmarshal
 }
 
 type WatchSubscribeEventSessionSessionRoutingTraceItem struct {
-	Plugin  string                                                         `json:"plugin"`
-	Hook    string                                                         `json:"hook"`
-	Outcome WatchSubscribeEventSessionSessionRoutingTraceItemOutcome       `json:"outcome"`
-	Ms      Float                                                          `json:"ms"`
-	Changes []WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem `json:"changes"`
-	Reason  *string                                                        `json:"reason,omitzero"`
-	Error   *string                                                        `json:"error,omitzero"`
+	Plugin     string                                                         `json:"plugin"`
+	Hook       string                                                         `json:"hook"`
+	Outcome    WatchSubscribeEventSessionSessionRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                                          `json:"durationMs"`
+	Changes    []WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                                        `json:"reason,omitzero"`
+	Error      *string                                                        `json:"error,omitzero"`
 }
 
 func (v WatchSubscribeEventSessionSessionRoutingTraceItem) MarshalJSON() ([]byte, error) {
@@ -9239,7 +9263,7 @@ func (v *WatchSubscribeEventSessionSessionRoutingTraceItem) UnmarshalJSON(data [
 }
 
 type WatchSubscribeEventSessionSessionRouting struct {
-	DecidedBy map[string]string                                   `json:"decidedBy"`
+	Decisions map[string]string                                   `json:"decisions"`
 	Trace     []WatchSubscribeEventSessionSessionRoutingTraceItem `json:"trace"`
 }
 

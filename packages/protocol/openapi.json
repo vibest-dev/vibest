@@ -2938,7 +2938,7 @@
                           {
                             "type": "object",
                             "properties": {
-                              "decidedBy": {
+                              "decisions": {
                                 "type": "object",
                                 "additionalProperties": {
                                   "type": "string"
@@ -2964,7 +2964,7 @@
                                         "timeout"
                                       ]
                                     },
-                                    "ms": {
+                                    "durationMs": {
                                       "anyOf": [
                                         {
                                           "type": "number"
@@ -3045,7 +3045,7 @@
                                     "plugin",
                                     "hook",
                                     "outcome",
-                                    "ms",
+                                    "durationMs",
                                     "changes"
                                   ],
                                   "additionalProperties": false
@@ -3053,7 +3053,7 @@
                               }
                             },
                             "required": [
-                              "decidedBy",
+                              "decisions",
                               "trace"
                             ],
                             "additionalProperties": false
@@ -3711,118 +3711,128 @@
                           }
                         ]
                       },
-                      "decidedBy": {
+                      "routing": {
                         "type": "object",
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      },
-                      "trace": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "plugin": {
+                        "properties": {
+                          "decisions": {
+                            "type": "object",
+                            "additionalProperties": {
                               "type": "string"
-                            },
-                            "hook": {
-                              "type": "string"
-                            },
-                            "outcome": {
-                              "type": "string",
-                              "enum": [
-                                "ok",
-                                "refused",
-                                "crashed",
-                                "timeout"
-                              ]
-                            },
-                            "ms": {
-                              "anyOf": [
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "Infinity",
-                                    "-Infinity",
-                                    "NaN"
-                                  ]
-                                }
-                              ]
-                            },
-                            "changes": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "field": {
-                                    "type": "string"
-                                  },
-                                  "from": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "to": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "overwrote": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "field"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "error": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
                             }
                           },
-                          "required": [
-                            "plugin",
-                            "hook",
-                            "outcome",
-                            "ms",
-                            "changes"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "trace": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "plugin": {
+                                  "type": "string"
+                                },
+                                "hook": {
+                                  "type": "string"
+                                },
+                                "outcome": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ok",
+                                    "refused",
+                                    "crashed",
+                                    "timeout"
+                                  ]
+                                },
+                                "durationMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "Infinity",
+                                        "-Infinity",
+                                        "NaN"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "changes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "from": {
+                                        "anyOf": [
+                                          {},
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "to": {
+                                        "anyOf": [
+                                          {},
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "overwrote": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "error": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "plugin",
+                                "hook",
+                                "outcome",
+                                "durationMs",
+                                "changes"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "decisions",
+                          "trace"
+                        ],
+                        "additionalProperties": false
                       },
                       "notes": {
                         "anyOf": [
@@ -3870,8 +3880,7 @@
                     "required": [
                       "sessionId",
                       "harness",
-                      "decidedBy",
-                      "trace"
+                      "routing"
                     ],
                     "additionalProperties": false
                   }
@@ -4424,7 +4433,7 @@
                           }
                         ]
                       },
-                      "routing": {
+                      "routingSummary": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -5106,7 +5115,7 @@
                           }
                         ]
                       },
-                      "routing": {
+                      "routingSummary": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -17550,118 +17559,128 @@
                           }
                         ]
                       },
-                      "decidedBy": {
+                      "routing": {
                         "type": "object",
-                        "additionalProperties": {
-                          "type": "string"
-                        }
-                      },
-                      "trace": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "plugin": {
+                        "properties": {
+                          "decisions": {
+                            "type": "object",
+                            "additionalProperties": {
                               "type": "string"
-                            },
-                            "hook": {
-                              "type": "string"
-                            },
-                            "outcome": {
-                              "type": "string",
-                              "enum": [
-                                "ok",
-                                "refused",
-                                "crashed",
-                                "timeout"
-                              ]
-                            },
-                            "ms": {
-                              "anyOf": [
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "Infinity",
-                                    "-Infinity",
-                                    "NaN"
-                                  ]
-                                }
-                              ]
-                            },
-                            "changes": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "field": {
-                                    "type": "string"
-                                  },
-                                  "from": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "to": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "overwrote": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "field"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "error": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
                             }
                           },
-                          "required": [
-                            "plugin",
-                            "hook",
-                            "outcome",
-                            "ms",
-                            "changes"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "trace": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "plugin": {
+                                  "type": "string"
+                                },
+                                "hook": {
+                                  "type": "string"
+                                },
+                                "outcome": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ok",
+                                    "refused",
+                                    "crashed",
+                                    "timeout"
+                                  ]
+                                },
+                                "durationMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "Infinity",
+                                        "-Infinity",
+                                        "NaN"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "changes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string"
+                                      },
+                                      "from": {
+                                        "anyOf": [
+                                          {},
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "to": {
+                                        "anyOf": [
+                                          {},
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "overwrote": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "field"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "error": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "plugin",
+                                "hook",
+                                "outcome",
+                                "durationMs",
+                                "changes"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "decisions",
+                          "trace"
+                        ],
+                        "additionalProperties": false
                       },
                       "notes": {
                         "anyOf": [
@@ -17709,8 +17728,7 @@
                     "required": [
                       "sessionId",
                       "harness",
-                      "decidedBy",
-                      "trace"
+                      "routing"
                     ],
                     "additionalProperties": false
                   }
@@ -19491,7 +19509,7 @@
                                           {
                                             "type": "object",
                                             "properties": {
-                                              "decidedBy": {
+                                              "decisions": {
                                                 "type": "object",
                                                 "additionalProperties": {
                                                   "type": "string"
@@ -19517,7 +19535,7 @@
                                                         "timeout"
                                                       ]
                                                     },
-                                                    "ms": {
+                                                    "durationMs": {
                                                       "anyOf": [
                                                         {
                                                           "type": "number"
@@ -19598,7 +19616,7 @@
                                                     "plugin",
                                                     "hook",
                                                     "outcome",
-                                                    "ms",
+                                                    "durationMs",
                                                     "changes"
                                                   ],
                                                   "additionalProperties": false
@@ -19606,7 +19624,7 @@
                                               }
                                             },
                                             "required": [
-                                              "decidedBy",
+                                              "decisions",
                                               "trace"
                                             ],
                                             "additionalProperties": false
@@ -20315,7 +20333,7 @@
                                         {
                                           "type": "object",
                                           "properties": {
-                                            "decidedBy": {
+                                            "decisions": {
                                               "type": "object",
                                               "additionalProperties": {
                                                 "type": "string"
@@ -20341,7 +20359,7 @@
                                                       "timeout"
                                                     ]
                                                   },
-                                                  "ms": {
+                                                  "durationMs": {
                                                     "anyOf": [
                                                       {
                                                         "type": "number"
@@ -20422,7 +20440,7 @@
                                                   "plugin",
                                                   "hook",
                                                   "outcome",
-                                                  "ms",
+                                                  "durationMs",
                                                   "changes"
                                                 ],
                                                 "additionalProperties": false
@@ -20430,7 +20448,7 @@
                                             }
                                           },
                                           "required": [
-                                            "decidedBy",
+                                            "decisions",
                                             "trace"
                                           ],
                                           "additionalProperties": false
@@ -23535,7 +23553,7 @@
                       {
                         "type": "object",
                         "properties": {
-                          "decidedBy": {
+                          "decisions": {
                             "type": "object",
                             "additionalProperties": {
                               "type": "string"
@@ -23561,7 +23579,7 @@
                                     "timeout"
                                   ]
                                 },
-                                "ms": {
+                                "durationMs": {
                                   "anyOf": [
                                     {
                                       "type": "number"
@@ -23642,7 +23660,7 @@
                                 "plugin",
                                 "hook",
                                 "outcome",
-                                "ms",
+                                "durationMs",
                                 "changes"
                               ],
                               "additionalProperties": false
@@ -23650,7 +23668,7 @@
                           }
                         },
                         "required": [
-                          "decidedBy",
+                          "decisions",
                           "trace"
                         ],
                         "additionalProperties": false
@@ -29553,7 +29571,7 @@
                       {
                         "type": "object",
                         "properties": {
-                          "decidedBy": {
+                          "decisions": {
                             "type": "object",
                             "additionalProperties": {
                               "type": "string"
@@ -29579,7 +29597,7 @@
                                     "timeout"
                                   ]
                                 },
-                                "ms": {
+                                "durationMs": {
                                   "anyOf": [
                                     {
                                       "type": "number"
@@ -29660,7 +29678,7 @@
                                 "plugin",
                                 "hook",
                                 "outcome",
-                                "ms",
+                                "durationMs",
                                 "changes"
                               ],
                               "additionalProperties": false
@@ -29668,7 +29686,7 @@
                           }
                         },
                         "required": [
-                          "decidedBy",
+                          "decisions",
                           "trace"
                         ],
                         "additionalProperties": false

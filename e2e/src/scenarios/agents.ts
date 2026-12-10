@@ -24,7 +24,7 @@ type Entry = {
   provider: string | null
   model: string | null
   terminal: { runtime: string; target: { pane?: string } } | null
-  routing?: { decidedBy: Record<string, string> }
+  routing?: { decisions: Record<string, string> }
 }
 
 const GENERAL_START = "You are an agent executing a task assigned to you."
@@ -285,7 +285,7 @@ const checks: ReadonlyArray<Check> = [
           own?.harness === "pi" &&
             own.provider === "second" &&
             own.model === "m2" &&
-            ["harness", "provider", "model"].every((field) => own.routing?.decidedBy[field] === "agent:astra"),
+            ["harness", "provider", "model"].every((field) => own.routing?.decisions[field] === "agent:astra"),
           `astra without a harness: ${JSON.stringify(own)}`,
         )
         await resultOf(w, ownId, "own")
@@ -354,7 +354,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         expect(
-          lead!.harness === "pi" && lead!.provider === "first" && lead!.routing?.decidedBy.harness === "agent:lead",
+          lead!.harness === "pi" && lead!.provider === "first" && lead!.routing?.decisions.harness === "agent:lead",
           `entry session: ${JSON.stringify(lead)}`,
         )
 
