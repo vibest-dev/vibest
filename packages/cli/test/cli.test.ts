@@ -292,7 +292,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
           return replyJson(res, {
             projectId: "prj_11111111111111111111111111",
             directory: home,
-            hasRoot: false,
+            firstStart: true,
             place:
               body.detach === true
                 ? { type: "launch", runtime: body.runtime ?? "hc" }

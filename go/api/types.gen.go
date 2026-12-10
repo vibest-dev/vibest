@@ -1625,11 +1625,11 @@ func (v *EntryAttachedRunning) UnmarshalJSON(data []byte) error {
 }
 
 type EntryAttached struct {
-	ProjectId string                `json:"projectId"`
-	Directory string                `json:"directory"`
-	HasRoot   bool                  `json:"hasRoot"`
-	Place     EntryAttachedPlace    `json:"place"`
-	Running   *EntryAttachedRunning `json:"running" vibest:"nullable"`
+	ProjectId  string                `json:"projectId"`
+	Directory  string                `json:"directory"`
+	FirstStart bool                  `json:"firstStart"`
+	Place      EntryAttachedPlace    `json:"place"`
+	Running    *EntryAttachedRunning `json:"running" vibest:"nullable"`
 }
 
 func (v EntryAttached) MarshalJSON() ([]byte, error) {

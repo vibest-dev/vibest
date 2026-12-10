@@ -575,7 +575,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           if (agent !== undefined || agentNamed === true)
             yield* sessionLaunch.checkAgent(project.id, sessionId, fresh === true, rootAgent(agent, agentNamed))
 
-          const hasRoot = (yield* sessionStore.latestRoot(project.id)) !== undefined
+          const firstStart = (yield* sessionStore.latestRoot(project.id)) === undefined
 
           const running =
             fresh === true
@@ -586,7 +586,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                   sessionId,
                 )
 
-          return { projectId: project.id, directory: project.directory, hasRoot, place, running }
+          return { projectId: project.id, directory: project.directory, firstStart, place, running }
         }),
       )
       .handle(

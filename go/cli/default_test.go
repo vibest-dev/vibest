@@ -84,7 +84,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 		mu.Unlock()
 		switch path {
 		case "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":true,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","place":"herdr w1:p2","runtime":"herdr","target":{"id":"p2"}}}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":false,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","place":"herdr w1:p2","runtime":"herdr","target":{"id":"p2"}}}`
 		case "/api/session/claim":
 			return 200, `{"sessionId":"ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
 		}
@@ -130,7 +130,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	socket := startOnboardServer(t, dir, func(_, path, _ string) (int, string) {
 		switch path {
 		case "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"type":"launch","runtime":"hc"},"running":null}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"launch","runtime":"hc"},"running":null}`
 		case "/api/session/launch":
 			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"place":"hc t1","attach":["env","HC_SOCKET=/s.sock","hc","attach","t1"],"routingSummary":"claude"}`
 		}
@@ -169,7 +169,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 			if !ok {
 				return 500, `{"_tag":"SessionLaunchFailed","message":"` + noRuntimeDetected + `"}`
 			}
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		case method == "GET" && path == "/api/harness":
@@ -215,7 +215,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 			version, _ := packageVersion()
 			return 200, `{"protocol":` + sock.Protocol + `,"version":"` + version + `"}`
 		case method == "POST" && path == "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`
 		}
 		return 404, "{}"
 	})

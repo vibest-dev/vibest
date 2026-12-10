@@ -49,7 +49,7 @@ export type AttachInput = typeof AttachInput.Type
 export const Attached = Schema.Struct({
   projectId: ProjectId,
   directory: Schema.String,
-  hasRoot: Schema.Boolean,
+  firstStart: Schema.Boolean,
   place: Schema.Union([
     Schema.Struct({
       type: Schema.Literal("terminal"),

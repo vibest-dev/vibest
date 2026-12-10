@@ -222,7 +222,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	chosenHarness := cmd.Harness
 	if cmd.Harness == nil && !agentNamed && onboarded {
 		_, savedHarness := savedSettingIn(ctx.Env.Home, "defaultHarness")
-		if !savedHarness && (cmd.Fresh || !placed.HasRoot) {
+		if !savedHarness && (cmd.Fresh || placed.FirstStart) {
 			picked, err := chooseHarness(client, ui, ctx.Env, false)
 			if err != nil {
 				return entryOutcome{}, err

@@ -25735,7 +25735,7 @@
             "directory": {
               "type": "string"
             },
-            "hasRoot": {
+            "firstStart": {
               "type": "boolean"
             },
             "place": {
@@ -25840,7 +25840,7 @@
           "required": [
             "projectId",
             "directory",
-            "hasRoot",
+            "firstStart",
             "place",
             "running"
           ],
