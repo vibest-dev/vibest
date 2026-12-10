@@ -1297,6 +1297,23 @@ func (v *CredentialPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EndpointNotFoundEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  *string        `json:"message,omitzero"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Method   string         `json:"method"`
+	Path     string         `json:"path"`
+}
+
+func (v EndpointNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EndpointNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ErrorActionBy string
 
 const ErrorActionByCaller ErrorActionBy = "caller"
@@ -5600,6 +5617,22 @@ func (v UnknownErrorEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *UnknownErrorEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UnsupportedMediaTypeEncoded struct {
+	Tag         string         `json:"_tag"`
+	Message     *string        `json:"message,omitzero"`
+	Action      *string        `json:"action,omitzero"`
+	ActionBy    *ErrorActionBy `json:"actionBy,omitzero"`
+	ContentType string         `json:"contentType"`
+}
+
+func (v UnsupportedMediaTypeEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *UnsupportedMediaTypeEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
