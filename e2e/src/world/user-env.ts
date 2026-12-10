@@ -1,4 +1,5 @@
 import childProcess from "node:child_process"
+import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
@@ -57,3 +58,12 @@ export const historyFiles = (home = os.homedir()) => [
   path.join(home, ".bash_history"),
   path.join(home, ".local", "share", "fish", "fish_history"),
 ]
+
+export const configWithoutHc = async (dir: string, user: string) => {
+  await fs.mkdir(dir, { mode: 0o700 })
+  const names = await fs.readdir(user).catch((): Array<string> => [])
+
+  for (const name of names) if (name !== "herdr-core") await fs.symlink(path.join(user, name), path.join(dir, name))
+
+  if (!names.includes("herdr")) await fs.mkdir(path.join(dir, "herdr"))
+}

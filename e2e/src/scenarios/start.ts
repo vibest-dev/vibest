@@ -62,7 +62,7 @@ const move = (harness: "claude" | "pi"): Check => ({
     const claudeVars = await claudeEnv(w, "move", claude.url, configTheResumeCheckReads)
     const piAgentDir = await piDir(w, "pi-move", pi.url)
     const session = `${w.herdrSession}-move`
-    const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+    const socket = w.herdrSocket(session)
     const env = {}
     await w.freshServer({ env })
 

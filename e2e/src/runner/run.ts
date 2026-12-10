@@ -21,6 +21,7 @@ import {
 import { privateIn, redactor } from "../world/redact.ts"
 import { capture } from "../world/user-env.ts"
 import { cached, cacheKeys, rememberPasses } from "./cache.ts"
+import { herdrSessionsIn, userConfigHome } from "./cleanup.ts"
 import { changedUserFiles, herdrSessionsLeft, historyNaming, userFileHashes } from "./invariants.ts"
 import { lastMs, pool, saveMs } from "./pool.ts"
 
@@ -121,7 +122,9 @@ export const runChecks = async (o: {
 
   startWatch(process.pid, tracked)
 
-  await removeExpiredWorlds()
+  const login = capture()
+
+  await removeExpiredWorlds({ sessionsDir: herdrSessionsIn(userConfigHome(login)) })
 
   const run = `${new Date().toISOString().replace(/[:.]/g, "-")}-${method}`
   const evidence = path.join(o.evidenceRoot, run)
@@ -130,7 +133,6 @@ export const runChecks = async (o: {
 
   const worlds: Array<string> = []
   const userFilesBefore = await userFileHashes()
-  const login = capture()
   const redact = redactor(login)
 
   const once = async ({ area, check }: Selected, evidenceName: string): Promise<Result> => {
@@ -162,7 +164,7 @@ export const runChecks = async (o: {
 
     if (snapshot !== undefined)
       await fs.writeFile(path.join(evidence, `${evidenceName}.events.json`), redact(JSON.stringify(snapshot, null, 2)))
-    const left = await herdrSessionsLeft(world.herdrSession)
+    const left = await herdrSessionsLeft(world.herdrSessions, world.herdrSession)
 
     if (left.length > 0) problem(`herdr sessions left after the check: ${left.join(", ")}`)
     await fs.writeFile(path.join(evidence, `${evidenceName}.json`), redact(JSON.stringify(world.log, null, 2)))

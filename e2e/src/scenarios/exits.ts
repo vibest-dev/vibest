@@ -10,7 +10,7 @@ export const piProject = async (w: World, name: string) => {
   needs("pi", "herdr")
   const model = heldModel()
   const session = `${w.herdrSession}-${name}`
-  const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  const socket = w.herdrSocket(session)
   const repo = await project(w, name)
   const pi = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
   const env = { PI_CODING_AGENT_DIR: pi.slice("PI_CODING_AGENT_DIR=".length) }

@@ -75,7 +75,7 @@ export const project = async (w: World, name: string) => {
 
 export const dropHerdrSession = async (w: World, session: string) => {
   if (
-    await fs.stat(path.join(w.home, ".config", "herdr", "sessions", session)).then(
+    await fs.stat(path.join(w.herdrSessions, session)).then(
       () => true,
       () => false,
     )
@@ -97,7 +97,7 @@ export const claudeEntry = async (
   const flags = await claudeEnv(w, name, anthropic.url, configTheResumeCheckReads)
   const config = claudeConfigOf(flags)
   const session = `${w.herdrSession}-${name}`
-  const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  const socket = w.herdrSocket(session)
   const repo = await project(w, name)
   const realRepo = await fs.realpath(repo)
   const piAgentDir = await piDir(w, `pi-${name}`, model.url)

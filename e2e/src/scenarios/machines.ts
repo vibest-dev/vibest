@@ -187,7 +187,7 @@ export const setup = async (
   const b = path.join(w.root, "b")
   const empty = path.join(w.root, "empty-zdotdir")
 
-  for (const dir of [bin, b, empty, ...["home", "tmp", "r", "s", "c"].map((d) => path.join(b, d))])
+  for (const dir of [bin, b, empty, ...["home", "tmp", "r", "s"].map((d) => path.join(b, d))])
     await fs.mkdir(dir, { recursive: true })
   const subs = subModel()
   const main = delegatingModel("pi")
@@ -201,7 +201,6 @@ export const setup = async (
     HC_SESSION: `${w.herdrSession.toLowerCase()}-b`,
     XDG_RUNTIME_DIR: path.join(b, "r"),
     XDG_STATE_HOME: path.join(b, "s"),
-    XDG_CONFIG_HOME: path.join(b, "c"),
     PI_CODING_AGENT_DIR: piB,
     TMPDIR: path.join(b, "tmp"),
     ZDOTDIR: empty,
@@ -236,13 +235,12 @@ export const setup = async (
     HC_SESSION: `${w.herdrSession}-a`,
     XDG_RUNTIME_DIR: path.join(w.root, "a-r"),
     XDG_STATE_HOME: path.join(w.root, "a-s"),
-    XDG_CONFIG_HOME: path.join(w.root, "a-c"),
     PI_CODING_AGENT_DIR: piA,
     PATH: `${bin}:${loginPath}`,
     ZDOTDIR: empty,
   }
 
-  for (const dir of ["a-r", "a-s", "a-c"]) await fs.mkdir(path.join(w.root, dir), { recursive: true })
+  for (const dir of ["a-r", "a-s"]) await fs.mkdir(path.join(w.root, dir), { recursive: true })
   const hcA = await hcCore(w, "a", aEnv)
   await w.stopServer()
   const serverA = await w.run(w.repository, [options.aServerBinary ?? binary, "server", "start"], { env: aEnv })
