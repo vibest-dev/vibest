@@ -65,7 +65,7 @@ export const grok: Harness.HarnessDefinition = {
   id: "grok",
   binary: "grok",
   delivery: "typed",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: true,
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],

@@ -43,7 +43,7 @@ export interface FakeRuntimeOptions {
 
 export interface RuntimeCalls {
   readonly open: {
-    readonly project: string
+    readonly directory: string
     readonly cwd: string
     readonly argv: ReadonlyArray<string>
     readonly env: Record<string, string>
@@ -59,7 +59,7 @@ export interface RuntimeCalls {
   readonly read: { readonly terminal: string; readonly lines: number }
   readonly process: { readonly terminal: string }
   readonly state: { readonly terminal: string }
-  readonly session: { readonly terminal: string }
+  readonly harnessSessionId: { readonly terminal: string }
   readonly close: { readonly terminal: string }
   readonly run: { readonly terminal: string; readonly argv: ReadonlyArray<string>; readonly env: ReadonlyArray<string> }
   readonly present: { readonly terminal: string; readonly info: Readonly<Record<string, string>> }
@@ -135,7 +135,7 @@ export class FakeRuntime extends Context.Service<
         read: [],
         process: [],
         state: [],
-        session: [],
+        harnessSessionId: [],
         close: [],
         run: [],
         present: [],
@@ -398,7 +398,7 @@ export class FakeRuntime extends Context.Service<
           call(
             "open",
             {
-              project: input.directory,
+              directory: input.directory,
               cwd: input.cwd,
               argv: input.launch.argv,
               env: { ...input.launch.env },
@@ -522,16 +522,16 @@ export class FakeRuntime extends Context.Service<
             }),
           ),
         events: R.eventsFrom(events),
-        session: (terminal) =>
+        harnessSessionId: (terminal) =>
           call(
-            "session",
+            "harnessSessionId",
             { terminal: terminal.id },
             terminal.id,
             Ref.get(agents).pipe(
               Effect.map((map) => HashMap.get(map, terminal.id)),
               Effect.map(
                 Option.match({
-                  onNone: () => fail("session", "not_found"),
+                  onNone: () => fail("harnessSessionId", "not_found"),
                   onSome: (agent) => Effect.succeed(agent.session ?? null),
                 }),
               ),

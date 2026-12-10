@@ -34,7 +34,7 @@ const config = (i: Harness.LaunchInput) => ({
 export const opencode: Harness.HarnessDefinition = {
   id: "opencode",
   binary: "opencode",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   delivery: "pull",

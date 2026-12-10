@@ -69,7 +69,7 @@ const executed = async (w: World, code: string, args: ReadonlyArray<string> = []
 
 const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/effect"
 const base = {
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["ctrl-c"] },
   delivery: "typed",
@@ -669,7 +669,7 @@ export default Plugin.define({
         id: "sleeper",
         binary: "sleeper",
         integration: ${JSON.stringify(bin)},
-        ownSessionId: false,
+        ownHarnessSessionId: false,
         systemPromptInPrompt: false,
         interrupt: { keys: ["ctrl-c"] },
         delivery: "typed",

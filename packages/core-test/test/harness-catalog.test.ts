@@ -18,7 +18,7 @@ import { MODELS_TIMEOUT } from "../../core/src/harness/models.ts"
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   id,
   binary: id,
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",

@@ -15,7 +15,7 @@ import { Harness, pendingSetups, startable } from "../../core/src/harness.ts"
 const marked: HarnessPlugin.HarnessDefinition = {
   id: "marked",
   binary: "sh",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",

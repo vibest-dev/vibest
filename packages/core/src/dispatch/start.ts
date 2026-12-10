@@ -64,7 +64,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const { harness, provider, model, runtime } = session.choice
       const conversation = (yield* sessionStore.conversationOf(session.id, harness, provider))?.conversation
-      const resume = conversation ?? (harnesses.find(harness)?.ownSessionId === true ? randomId() : undefined)
+      const resume = conversation ?? (harnesses.find(harness)?.ownHarnessSessionId === true ? randomId() : undefined)
 
       return {
         harness,

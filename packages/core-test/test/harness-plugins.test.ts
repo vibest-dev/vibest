@@ -15,7 +15,7 @@ import { Harness } from "../../core/src/harness.ts"
 const plain: HarnessPlugin.HarnessDefinition = {
   id: "plain",
   binary: "sh",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",

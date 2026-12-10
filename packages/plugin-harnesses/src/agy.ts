@@ -158,7 +158,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   id: "agy",
   binary: "agy",
   delivery: "typed",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"] },
   promptArgs: ["--prompt-interactive"],

@@ -318,7 +318,7 @@ describe("multi-repository isolated workspace", () => {
       assert.deepStrictEqual(yield* fakeGit.git.linkedWorktrees(app), [appWt])
       assert.deepStrictEqual(yield* fakeGit.git.linkedWorktrees(sdk), [sdkWt])
       assert.deepStrictEqual(
-        (yield* herdr.callsTo("open")).map((call) => [call.project, call.cwd]),
+        (yield* herdr.callsTo("open")).map((call) => [call.directory, call.cwd]),
         [[root, workspace]],
       )
 
@@ -429,7 +429,7 @@ describe("multi-repository isolated workspace", () => {
       yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "open")
       assert.strictEqual((yield* sessionStore.getSession(id))!.projectId, (yield* projectStore.projectAt(root))?.id)
       assert.isUndefined(yield* projectStore.projectAt(workspace))
-      assert.strictEqual((yield* herdr.callsTo("open"))[0]!.project, root)
+      assert.strictEqual((yield* herdr.callsTo("open"))[0]!.directory, root)
 
       const located = yield* authed(raw, cliHeaders())["server.project"]["project.locate"]({
         query: { directory: workspace },
@@ -459,7 +459,7 @@ describe("multi-repository isolated workspace", () => {
       const before = (yield* herdr.callsTo("open")).length
       yield* sessions.send(id, "again")
       const places = yield* until(herdr.callsTo("open"), (calls) => calls.length > before)
-      assert.strictEqual(places.at(-1)!.project, root)
+      assert.strictEqual(places.at(-1)!.directory, root)
       assert.strictEqual((yield* herdr.callsTo("present")).at(-1)!.info.project, "combo")
     }),
   )

@@ -60,7 +60,7 @@ const VIBEST_DELIVERY_SOURCE = "extension"
 export const pi: Harness.HarnessDefinition = {
   id: "pi",
   binary: "pi",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   delivery: "pull",

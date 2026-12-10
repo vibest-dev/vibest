@@ -154,12 +154,12 @@ export const runtimeContract = (
       )
     }
 
-    if (runtime.session !== undefined) {
-      const session = yield* runtime.session(terminal)
+    if (runtime.harnessSessionId !== undefined) {
+      const harnessSessionId = yield* runtime.harnessSessionId(terminal)
       yield* that(
-        "session",
-        session === null || Predicate.isString(session),
-        `returned something other than a conversation id or null: ${JSON.stringify(session)}`,
+        "harnessSessionId",
+        harnessSessionId === null || Predicate.isString(harnessSessionId),
+        `returned something other than a harness session id or null: ${JSON.stringify(harnessSessionId)}`,
       )
     }
 

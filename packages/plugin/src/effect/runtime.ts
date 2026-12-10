@@ -118,7 +118,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly events: Stream.Stream<RuntimeEvent<T>>
 
   readonly state?: (terminal: T) => Effect.Effect<AgentState, RuntimeError>
-  readonly session?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
+  readonly harnessSessionId?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
   readonly seen?: (terminal: T) => Effect.Effect<Seen, RuntimeError>
   readonly see?: (terminal: T, finished: number) => Effect.Effect<void, RuntimeError>
   readonly run?: (terminal: T, launch: Launch) => Effect.Effect<void, RuntimeError>
@@ -208,7 +208,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
       ),
     ),
     ...(spec.state !== undefined && { state: wrap(spec.state) }),
-    ...(spec.session !== undefined && { session: wrap(spec.session) }),
+    ...(spec.harnessSessionId !== undefined && { harnessSessionId: wrap(spec.harnessSessionId) }),
     ...(spec.seen !== undefined && { seen: wrap(spec.seen) }),
     ...(spec.see !== undefined && {
       see: (raw, finished) => Effect.flatMap(decode(raw), (t) => spec.see!(t, finished)),

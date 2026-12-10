@@ -43,7 +43,7 @@ export default Plugin.define({
         id: "typed-pi",
         binary: "pi",
         integration: ${JSON.stringify(integration)},
-        ownSessionId: false,
+        ownHarnessSessionId: false,
         systemPromptInPrompt: false,
         interrupt: { keys: ["esc"] },
         delivery: "typed",

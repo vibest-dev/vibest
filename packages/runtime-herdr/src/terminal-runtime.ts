@@ -669,9 +669,11 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         return found.detected || found.agent.interactive_ready ? stateOf(found.agent.agent_status) : "unknown"
       })
 
-    const session: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["session"]> = (terminal) =>
+    const harnessSessionId: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["harnessSessionId"]> = (
+      terminal,
+    ) =>
       Effect.gen(function* () {
-        const place = yield* at(terminal, "session")
+        const place = yield* at(terminal, "harnessSessionId")
         const h = yield* client(place.session)
         const found = yield* agentOfTerminal(h, place.paneId, place.name)
 
@@ -746,7 +748,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
       focus,
       run,
       state,
-      session,
+      harnessSessionId,
       events: RuntimeApi.eventsFrom(events),
       present,
       doctor,

@@ -47,7 +47,7 @@ describe("compareVersions", () => {
 const versioned: HarnessPlugin.HarnessDefinition = {
   id: "versioned",
   binary: "versioned",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",

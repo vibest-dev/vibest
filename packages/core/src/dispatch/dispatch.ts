@@ -200,7 +200,7 @@ export const make = Effect.gen(function* () {
     session.process !== null &&
     session.process.placedAt !== null &&
     session.process.harness === session.choice.harness &&
-    harnesses.find(session.choice.harness)?.ownSessionId !== true
+    harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
   const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {

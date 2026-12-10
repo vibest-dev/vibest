@@ -108,7 +108,7 @@ export const claudeModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harnes
 export const claude: Harness.HarnessDefinition = {
   id: "claude",
   binary: "claude",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   startup: claudeStartup,
