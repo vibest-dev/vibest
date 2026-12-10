@@ -113,6 +113,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const saved = yield* input.session
   const scratchpadDir = layout.scratchpadDir(saved.projectId)
+  const codemodeDir = layout.codemodeFolder(saved.projectId, saved.sessionId)
 
   const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
@@ -122,6 +123,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         checkout: true,
         projectDir: layout.project(saved.projectId),
         scratchpadDir,
+        codemodeDir,
         agents: (yield* Agents.Service).all,
         mcpServers,
         preferences: text?.preferences ?? "",
@@ -134,6 +136,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   yield* fs.makeDirectory(layout.artifacts(saved.projectId), { recursive: true }).pipe(Effect.ignore)
   yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
   yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
+  yield* fs.makeDirectory(codemodeDir, { recursive: true }).pipe(Effect.ignore)
 
   const commandEnv = {
     ...env,

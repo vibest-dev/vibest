@@ -74,7 +74,7 @@ export type Outcome =
 
 export const run = Effect.fn("AutomationCode.run")(function* (
   codemode: CodeMode.Interface,
-  action: Automation.CodeAction,
+  action: Automation.StoredCodeAction,
   input: RunInput,
 ): Effect.fn.Return<Outcome> {
   const valid = validateCode(codemode, action.code)
@@ -87,7 +87,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
     state: input.state,
     now: input.now,
     runs: input.runs,
-    args: action.args ?? null,
+    args: action.codeArgs ?? null,
     ...(input.event !== undefined && { event: input.event }),
   }
 

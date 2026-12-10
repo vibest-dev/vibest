@@ -97,7 +97,7 @@ export const freezeAtTrigger = (trigger: Automation.Trigger, nextDueAt: number |
     ? {
         type: "at",
         at: new Date(nextDueAt).toISOString(),
-        ...(trigger.tz !== undefined && { tz: trigger.tz }),
+        ...(trigger.timeZone !== undefined && { timeZone: trigger.timeZone }),
       }
     : trigger
 

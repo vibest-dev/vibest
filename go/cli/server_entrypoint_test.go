@@ -137,7 +137,7 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 		{[]string{"machine", "add", "mini", "user@host"}, true, "Forbidden: an agent may not run vibest machine add."},
 		{[]string{"mcp", "add", "srv"}, false, "InvalidInput: Provide either --url or a local command"},
 		{[]string{"mcp", "call", "srv"}, false, "InvalidInput: Specify <server> <tool> [json] or <server.tool> [json]"},
-		{[]string{"mcp", "exec"}, false, "InvalidInput: Provide JavaScript code or --file <script.js>"},
+		{[]string{"mcp", "exec"}, false, "InvalidInput: Provide JavaScript code or --code-file <file name>, not both"},
 		{[]string{"automation", "create", "job"}, false, "InvalidAutomation: Specify exactly one trigger:"},
 	}
 	env := hostEnv()

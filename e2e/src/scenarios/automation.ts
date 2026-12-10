@@ -24,10 +24,10 @@ const checks: ReadonlyArray<Check> = [
         "cross-project",
         "--every",
         "1 hour",
-        "--prompt",
-        "hello",
-        "--to",
+        "--send-to",
         foreign,
+        "--",
+        "hello",
       ])
 
       expect(
@@ -58,14 +58,13 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["server", "start"])
         await saveKey(w, "local")
 
-        const gate = path.join(w.root, "gate.js")
-
-        await fs.writeFile(
-          gate,
-          `const r = await ${decisionCall}; return { state: { probability: r.answers[0].probability } }`,
-        )
-
         await w.entry()
+
+        const gate = await w.codeFile(
+          "gate.js",
+          `const r = await ${decisionCall}; return { state: { probability: r.answers[0].probability } }`,
+          { sessionId: (await w.entryOf(w.repository))! },
+        )
 
         const created = JSON.parse(
           await w.okViaEntry(["automation", "create", "decision-gate", "--at", "in 1 hour", "--code-file", gate]),
@@ -93,8 +92,7 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
 
-      const missing = path.join(w.root, "missing.js")
-      await fs.writeFile(missing, "return await tools.vibest.no_such_tool({})")
+      const missing = await w.codeFile("missing.js", "return await tools.vibest.no_such_tool({})")
       const refused = await w.vibest(["automation", "create", "missing", "--every", "1 hour", "--code-file", missing])
 
       expect(
@@ -102,9 +100,8 @@ const checks: ReadonlyArray<Check> = [
         `create with a tool that does not exist: ${refused.code} ${refused.stdout}${refused.stderr}`,
       )
 
-      const sessions = path.join(w.root, "sessions.js")
-      await fs.writeFile(
-        sessions,
+      const sessions = await w.codeFile(
+        "sessions.js",
         "const listed = await tools.vibest.session_list()\nreturn { state: { listed: true } }",
       )
 
@@ -159,11 +156,8 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.entry()
       const entry = (await w.entryOf(w.repository))!
-      const broken = path.join(w.root, "broken.js")
-      const fixed = path.join(w.root, "fixed.js")
-
-      await fs.writeFile(broken, "return 42")
-      await fs.writeFile(fixed, "return { state: { repaired: true } }")
+      const broken = await w.codeFile("broken.js", "return 42", { sessionId: entry })
+      const fixed = await w.codeFile("fixed.js", "return { state: { repaired: true } }")
 
       const created = JSON.parse(
         await w.okViaEntry(["automation", "create", "repairable", "--every", "1 hour", "--code-file", broken]),
@@ -211,9 +205,7 @@ const checks: ReadonlyArray<Check> = [
         `automation after the repaired run: ${JSON.stringify(ran)}`,
       )
 
-      const failing = path.join(w.root, "failing.js")
-
-      await fs.writeFile(failing, 'throw new Error("not yet")')
+      const failing = await w.codeFile("failing.js", 'throw new Error("not yet")')
 
       const retried = JSON.parse(
         await w.ok(["automation", "create", "retried", "--every", "1 second", "--code-file", failing]),
@@ -278,7 +270,7 @@ const checks: ReadonlyArray<Check> = [
           (
             JSON.parse(
               await w.okViaEntry(
-                ["automation", "create", name, "--at", "in 1 hour", "--prompt", "auto9 task", "--to-agent", agent],
+                ["automation", "create", name, "--at", "in 1 hour", "--run-agent", agent, "--", "auto9 task"],
                 opts,
               ),
             ) as { automationId: string }
@@ -330,20 +322,19 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO10-target",
     title:
-      "when the creating session is archived, a paused automation's target session gets the notice, an --agent target is started with it, and with no one reachable it is an attention item",
+      "when the creating session is archived, a paused automation's target session gets the notice, a --run-agent target is started with it, and with no one reachable it is an attention item",
     run: async (w) => {
       const p = await piProject(w, "auto10")
       const opts = { cwd: p.repo, env: p.env }
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
-      const broken = path.join(w.root, "auto10-broken.js")
 
       type Row = { automationId: string }
 
       try {
         p.model.release()
-        await fs.writeFile(broken, "return 42")
         const entry = (await w.entryOf(p.repo))!
         const creator = await p.runSub("creator")
+        const broken = await w.codeFile("auto10-broken.js", "return 42", { sessionId: creator })
         const out = path.join(w.root, `creator-run-${nextEntryRun()}`)
 
         const create = (name: string, ...target: Array<string>) =>
@@ -352,9 +343,9 @@ const checks: ReadonlyArray<Check> = [
             .join(" ")
 
         const commands = [
-          create("to-session", "--to", entry),
-          create("to-agent", "--to-agent", "general"),
-          create("to-archived", "--to", creator),
+          create("to-session", "--send-to", entry),
+          create("to-agent", "--run-agent", "general"),
+          create("to-archived", "--send-to", creator),
         ].join(" && ")
 
         const command = `{ ${commands}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`

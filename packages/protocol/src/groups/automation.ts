@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { CodeMode } from "@vibest/schema/codemode"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
@@ -18,13 +19,13 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     headers: ProjectHeaders,
     payload: Automation.CreateInput,
     success: Automation.Info,
-    error: [Forbidden, Automation.InvalidError, ProjectNotFound],
+    error: [Forbidden, Automation.InvalidError, ProjectNotFound, CodeMode.CodeFileNotFound],
   }).pipe(described("Create a scheduled or MCP event automation", "agent")),
   HttpApiEndpoint.get("automation.list", "/api/automation", {
     headers: ProjectHeaders,
     query: {
       status: Schema.optional(Automation.Status),
-      sessionId: Schema.optional(Schema.String.annotate({ description: "Only automations this session created" })),
+      actorSessionId: Schema.optional(Schema.String.annotate({ description: "Only automations this session created" })),
       ...PageQuery,
     },
     success: Page("AutomationPage", Automation.Info),
@@ -39,7 +40,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
           "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
         fields: {
           status: "Filter by status: active, paused, or done",
-          sessionId: { name: "session", help: "Only the automations this session created (ses_…)" },
+          actorSessionId: { name: "session", help: "Only the automations this session created (ses_…)" },
           ...PAGE_FIELDS,
         },
       },
@@ -96,10 +97,10 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     params: idParam,
     payload: Automation.UpdateInput,
     success: Automation.Info,
-    error: [Forbidden, Automation.AutomationNotFound, Automation.InvalidError],
+    error: [Forbidden, Automation.AutomationNotFound, Automation.InvalidError, CodeMode.CodeFileNotFound],
   }).pipe(
     described(
-      "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
+      "Change an automation in place: its schedule trigger, code file and code arguments or prompt, and target; only the given fields change. New code is checked, and once it passes a paused automation resumes",
       "agent",
     ),
   ),
@@ -148,6 +149,6 @@ export const AutomationGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "automation",
-      description: "Scheduled or MCP event automations that run a script or prompt a session",
+      description: "Scheduled or MCP event automations that run code or send a prompt",
     }),
   )

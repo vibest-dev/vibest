@@ -20,7 +20,7 @@ import { Effect, Layer, Queue, Result, Stream } from "effect"
 
 import { FakeGit } from "../../core/fakes/fake-git.ts"
 
-export const SESSION_ID = "11111111-1111-4111-8111-111111111111"
+export const SESSION_ID = "ses_000000000001SessionLeadAAA"
 export const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
 
 interface FakeSentMessage {

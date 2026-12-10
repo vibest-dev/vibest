@@ -65,9 +65,18 @@ try {
   await meter.sample(`${calls} MCP calls`)
 
   const automation = JSON.parse(
-    await w.ok(["automation", "create", "memory", "--every", "1 hour", "--code", "return { state: { n: 1 } }"], {
-      cwd: work.repo,
-    }),
+    await w.ok(
+      [
+        "automation",
+        "create",
+        "memory",
+        "--every",
+        "1 hour",
+        "--code-file",
+        await w.codeFile("memory.js", "return { state: { n: 1 } }", { cwd: work.repo }),
+      ],
+      { cwd: work.repo },
+    ),
   ) as { automationId: string }
 
   for (let i = 0; i < calls; i++) await w.ok(["automation", "run-now", automation.automationId], { cwd: work.repo })

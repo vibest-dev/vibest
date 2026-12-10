@@ -26,6 +26,7 @@ export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
 export const VOCABULARY_MIGRATION_ID = "20261209000002_vocabulary"
 export const ACTOR_MIGRATION_ID = "20261209000003_actor"
 export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
+export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000001_automation_target"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -42,6 +43,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   VOCABULARY_MIGRATION_ID,
   ACTOR_MIGRATION_ID,
   ACTOR_NAMES_MIGRATION_ID,
+  AUTOMATION_TARGET_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -373,30 +375,32 @@ export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (
-    id              TEXT PRIMARY KEY,
-    project_id      TEXT NOT NULL,
-    session_id      TEXT,
-    name            TEXT NOT NULL,
-    trigger         TEXT NOT NULL,
-    tz              TEXT NOT NULL,
-    action          TEXT NOT NULL,
-    status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'done')),
-    next_due_at     INTEGER,
-    expires_at      INTEGER,
-    run_count       INTEGER NOT NULL DEFAULT 0 CHECK (run_count >= 0),
-    failures        INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),
-    last_run_at     INTEGER,
-    last_message_id TEXT,
-    last_outcome    TEXT CHECK (last_outcome IN ('fired', 'late', 'skipped', 'disabled', 'failed', 'expired')),
-    last_output     TEXT,
-    retry_at        INTEGER,
-    state           TEXT,
-    event_position  TEXT,
-    time_created    INTEGER NOT NULL,
-    time_updated    INTEGER NOT NULL
+    id               TEXT PRIMARY KEY,
+    project_id       TEXT NOT NULL,
+    actor_type       TEXT NOT NULL CHECK (actor_type IN ('session', 'user')),
+    actor_session_id TEXT,
+    name             TEXT NOT NULL,
+    trigger          TEXT NOT NULL,
+    time_zone        TEXT NOT NULL,
+    action           TEXT NOT NULL,
+    target           TEXT,
+    status           TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'done')),
+    next_due_at      INTEGER,
+    expires_at       INTEGER,
+    run_count        INTEGER NOT NULL DEFAULT 0 CHECK (run_count >= 0),
+    failures         INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),
+    last_run_at      INTEGER,
+    last_message_id  TEXT,
+    last_outcome     TEXT CHECK (last_outcome IN ('fired', 'late', 'skipped', 'disabled', 'failed', 'expired')),
+    last_output      TEXT,
+    retry_at         INTEGER,
+    state            TEXT,
+    event_position   TEXT,
+    time_created     INTEGER NOT NULL,
+    time_updated     INTEGER NOT NULL
   ) STRICT`,
   `CREATE INDEX automation_project ON automation (project_id)`,
-  `CREATE INDEX automation_session ON automation (session_id) WHERE session_id IS NOT NULL`,
+  `CREATE INDEX automation_session ON automation (actor_session_id) WHERE actor_session_id IS NOT NULL`,
   `CREATE INDEX automation_active_due ON automation (next_due_at) WHERE status = 'active'`,
 ]
 
