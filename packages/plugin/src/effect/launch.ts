@@ -111,8 +111,8 @@ export const isShellHandoff = (launch: Launch) =>
 
 const IDENTITY_ENV = [
   "VIBEST_SESSION_ID",
-  "VIBEST_PROCESS",
-  "VIBEST_EXECUTION",
+  "VIBEST_PROCESS_ID",
+  "VIBEST_EXECUTION_ID",
   "VIBEST_PROJECT_ID",
   "VIBEST_PROJECT_DIR",
   "VIBEST_SCRATCHPAD_DIR",
@@ -123,7 +123,7 @@ const IDENTITY_ENV = [
   "VIBEST_CLI",
 ] as const
 
-const UNSET_WHEN_OMITTED = ["VIBEST_EXECUTION"] as const
+const UNSET_WHEN_OMITTED = ["VIBEST_EXECUTION_ID"] as const
 
 const identityArgs = (env: Readonly<Record<string, string>>) => [
   ...UNSET_WHEN_OMITTED.flatMap((key) => (env[key] === undefined ? ["-u", key] : [])),

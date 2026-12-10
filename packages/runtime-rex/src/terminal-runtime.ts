@@ -420,7 +420,7 @@ export const make = (deps: {
 
     const commandOf = (launch: VibestPlugin.Launch) =>
       Effect.gen(function* () {
-        const { VIBEST_EXECUTION: _, ...env } = launch.env
+        const { VIBEST_EXECUTION_ID: _, ...env } = launch.env
 
         const program =
           launch.argv.length === 0 ? [deps.shell, "-li"] : inLoginShell(deps.shell, yield* written(launchLine(launch)))

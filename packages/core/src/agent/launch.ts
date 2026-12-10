@@ -63,10 +63,10 @@ const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.catch((e) => (e instanceof SystemPromptDirUnsafe ? Effect.fail(e) : Effect.die(e))))
 
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
-  process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS: String(process) } }
+  process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS_ID: String(process) } }
 
 export const withExecution = (launch: Launch, execution: number | undefined): Launch =>
-  execution === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_EXECUTION: String(execution) } }
+  execution === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_EXECUTION_ID: String(execution) } }
 
 export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input: {
   readonly harness: HarnessId
@@ -148,8 +148,8 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     VIBEST_PROJECT_ID: saved.projectId,
     VIBEST_PROJECT_DIR: layout.project(saved.projectId),
     VIBEST_SCRATCHPAD_DIR: scratchpadDir,
-    ...(saved.process !== undefined && { VIBEST_PROCESS: String(saved.process) }),
-    ...(saved.execution !== undefined && { VIBEST_EXECUTION: String(saved.execution) }),
+    ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
+    ...(saved.execution !== undefined && { VIBEST_EXECUTION_ID: String(saved.execution) }),
     ...(saved.runtime !== undefined && { VIBEST_RUNTIME: saved.runtime }),
   }
 

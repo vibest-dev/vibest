@@ -50,12 +50,12 @@ describe("launchLine", () => {
         harness: "test",
         argv: [script, "--", message],
         prompt: message,
-        env: { VIBEST_SESSION_ID: id, VIBEST_PROCESS: "4", VIBEST_HOME: dir },
+        env: { VIBEST_SESSION_ID: id, VIBEST_PROCESS_ID: "4", VIBEST_HOME: dir },
       }
 
       const line = yield* launchLine(launch)
       assert.strictEqual(line[0], "env")
-      assert.ok(line.includes("VIBEST_PROCESS=4"))
+      assert.ok(line.includes("VIBEST_PROCESS_ID=4"))
       assert.isFalse("systemPromptFile" in launch)
       assert.deepStrictEqual(yield* argvOf(line), launch.argv)
     }).pipe(Effect.provide(Platform.services)),
@@ -81,7 +81,7 @@ describe("launchLine", () => {
       }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect("unsets VIBEST_EXECUTION when omitted so idle restarts do not inherit it from a parent shell", () =>
+  it.effect("unsets VIBEST_EXECUTION_ID when omitted so idle restarts do not inherit it from a parent shell", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -89,30 +89,30 @@ describe("launchLine", () => {
       const script = path.join(dir, "env.py")
       yield* fs.writeFileString(
         script,
-        '#!/usr/bin/env python3\nimport json, os\nprint(json.dumps({"exec": os.environ.get("VIBEST_EXECUTION"), "proc": os.environ.get("VIBEST_PROCESS")}))\n',
+        '#!/usr/bin/env python3\nimport json, os\nprint(json.dumps({"exec": os.environ.get("VIBEST_EXECUTION_ID"), "proc": os.environ.get("VIBEST_PROCESS_ID")}))\n',
       )
       yield* fs.chmod(script, 0o755)
 
       const omitted = yield* launchLine({
         harness: "test",
         argv: [script],
-        env: { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd", VIBEST_PROCESS: "12", VIBEST_HOME: dir },
+        env: { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd", VIBEST_PROCESS_ID: "12", VIBEST_HOME: dir },
       })
 
-      assert.deepStrictEqual(yield* argvOf(omitted, { VIBEST_EXECUTION: "1" }), { exec: null, proc: "12" })
+      assert.deepStrictEqual(yield* argvOf(omitted, { VIBEST_EXECUTION_ID: "1" }), { exec: null, proc: "12" })
 
       const explicit = yield* launchLine({
         harness: "test",
         argv: [script],
         env: {
           VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-          VIBEST_PROCESS: "12",
-          VIBEST_EXECUTION: "5",
+          VIBEST_PROCESS_ID: "12",
+          VIBEST_EXECUTION_ID: "5",
           VIBEST_HOME: dir,
         },
       })
 
-      assert.deepStrictEqual(yield* argvOf(explicit, { VIBEST_EXECUTION: "1" }), { exec: "5", proc: "12" })
+      assert.deepStrictEqual(yield* argvOf(explicit, { VIBEST_EXECUTION_ID: "1" }), { exec: "5", proc: "12" })
     }).pipe(Effect.provide(Platform.services)),
   )
 })

@@ -245,7 +245,7 @@ describe("Claude plugin interrupt", () => {
   })
 
   it("an interrupt for the launch execution that arrives before its turn starts aborts that turn when it starts", async () => {
-    const h = host({ ...SESSION, VIBEST_EXECUTION: "9" })
+    const h = host({ ...SESSION, VIBEST_EXECUTION_ID: "9" })
     const vibestd = interrupting(h, [])
     await h.start()
     vibestd.interrupt = 9
@@ -325,8 +325,8 @@ describe("Claude plugin requests", () => {
     assert.lengthOf(h.paths(), 2, "taken: no more tries")
   })
 
-  it("VIBEST_EXECUTION starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
-    const h = host({ ...WORKER, VIBEST_EXECUTION: "7" })
+  it("VIBEST_EXECUTION_ID starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
+    const h = host({ ...WORKER, VIBEST_EXECUTION_ID: "7" })
     const takes = [batch(12, [{ sender: { type: "vibest" }, message: "pulled" }], "pulled")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
@@ -365,7 +365,7 @@ describe("Claude plugin requests", () => {
       },
     ])
 
-    const launchArgv = host({ ...WORKER, VIBEST_EXECUTION: "9" })
+    const launchArgv = host({ ...WORKER, VIBEST_EXECUTION_ID: "9" })
     await launchArgv.start()
     await launchArgv.prompt("initial launch argv prompt", { kind: "composer" })
     await launchArgv.executionComplete({ reason: "answer", answer: "turn 1 answer" })
@@ -385,7 +385,7 @@ describe("Claude plugin requests", () => {
       ],
     )
 
-    const userPrompted = host({ ...WORKER, VIBEST_EXECUTION: "11" })
+    const userPrompted = host({ ...WORKER, VIBEST_EXECUTION_ID: "11" })
     await userPrompted.start()
     await userPrompted.prompt("initial launch argv prompt", { kind: "composer" })
     await userPrompted.prompt("typed by user", { kind: "composer" })

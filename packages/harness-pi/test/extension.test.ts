@@ -291,7 +291,7 @@ describe("pi-vibest", () => {
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
           VIBEST_CLI: "vibest",
-          VIBEST_EXECUTION: "3",
+          VIBEST_EXECUTION_ID: "3",
         })
 
         const interrupt = (execution: number) =>
@@ -593,7 +593,7 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "VIBEST_EXECUTION binds the first turn once and is cleared after settle or replaced by inbox pull",
+    "VIBEST_EXECUTION_ID binds the first turn once and is cleared after settle or replaced by inbox pull",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
@@ -608,8 +608,8 @@ describe("pi-vibest", () => {
         VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id,
         VIBEST_PROJECT_ID: project,
-        VIBEST_PROCESS: String(processId),
-        VIBEST_EXECUTION: String(first),
+        VIBEST_PROCESS_ID: String(processId),
+        VIBEST_EXECUTION_ID: String(first),
         VIBEST_CLI: "vibest",
       })
 
@@ -687,8 +687,8 @@ describe("pi-vibest", () => {
         VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id2,
         VIBEST_PROJECT_ID: project,
-        VIBEST_PROCESS: String(process2),
-        VIBEST_EXECUTION: String(initial),
+        VIBEST_PROCESS_ID: String(process2),
+        VIBEST_EXECUTION_ID: String(initial),
         VIBEST_CLI: "vibest",
       })
 

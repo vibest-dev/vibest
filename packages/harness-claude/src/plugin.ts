@@ -28,8 +28,8 @@ type Env =
   | "VIBEST_HARNESS"
   | "VIBEST_RUNTIME"
   | "VIBEST_HOME"
-  | "VIBEST_PROCESS"
-  | "VIBEST_EXECUTION"
+  | "VIBEST_PROCESS_ID"
+  | "VIBEST_EXECUTION_ID"
   | "HOME"
 
 function nativeHost($: EngineInterface) {
@@ -46,10 +46,10 @@ function nativeHost($: EngineInterface) {
           return $.env.get("VIBEST_RUNTIME")
         case "VIBEST_HOME":
           return $.env.get("VIBEST_HOME")
-        case "VIBEST_PROCESS":
-          return $.env.get("VIBEST_PROCESS")
-        case "VIBEST_EXECUTION":
-          return $.env.get("VIBEST_EXECUTION")
+        case "VIBEST_PROCESS_ID":
+          return $.env.get("VIBEST_PROCESS_ID")
+        case "VIBEST_EXECUTION_ID":
+          return $.env.get("VIBEST_EXECUTION_ID")
         case "HOME":
           return $.env.get("HOME")
       }
@@ -148,7 +148,7 @@ export function register(on: On) {
   const ensureInitialBound = async (host: Host) => {
     if (initialBoundRead) return
     initialBoundRead = true
-    const initial = parseExecution(await host.env("VIBEST_EXECUTION").catch(() => undefined))
+    const initial = parseExecution(await host.env("VIBEST_EXECUTION_ID").catch(() => undefined))
 
     if (bound === undefined && initial !== undefined) {
       bound = initial
@@ -177,7 +177,7 @@ export function register(on: On) {
       harness: (await host.env("VIBEST_HARNESS")) || "claude",
       cwd: await host.cwd().catch(() => undefined),
       pluginVersion: VIBEST_PLUGIN_VERSION,
-      process: processId ?? (await host.env("VIBEST_PROCESS")),
+      process: processId ?? (await host.env("VIBEST_PROCESS_ID")),
     })
 
     const r = await timeout(

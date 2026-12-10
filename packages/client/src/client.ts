@@ -123,7 +123,7 @@ const fromEnv = Effect.gen(function* () {
   return {
     projectId: yield* read("VIBEST_PROJECT_ID"),
     harness: yield* read("VIBEST_HARNESS"),
-    process: yield* read("VIBEST_PROCESS"),
+    process: yield* read("VIBEST_PROCESS_ID"),
     cwd: (yield* Path.Path).resolve("."),
   }
 }).pipe(

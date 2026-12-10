@@ -18,7 +18,7 @@ describe("@vibest/harness-agy", () => {
   const agent = {
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
     VIBEST_PROJECT_ID: "11111111-1111-4111-8111-111111111111",
-    VIBEST_PROCESS: "3",
+    VIBEST_PROCESS_ID: "3",
   }
 
   const run = (event: string, payload: { readonly conversationId?: string }, env: Record<string, string> = agent) =>

@@ -407,16 +407,16 @@ describe("vibest.sock", () => {
 
       const first = yield* enter("pi")
       assert.strictEqual(
-        first.command.env.VIBEST_PROCESS,
+        first.command.env.VIBEST_PROCESS_ID,
         String(yield* sessionStore.currentProcessId(first.sessionId)),
       )
       const second = yield* enter("claude")
       assert.strictEqual(second.sessionId, first.sessionId)
       assert.strictEqual(
-        second.command.env.VIBEST_PROCESS,
+        second.command.env.VIBEST_PROCESS_ID,
         String(yield* sessionStore.currentProcessId(first.sessionId)),
       )
-      assert.notStrictEqual(second.command.env.VIBEST_PROCESS, first.command.env.VIBEST_PROCESS)
+      assert.notStrictEqual(second.command.env.VIBEST_PROCESS_ID, first.command.env.VIBEST_PROCESS_ID)
     }),
   )
 

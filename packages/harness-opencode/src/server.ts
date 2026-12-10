@@ -101,8 +101,8 @@ const integration = (ctx: Context, sessionId: string) =>
       const scope = yield* Effect.scope
       const run = yield* FiberSet.makeRuntimePromise<Services>()
       const current = yield* Ref.make(Predicate.isString(ctx.options.session) ? ctx.options.session : undefined)
-      const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS"))
-      const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION")))
+      const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS_ID"))
+      const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION_ID")))
       const bound = yield* Ref.make<number | undefined>(undefined)
       const busy = yield* Ref.make(false)
       const asked = yield* Ref.make<number | undefined>(undefined)

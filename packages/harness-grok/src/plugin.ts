@@ -13,7 +13,7 @@ in_vibest() {
 session_of() {
   printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p'
 }
-seen="\${TMPDIR:-/tmp}/vibest-grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS:-}"
+seen="\${TMPDIR:-/tmp}/vibest-grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS_ID:-}"
 own_session() {
   session=$(session_of)
   [ -n "$session" ] || return 1

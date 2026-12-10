@@ -40,7 +40,7 @@ type hookEnv struct {
 }
 
 func envFromProcess() hookEnv {
-	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS")
+	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	return hookEnv{
 		vibestHome: sock.VibestHome(),
 		sessionID:  os.Getenv("VIBEST_SESSION_ID"),

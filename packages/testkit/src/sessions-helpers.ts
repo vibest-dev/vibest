@@ -167,7 +167,7 @@ export const readyCandidates = Effect.gen(function* () {
   const pids = yield* Ref.make(70_000)
   yield* Ref.set(fake.onStarted, (session, launch) =>
     Effect.gen(function* () {
-      const reporter = Number(launch?.env.VIBEST_PROCESS)
+      const reporter = Number(launch?.env.VIBEST_PROCESS_ID)
 
       if (!Number.isInteger(reporter) || reporter === (yield* sessionStore.getSession(session))?.process?.id)
         return yield* first(session, launch)

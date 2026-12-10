@@ -389,10 +389,10 @@ export const extension = Layer.unwrap(
     const sessionId = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_SESSION_ID")))
 
     if (!sessionId) return Layer.empty
-    const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS"))))
+    const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS_ID"))))
 
     const initialExecution = parseExecution(
-      Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_EXECUTION"))),
+      Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_EXECUTION_ID"))),
     )
 
     const interrupts = yield* interruption(initialExecution)

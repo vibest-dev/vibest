@@ -414,7 +414,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
                 .workspace.workspace_id)
 
         const split = input.split === true && nearPane !== undefined
-        const { VIBEST_EXECUTION: _, ...shellEnv } = input.launch.env
+        const { VIBEST_EXECUTION_ID: _, ...shellEnv } = input.launch.env
 
         const paneId = split
           ? (yield* failWith(
