@@ -17,7 +17,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S66",
     title:
-      "vibest stop on an idle subagent ends its harness process and closes its terminal, recorded as stopped by the session that ran it; vibest ls --stopped lists it as exited and stopped with its worktree kept; the next vibest send resumes the same conversation in a new terminal and is answered",
+      "vibest stop on an idle subagent ends its harness process and closes its terminal, recorded as stopped by the session that ran it; vibest ls --stopped lists it as stopped with its worktree kept; the next vibest send resumes the same conversation in a new terminal and is answered",
     run: async (w) => {
       needs("pi", "herdr")
       const model = recordingModel(() => reply("done-s66\nstatus: completed"))

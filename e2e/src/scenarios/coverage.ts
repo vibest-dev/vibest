@@ -840,7 +840,7 @@ const delivery: ReadonlyArray<Check> = [
 const exits: ReadonlyArray<Check> = [
   {
     id: "S13",
-    title: "a subagent's status change reaches vibest ls without a multi-second wait",
+    title: "a subagent's status change reaches session.status without a multi-second wait",
     run: async (w) => {
       const p = await piProject(w, "s13")
 
