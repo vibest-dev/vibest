@@ -359,7 +359,7 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":38,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
-	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_NO_UPDATE_CHECK=")
+	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_UPDATE_CHECK=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); update with: vibest update\n" {
 		t.Errorf("%+v", out)

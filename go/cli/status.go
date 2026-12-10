@@ -122,8 +122,7 @@ func statusRun(m *Matches) int {
 	recordedPid := readRecordedPid(filepath.Join(home, "vibestd.pid"))
 	ping, _ := probePing(socket)
 	_, isSession := sock.AgentSessionFromEnv()
-	_, noUpdateCheck := sock.NonEmptyEnv("VIBEST_NO_UPDATE_CHECK")
-	if notice, ok := updateNoticeLine(ping, Version, isSession, noUpdateCheck); ok {
+	if notice, ok := updateNoticeLine(ping, Version, isSession, !sock.EnvFlag("VIBEST_UPDATE_CHECK", true)); ok {
 		WriteStderrLine(notice)
 	}
 	var load any

@@ -84,12 +84,11 @@ func defaultEntry(m *Matches) int {
 			here = cwd
 		}
 		_, inSession := sock.NonEmptyEnv("VIBEST_SESSION_ID")
-		_, noCheck := os.LookupEnv("VIBEST_NO_UPDATE_CHECK")
 		ctx := entryContext{
 			Here:                 here,
 			CallerEnv:            callerEnvFrom(os.Environ()),
 			Env:                  onboardEnvFromEnv(),
-			SuppressUpdateNotice: inSession || noCheck,
+			SuppressUpdateNotice: inSession || !sock.EnvFlag("VIBEST_UPDATE_CHECK", true),
 			Pid:                  uint32(os.Getpid()),
 		}
 		outcome, err = runDefaultWith(client, ping, cmd, TerminalUI{}, ctx)

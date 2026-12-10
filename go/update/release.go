@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 const (
@@ -195,7 +197,7 @@ func UpdateNoticeMessage(currentVersion, latestVersion string, suppressed bool) 
 }
 
 func UpdateNoticeFromEnv(currentVersion, latestVersion string) (string, bool) {
-	suppressed := os.Getenv("VIBEST_SESSION_ID") != "" || os.Getenv("VIBEST_NO_UPDATE_CHECK") != ""
+	suppressed := os.Getenv("VIBEST_SESSION_ID") != "" || !sock.EnvFlag("VIBEST_UPDATE_CHECK", true)
 	return UpdateNoticeMessage(currentVersion, latestVersion, suppressed)
 }
 
