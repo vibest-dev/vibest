@@ -10,6 +10,7 @@ import type { Schema } from "effect"
 import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
+import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
@@ -397,6 +398,19 @@ describe("HarnessAdapter", () => {
     })
     assert.deepStrictEqual(ADAPTERS.claude.prompt!({ ...submit, origin: "composer", text: "hi" }), { text: "hi" })
     assert.isUndefined(ADAPTERS.claude.prompt!({ ...submit, origin: "peer", text: "hi" }))
+    assert.deepStrictEqual(
+      opencode.executionEnd!({ type: "execution_end", text: "done", error: "", interrupted: false, execution: 7 }),
+      { reply: "done", executionId: 7 },
+    )
+    assert.deepStrictEqual(opencode.executionEnd!({ type: "execution_end", text: "", error: "boom" }), {
+      reply: "",
+      failure: "boom",
+    })
+    assert.deepStrictEqual(opencode.executionEnd!({ type: "execution_end", text: "", interrupted: true }), {
+      reply: "",
+      interrupted: true,
+    })
+    assert.deepStrictEqual(opencode.prompt!({ type: "accepted", ids: [2] }), { messageIds: [2] })
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {

@@ -149,6 +149,14 @@ const previousHookBody = (event: Schema.JsonObject): Schema.JsonObject => {
       ...executionOf(event.execution),
     }
 
+  if (event.type === "execution_end")
+    return {
+      type: "execution.end",
+      reply: event.text ?? "",
+      ...(event.interrupted === true ? { interrupted: true } : { failure: event.error ?? "" }),
+      ...executionOf(event.execution),
+    }
+
   if (event.hook_event_name === "ExecutionComplete") {
     const ended = { type: "execution.end", reply: event.last_assistant_message ?? "", ...executionOf(event.execution) }
 
