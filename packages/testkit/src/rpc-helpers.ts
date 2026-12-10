@@ -35,11 +35,7 @@ export const asCli = (raw: Effect.Success<typeof client>, directory: string) =>
   Effect.map(projectOf(directory), (projectId) => authed(raw, cliHeaders(projectId)))
 
 export const asSession = (raw: Effect.Success<typeof client>, sessionId: string) =>
-  Effect.gen(function* () {
-    const row = yield* (yield* SessionStore.Service).sessionIdentity(sessionId)
-
-    return authed(raw, sessionHeaders({ sessionId, projectId: row && String(row.projectId) }))
-  })
+  Effect.succeed(authed(raw, sessionHeaders({ sessionId })))
 
 export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: string) =>
   Effect.gen(function* () {
@@ -59,7 +55,7 @@ export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: stri
         { agent: "coordinator", projectDirectory: repositoryRoot },
       )).sessionId
 
-    return authed(raw, sessionHeaders({ sessionId: entry, projectId }))
+    return authed(raw, sessionHeaders({ sessionId: entry }))
   })
 
 export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>

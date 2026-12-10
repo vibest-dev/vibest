@@ -106,7 +106,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   yield* unsafeOnly(systemPromptRoot)
 
   const env = {
-    VIBEST_HARNESS: input.harness,
     VIBEST_HOME: layout.home,
     ...(yield* cliEnv(vibest, input.harness)),
   }
@@ -144,7 +143,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     ...env,
     [KEY_ENV]: "",
     VIBEST_SESSION_ID: saved.sessionId,
-    VIBEST_PROJECT_ID: saved.projectId,
     ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
     ...(saved.execution !== undefined && { VIBEST_EXECUTION_ID: String(saved.execution) }),
   }
@@ -178,6 +176,7 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
   h: Runtime,
   target: string | undefined,
   input: {
+    readonly projectId: string
     readonly root: string
     readonly cwd?: string | undefined
     readonly label: string
@@ -189,6 +188,7 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
 ) {
   return yield* h
     .open({
+      projectId: input.projectId,
       directory: input.root,
       cwd: input.cwd ?? input.root,
       launch: {

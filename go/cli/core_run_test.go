@@ -88,7 +88,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}`))
 	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
-	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "VIBEST_PROJECT_ID=prj_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
+	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
@@ -356,10 +356,10 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	}
 }
 
-func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
+func TestStatusEmptySessionEnvDoesNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":39,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
-	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_UPDATE_CHECK=")
+	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {
 		t.Errorf("%+v", out)

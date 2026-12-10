@@ -3,11 +3,13 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import { list } from "@vibest/core/worktree/list"
 import { VibestApi } from "@vibest/protocol/api"
-import { PROJECT_HEADER } from "@vibest/schema/headers"
+import { Caller } from "@vibest/protocol/middleware"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply } from "@vibest/schema/page"
 import { Effect, FileSystem, Path } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
+
+import { projectOf } from "./caller.ts"
 
 export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree", (handlers) =>
   Effect.gen(function* () {
@@ -28,8 +30,11 @@ export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree"
         Effect.provideService(Layout, layout),
       )
 
-    return handlers.handle("worktree.list", ({ headers }) =>
-      listed(headers[PROJECT_HEADER]).pipe(Effect.map((data) => pageReply({ data }))),
+    return handlers.handle("worktree.list", () =>
+      Caller.pipe(
+        Effect.flatMap((c) => listed(projectOf(c))),
+        Effect.map((data) => pageReply({ data })),
+      ),
     )
   }),
 )

@@ -125,8 +125,6 @@ export const make = Effect.gen(function* () {
 
   const vibestEnv = (session: SessionRow) => ({
     VIBEST_SESSION_ID: session.id,
-    VIBEST_PROJECT_ID: session.projectId,
-    VIBEST_HARNESS: harnessIdOf(session),
     VIBEST_HOME: layout.home,
     [KEY_ENV]: "",
   })
@@ -398,6 +396,7 @@ export const make = Effect.gen(function* () {
     const launch = input.launch(started)
 
     const opening = h.open({
+      projectId: session.projectId,
       directory: input.directory,
       cwd: input.cwd,
       launch,

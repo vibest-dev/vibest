@@ -100,8 +100,8 @@ affect it.
 
 ## M14. Cloning a project
 
-`vibest project clone <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
-default `~/code`) under the repository name, or into `--directory`, shows git's progress, and prints the new project of B.
+`vibest project clone <url> --machine <B>` clones the repository on B into `~/code` of B under the repository name, or into
+`--directory`, shows git's progress, and prints the new project of B.
 Without `--machine` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
@@ -129,7 +129,7 @@ typed there gives one message notice; `vibest ls` adds a removed entry back and 
 
 ## M15. Machine kind
 
-Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
+Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup, without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
 
 ## M16. A session lives on the machine that runs it
 

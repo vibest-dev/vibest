@@ -37,7 +37,7 @@ func TestUntaggedRepliesKeepStatusAndBody(t *testing.T) {
 }
 
 func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
-	caller := SessionHeaders("ses_1", nil)
+	caller := SessionHeaders("ses_1")
 	caller.Directory = new("/tmp/中文")
 	headers, err := caller.HeaderList()
 	if err != nil {

@@ -133,7 +133,7 @@ export const terminalName = (input: VibestPlugin.Runtime.OpenInput<HcTerminal>, 
 
   const base =
     session !== undefined
-      ? slug(input.label) || slug(input.launch.env["VIBEST_HARNESS"] ?? "") || "agent"
+      ? slug(input.label) || slug(input.launch.harness ?? "") || "agent"
       : slug(
           input.directory
             .replace(/[\\/]+$/, "")
@@ -428,7 +428,7 @@ export const make = (deps: {
       Effect.gen(function* () {
         const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
         const parentAddress = input.parent?.address
-        const project = input.launch.env["VIBEST_PROJECT_ID"]
+        const project = input.projectId
         const session = input.launch.env["VIBEST_SESSION_ID"]
         const argv = yield* argvOf(input.launch)
         const { VIBEST_EXECUTION_ID: _, ...shellEnv } = input.launch.env

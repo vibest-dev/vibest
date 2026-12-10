@@ -173,7 +173,6 @@ type IdentityRow = NonNullable<Effect.Success<ReturnType<SessionStore.Interface[
 
 type Identity = Data.TaggedEnum<{
   NoSession: { readonly id: string | undefined }
-  NoProject: { readonly row: IdentityRow }
   WrongProject: { readonly row: IdentityRow; readonly project: string }
   Known: { readonly row: IdentityRow }
 }>
@@ -190,9 +189,7 @@ export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
     if (!row) return Identity.NoSession({ id })
     const project = read(PROJECT_HEADER)
 
-    if (project === undefined) return Identity.NoProject({ row })
-
-    if (project !== row.projectId) return Identity.WrongProject({ row, project })
+    if (project !== undefined && project !== row.projectId) return Identity.WrongProject({ row, project })
     yield* noteConversation(sessionStore, read, row)
 
     return Identity.Known({ row })
@@ -286,9 +283,6 @@ export const resolveCaller = (
 
     if (Predicate.isTagged(who, "NoSession"))
       return yield* new SessionNotFound({ sessionId: session.id, message: `no session ${session.id}` })
-
-    if (Predicate.isTagged(who, "NoProject"))
-      return yield* bad(`${method} claims session ${who.row.id} without ${PROJECT_HEADER} (VIBEST_PROJECT_ID)`)
 
     if (Predicate.isTagged(who, "WrongProject"))
       return yield* bad(

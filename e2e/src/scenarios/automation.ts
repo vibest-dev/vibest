@@ -3,9 +3,9 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { entryRunMessage, nextEntryRun } from "../fake-model.ts"
+import { decisionCall, decisionServer, localProvider, writeConfig, saveKey } from "../fixtures/decision-provider.ts"
 import { expect, row, until } from "../world.ts"
 import { piProject } from "./exits.ts"
-import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -20,7 +20,7 @@ const checks: ReadonlyArray<Check> = [
           codemode: { vibest: ["experimental.generate.decisions"] },
         })
 
-        await start(w, UNREACHABLE)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
 
         const gate = path.join(w.root, "gate.js")

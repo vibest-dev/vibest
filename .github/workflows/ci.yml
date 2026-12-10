@@ -127,7 +127,7 @@ jobs:
           - { name: exits-hc, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
           - { name: agents-plugins, areas: agents plugins }
-          - { name: providers, areas: providers codemode automation }
+          - { name: codemode-automation, areas: codemode automation }
           - { name: secrets, areas: auth secrets }
           - { name: harnesses, areas: harness integration routing agy opencode }
           - { name: update-restart, areas: update restart }

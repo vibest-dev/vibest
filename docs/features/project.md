@@ -1,6 +1,6 @@
 # Projects
 
-Each repository (or directory of repositories) is a Project, with a `prj_` id (`VIBEST_PROJECT_ID`) and its own folder of knowledge (`~/.vibest/projects/<project-id>`, named in every session's facts; vibestd moves a folder named by an older project id there once when it upgrades the database):
+Each repository (or directory of repositories) is a Project, with a `prj_` id and its own folder of knowledge (`~/.vibest/projects/<project-id>`, named in every session's facts; vibestd moves a folder named by an older project id there once when it upgrades the database):
 `preferences.md`, `notes.md` (the single living status brief of the Project), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
 `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). When vibestd starts, and again
 when a session starts in a Project, a folder still named `memories/` is folded into `memory/` and removed (P8). If
