@@ -425,13 +425,13 @@ const checks: ReadonlyArray<Check> = [
       for (const name of ["p15-a", "p15-b"]) {
         const repo = await newRepository(w, name)
         await w.ok(["project", "add"], { cwd: repo })
-        const issue = await w.json<{ id: string }>(["issue", "create", name], { cwd: repo })
-        const own = (await w.json<{ data: Array<{ id: string }> }>(["issue", "ls"], { cwd: repo })).data
-        expect(own.map((i) => i.id).join() === issue.id, `issue ls in ${name}: ${JSON.stringify(own)}`)
-        created.push(issue.id)
+        const issue = await w.json<{ issueId: string }>(["issue", "create", name], { cwd: repo })
+        const own = (await w.json<{ data: Array<{ issueId: string }> }>(["issue", "ls"], { cwd: repo })).data
+        expect(own.map((i) => i.issueId).join() === issue.issueId, `issue ls in ${name}: ${JSON.stringify(own)}`)
+        created.push(issue.issueId)
       }
 
-      type Page = { data: Array<{ id: string }>; cursor: { next?: string } }
+      type Page = { data: Array<{ issueId: string }>; cursor: { next?: string } }
 
       const first = await w.json<Page>(["issue", "ls", "--limit", "1"], { cwd: outside })
       expect(first.data.length === 1 && first.cursor.next !== undefined, `the first page: ${JSON.stringify(first)}`)
@@ -440,7 +440,7 @@ const checks: ReadonlyArray<Check> = [
         cwd: outside,
       })
 
-      const seen = [...first.data, ...second.data].map((i) => i.id)
+      const seen = [...first.data, ...second.data].map((i) => i.issueId)
       expect(
         created.every((id) => seen.includes(id)) && new Set(seen).size === seen.length,
         `two pages outside any repository: ${JSON.stringify(seen)}, created ${created}`,
@@ -480,9 +480,11 @@ const checks: ReadonlyArray<Check> = [
         !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.projectId === project!.projectId),
         "archived project listed",
       )
+
       const all = (await w.json<{ data: Listed }>(["project", "ls", "--all"])).data.find(
         (p) => p.projectId === project!.projectId,
       )
+
       expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
       expect(
         (await fs.readFile(path.join(info.memory, "kept.md"), "utf8")) === "kept across the archive\n",
@@ -493,9 +495,11 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
+
         const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find(
           (p) => p.projectId === project!.projectId,
         )
+
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
         const live = await w.entryOf(repo)
@@ -549,10 +553,10 @@ const checks: ReadonlyArray<Check> = [
 
       expect(listed?.directory === repo, `project ls: ${JSON.stringify(listed)}`)
 
-      const created = await w.json<{ id: string }>(["issue", "create", "non-ASCII path"], { cwd: repo })
-      const issues = (await w.json<{ data: Array<{ id: string }> }>(["issue", "ls"], { cwd: repo })).data
+      const created = await w.json<{ issueId: string }>(["issue", "create", "non-ASCII path"], { cwd: repo })
+      const issues = (await w.json<{ data: Array<{ issueId: string }> }>(["issue", "ls"], { cwd: repo })).data
       expect(
-        issues.some((issue) => issue.id === created.id),
+        issues.some((issue) => issue.issueId === created.issueId),
         `issue ls in the same repository: ${JSON.stringify(issues)}`,
       )
     },

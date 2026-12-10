@@ -339,20 +339,20 @@ describe("the TCP listener", () => {
         const ask = (method: string, path: string, body?: RequestBody) =>
           httpReq(info.port, method, path, headers, body)
 
-        const ids = (body: string) =>
-          (JSON.parse(body) as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id)
+        const ids = (body: string, key: "issueId" | "attentionId") =>
+          (JSON.parse(body) as { readonly data: ReadonlyArray<Record<string, string>> }).data.map((row) => row[key])
 
         const listed = yield* ask("GET", "/api/issue")
         assert.strictEqual(listed.status, 200, listed.body)
-        assert.deepStrictEqual(ids(listed.body), [issue.id])
+        assert.deepStrictEqual(ids(listed.body, "issueId"), [issue.issueId])
 
         const got = yield* ask("GET", `/api/issue/${issue.number}`)
         assert.strictEqual(got.status, 200, got.body)
-        assert.strictEqual((JSON.parse(got.body) as { readonly id: string }).id, issue.id)
+        assert.strictEqual((JSON.parse(got.body) as { readonly issueId: string }).issueId, issue.issueId)
 
         const items = yield* ask("GET", "/api/attention")
         assert.strictEqual(items.status, 200, items.body)
-        assert.lengthOf(ids(items.body), 1)
+        assert.lengthOf(ids(items.body, "attentionId"), 1)
 
         const resolved = yield* ask("POST", "/api/attention/resolve", { all: true })
         assert.strictEqual(resolved.status, 200, resolved.body)
@@ -362,7 +362,7 @@ describe("the TCP listener", () => {
         assert.strictEqual(project.status, 200, project.body)
 
         const global = { [AUTHORIZATION_HEADER]: bearer(info.token), [PROTOCOL_HEADER]: String(PROTOCOL) }
-        const everywhere = yield* httpReq(info.port, "GET", `/api/issue/${issue.id}`, global)
+        const everywhere = yield* httpReq(info.port, "GET", `/api/issue/${issue.issueId}`, global)
         assert.strictEqual(everywhere.status, 200, everywhere.body)
 
         const byNumber = yield* httpReq(info.port, "GET", `/api/issue/${issue.number}`, global)

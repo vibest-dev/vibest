@@ -204,7 +204,7 @@ export const make = Effect.gen(function* () {
     const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
     const relaunched = adapter.ownSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : randomId()
-    const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
+    const env = { ...vibestEnv(session, input.board.own[0]?.issueId), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
       Effect.catchTag("SessionNotFound", (error) =>

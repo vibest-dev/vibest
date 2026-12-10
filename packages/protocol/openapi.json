@@ -23288,7 +23288,7 @@
         "IssueDetail": {
           "type": "object",
           "properties": {
-            "id": {
+            "issueId": {
               "$ref": "#/components/schemas/IssueId"
             },
             "projectId": {
@@ -23871,7 +23871,7 @@
             }
           },
           "required": [
-            "id",
+            "issueId",
             "projectId",
             "number",
             "title",
@@ -23917,7 +23917,7 @@
         "IssueInfo": {
           "type": "object",
           "properties": {
-            "id": {
+            "issueId": {
               "$ref": "#/components/schemas/IssueId"
             },
             "projectId": {
@@ -23981,7 +23981,7 @@
             }
           },
           "required": [
-            "id",
+            "issueId",
             "projectId",
             "number",
             "title",

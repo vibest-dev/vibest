@@ -3,7 +3,7 @@ import { creatorIn, entryRun, type Message, piDir, reply, sseHeaders, text, tool
 import { binary, expect, needs, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
-type Issue = { id: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
+type Issue = { issueId: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
 
 type Listed = { sessionId: string; issues: Array<string>; state: string }
 
@@ -147,7 +147,7 @@ const checks: ReadonlyArray<Check> = [
           asked !== undefined &&
             more.length === 0 &&
             asked.sessionId === worker &&
-            asked.issueId === t1.id &&
+            asked.issueId === t1.issueId &&
             asked.summary === "pick a or b for the login form",
           `the queue after two asks: ${JSON.stringify(await open())}`,
         )

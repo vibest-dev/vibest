@@ -293,7 +293,7 @@ export const focusOf = (
     issue.status === "in_review"
       ? [
           {
-            id: issue.id,
+            id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
             session: all.find((card) => issue.sessions.includes(card.session.id))?.session ?? null,

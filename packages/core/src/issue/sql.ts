@@ -21,8 +21,10 @@ const ID_REF = /^iss_[0-9A-Za-z]{1,26}$/
 
 const decodeInfo = Schema.decodeUnknownEffect(Issue.Info)
 
-const toInfo = (row: IssueRow) =>
-  decodeInfo({ ...row, sessions: JSON.parse(row.sessions), artifacts: JSON.parse(row.artifacts) }).pipe(Effect.orDie)
+const toInfo = ({ id, ...row }: IssueRow) =>
+  decodeInfo({ issueId: id, ...row, sessions: JSON.parse(row.sessions), artifacts: JSON.parse(row.artifacts) }).pipe(
+    Effect.orDie,
+  )
 
 export const issueSql = (sql: SqlClient.SqlClient) => {
   const select = sql`SELECT id, project_id, number, title, status, sessions, artifacts, created_at, updated_at FROM issue`

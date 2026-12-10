@@ -467,7 +467,7 @@ export const make = Effect.gen(function* () {
                         yield* issueStore
                           .update(
                             input.projectId,
-                            boundIssue.id,
+                            boundIssue.issueId,
                             { addSessions: [id] },
                             input.parentSessionId === undefined
                               ? { type: "vibest" }

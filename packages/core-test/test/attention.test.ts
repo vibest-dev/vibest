@@ -60,7 +60,7 @@ describe("AttentionStore", () => {
         )
 
         assert.strictEqual(again.attentionId, first.attentionId)
-        assert.deepStrictEqual([again.summary, again.issueId], ["pick a name: a or b", issue.id])
+        assert.deepStrictEqual([again.summary, again.issueId], ["pick a name: a or b", issue.issueId])
         assert.strictEqual(
           (yield* Effect.flip(attention.open(project, ASKER, { summary: " " }, agent(ASKER))))._tag,
           "InvalidAttention",

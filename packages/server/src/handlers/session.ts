@@ -442,7 +442,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
             if (bound !== undefined)
               yield* issueStore
-                .update(project.id, bound.id, { addSessions: [ran.sessionId] }, yield* actor)
+                .update(project.id, bound.issueId, { addSessions: [ran.sessionId] }, yield* actor)
                 .pipe(Effect.orDie)
 
             return ran

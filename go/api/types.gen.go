@@ -3436,7 +3436,7 @@ func (v *IssueDetailSessionsItem) UnmarshalJSON(data []byte) error {
 }
 
 type IssueDetail struct {
-	Id        IssueId                   `json:"id"`
+	IssueId   IssueId                   `json:"issueId"`
 	ProjectId string                    `json:"projectId"`
 	Number    int64                     `json:"number"`
 	Title     string                    `json:"title"`
@@ -3458,7 +3458,7 @@ func (v *IssueDetail) UnmarshalJSON(data []byte) error {
 type IssueId = string
 
 type IssueInfo struct {
-	Id        IssueId     `json:"id"`
+	IssueId   IssueId     `json:"issueId"`
 	ProjectId string      `json:"projectId"`
 	Number    int64       `json:"number"`
 	Title     string      `json:"title"`

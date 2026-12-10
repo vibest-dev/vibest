@@ -49,7 +49,7 @@ const isArtifactPath = (value: string) =>
 export const isArtifactRef = (value: string) => isArtifactPath(value) || isUrl(value)
 
 export const Info = Schema.Struct({
-  id: ID,
+  issueId: ID,
   projectId: ProjectId,
   number: PositiveInt,
   title: Schema.NonEmptyString,

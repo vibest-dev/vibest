@@ -25,7 +25,7 @@ export const make = Effect.gen(function* () {
     ref === undefined
       ? Effect.succeed(undefined)
       : issues.resolve(projectId, ref).pipe(
-          Effect.map((issue) => issue.id),
+          Effect.map((issue) => issue.issueId),
           Effect.mapError((e) => invalid(e.message)),
         )
 

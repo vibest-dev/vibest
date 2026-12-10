@@ -44,7 +44,7 @@ describe.concurrent("vibest run --issue", () => {
 
       assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
       const open = yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
-      assert.strictEqual(open.find((c) => c.env?.VIBEST_SESSION_ID === id)?.env?.VIBEST_ISSUE_ID, issue.id)
+      assert.strictEqual(open.find((c) => c.env?.VIBEST_SESSION_ID === id)?.env?.VIBEST_ISSUE_ID, issue.issueId)
       const prompt = yield* fs.readFileString(yield* systemPromptFile(id))
       assert.include(prompt, "- Issue: I-1 (Ship the board). Keep its status current with `vibest issue update 1")
       assert.include(prompt, "  - I-2 [blocked] Other work")
