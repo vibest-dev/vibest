@@ -10,7 +10,7 @@ const actorOf = (w: World, sessionId: string, type: string) => {
     w,
     "SELECT data FROM event WHERE aggregate_id = ? AND type = ? ORDER BY seq DESC LIMIT 1",
     sessionId,
-    `${type}.1`,
+    type,
   )
 
   return found === undefined ? undefined : (JSON.parse(found.data) as { actor?: Actor }).actor
@@ -37,7 +37,7 @@ const S83: Check = {
       expect(entry != null, `${sub} has no creator`)
       await w.okViaEntry(["archive", sub], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
 
-      const actor = actorOf(w, sub, "session.archived")
+      const actor = actorOf(w, sub, "session.archived.2")
       expect(
         actor?.type === "session" && actor.sessionId === entry,
         `session.archived of ${sub} records actor ${JSON.stringify(actor)}`,
