@@ -184,7 +184,7 @@ func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api
 			return ran, err
 		}
 		for _, choice := range choices.Data {
-			if choice.Id == prompt {
+			if choice.HarnessId == prompt {
 				return ran, validationError(guidance("EmptyInput", "the prompt is missing: "+prompt+" is a harness", "Give the prompt after it: `vibest run "+prompt+" -- <prompt>`; nothing was started.", "caller"))
 			}
 		}

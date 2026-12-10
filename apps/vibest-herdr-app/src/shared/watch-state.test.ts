@@ -109,7 +109,7 @@ describe("applyFrame", () => {
   })
 
   const HARNESS = (type: string, machine = "") =>
-    `{"type":"harness.updated","harness":{"id":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
+    `{"type":"harness.updated","harness":{"harnessId":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
 
   const MINI = (state: string) =>
     `{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"${state}"}}]}`

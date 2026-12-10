@@ -304,7 +304,7 @@ export const describeRun = (s: {
 }
 
 export const HarnessModel = Schema.Struct({
-  id: Schema.String,
+  modelId: Schema.String,
   name: Schema.String,
   default: Schema.Boolean,
   provider: Schema.optionalKey(Schema.String),
@@ -375,7 +375,7 @@ export const HarnessListing = Schema.Union([
 export type HarnessListing = typeof HarnessListing.Type
 
 export const HarnessInfo = Schema.Struct({
-  id: Schema.String,
+  harnessId: Schema.String,
   binary: Schema.String,
   version: Schema.optionalKey(Schema.String),
   minVersion: Schema.optionalKey(Schema.String),

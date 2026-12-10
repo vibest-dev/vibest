@@ -458,12 +458,15 @@ describe("the TCP listener", () => {
         assert.isArray(((yield* call("GET", "/api/machine")) as { readonly data: unknown }).data)
 
         const harnesses = (yield* call("GET", "/api/harness")) as {
-          readonly data: ReadonlyArray<{ readonly id: string }>
+          readonly data: ReadonlyArray<{ readonly harnessId: string }>
         }
 
-        const first = harnesses.data[0]!.id
+        const first = harnesses.data[0]!.harnessId
 
-        assert.strictEqual(((yield* call("GET", `/api/harness/${first}`)) as { readonly id: string }).id, first)
+        assert.strictEqual(
+          ((yield* call("GET", `/api/harness/${first}`)) as { readonly harnessId: string }).harnessId,
+          first,
+        )
         assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 

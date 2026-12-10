@@ -1,5 +1,5 @@
 export type HarnessInfo = {
-  id: string
+  harnessId: string
   binary: string
   version?: string
   minVersion?: string
@@ -12,7 +12,7 @@ export type HarnessInfo = {
     | { type: "failed"; reason: "timeout" | "no_list" | "failed"; message: string; listedAt: number; retryAt: number }
 }
 
-export type HarnessModel = { id: string; name: string; default: boolean; provider?: string }
+export type HarnessModel = { modelId: string; name: string; default: boolean; provider?: string }
 
 export type HarnessModels = Array<{ harness: string; data?: Array<HarnessModel>; error?: string }>
 

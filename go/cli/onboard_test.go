@@ -295,7 +295,7 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 			mu.Unlock()
 			return 204, ""
 		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})

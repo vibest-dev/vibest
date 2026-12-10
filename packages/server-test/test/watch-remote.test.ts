@@ -107,7 +107,7 @@ const remoteProject = (id: string) => ({
 const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup).add(HarnessGroup)
 
 const remoteHarness = (listedAt: number): HarnessInfo => ({
-  id: "pi",
+  harnessId: "pi",
   binary: "pi",
   status: { type: "available" },
   listing: { type: "listed", listedAt },
@@ -650,7 +650,7 @@ describe("Watch with remote machines", () => {
         const harnessRows = Effect.sync(() =>
           seen.flatMap((e) =>
             e.type === "harness.updated" && e.harness.listing.type === "listed"
-              ? [`${e.machine} ${e.harness.id} ${e.harness.listing.listedAt}`]
+              ? [`${e.machine} ${e.harness.harnessId} ${e.harness.listing.listedAt}`]
               : [],
           ),
         )

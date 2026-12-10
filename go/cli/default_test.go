@@ -174,7 +174,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		case method == "POST" && path == "/api/session/launch":
 			mu.Lock()
 			launches = append(launches, body)

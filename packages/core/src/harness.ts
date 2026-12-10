@@ -487,7 +487,7 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
   const installed = yield* harness.version(definition.id)
 
   const info: HarnessInfo = {
-    id: definition.id,
+    harnessId: definition.id,
     binary: definition.binary,
     ...(installed !== undefined && { version: installed }),
     ...(definition.version !== undefined && { minVersion: definition.version.min }),
@@ -541,7 +541,7 @@ export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: s
   }
 
   return models.map((m): HarnessModel => ({
-    id: m.model,
+    modelId: m.model,
     name: m.name,
     default: m.default,
     ...(m.provider !== null && { provider: m.provider }),
@@ -589,8 +589,8 @@ export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only:
 export const startableOptions = Effect.map(harnessList, (rows) =>
   rows.map((r): HarnessOption =>
     r.status.type === "available"
-      ? { harness: r.id, available: true }
-      : { harness: r.id, available: false, problem: r.status.message },
+      ? { harness: r.harnessId, available: true }
+      : { harness: r.harnessId, available: false, problem: r.status.message },
   ),
 )
 
@@ -600,7 +600,7 @@ export const warmUp = Effect.gen(function* () {
 
   yield* Effect.forEach(
     rows.filter((r) => r.status.type === "available"),
-    (r) => harness.models(r.id, null),
+    (r) => harness.models(r.harnessId, null),
     { concurrency: 2, discard: true },
   )
 })

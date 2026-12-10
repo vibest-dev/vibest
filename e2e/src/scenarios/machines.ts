@@ -717,11 +717,11 @@ const checks: ReadonlyArray<Check> = [
 
         type Entry = HarnessInfo
 
-        const names = (list: Array<Entry>) => list.map((e) => e.id)
+        const names = (list: Array<Entry>) => list.map((e) => e.harnessId)
         const local = JSON.parse(await s.okA(["harness", "ls"])) as Array<Entry>
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
         const remote = JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as Array<Entry>
-        const grok = remote.find((e) => e.id === "grok")
+        const grok = remote.find((e) => e.harnessId === "grok")
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,

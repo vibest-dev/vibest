@@ -145,33 +145,33 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 
 func harnessFinding(client *api.Client, row api.HarnessInfo, width int) update.Finding {
 	failed := func(text, fix string) update.Finding {
-		return doctorProblem(padRight(row.Id, width)+"  "+text, fix)
+		return doctorProblem(padRight(row.HarnessId, width)+"  "+text, fix)
 	}
 	status := row.Status
 	switch {
 	case status.Available != nil && row.Listing.Failed != nil:
-		return failed(plainHarnessProblem(row.Id, row.Listing.Failed.Message), "")
+		return failed(plainHarnessProblem(row.HarnessId, row.Listing.Failed.Message), "")
 	case status.Available != nil:
-		listed, err := modelsOf(client, row.Id, nil)
+		listed, err := modelsOf(client, row.HarnessId, nil)
 		if err != nil {
 			return failed(err.Error(), "")
 		}
 		defaultModel := "chosen by the harness"
 		for _, model := range listed.Data {
 			if model.Default {
-				defaultModel = model.Id
+				defaultModel = model.ModelId
 				break
 			}
 		}
-		return doctorOK(padRight(row.Id, width) + "  " + strconv.Itoa(len(listed.Data)) + " models, default " + defaultModel)
+		return doctorOK(padRight(row.HarnessId, width) + "  " + strconv.Itoa(len(listed.Data)) + " models, default " + defaultModel)
 	case status.Outdated != nil:
-		return failed(plainHarnessProblem(row.Id, status.Outdated.Message), strings.Join(status.Outdated.Update, " "))
+		return failed(plainHarnessProblem(row.HarnessId, status.Outdated.Message), strings.Join(status.Outdated.Update, " "))
 	case status.Missing != nil:
-		return failed(plainHarnessProblem(row.Id, status.Missing.Message), "")
+		return failed(plainHarnessProblem(row.HarnessId, status.Missing.Message), "")
 	case status.Setup != nil:
-		return failed(plainHarnessProblem(row.Id, status.Setup.Message), "")
+		return failed(plainHarnessProblem(row.HarnessId, status.Setup.Message), "")
 	}
-	return failed(plainHarnessProblem(row.Id, status.Plugin.Message), "")
+	return failed(plainHarnessProblem(row.HarnessId, status.Plugin.Message), "")
 }
 
 func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (doctorSection, []string, int) {
@@ -196,9 +196,9 @@ func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (docto
 		return section, usable, width
 	}
 	for _, row := range rows.Data {
-		width = max(width, utf8.RuneCountInString(row.Id))
+		width = max(width, utf8.RuneCountInString(row.HarnessId))
 		if row.Status.Available != nil {
-			usable = append(usable, row.Id)
+			usable = append(usable, row.HarnessId)
 		}
 	}
 	section.Findings = make([]update.Finding, len(rows.Data))

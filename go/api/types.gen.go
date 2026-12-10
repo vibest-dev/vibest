@@ -2302,7 +2302,7 @@ func (v *HandoffRefusedEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessInfo struct {
-	Id         string         `json:"id"`
+	HarnessId  string         `json:"harnessId"`
 	Binary     string         `json:"binary"`
 	Version    *string        `json:"version,omitzero"`
 	MinVersion *string        `json:"minVersion,omitzero"`
@@ -2396,7 +2396,7 @@ func (v *HarnessListingReason) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessModel struct {
-	Id       string  `json:"id"`
+	ModelId  string  `json:"modelId"`
 	Name     string  `json:"name"`
 	Default  bool    `json:"default"`
 	Provider *string `json:"provider,omitzero"`

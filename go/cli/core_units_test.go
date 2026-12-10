@@ -34,8 +34,8 @@ func TestParsesSafeIntegersLikeJavascriptNumbers(t *testing.T) {
 }
 
 func TestTransformHarnessAndAgentListsMatchTypescriptJSON(t *testing.T) {
-	data, ok := harnessData(parsed(t, `{"data":[{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]}`))
-	if !ok || sock.JSON(data) != `[{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]` {
+	data, ok := harnessData(parsed(t, `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]}`))
+	if !ok || sock.JSON(data) != `[{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]` {
 		t.Errorf("harnesses: %s", sock.JSON(data))
 	}
 	agents, ok := transformAgentList(parsed(t, `{"data":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"SECRET PROMPT"}],"invalid":[{"id":null,"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}`))

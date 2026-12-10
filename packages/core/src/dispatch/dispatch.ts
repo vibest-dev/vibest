@@ -345,7 +345,7 @@ export const make = Effect.gen(function* () {
       const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.harnessId)),
       )
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })

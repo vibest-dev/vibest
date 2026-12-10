@@ -73,7 +73,7 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	if stopped.Code != 1 || !strings.HasPrefix(stopped.Stderr, "ServerUnavailable: vibestd is unreachable on ") || h.sentinelRan() {
 		t.Errorf("%+v", stopped)
 	}
-	list := `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`
+	list := `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(list))
 	guard := h.run(t, []string{"run", "claude"}, "VIBEST_SESSION_ID=ses_parent")
 	reqs := server.wait(t)

@@ -39,7 +39,7 @@ func installedHarnesses(client *api.Client, only *string) ([]string, error) {
 	var ids []string
 	for _, row := range rows.Data {
 		if row.Status.Missing == nil {
-			ids = append(ids, row.Id)
+			ids = append(ids, row.HarnessId)
 		}
 	}
 	return ids, nil

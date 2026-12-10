@@ -317,13 +317,13 @@ const listed: Check = {
 
     const entries = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
-    const entry = entries.find((h) => h.id === "opencode")
+    const entry = entries.find((h) => h.harnessId === "opencode")
     expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
 
     const models = await w.json<Array<HarnessModel>>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
 
     expect(
-      models.some((m) => !!m.provider && m.id !== ""),
+      models.some((m) => !!m.provider && m.modelId !== ""),
       `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
     )
   },

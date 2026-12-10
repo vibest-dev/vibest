@@ -506,8 +506,8 @@ const harness: ReadonlyArray<Check> = [
 
       const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })
 
-      const oldie = listed.find((h) => h.id === "oldie")
-      const unread = listed.find((h) => h.id === "unread")
+      const oldie = listed.find((h) => h.harnessId === "oldie")
+      const unread = listed.find((h) => h.harnessId === "unread")
       const tooOld = whyNot(oldie)
       expect(
         oldie?.status.type === "outdated" &&
@@ -550,13 +550,13 @@ const harness: ReadonlyArray<Check> = [
 
       const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
-      const grok = listed.find((h) => h.id === "grok")
+      const grok = listed.find((h) => h.harnessId === "grok")
       expect(grok?.binary === "grok" && usable(grok), `harness ls: ${JSON.stringify(grok)}`)
 
       const models = await w.json<Array<HarnessModel>>(["harness", "models", "grok"], { timeoutMs: 120_000 })
 
       expect(
-        models.some((m) => m.id !== ""),
+        models.some((m) => m.modelId !== ""),
         `grok models: ${JSON.stringify(models).slice(0, 400)}`,
       )
       const { data: rows } = await w.api<{ data: Array<{ harness?: string }> }>("/api/usage")

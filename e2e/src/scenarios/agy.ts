@@ -32,7 +32,7 @@ type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
   const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { cwd })
-  const problem = whyNot(listed.find((h) => h.id === "agy"))
+  const problem = whyNot(listed.find((h) => h.harnessId === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
     throw new Skip(`agy is not set up for this run's VIBEST_HOME, and E2E does not change ~/.gemini: ${problem}`)
@@ -145,7 +145,7 @@ const checks: ReadonlyArray<Check> = [
         timeoutMs: 120_000,
       })
 
-      const found = list.find((h) => h.id === "agy")
+      const found = list.find((h) => h.harnessId === "agy")
       expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
       const models = await w.json<HarnessModels>(["harness", "models"], {
@@ -153,7 +153,7 @@ const checks: ReadonlyArray<Check> = [
       })
 
       expect(
-        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.id !== "") === true),
+        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.modelId !== "") === true),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 

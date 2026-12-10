@@ -66,7 +66,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 	socket := setupServer(t, func(request testkit.Request) (string, string) {
 		switch {
 		case request.Method == "GET" && request.Route == "/api/harness":
-			return "200 OK", `{"data":[{"id":"agy","binary":"agy","status":{"type":"setup","message":"not set up"},"listing":{"type":"pending"}}],"cursor":{}}`
+			return "200 OK", `{"data":[{"harnessId":"agy","binary":"agy","status":{"type":"setup","message":"not set up"},"listing":{"type":"pending"}}],"cursor":{}}`
 		case request.Method == "GET" && strings.HasSuffix(request.Route, "/setup"):
 			return "200 OK", `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
 		case request.Method == "POST" && request.Route == "/api/harness/agy/setup":
@@ -132,7 +132,7 @@ func TestHarnessSetupRefusesAgentsAndSaysWhenNothingNeedsSetup(t *testing.T) {
 			case request.Route == "/api/server/ping":
 				status, body = "200 OK", `{"protocol":`+sock.Protocol+`,"version":"`+Version+`"}`
 			case request.Route == "/api/harness":
-				status, body = "200 OK", `{"data":[{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+				status, body = "200 OK", `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 			case strings.HasSuffix(request.Route, "/setup"):
 				status, body = "200 OK", `{"data":[],"cursor":{}}`
 			}

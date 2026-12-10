@@ -90,7 +90,9 @@ describe("harness availability and models", () => {
       const rows = yield* harnessList
 
       assert.deepStrictEqual(
-        rows.filter((r) => ["quick", "hang", "old"].includes(r.id)).map((r) => [r.id, r.status.type, r.listing.type]),
+        rows
+          .filter((r) => ["quick", "hang", "old"].includes(r.harnessId))
+          .map((r) => [r.harnessId, r.status.type, r.listing.type]),
         [
           ["quick", "available", "pending"],
           ["hang", "available", "pending"],
@@ -178,7 +180,7 @@ describe("harness availability and models", () => {
     const w = world()
 
     return Effect.gen(function* () {
-      const old = (yield* harnessList).find((r) => r.id === "old")
+      const old = (yield* harnessList).find((r) => r.harnessId === "old")
 
       assert.strictEqual(old?.version, "1.0.0")
       assert.strictEqual(old?.status.type, "outdated")
