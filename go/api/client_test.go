@@ -268,12 +268,12 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 		io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
 		io.WriteString(conn, chunk(": keep-alive\n\n"))
 		time.Sleep(10 * time.Millisecond)
-		first := "event: message\ndata: {\"id\":\"evt_1\",\"type\":\"project.added\",\"createdAt\":100,\"durable\":{\"aggregateId\":\"prj_1\",\"seq\":1,\"version\":1},\"data\":{\"ok\":true}}\n\n"
+		first := "event: message\ndata: {\"eventId\":\"evt_1\",\"type\":\"project.added\",\"createdAt\":100,\"durable\":{\"aggregateId\":\"prj_1\",\"seq\":1,\"version\":1},\"data\":{\"ok\":true}}\n\n"
 		io.WriteString(conn, chunk(first[:35]))
 		time.Sleep(10 * time.Millisecond)
 		io.WriteString(conn, chunk(first[35:]))
 		io.WriteString(conn, chunk(": heartbeat\n\n"))
-		io.WriteString(conn, chunk("data: {\"id\":\"evt_2\",\"type\":\"session.created\",\"createdAt\":200,\"durable\":{\"aggregateId\":\"ses_1\",\"seq\":2,\"version\":1},\"data\":{\"agent\":\"general\"}}\n\n"))
+		io.WriteString(conn, chunk("data: {\"eventId\":\"evt_2\",\"type\":\"session.created\",\"createdAt\":200,\"durable\":{\"aggregateId\":\"ses_1\",\"seq\":2,\"version\":1},\"data\":{\"agent\":\"general\"}}\n\n"))
 		io.WriteString(conn, chunk("event: "+EffectStreamFailureEvent+"\ndata: {\"_tag\":\"WatchLagged\",\"message\":\"consumer fell behind\"}\n\n"))
 		io.WriteString(conn, "0\r\n\r\n")
 	})
@@ -285,11 +285,11 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 	if more, err := stream.Next(&first); !more || err != nil {
 		t.Fatalf("first: %v %v", more, err)
 	}
-	if first.Id != "evt_1" || first.Type != "project.added" || first.CreatedAt != 100 || first.Durable.AggregateId != "prj_1" || first.Durable.Seq != 1 || sock.JSON(first.Data) != `{"ok":true}` {
+	if first.EventId != "evt_1" || first.Type != "project.added" || first.CreatedAt != 100 || first.Durable.AggregateId != "prj_1" || first.Durable.Seq != 1 || sock.JSON(first.Data) != `{"ok":true}` {
 		t.Fatalf("first %+v", first)
 	}
 	var second StoredEvent
-	if more, err := stream.Next(&second); !more || err != nil || second.Id != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
+	if more, err := stream.Next(&second); !more || err != nil || second.EventId != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
 		t.Fatalf("second %+v %v %v", second, more, err)
 	}
 	var third StoredEvent

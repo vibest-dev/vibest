@@ -27,7 +27,7 @@ const isTurnEnded = (event: StoredEvent): event is TurnEnded => TURN_ENDED.has(e
 export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
   const reply = isTurnEnded(event) ? (event.data.reply ?? "") : ""
 
-  return reply.trim() === "" ? null : { id: event.id, created: event.createdAt, reply }
+  return reply.trim() === "" ? null : { id: event.eventId, created: event.createdAt, reply }
 }
 
 export const repliesPath = (sessionId: string, after: number): string =>

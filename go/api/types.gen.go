@@ -6016,7 +6016,7 @@ func (v *EventSubscribeEventDurable) UnmarshalJSON(data []byte) error {
 }
 
 type EventSubscribeEvent struct {
-	Id        string                     `json:"id"`
+	EventId   string                     `json:"eventId"`
 	Type      string                     `json:"type"`
 	CreatedAt int64                      `json:"createdAt"`
 	Durable   EventSubscribeEventDurable `json:"durable"`

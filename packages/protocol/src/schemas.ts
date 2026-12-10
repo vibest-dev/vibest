@@ -242,7 +242,7 @@ export const WatchEvent = Schema.Union([
 export type WatchEvent = typeof WatchEvent.Type
 
 export const StoredEvent = Schema.Struct({
-  id: Event.ID,
+  eventId: Event.ID,
   type: Schema.String,
   createdAt: Schema.Int,
   durable: Event.DurableEnvelope,

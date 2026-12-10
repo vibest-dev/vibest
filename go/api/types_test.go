@@ -15,10 +15,10 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 	}{
 		{"PingResult", func() any { return new(PingResult) }, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"z":true,"events":true,"mcp":false},"extra":1}`, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":false,"z":true}}`},
 		{"PingResult", func() any { return new(PingResult) }, `{"protocol":1}`, ""},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"id":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"id":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","createdAt":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"to":{"sessionId":"ses_1"},"prompt":"check","type":"prompt"}`, `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}`},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":null}`, `{"type":"code","code":"x"}`},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":{"b":1,"a":2}}`, `{"type":"code","code":"x","args":{"b":1,"a":2}}`},
@@ -58,11 +58,11 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 
 func TestStoredEventFields(t *testing.T) {
 	var event StoredEvent
-	raw := `{"id":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"directory":"/tmp/repo"}}`
+	raw := `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"directory":"/tmp/repo"}}`
 	if err := decodeInto([]byte(raw), &event); err != nil {
 		t.Fatal(err)
 	}
-	if event.Id != "evt_1" || event.Type != "project.added" || event.CreatedAt != 1700000000 || event.Durable.AggregateId != "prj_1" || event.Durable.Seq != 1 || event.Durable.Version != 1 {
+	if event.EventId != "evt_1" || event.Type != "project.added" || event.CreatedAt != 1700000000 || event.Durable.AggregateId != "prj_1" || event.Durable.Seq != 1 || event.Durable.Version != 1 {
 		t.Fatalf("decoded %+v", event)
 	}
 	if sock.JSON(event) != raw {

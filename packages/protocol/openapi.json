@@ -18916,7 +18916,7 @@
                         "contentSchema": {
                           "type": "object",
                           "properties": {
-                            "id": {
+                            "eventId": {
                               "type": "string",
                               "pattern": "^evt_"
                             },
@@ -18956,7 +18956,7 @@
                             "data": {}
                           },
                           "required": [
-                            "id",
+                            "eventId",
                             "type",
                             "createdAt",
                             "durable",
