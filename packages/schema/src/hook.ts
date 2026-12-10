@@ -13,3 +13,7 @@ export const Ready = Schema.Struct({
 }).annotate({ identifier: "HookReady" })
 
 export type Ready = typeof Ready.Type
+
+export const Report = Schema.String.annotate({ description: "The harness hook's own input, as the harness wrote it" })
+
+export const GuardAnswer = Schema.Unknown.annotate({ description: "The guard answer in the harness's own hook format" })

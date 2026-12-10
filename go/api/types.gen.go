@@ -274,6 +274,23 @@ func (v *AgentNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type AgentOutdated struct {
+	SessionId   string  `json:"sessionId"`
+	Agent       string  `json:"agent"`
+	Harness     string  `json:"harness"`
+	Integration *string `json:"integration" vibest:"nullable"`
+	Working     bool    `json:"working"`
+	Blocked     *string `json:"blocked" vibest:"nullable"`
+}
+
+func (v AgentOutdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentOutdated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AgentPageDataItem struct {
 	AgentId     string   `json:"agentId"`
 	Description string   `json:"description"`
@@ -320,6 +337,19 @@ func (v AgentPage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *AgentPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AgentRestartInput struct {
+	SessionIds []string `json:"sessionIds"`
+	AfterPid   *Float   `json:"afterPid,omitzero"`
+}
+
+func (v AgentRestartInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AgentRestartInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -434,6 +464,18 @@ func (v AttentionPage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *AttentionPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AttentionReplyInput struct {
+	Message string `json:"message"`
+}
+
+func (v AttentionReplyInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AttentionReplyInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -2909,6 +2951,18 @@ func (v *HarnessStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type HarnessInstallInput struct {
+	Reviewed *string `json:"reviewed" vibest:"nullable"`
+}
+
+func (v HarnessInstallInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessInstallInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type HarnessListingFailedEncoded struct {
 	Tag      string               `json:"_tag"`
 	Message  string               `json:"message"`
@@ -3506,6 +3560,19 @@ func (v *IntegrationAttemptNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type IntegrationConnectKeyInput struct {
+	Key   string  `json:"key"`
+	Label *string `json:"label,omitzero"`
+}
+
+func (v IntegrationConnectKeyInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *IntegrationConnectKeyInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type IntegrationMethodNotFoundEncoded struct {
 	Tag           string         `json:"_tag"`
 	Message       string         `json:"message"`
@@ -3536,6 +3603,18 @@ func (v IntegrationNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *IntegrationNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type IntegrationOAuthCompleteInput struct {
+	Code *string `json:"code,omitzero"`
+}
+
+func (v IntegrationOAuthCompleteInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *IntegrationOAuthCompleteInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4204,6 +4283,19 @@ func (v *McpCallContentText) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type McpCallInput struct {
+	Arguments map[string]json.RawMessage `json:"arguments,omitzero"`
+	MaxBytes  *Float                     `json:"maxBytes,omitzero"`
+}
+
+func (v McpCallInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpCallInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type McpCallResult struct {
 	IsError    bool             `json:"isError"`
 	Structured json.RawMessage  `json:"structured,omitzero"`
@@ -4318,6 +4410,19 @@ func (v McpProtocol) serdeEnum() serdeEnum {
 }
 
 func (v *McpProtocol) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type McpReadInput struct {
+	Uri      string `json:"uri"`
+	MaxBytes *Float `json:"maxBytes,omitzero"`
+}
+
+func (v McpReadInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *McpReadInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5043,26 +5148,9 @@ func (v *NotInRepositoryEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type OutdatedAgentPageDataItem struct {
-	SessionId   string  `json:"sessionId"`
-	Agent       string  `json:"agent"`
-	Harness     string  `json:"harness"`
-	Integration *string `json:"integration" vibest:"nullable"`
-	Working     bool    `json:"working"`
-	Blocked     *string `json:"blocked" vibest:"nullable"`
-}
-
-func (v OutdatedAgentPageDataItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *OutdatedAgentPageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type OutdatedAgentPage struct {
-	Data   []OutdatedAgentPageDataItem `json:"data"`
-	Cursor PageCursor                  `json:"cursor"`
+	Data   []AgentOutdated `json:"data"`
+	Cursor PageCursor      `json:"cursor"`
 }
 
 func (v OutdatedAgentPage) MarshalJSON() ([]byte, error) {
@@ -5264,6 +5352,19 @@ func (v ProjectCloneFailedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ProjectCloneFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectCloneInput struct {
+	Url       string  `json:"url"`
+	Directory *string `json:"directory,omitzero"`
+}
+
+func (v ProjectCloneInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectCloneInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6875,18 +6976,7 @@ type AgentListResponse = AgentPage
 
 type AgentOutdatedResponse = OutdatedAgentPage
 
-type AgentRestartRequest struct {
-	SessionIds []string `json:"sessionIds"`
-	AfterPid   *Float   `json:"afterPid,omitzero"`
-}
-
-func (v AgentRestartRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AgentRestartRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type AgentRestartRequest = AgentRestartInput
 
 type AttentionListQueryResolved string
 
@@ -6925,17 +7015,7 @@ type AttentionResolveRequest = AttentionResolveInput
 
 type AttentionResolveResponse = AttentionResolvePage
 
-type AttentionReplyRequest struct {
-	Message string `json:"message"`
-}
-
-func (v AttentionReplyRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AttentionReplyRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type AttentionReplyRequest = AttentionReplyInput
 
 type AttentionReplyResponse = AttentionInfo
 
@@ -9358,17 +9438,7 @@ type HarnessModelsResponse = HarnessModelPage
 
 type HarnessSetupResponse = HarnessSetupPage
 
-type HarnessInstallRequest struct {
-	Reviewed *string `json:"reviewed" vibest:"nullable"`
-}
-
-func (v HarnessInstallRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessInstallRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type HarnessInstallRequest = HarnessInstallInput
 
 type HookGuardResponse = json.RawMessage
 
@@ -9511,34 +9581,13 @@ func (v *InboxWaitResponse) UnmarshalJSON(data []byte) error {
 
 type IntegrationListResponse = IntegrationPage
 
-type IntegrationConnectKeyRequest struct {
-	Key   string  `json:"key"`
-	Label *string `json:"label,omitzero"`
-}
-
-func (v IntegrationConnectKeyRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *IntegrationConnectKeyRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type IntegrationConnectKeyRequest = IntegrationConnectKeyInput
 
 type IntegrationConnectOAuthResponse = IntegrationAttemptEncoded
 
 type IntegrationOauthStatusResponse = IntegrationAttemptStatus
 
-type IntegrationOauthCompleteRequest struct {
-	Code *string `json:"code,omitzero"`
-}
-
-func (v IntegrationOauthCompleteRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *IntegrationOauthCompleteRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type IntegrationOauthCompleteRequest = IntegrationOAuthCompleteInput
 
 type IssueListQuery struct {
 	Status *IssueStatus `json:"status,omitzero"`
@@ -9651,18 +9700,7 @@ type McpConnectResponse = McpServerInfo
 
 type McpEventsResponse = McpEventPage
 
-type McpReadRequest struct {
-	Uri      string `json:"uri"`
-	MaxBytes *Float `json:"maxBytes,omitzero"`
-}
-
-func (v McpReadRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpReadRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type McpReadRequest = McpReadInput
 
 type McpReadResponse = McpReadResourceResult
 
@@ -9670,18 +9708,7 @@ type McpSkillsResponse = McpSkillPage
 
 type McpDescribeResponse = McpToolInfo
 
-type McpCallRequest struct {
-	Arguments map[string]json.RawMessage `json:"arguments,omitzero"`
-	MaxBytes  *Float                     `json:"maxBytes,omitzero"`
-}
-
-func (v McpCallRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpCallRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type McpCallRequest = McpCallInput
 
 type McpCallResponse = McpCallResult
 
@@ -9748,18 +9775,7 @@ type ProjectCreateRequest = ProjectCreateInput
 
 type ProjectCreateResponse = ProjectCreated
 
-type ProjectCloneRequest struct {
-	Url       string  `json:"url"`
-	Directory *string `json:"directory,omitzero"`
-}
-
-func (v ProjectCloneRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectCloneRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type ProjectCloneRequest = ProjectCloneInput
 
 type ProjectCloneEventProgress struct {
 	Progress string `json:"progress"`

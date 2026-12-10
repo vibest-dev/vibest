@@ -28,6 +28,12 @@ export const f = HttpApiEndpoint.post("x.watch", "/api/x/watch", {
   success: HttpApiSchema.StreamSse({ data: Local, error: Schema.Union([Row]) }),
 })
 export const g = HttpApiEndpoint.post("x.go", "/api/x/go", { success: HttpApiSchema.NoContent })
+const XPage = Page("XPage", Project.Info)
+export const h = HttpApiEndpoint.post("x.text", "/api/x/text", {
+  payload: Project.Text.pipe(HttpApiSchema.asText()),
+  success: [Project.Info, HttpApiSchema.NoContent, XPage],
+})
+export const i = HttpApiEndpoint.post("x.mixed", "/api/x/mixed", { payload: Local.pipe(HttpApiSchema.asText()), success: [Project.Info, Local] })
 `
 
     expect(oxlintFindings(source, "packages/protocol/src/groups/x.ts", { keep: rule })).toEqual([
@@ -36,6 +42,8 @@ export const g = HttpApiEndpoint.post("x.go", "/api/x/go", { success: HttpApiSch
       "17 vibest(entity-in-schema)",
       "19 vibest(entity-in-schema)",
       "20 vibest(entity-in-schema)",
+      "28 vibest(entity-in-schema)",
+      "28 vibest(entity-in-schema)",
       "5 vibest(entity-in-schema)",
       "6 vibest(entity-in-schema)",
       "7 vibest(entity-in-schema)",
