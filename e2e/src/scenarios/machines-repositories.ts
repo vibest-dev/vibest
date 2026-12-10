@@ -54,7 +54,7 @@ const otherRelease = async (w: World, version: string) =>
       const from = `GENERATION = ${GENERATION};`
       const at = bytes.indexOf(from)
       expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
-      bytes.write(`GENERATION = ${String(GENERATION - 1).padStart(String(GENERATION).length, "0")};`, at)
+      bytes.write(`GENERATION = ${String(GENERATION - 1).padEnd(String(GENERATION).length, " ")};`, at)
 
       for (let i = bytes.indexOf(VERSION_LITERAL); i >= 0; i = bytes.indexOf(VERSION_LITERAL, i + 1))
         bytes.write(`"${version}"`, i)
