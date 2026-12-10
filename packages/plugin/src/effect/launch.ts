@@ -105,8 +105,6 @@ export const isShellHandoff = (launch: Launch) =>
 const IDENTITY_ENV = [
   "VIBEST_SESSION_ID",
   "VIBEST_PROCESS_ID",
-  "VIBEST_PROJECT_DIR",
-  "VIBEST_SCRATCHPAD_DIR",
   "VIBEST_HOME",
   "VIBEST_CLI_PATH",
 ] as const
