@@ -124,7 +124,7 @@ const fromEnv = Effect.gen(function* () {
     projectId: yield* read("VIBEST_PROJECT_ID"),
     harness: yield* read("VIBEST_HARNESS"),
     process: yield* read("VIBEST_PROCESS_ID"),
-    cwd: (yield* Path.Path).resolve("."),
+    directory: (yield* Path.Path).resolve("."),
   }
 }).pipe(
   Effect.tapCause((cause) => Effect.logDebug("session claim headers fell back to the request", cause)),

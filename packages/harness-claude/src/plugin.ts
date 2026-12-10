@@ -3,7 +3,7 @@ import { formatDelivery, parseExecution, type Taken } from "@vibest/schema/sessi
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
-declare const VIBEST_PLUGIN_VERSION: string
+declare const VIBEST_VERSION: string
 
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
@@ -175,8 +175,8 @@ export function register(on: On) {
       projectId: await host.env("VIBEST_PROJECT_ID"),
       harnessSessionId: await host.conversation().catch(() => undefined),
       harness: (await host.env("VIBEST_HARNESS")) || "claude",
-      cwd: await host.cwd().catch(() => undefined),
-      pluginVersion: VIBEST_PLUGIN_VERSION,
+      directory: await host.cwd().catch(() => undefined),
+      pluginVersion: VIBEST_VERSION,
       process: processId ?? (await host.env("VIBEST_PROCESS_ID")),
     })
 
