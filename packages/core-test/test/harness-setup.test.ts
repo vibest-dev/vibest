@@ -49,7 +49,7 @@ const world = () => {
     Layer.provideMerge(BunServices.layer),
     Layer.provide(
       ConfigProvider.layer(
-        ConfigProvider.fromUnknown({ VIBEST_HARNESSES: shipped, HOME: home, PATH: process.env.PATH ?? "" }),
+        ConfigProvider.fromUnknown({ VIBEST_HARNESSES_DIR: shipped, HOME: home, PATH: process.env.PATH ?? "" }),
       ),
     ),
   )

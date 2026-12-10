@@ -3,9 +3,9 @@ import { HARNESS_HEADER, USER_AGENT_HEADER } from "@vibest/schema/headers"
 import pkg from "../package.json" with { type: "json" }
 
 export const HOOK = `#!/bin/sh
-# @vibest/harness-grok ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI" harness hook.
+# @vibest/harness-grok ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${pkg.version}" "content-type: \${3:-text/plain}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${pkg.version}" "content-type: \${3:-text/plain}" 2>&1
 }
 in_vibest() {
   [ -n "\${VIBEST_SESSION_ID:-}" ] && [ -n "\${VIBEST_PROJECT_ID:-}" ]

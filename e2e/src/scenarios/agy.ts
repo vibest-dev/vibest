@@ -10,7 +10,7 @@ import { dropHerdrSession, project } from "./inbox.ts"
 import { executionOutcome, latest, withSession } from "./integration.ts"
 import { terminalControls } from "./terminal.ts"
 
-const binaryOf = () => process.env.VIBEST_E2E_AGY_BINARY ?? "agy"
+const binaryOf = () => process.env.VIBEST_E2E_AGY_PATH ?? "agy"
 
 const signedIn = async (w: World) => {
   const binary = binaryOf()
@@ -20,7 +20,7 @@ const signedIn = async (w: World) => {
 
   if (models.code !== 0)
     throw new Skip(
-      `${binary} is not signed in (set AGYX_PROFILE to the agyx profile to use, and VIBEST_E2E_AGY_BINARY to a wrapper): ${models.stderr.trim()}`,
+      `${binary} is not signed in (set AGYX_PROFILE to the agyx profile to use, and VIBEST_E2E_AGY_PATH to a wrapper): ${models.stderr.trim()}`,
     )
 
   return binary

@@ -32,7 +32,7 @@ describe("@vibest/harness-agy", () => {
 
       const child = childProcess.spawn("sh", ["-c", entry.command ?? entry.hooks![0]!.command], {
         cwd: root,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, VIBEST_CLI: cli, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, VIBEST_CLI_PATH: cli, ...env },
         stdio: ["pipe", "pipe", "pipe"],
       })
 
@@ -121,7 +121,7 @@ describe("@vibest/harness-agy", () => {
     })
 
     const missing = path.join(dir, "missing-vibest")
-    const failed = JSON.parse((await run("PreToolUse", {}, { ...agent, VIBEST_CLI: missing })).stdout)
+    const failed = JSON.parse((await run("PreToolUse", {}, { ...agent, VIBEST_CLI_PATH: missing })).stdout)
     assert.strictEqual(failed.decision, "deny")
     assert.include(failed.reason, missing)
   })

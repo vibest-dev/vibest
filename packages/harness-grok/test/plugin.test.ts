@@ -34,7 +34,7 @@ describe("@vibest/harness-grok", () => {
       const args = hook.args.map((arg) => arg.replace("$" + "{GROK_PLUGIN_ROOT}", dir))
 
       const child = childProcess.spawn(hook.command, args, {
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI: cli, TMPDIR: tmp, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI_PATH: cli, TMPDIR: tmp, ...env },
         stdio: ["pipe", "pipe", "inherit"],
       })
 
@@ -108,7 +108,7 @@ describe("@vibest/harness-grok", () => {
     })
 
     const missing = path.join(dir, "missing-vibest")
-    const failed = JSON.parse((await run("PreToolUse", { ...agent, VIBEST_CLI: missing }, "{}")).stdout)
+    const failed = JSON.parse((await run("PreToolUse", { ...agent, VIBEST_CLI_PATH: missing }, "{}")).stdout)
     assert.strictEqual(failed.decision, "deny")
     assert.include(failed.reason, missing)
 

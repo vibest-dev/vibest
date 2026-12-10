@@ -308,7 +308,7 @@ const checks: ReadonlyArray<Check> = [
         const out = path.join(w.root, `creator-run-${nextEntryRun()}`)
 
         const create = (name: string, ...target: Array<string>) =>
-          ['"$VIBEST_CLI"', "automation", "create", name, "--every", "1 hour", "--code-file", broken, ...target]
+          ['"$VIBEST_CLI_PATH"', "automation", "create", name, "--every", "1 hour", "--code-file", broken, ...target]
             .map((word, i) => (i === 0 ? word : quote(word)))
             .join(" ")
 

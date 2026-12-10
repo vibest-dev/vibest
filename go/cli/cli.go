@@ -61,8 +61,8 @@ func execVibestd() int {
 		return 127
 	}
 	env := os.Environ()
-	if os.Getenv("VIBEST_CLI") == "" {
-		env = append(env, "VIBEST_CLI="+selfExe)
+	if os.Getenv("VIBEST_CLI_PATH") == "" {
+		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}
 	err = syscall.Exec(target, []string{selfExe}, env)
 	WriteStderrLine("vibest: failed to exec " + target + ": " + sock.OSErrorText(err))

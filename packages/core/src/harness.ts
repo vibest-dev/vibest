@@ -34,7 +34,7 @@ export * as Harness from "./harness.ts"
 
 export const cliEnv = (vibest: ReadonlyArray<string>, harness: string) =>
   vibest.length === 1
-    ? Effect.succeed({ VIBEST_CLI: vibest[0]! })
+    ? Effect.succeed({ VIBEST_CLI_PATH: vibest[0]! })
     : Effect.fail(
         new HarnessUnavailable({
           harness,
@@ -123,7 +123,7 @@ export const make = Effect.gen(function* () {
           (dir) => fs.exists(dir).pipe(Effect.orElseSucceed(() => false)),
         ).pipe(Effect.map((found) => Option.getOrElse(found, () => path.join(pkg, "harnesses"))))
 
-  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
+  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES_DIR")))
 
   const envHarnesses =
     configuredHarnesses && (yield* fs.exists(configuredHarnesses).pipe(Effect.orElseSucceed(() => false)))
@@ -210,7 +210,7 @@ export const make = Effect.gen(function* () {
 
     if (!plugins)
       return yield* unavailable(
-        "VIBEST_HARNESSES is not set, and vibest runs from source; set it to a built harnesses/ directory",
+        "VIBEST_HARNESSES_DIR is not set, and vibest runs from source; set it to a built harnesses/ directory",
       )
     const dir = path.join(plugins, integration)
 

@@ -77,7 +77,7 @@ const envString = (name: string) =>
 
 const vibestCommand = Layer.effect(
   VibestCommand,
-  Config.String("VIBEST_CLI").pipe(
+  Config.String("VIBEST_CLI_PATH").pipe(
     Config.map((cli) => [cli]),
     Config.withDefault(["vibest"]),
   ),

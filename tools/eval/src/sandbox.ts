@@ -260,7 +260,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const base: NodeJS.ProcessEnv = {
       ...cleanedHost,
       VIBEST_HOME: vibestHome,
-      VIBEST_HARNESSES: HARNESSES_DIR,
+      VIBEST_HARNESSES_DIR: HARNESSES_DIR,
       PI_CODING_AGENT_DIR: piDir,
       HC_SESSION: `eval-${tag}`,
       HC_SOCKET: hcSocket,

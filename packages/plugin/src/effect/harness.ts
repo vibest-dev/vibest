@@ -113,7 +113,7 @@ export interface HarnessDomain {
   readonly transform: Transform<HarnessEditor>
 }
 
-const CLI_FIRST_ON_PATH = 'PATH=${VIBEST_CLI%/*}:$PATH exec "$@"'
+const CLI_FIRST_ON_PATH = 'PATH=${VIBEST_CLI_PATH%/*}:$PATH exec "$@"'
 
 export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, message?: string) => {
   const argv = [
@@ -122,7 +122,7 @@ export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, m
     ...(message === undefined ? [] : [...definition.promptArgs, message]),
   ]
 
-  return input.env.VIBEST_CLI === undefined ? argv : ["sh", "-c", CLI_FIRST_ON_PATH, "sh", ...argv]
+  return input.env.VIBEST_CLI_PATH === undefined ? argv : ["sh", "-c", CLI_FIRST_ON_PATH, "sh", ...argv]
 }
 
 export const harnessEnv = (

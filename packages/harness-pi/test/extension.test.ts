@@ -235,7 +235,7 @@ describe("pi-vibest", () => {
           VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
           VIBEST_PROJECT_ID: coord.projectId,
-          VIBEST_CLI: "/nonexistent-vibest-fixture",
+          VIBEST_CLI_PATH: "/nonexistent-vibest-fixture",
         })
 
         yield* s.emit(
@@ -290,7 +290,7 @@ describe("pi-vibest", () => {
           VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
-          VIBEST_CLI: "vibest",
+          VIBEST_CLI_PATH: "vibest",
           VIBEST_EXECUTION_ID: "3",
         })
 
@@ -327,7 +327,7 @@ describe("pi-vibest", () => {
           VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
-          VIBEST_CLI: "vibest",
+          VIBEST_CLI_PATH: "vibest",
         })
 
         yield* s.emit("session_start", { reason: "startup" }, tuiStart)
@@ -377,7 +377,7 @@ describe("pi-vibest", () => {
           VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
           VIBEST_PROJECT_ID: coord.projectId,
-          VIBEST_CLI: "vibest",
+          VIBEST_CLI_PATH: "vibest",
         })
 
         yield* s.emit(
@@ -415,7 +415,7 @@ describe("pi-vibest", () => {
     Effect.gen(function* () {
       const s = yield* session({
         VIBEST_SESSION_ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
       assert.deepStrictEqual(
@@ -473,7 +473,7 @@ describe("pi-vibest", () => {
         VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
         VIBEST_PROJECT_ID: coord.projectId,
-        VIBEST_CLI: "/opt/vibest/bin/vibest",
+        VIBEST_CLI_PATH: "/opt/vibest/bin/vibest",
       })
 
       assert.deepStrictEqual(
@@ -564,7 +564,7 @@ describe("pi-vibest", () => {
       const s = yield* session({
         VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
       yield* s.emit("input", { type: "input", text: "hello from the pane", source: "interactive" })
@@ -577,7 +577,7 @@ describe("pi-vibest", () => {
         VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
         VIBEST_PROJECT_ID: coord.projectId,
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
       yield* coordinator.emit("input", { type: "input", text: "the normal conversation", source: "interactive" })
@@ -610,7 +610,7 @@ describe("pi-vibest", () => {
         VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(processId),
         VIBEST_EXECUTION_ID: String(first),
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
       yield* s.emit("session_start", { reason: "startup" }, tuiStart)
@@ -689,7 +689,7 @@ describe("pi-vibest", () => {
         VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(process2),
         VIBEST_EXECUTION_ID: String(initial),
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
       yield* s2.emit("session_start", { reason: "startup" }, tuiStart)
@@ -742,7 +742,7 @@ describe("pi-vibest", () => {
         VIBEST_SESSION_ID: launched.sessionId,
         VIBEST_PROJECT_ID: launched.projectId,
         VIBEST_LAUNCH_PID: String(process.pid),
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       }
 
       const s = yield* session(env)
@@ -856,7 +856,7 @@ describe("pi-vibest", () => {
         VIBEST_SESSION_ID: launched.sessionId,
         VIBEST_PROJECT_ID: launched.projectId,
         VIBEST_LAUNCH_PID: String(process.pid),
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
         VIBEST_HOME: home,
       })
 
@@ -903,7 +903,7 @@ describe("pi-vibest", () => {
           VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: "L",
           VIBEST_LAUNCH_PID: String(process.pid),
-          VIBEST_CLI: "false",
+          VIBEST_CLI_PATH: "false",
           VIBEST_HOME: home,
         })
 

@@ -214,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
         const link = path.join(binB, "vibest")
         const home = s.bEnv.VIBEST_HOME
         await fs.mkdir(binB, { recursive: true })
-        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL: share, VIBEST_BIN: binB }
+        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: binB }
 
         const exports = Object.entries(bEnv)
           .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))

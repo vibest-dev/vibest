@@ -105,7 +105,7 @@ Environment, verified with the fake `vibest`: `HERDR_PLUGIN_ACTION_ID` (actions)
 Source fields also include `worktree` (repository key, root, checkout path, linked flag), `focused_pane_agent`,
 `selected_text`, `clicked_url`, `link_handler_id`. Documented: `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`,
 `HERDR_ENV=1`, `HERDR_PLUGIN_ID`, `HERDR_PLUGIN_ROOT`, `HERDR_PLUGIN_CONFIG_DIR`, `HERDR_PLUGIN_STATE_DIR`.
-Commands otherwise inherit the herdr **server's** environment (verified: `VIBEST_BIN` set on the server reached
+Commands otherwise inherit the herdr **server's** environment (verified: `VIBEST_BIN_DIR` set on the server reached
 the plugin), so `vibest` must be on the server's `PATH`.
 
 Startup hooks: verified, `[[startup]]` ran once when the isolated server started, with the full context. Run

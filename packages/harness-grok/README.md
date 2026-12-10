@@ -16,7 +16,7 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
 - **typed messages**: grok takes no messages through its hooks, so vibestd types them, after `Ctrl+A Ctrl+K` clears
   the draft (`Esc Esc` would open grok's rewind picker).
 
-Every hook pipes its payload to `"$VIBEST_CLI" harness hook <route>`, which posts it to `vibest.sock` with the
+Every hook pipes its payload to `"$VIBEST_CLI_PATH" harness hook <route>`, which posts it to `vibest.sock` with the
 session headers (no `curl`). Every hook prints nothing and exits 0 except the guard: grok reads a `Stop` or `UserPromptSubmit` hook that prints
 a decision or exits 2 as a block. A report that does not reach vibestd appends the error to `$VIBEST_HOME/vibestd.log`.
 Outside a vibest agent (no `VIBEST_SESSION_ID` in the environment) the hooks do nothing.

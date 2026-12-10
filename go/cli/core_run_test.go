@@ -367,7 +367,7 @@ func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 }
 
 func vibestdStub() string {
-	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
+	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI_PATH\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
 }
 
 func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
@@ -382,7 +382,7 @@ func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
 	if out.Code != 0 || out.Stdout != "CLI:"+bin+"\nARGC:0\n" {
 		t.Errorf("%+v", out)
 	}
-	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI=/custom/bin/vibest").run(t)
+	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI_PATH=/custom/bin/vibest").run(t)
 	if preserved.Code != 0 || !strings.HasPrefix(preserved.Stdout, "CLI:/custom/bin/vibest\n") {
 		t.Errorf("%+v", preserved)
 	}
@@ -455,7 +455,7 @@ func TestConnectFastPathSpeaksVBHTTP01DirectlyWithoutExecingCLI(t *testing.T) {
 		}
 	}()
 	cmd := exec.Command(vibestBin, "connect")
-	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_EXEC="+h.stub)
+	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_PATH="+h.stub)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {

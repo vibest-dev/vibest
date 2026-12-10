@@ -57,7 +57,7 @@ const world = () => {
     Layer.provideMerge(BunServices.layer),
     Layer.provide(
       ConfigProvider.layer(
-        ConfigProvider.fromUnknown({ VIBEST_HARNESSES: shipped, HOME: root, PATH: `${bin}:/usr/bin:/bin` }),
+        ConfigProvider.fromUnknown({ VIBEST_HARNESSES_DIR: shipped, HOME: root, PATH: `${bin}:/usr/bin:/bin` }),
       ),
     ),
   )
