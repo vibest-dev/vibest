@@ -1,12 +1,98 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { Actor } from "./event.ts"
-import { address } from "./id.ts"
+import { Actor, ephemeral, ExecutionOutcome } from "./event.ts"
+import { address, MachineName, ProjectId, SessionId } from "./id.ts"
+import { Routing } from "./plugin.ts"
+import { SessionRef, Terminal } from "./terminal.ts"
+
+export * as Session from "./session.ts"
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "unknown"])
 
 export type AgentStatus = typeof AgentStatus.Type
+
+export const State = Schema.Literals(["waiting", "running", "idle", "stopped", "archived"]).annotate({
+  identifier: "SessionState",
+})
+
+export type State = typeof State.Type
+
+export const Execution = Schema.Struct({
+  executionId: Schema.Number,
+  outcome: Schema.NullOr(ExecutionOutcome),
+  summary: Schema.String,
+  endedAt: Schema.NullOr(Schema.Number),
+}).annotate({ identifier: "SessionExecution" })
+
+export type Execution = typeof Execution.Type
+
+export const Info = Schema.Struct({
+  sessionId: SessionId,
+  projectId: ProjectId,
+  parentSessionId: Schema.NullOr(SessionId),
+  title: Schema.String,
+  agent: Schema.String,
+  harness: Schema.String,
+  provider: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Schema.String),
+  runtime: Schema.String,
+  routing: Schema.optional(Routing),
+  directory: Schema.String,
+  terminal: Schema.NullOr(Terminal),
+  machine: Schema.optional(MachineName),
+  to: Schema.Array(SessionRef),
+  task: Schema.NullOr(Schema.String),
+  execution: Schema.NullOr(Execution),
+  state: State,
+  createdAt: Schema.Number,
+  activeAt: Schema.Number,
+}).annotate({ identifier: "SessionInfo" })
+
+export type Info = typeof Info.Type
+
+export const Git = Schema.Struct({
+  branch: Schema.String,
+  pushed: Schema.Boolean,
+  saved: Schema.Boolean,
+  why: Schema.String,
+  unknown: Schema.optional(Schema.String),
+}).annotate({ identifier: "SessionGit" })
+
+export type Git = typeof Git.Type
+
+export const Status = Schema.Struct({
+  sessionId: SessionId,
+  machine: Schema.optional(MachineName),
+  status: AgentStatus,
+  finishedTurns: Schema.NullOr(Schema.Number),
+  git: Schema.NullOr(Git),
+}).annotate({ identifier: "SessionStatus" })
+
+export type Status = typeof Status.Type
+
+export const Reply = Schema.Struct({
+  executionId: Schema.Number,
+  outcome: ExecutionOutcome,
+  text: Schema.NullOr(Schema.String),
+  failure: Schema.NullOr(Schema.String),
+  endedAt: Schema.NullOr(Schema.Number),
+}).annotate({ identifier: "SessionReply" })
+
+export type Reply = typeof Reply.Type
+
+export const Result = Schema.Struct({
+  session: Info,
+  reply: Schema.NullOr(Reply),
+}).annotate({ identifier: "SessionResult" })
+
+export type Result = typeof Result.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "session.updated", schema: { session: Info } }),
+  Removed: ephemeral({ type: "session.removed", schema: { sessionId: SessionId, projectId: ProjectId } }),
+  Status: ephemeral({ type: "session.status", schema: { status: Status } }),
+}
 
 export const ExecutionState = Schema.Literals([
   "none",
