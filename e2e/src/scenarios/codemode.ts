@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { decisionCall, decisionServer, localProvider, writeConfig, saveKey } from "../fixtures/decision-provider.ts"
 import { echoMcpServer } from "../fixtures/echo-mcp.ts"
 import { expect } from "../world.ts"
-import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
 const outputFile = (out: string) => /"outputFile":\s*"([^"]+)"/.exec(out)?.[1]
 
@@ -64,7 +64,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, UNREACHABLE)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
 
         const off = await w.vibest(["mcp", "exec", `return await ${decisionCall}`])
@@ -78,7 +78,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         await w.stopServer()
-        await start(w, UNREACHABLE)
+        await w.ok(["server", "start"])
         const on = await w.ok(["mcp", "exec", `const r = await ${decisionCall}; return r.answers[0].probability`])
         expect(on.includes("0.875"), `experimental_generate_decisions with opt-in: ${on}`)
       } finally {

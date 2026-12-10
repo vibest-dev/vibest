@@ -8,7 +8,7 @@ post() {
   printf '%s' "$2" | "\${VIBEST_CLI_PATH:-\${VIBEST_CLI:-vibest}}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${pkg.version}" "content-type: \${3:-text/plain}" 2>&1
 }
 in_vibest() {
-  [ -n "\${VIBEST_SESSION_ID:-}" ] && [ -n "\${VIBEST_PROJECT_ID:-}" ]
+  [ -n "\${VIBEST_SESSION_ID:-}" ]
 }
 session_of() {
   printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p'

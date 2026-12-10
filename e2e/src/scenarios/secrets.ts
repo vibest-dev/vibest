@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { decisionServer, FAKE_KEY, localProvider, saveKey, writeConfig } from "../fixtures/decision-provider.ts"
 import { echoMcpServer } from "../fixtures/echo-mcp.ts"
 import { binary, expect, type World } from "../world.ts"
-import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start, writeConfig } from "./providers.ts"
 
 const VALUE = "vbe-secret-value-0123456789"
 
@@ -38,11 +38,10 @@ const checks: ReadonlyArray<Check> = [
     title: "key logins and vibest secret set land in one encrypted secrets.enc; no other credential file exists",
     run: async (w) => {
       const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, catalog.url)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
         await w.ok(["secret", "set", "stripe-key", "--description", "Stripe test key"], { stdin: `${VALUE}\n` })
 
@@ -58,7 +57,6 @@ const checks: ReadonlyArray<Check> = [
 
         expect(others.join(",") === "secrets.enc", `credential files in the vibest home: ${others.join(", ")}`)
       } finally {
-        catalog.stop()
         decisions.stop()
       }
     },
@@ -69,11 +67,10 @@ const checks: ReadonlyArray<Check> = [
       "the user stores and reveals secrets and integration keys, also piped; an agent session is refused every sensitive command and lists names without values",
     run: async (w) => {
       const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, catalog.url)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
 
         const typed = await w.tty(["secret", "set", "stripe-key"], `${VALUE}\n`)
@@ -135,7 +132,6 @@ const checks: ReadonlyArray<Check> = [
             `an agent saw a value: ${shown.stdout}`,
           )
       } finally {
-        catalog.stop()
         decisions.stop()
       }
     },
@@ -146,11 +142,10 @@ const checks: ReadonlyArray<Check> = [
       "an agent writes a file through placeholders: the file holds the values, secret read shows placeholders, the agent sees no value, a missing name asks the user",
     run: async (w) => {
       const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, catalog.url)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
         await w.ok(["secret", "set", "stripe-key"], { stdin: `${VALUE}\n` })
         await w.entry()
@@ -192,7 +187,6 @@ const checks: ReadonlyArray<Check> = [
             `the agent saw a value: ${seen.stdout}`,
           )
       } finally {
-        catalog.stop()
         decisions.stop()
       }
     },

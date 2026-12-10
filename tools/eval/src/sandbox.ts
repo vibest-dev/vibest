@@ -265,7 +265,6 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       XDG_RUNTIME_DIR: xdgDir,
       XDG_STATE_HOME: stateDir,
       ZDOTDIR: zdotDir,
-      VIBEST_UPDATE_CHECK: "0",
       PATH: `${path.dirname(VIBEST_BIN)}:${process.env.PATH ?? ""}`,
       GIT_AUTHOR_NAME: "Eval Developer",
       GIT_AUTHOR_EMAIL: "dev@acme.example",

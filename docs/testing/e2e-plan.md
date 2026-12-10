@@ -54,7 +54,7 @@ run (tools/verify/README.md).
 | Feature       | Check                                                                                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Server        | `vibest status` auto-start, `server restart`, the lock against a second vibestd, `update` replacement with agents working (they keep running)     |
-| Protocol      | an old protocol header is refused; callers (`VIBEST_SESSION_ID`, `VIBEST_PROJECT_ID`) are checked                                                 |
+| Protocol      | an old protocol header is refused; callers (`VIBEST_SESSION_ID`, a project header that names another project) are checked                         |
 | Project store | the project folder vibestd names; agents write and read the project folder with file tools, another project refused                               |
 | Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                        |
 | Integrations  | each harness loads vibest's plugin from the built `harnesses/` (`pi -e`, `--plugin-dir`) beside the user's own; `doctor` from a standalone binary |

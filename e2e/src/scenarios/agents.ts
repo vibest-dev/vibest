@@ -524,8 +524,7 @@ rl.on("line", (line) => {
           `scoped session facts: ${system}`,
         )
 
-        const projectId = path.basename((await w.api<{ directory: string }>("/api/project/current")).directory)
-        const sessionEnv = { VIBEST_SESSION_ID: id, VIBEST_PROJECT_ID: projectId }
+        const sessionEnv = { VIBEST_SESSION_ID: id }
 
         const mcpListed = await w.vibest(["mcp", "ls"], { env: sessionEnv })
         expect(mcpListed.code === 0, `scoped mcp ls: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)

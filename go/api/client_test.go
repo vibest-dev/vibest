@@ -116,7 +116,7 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 		}
 		io.WriteString(conn, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}")
 	})
-	caller := SessionHeaders("ses_1", new("prj_1"))
+	caller := SessionHeaders("ses_1")
 	caller.Directory = new("/tmp/a b")
 	client := UnixWithHeaders(path, caller)
 	var out any
@@ -180,7 +180,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 			io.WriteString(conn, jsonResponse("200 OK", `{"z":1,"a":2,"m":3}`))
 		}
 	})
-	caller := SessionHeaders("ses_123", new("prj_456"))
+	caller := SessionHeaders("ses_123")
 	caller.Directory = new("/tmp/my repo/中文")
 	client := UnixWithHeaders(path, caller)
 
@@ -209,7 +209,6 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	want := map[string]string{
 		sock.HeaderProtocol:  sock.Protocol,
 		sock.HeaderSessionId: "ses_123",
-		sock.HeaderProjectId: "prj_456",
 		sock.HeaderDirectory: "/tmp/my repo/中文",
 	}
 	for _, request := range captured {

@@ -21,8 +21,8 @@ func statusCommand() *Command {
 
 const loadTimeout = time.Second
 
-func updateNoticeLine(ping *sock.Object, currentVersion string, suppressSession, suppressNoUpdate bool) (string, bool) {
-	if suppressSession || suppressNoUpdate || ping == nil {
+func updateNoticeLine(ping *sock.Object, currentVersion string, suppressSession bool) (string, bool) {
+	if suppressSession || ping == nil {
 		return "", false
 	}
 	latest, ok := member(member(ping, "update"), "latest").(string)
@@ -136,7 +136,7 @@ func buildStatusValue(version string, command []any, ping, server *sock.Object) 
 func statusRun(m *Matches) int {
 	ping, server := probeVibestd(Version, true)
 	_, isSession := sock.AgentSessionFromEnv()
-	if notice, ok := updateNoticeLine(ping, Version, isSession, !sock.EnvFlag("VIBEST_UPDATE_CHECK", true)); ok {
+	if notice, ok := updateNoticeLine(ping, Version, isSession); ok {
 		WriteStderrLine(notice)
 	}
 	writeJSONLine(buildStatusValue(Version, clientCommand(), ping, server))

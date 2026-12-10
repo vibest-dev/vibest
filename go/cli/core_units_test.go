@@ -59,14 +59,14 @@ func TestUnknownSkillErrorMatchesTypescriptFormat(t *testing.T) {
 
 func TestUpdateNoticeRespectsSuppressionAndVersionOrdering(t *testing.T) {
 	ping := parsed(t, `{"version":"0.1.0","update":{"checked":1,"latest":"0.2.0","checking":false}}`).(*sock.Object)
-	if got, ok := updateNoticeLine(ping, "0.1.0", false, false); !ok || got != "vibest 0.2.0 is available (current: 0.1.0); upgrade with: vibest upgrade" {
+	if got, ok := updateNoticeLine(ping, "0.1.0", false); !ok || got != "vibest 0.2.0 is available (current: 0.1.0); upgrade with: vibest upgrade" {
 		t.Error(got)
 	}
 	for _, c := range []struct {
-		current          string
-		session, noCheck bool
-	}{{"0.2.0", false, false}, {"0.1.0", true, false}, {"0.1.0", false, true}} {
-		if got, ok := updateNoticeLine(ping, c.current, c.session, c.noCheck); ok {
+		current string
+		session bool
+	}{{"0.2.0", false}, {"0.1.0", true}} {
+		if got, ok := updateNoticeLine(ping, c.current, c.session); ok {
 			t.Errorf("%v: %s", c, got)
 		}
 	}

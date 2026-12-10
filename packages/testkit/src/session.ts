@@ -209,7 +209,7 @@ const readyOnStart = LayerNode.make({
           yield* sessionStore.patchLive(session, { ready: at, pid: startedPid })
           const raw = launch?.working ? launch.env.VIBEST_EXECUTION_ID : undefined
           const execution = raw !== undefined && /^[1-9]\d*$/.test(raw) ? Number(raw) : undefined
-          const harness = launch?.env.VIBEST_HARNESS
+          const harness = launch?.harness
 
           if (execution !== undefined && harness !== undefined && harnesses.find(harness)?.ready === "integration")
             if (yield* sessionStore.acceptExecution(session, execution))

@@ -180,12 +180,12 @@ func pingProtocolText() string {
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
-	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS_ID=7")
+	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROCESS_ID=7")
 	req := server.one(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)
 	}
-	for name, want := range map[string]string{"vibest-session-id": "ses_caller;process=7", "vibest-project-id": "prj_caller", "vibest-harness": "claude"} {
+	for name, want := range map[string]string{"vibest-session-id": "ses_caller;process=7", "vibest-project-id": "", "vibest-harness": ""} {
 		if req.Headers[name] != want {
 			t.Errorf("%s: %q", name, req.Headers[name])
 		}
@@ -472,7 +472,7 @@ func TestResourceUsageErrorsAndUnreachableAgentAreHandledNatively(t *testing.T) 
 func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{"sessionId":"ses_full"}`))
-	out := h.run(t, []string{"send", "ses_1", "--", "-hello world"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_1")
+	out := h.run(t, []string{"send", "ses_1", "--", "-hello world"}, "VIBEST_SESSION_ID=ses_caller")
 	reqs := server.wait(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || len(reqs) != 2 {
 		t.Fatalf("%+v %d", out, len(reqs))

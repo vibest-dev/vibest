@@ -110,6 +110,6 @@ export class ProjectNotFound extends GuidedError<
       : {
           message: `no project ${e.projectId} on this machine`,
           action:
-            "Use the project this session runs in (VIBEST_PROJECT_ID) or ask the user which project is meant; do not create a project for a stale id.",
+            "Use your session's project or ask the user which project is meant; do not create a project for a stale id.",
         },
 ) {}

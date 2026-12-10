@@ -527,11 +527,10 @@ const harness: ReadonlyArray<Check> = [
       needs("pi", "herdr")
       await w.entry({ processEnv: { PATH: pathEnv } })
       const entryId = (await w.entryOf(w.repository))!
-      const projectId = row<{ id: string }>(w, "SELECT project_id AS id FROM session WHERE id = ?", entryId)?.id
       const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n ?? 0
 
       const ran = await w.vibest(["run", "oldie", "--", "nope"], {
-        env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId, VIBEST_PROJECT_ID: projectId },
+        env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId },
       })
 
       const after = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n ?? 0
@@ -605,7 +604,8 @@ const harness: ReadonlyArray<Check> = [
 const machines: ReadonlyArray<Check> = [
   {
     id: "M15",
-    title: "vibest status and server.ping report the machine kind from the environment, and it is not stored",
+    title:
+      "vibest status and server.ping report the machine kind vibestd detected, the same after a restart, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
         const status = await w.json<{ server: { machineKind?: string } }>(["status"])
@@ -614,10 +614,11 @@ const machines: ReadonlyArray<Check> = [
         return { status: status.server.machineKind, ping: ping.machineKind }
       }
 
-      await w.ok(["server", "start"], { env: { VIBEST_MACHINE_KIND: "mac-studio" } })
+      await w.ok(["server", "start"])
+      const first = await kindOf()
       expect(
-        JSON.stringify(await kindOf()) === JSON.stringify({ status: "mac-studio", ping: "mac-studio" }),
-        `override: ${JSON.stringify(await kindOf())}`,
+        first.status !== undefined && kinds.includes(first.status) && first.ping === first.status,
+        `detected: ${JSON.stringify(first)}`,
       )
 
       const stored = row<{ n: number }>(
@@ -627,15 +628,9 @@ const machines: ReadonlyArray<Check> = [
 
       expect(stored === 0, "machine kind is a database column")
       await w.stopServer()
-      await w.ok(["server", "start"], { env: { VIBEST_MACHINE_KIND: "laptop" } })
-      expect((await kindOf()).status === "laptop", `kind survived restart: ${JSON.stringify(await kindOf())}`)
-      await w.stopServer()
-      await w.ok(["server", "start"], { env: { VIBEST_MACHINE_KIND: "not-a-kind" } })
-      const detected = (await kindOf()).status
-      expect(
-        detected !== undefined && detected !== "not-a-kind" && kinds.includes(detected),
-        `invalid override: ${detected}`,
-      )
+      await w.ok(["server", "start"])
+      const again = await kindOf()
+      expect(again.status === first.status, `after a restart: ${JSON.stringify(again)}`)
     },
   },
 ]
@@ -691,10 +686,9 @@ export default Plugin.define({
         needs("pi", "herdr")
         await w.entry({ processEnv: { PATH: pathEnv } })
         const entryId = (await w.entryOf(w.repository))!
-        const projectId = row<{ id: string }>(w, "SELECT project_id AS id FROM session WHERE id = ?", entryId)?.id
 
         const running = w.vibest(["run", "sleeper", "--", "hold"], {
-          env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId, VIBEST_PROJECT_ID: projectId },
+          env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId },
           timeoutMs: 180_000,
         })
 
@@ -774,9 +768,7 @@ const delivery: ReadonlyArray<Check> = [
         await until("the subagent finished", async () => (await replyOf(w, sub, m.repo)).includes("done-sub"), 90_000)
         await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo })
         await until("the entry session is busy", () => held, 60_000)
-        const projectId = row<{ id: string }>(w, "SELECT project_id AS id FROM session WHERE id = ?", sub)?.id
-        expect(projectId !== undefined, "the subagent has no project")
-        const env = { VIBEST_SESSION_ID: sub, VIBEST_PROJECT_ID: projectId! }
+        const env = { VIBEST_SESSION_ID: sub }
 
         for (const text of ["alpha-from-sub", "beta-from-sub"])
           await w.ok(["send", entryId, "--", text], { cwd: m.repo, env })

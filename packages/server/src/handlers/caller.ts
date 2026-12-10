@@ -43,7 +43,7 @@ const userActor = (c: CallerIdentity): UserActor => ({
   ...((Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Remote")) && c.declared),
 })
 
-const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
+export const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
 
 export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
   Predicate.isTagged(lookup, "Success")

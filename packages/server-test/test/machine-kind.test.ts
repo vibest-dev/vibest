@@ -7,7 +7,6 @@ import {
   classifyChassisType,
   classifyDarwinModel,
   classifyLinux,
-  parseEnvKind,
   parseIoregProductName,
   probeMachineKind,
 } from "@vibest/server/machine/kind"
@@ -33,14 +32,6 @@ const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<s
   )
 
 describe("machine kind classification", () => {
-  it("parses VIBEST_MACHINE_KIND override and ignores invalid values", () => {
-    assert.strictEqual(parseEnvKind("mac-mini"), "mac-mini")
-    assert.strictEqual(parseEnvKind("  CLOUD  "), "cloud")
-    assert.isUndefined(parseEnvKind(undefined))
-    assert.isUndefined(parseEnvKind(""))
-    assert.isUndefined(parseEnvKind("toaster"))
-  })
-
   it("extracts ioreg product-name and classifies macOS models", () => {
     assert.strictEqual(parseIoregProductName(`"product-name" = <"Mac mini (2024)">`), "Mac mini (2024)")
     assert.strictEqual(parseIoregProductName(`"product-name" = "Mac Studio"`), "Mac Studio")
@@ -127,35 +118,6 @@ describe("machine kind classification", () => {
 })
 
 describe("probeMachineKind", () => {
-  it.effect("short-circuits on valid VIBEST_MACHINE_KIND and ignores invalid override", () =>
-    Effect.gen(function* () {
-      const calls: Array<string> = []
-      const spawner = makeSpawner({ "/usr/sbin/ioreg -rd1 -n product": '"product-name" = <"Mac mini (2024)">' }, calls)
-
-      const fs = FileSystem.layerNoop({
-        readFileString: () => Effect.die("should not read files"),
-      })
-
-      const overridden = yield* probeMachineKind({
-        platform: "darwin",
-        release: "24.0.0",
-        envKind: "mac-studio",
-      }).pipe(Effect.provide(Layer.merge(fs, spawner)))
-
-      assert.strictEqual(overridden, "mac-studio")
-      assert.deepStrictEqual(calls, [])
-
-      const fellThrough = yield* probeMachineKind({
-        platform: "darwin",
-        release: "24.0.0",
-        envKind: "not-a-kind",
-      }).pipe(Effect.provide(Layer.merge(fs, spawner)))
-
-      assert.strictEqual(fellThrough, "mac-mini")
-      assert.deepStrictEqual(calls, ["/usr/sbin/ioreg -rd1 -n product"])
-    }),
-  )
-
   it.effect("probes ioreg on darwin, falls back to sysctl when needed, and defaults to server", () =>
     Effect.gen(function* () {
       const calls: Array<string> = []
