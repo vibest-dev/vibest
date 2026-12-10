@@ -313,7 +313,7 @@ func entryExecEnv(extra map[string]string) []string {
 	var env []string
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if _, replaced := extra[key]; key != "VIBEST_EXECUTION_ID" && !replaced {
+		if _, replaced := extra[key]; !replaced {
 			env = append(env, entry)
 		}
 	}

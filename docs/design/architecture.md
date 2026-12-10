@@ -1260,7 +1260,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
   conversation id a harness made for the session, the last report wins); vibestd hands over a
   first or restarted execution only after it, and answers with the session's current process id, which the
-  integration sends with its later reports. A Ready is taken only from the current process: one that names an
+  integration sends with its later reports, and with `executionId`, the execution the launch of that process opened
+  while it has not started (the first execution of the process, not typed): the integration binds its first turn to it. A Ready is taken only from the current process: one that names an
   earlier process counts only when that process ran in the same terminal and the pid is new (a harness an in-place
   restart or move ran with the terminal's first environment); a pid an earlier process reported is a late report
   from it and changes nothing.
