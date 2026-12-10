@@ -1,6 +1,8 @@
 import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { SessionEvent } from "@vibest/schema/session-event"
 
+import { target } from "./vibest-api.ts"
+
 export interface TurnReply {
   readonly id: string
   readonly created: number
@@ -31,7 +33,7 @@ export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
 }
 
 export const repliesPath = (sessionId: string, after: number): string =>
-  `/api/event?sessionId=${encodeURIComponent(sessionId)}&follow=true${after > 0 ? `&after=${after}` : ""}`
+  target("event.subscribe", { query: { sessionId, follow: true, after: after > 0 ? after : undefined } })
 
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
   replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)
