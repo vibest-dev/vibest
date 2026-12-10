@@ -11,7 +11,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, type WatchEvent } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
 import * as Listing from "@vibest/server/listing"
-import { WATCH_BACKLOG, WatchFeed } from "@vibest/server/watch-feed"
+import { SUBSCRIBER_BUDGET, WatchFeed } from "@vibest/server/watch-feed"
 import {
   authed,
   FakeGit,
@@ -23,7 +23,7 @@ import {
   type TestServices,
 } from "@vibest/testkit/fakes"
 import { asCli, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
-import { Effect, Fiber, Layer, Option, Queue, type Scope, Stream } from "effect"
+import { Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
   rpcTest(name, program, { sshHosts: { work: "Git.Internal.Example" } })
@@ -188,7 +188,7 @@ describe("Watch", () => {
   )
 
   test(
-    "a change committed after Watch read its sessions and before it sent its Snapshot arrives after the Snapshot",
+    "a change committed while a new watcher's Snapshot is read reaches every watcher after that Snapshot",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
@@ -210,11 +210,10 @@ describe("Watch", () => {
         e.type === "session.updated" && e.session.sessionId === id && e.session.finishedTurns === 1
 
       yield* herdr.countFinished(terminal["id"]!)
-      yield* observer.next(counted)
       yield* reading.release()
-      const snapshot = yield* next(isSnapshot)
-      assert.notStrictEqual(snapshot.sessions.find((s) => s.sessionId === id)?.finishedTurns, 1)
+      yield* next(isSnapshot)
       yield* next(counted)
+      yield* observer.next(counted)
     }),
   )
 
@@ -345,7 +344,7 @@ describe("Watch", () => {
       const bus = yield* Bus.Service
       const { project } = yield* withEntry
       const feed = yield* WatchFeed.Service
-      const before = yield* feed.subscribe
+      const before = yield* feed.subscribe({ user: false })
       const read = projectStore.watchProjects
       let failing = true
       Object.assign(projectStore, {
@@ -355,11 +354,12 @@ describe("Watch", () => {
       const ended = yield* Effect.flip(Stream.runDrain(before))
       assert.strictEqual(ended._tag, "WatchLagged")
       failing = false
-      const after = yield* feed.subscribe
-      const next = yield* Effect.forkScoped(Stream.runHead(after))
+      const after = yield* feed.subscribe({ user: false })
+      const next = yield* Effect.forkScoped(Stream.runCollect(Stream.take(after, 2)))
       yield* bus.publish(ProjectChanged, { projectId: project })
-      const event = yield* Fiber.join(next)
-      assert.strictEqual(Option.isSome(event) && event.value.type, "project.updated")
+      const [snapshot, event] = yield* Fiber.join(next)
+      assert.include(snapshot, '"type":"snapshot"')
+      assert.include(event, '"type":"project.updated"')
     }).pipe(Effect.provide(WatchFeed.layer.pipe(Layer.provide(Listing.layer)))),
   )
 
@@ -409,7 +409,7 @@ describe("Watch", () => {
 
       const read = sessionStore.sessionIdentity
 
-      const ids = Array.from({ length: WATCH_BACKLOG + 500 }, (_, i) => `ses_${String(i).padStart(26, "0")}`)
+      const ids = Array.from({ length: SUBSCRIBER_BUDGET / 64 }, (_, i) => `ses_${String(i).padStart(26, "0")}`)
 
       const idSet = new Set(ids)
 
