@@ -492,7 +492,7 @@ export const replacements: LayerNode.Replacements = [
     LayerNode.make({
       service: Kind.HostKind,
       layer: hostKind,
-      deps: [PlatformNode.fileSystem, PlatformNode.childProcessSpawner],
+      deps: [PlatformNode.fileSystem, PlatformNode.childProcessSpawner, PlatformNode.layout],
     }),
   ),
   Load.hostSampleNode.replace(

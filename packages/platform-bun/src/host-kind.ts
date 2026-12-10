@@ -1,16 +1,16 @@
 import os from "node:os"
 
-import { Kind, MACHINE_KIND_ENV, probeMachineKind } from "@vibest/server/machine/kind"
-import { Effect, Layer } from "effect"
+import { setting } from "@vibest/schema/config-file"
+import { Kind, probeMachineKind } from "@vibest/server/machine/kind"
+import { Effect, Layer, Schema } from "effect"
 
 export const layer = Layer.effect(
   Kind.HostKind,
-  Effect.map(
-    probeMachineKind({
-      platform: os.platform(),
-      release: os.release(),
-      envKind: process.env[MACHINE_KIND_ENV],
-    }),
-    (kind) => ({ kind }),
-  ),
+  Effect.gen(function* () {
+    const configured = yield* setting("machineKind", (text) =>
+      Schema.decodeUnknownSync(Schema.Json)(Bun.JSONC.parse(text)),
+    )
+
+    return { kind: configured ?? (yield* probeMachineKind({ platform: os.platform(), release: os.release() })) }
+  }),
 )
