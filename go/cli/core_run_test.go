@@ -435,6 +435,19 @@ func TestExecServerPreservesCanonicalBinPathAsArgv0InPackagedLayout(t *testing.T
 	}
 }
 
+func TestVibestdAndWhatItStartsDoNotSeeTheHarnessDetectionVariablesOfTheShellThatStartedIt(t *testing.T) {
+	dir, _, libexec, link := packagedLayout(t)
+	if err := os.Symlink("/bin/sh", libexec); err != nil {
+		t.Fatal(err)
+	}
+	env := append(hostEnv(), "VIBEST_HOME="+dir, "HOME=/home/kept", "MCP_TOKEN=kept", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=c1", "CONDUCTOR_SESSION_ID=w1", "CURSOR_CONVERSATION_ID=x1")
+	script := "sh -c 'printf \"%s %s %s %s %s %s %s\\n\" \"$HOME\" \"${PATH:+path}\" \"$MCP_TOKEN\" \"${CLAUDECODE-none}\" \"${CLAUDE_CODE_SESSION_ID-none}\" \"${CONDUCTOR_SESSION_ID-none}\" \"${CURSOR_CONVERSATION_ID-none}\"'\n"
+	out := invocation{bin: link, args: []string{"server", "--foreground"}, env: env, dir: dir, stdin: []byte(script)}.run(t)
+	if out.Code != 0 || out.Stdout != "/home/kept path kept none none none none\n" {
+		t.Errorf("%+v", out)
+	}
+}
+
 func TestMissingVibestdExits127WithClearError(t *testing.T) {
 	dir := testkit.TempDir(t)
 	out := baseCommand(dir, vibestBin, dir, "server", "--foreground").run(t)
