@@ -41,7 +41,6 @@ type Sample = { at: number; end: number; status: string; outcome: string | null 
 
 type Watched = {
   type: string
-  projects: Array<{ projectId: string; status: string }>
   sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
 }
 
@@ -486,7 +485,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S36",
     title:
-      "herdr-core runtime: a subagent execution that ended unwatched is done in Watch, for it and its project; Session.Seen raises herdr.seen to that execution and it is idle",
+      "herdr-core runtime: a subagent execution that ended unwatched is done in Watch; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -542,11 +541,7 @@ const checks: ReadonlyArray<Check> = [
         ).catch(async (e: Error) => {
           throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`)
         })
-        const { finishedTurns: finished, projectId } = subOf(last!)!
-        expect(
-          last!.projects.find((p) => p.projectId === projectId)?.status === "done",
-          `the project is not done: ${JSON.stringify(last!.projects)}`,
-        )
+        const { finishedTurns: finished } = subOf(last!)!
         const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
         await until(

@@ -4,7 +4,7 @@ import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
-import type { ProjectInfoResult } from "@vibest/schema/project"
+import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
@@ -43,8 +43,6 @@ export type VibestIssueStatus = Issue.Status
 export type VibestIssue = typeof Issue.Info.Encoded
 
 export type VibestAttention = typeof Attention.Info.Encoded
-
-export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
 export { VibestdError }
 
@@ -127,7 +125,7 @@ export const resolveAttention = async (projectId: string, attentionId: string): 
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
-  readonly info: VibestProjectInfo | null
+  readonly info: Project.Folder | null
   readonly notes: string | null
 }
 

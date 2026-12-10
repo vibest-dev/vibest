@@ -62,7 +62,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "ls",
-				About: "The projects on this machine as JSON, a page at a time: {data, cursor}, each with id, directory and archivedAt; pass cursor.next as --cursor for the next page. --all includes archived projects. Only the user runs this",
+				About: "The projects on this machine as JSON, a page at a time: {data, cursor}, each with projectId, directory, archivedAt and repositories (path and identity); pass cursor.next as --cursor for the next page. --all includes archived projects. Only the user runs this",
 				Args: []*Arg{
 					{ID: "all", Long: "all", Help: "Include archived projects", Action: SetTrue},
 					{ID: "limit", Long: "limit", Help: "At most this many projects (default 50, at most 500)", ValueName: "integer"},

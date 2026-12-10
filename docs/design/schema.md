@@ -139,8 +139,7 @@ changed. Issues sort by number; there is no manual order. An attention item is o
 it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
 user sends its session a message, `vibest attention reply` included, or types into its terminal), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
-that finds no living creator above its session opens an item for that session instead of being dropped. The watch
-project row carries `openAttentionCount`.
+that finds no living creator above its session opens an item for that session instead of being dropped.
 
 ## Inbox
 

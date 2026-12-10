@@ -101,9 +101,8 @@ const remoteSession = (sessionId: string, projectId: string, name: string) => ({
 const remoteProject = (id: string) => ({
   projectId: id,
   directory: `/remote/${id}`,
-  status: "idle" as const,
+  archivedAt: null,
   repositories: [],
-  openAttentionCount: 0,
 })
 
 const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup).add(HarnessGroup)
@@ -451,9 +450,8 @@ describe("Watch with remote machines", () => {
                       {
                         projectId: p1,
                         directory: "/remote/p1",
-                        status: "idle",
+                        archivedAt: null,
                         repositories: [],
-                        openAttentionCount: 0,
                       },
                     ],
                     sessions: [remoteSession(s1, p1, "sess-1")],
@@ -467,9 +465,7 @@ describe("Watch with remote machines", () => {
               Stream.make(
                 Listing.watchEvent({
                   type: "snapshot",
-                  projects: [
-                    { projectId: p2, directory: "/remote/p2", status: "idle", repositories: [], openAttentionCount: 0 },
-                  ],
+                  projects: [{ projectId: p2, directory: "/remote/p2", archivedAt: null, repositories: [] }],
                   sessions: [remoteSession(s2, p2, "sess-2")],
                   machines: [],
                 }),
