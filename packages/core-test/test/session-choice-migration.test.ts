@@ -96,7 +96,7 @@ const seedBeforeChoice = Effect.gen(function* () {
     yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)
       ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
     yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-      VALUES (${`evt_${index}`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
+      VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
         ${type}, ${JSON.stringify(data)})`
   }
 
@@ -186,13 +186,13 @@ describe("20261204000000_session_choice", () => {
           VALUES ('mb', 'b-host', ${MACHINE_B}, 1000, 1000)`
         yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES ('mb', 1)`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-          VALUES ('evt_machine', 'mb', 1, 1000, 'machine.added.1',
+          VALUES ('evt_000000000000MachineAddedAA', 'mb', 1, 1000, 'machine.added.1',
             ${JSON.stringify({ name: "mb", target: "b-host", remote: MACHINE_B })})`
         yield* sql`INSERT INTO session_edge (from_session_id, to_remote_id, to_session_id)
           VALUES (${RAN}, ${MACHINE_B}, ${AWAY})`
         yield* sql`UPDATE event_sequence SET seq = seq + 1 WHERE aggregate_id = ${RAN}`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-          VALUES ('evt_linked', ${RAN}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${RAN}), 1000,
+          VALUES ('evt_000000000000SessionLinkedA', ${RAN}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${RAN}), 1000,
             'session.linked.1', ${JSON.stringify({ sessionId: RAN, to: AWAY, remote: MACHINE_B })})`
         yield* open()
 
@@ -215,13 +215,13 @@ describe("20261204000000_session_choice", () => {
         VALUES ('mb', 'b-host', ${MACHINE_B}, 1000, 1000)`
         yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES ('mb', 1)`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-        VALUES ('evt_machine', 'mb', 1, 1000, 'machine.added.1',
+        VALUES ('evt_000000000000MachineAddedAA', 'mb', 1, 1000, 'machine.added.1',
           ${JSON.stringify({ name: "mb", target: "b-host", remote: MACHINE_B })})`
         yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${HOSTED}, 2)`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-        VALUES ('evt_hosted', ${HOSTED}, 1, 1000, 'session.created.1',
+        VALUES ('evt_000000000000HostedCreatedA', ${HOSTED}, 1, 1000, 'session.created.1',
           ${JSON.stringify({ ...created(HOSTED, "hosted"), origin })}),
-          ('evt_reply', ${HOSTED}, 2, 1000, 'session.linked.1',
+          ('evt_000000000000ReplyLinkedAAA', ${HOSTED}, 2, 1000, 'session.linked.1',
           ${JSON.stringify({ sessionId: HOSTED, to: AWAY, remote: MACHINE_B })})`
         yield* sql`INSERT INTO session (id, project_id, agent, name, directory, origin_remote, origin_project, origin_session,
           created_at, active_at)

@@ -1,12 +1,14 @@
+import { MachineNamePattern } from "@vibest/schema/id"
 import { compareVersions } from "@vibest/schema/semver"
 
 export const REMOTE_LINE = `sh -c 'r() { t=$(mktemp) || return; "$SHELL" "$1" env >"$t" 2>&1 & s=$!; (sleep 8; kill -9 $s) >/dev/null & w=$!; wait $s && sed -n "s/^PATH=//p" "$t" | tail -n 1; kill $w; rm -f "$t"; }; l=$(r -lic </dev/null 2>/dev/null); [ -n "$l" ] || l=$(r -lc </dev/null 2>/dev/null); PATH=$HOME/.local/bin:\${l:+$l:}$PATH; export PATH; p=$(command -v vibest) || { echo "vibest is not installed here" >&2; exit 127; }; exec "$p" connect'`
 
-const NAME = /^[A-Za-z0-9._-]+$/
 const UNSAFE = /[\p{Cc}\s]/u
 
 export const nameProblem = (name: string) =>
-  NAME.test(name) ? undefined : `machine name ${JSON.stringify(name)}: use only letters, digits, -, _ and .`
+  MachineNamePattern.test(name)
+    ? undefined
+    : `machine name ${JSON.stringify(name)}: use only letters, digits, -, _ and ., and not . or .. alone`
 
 export const targetProblem = (target: string) => {
   const at = target.indexOf("@")

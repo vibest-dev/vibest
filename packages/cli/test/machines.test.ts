@@ -161,7 +161,7 @@ describe("machine add, ls and rm", () => {
     for (const target of ["root:secret@h", "root@h x", "-oProxyCommand=x", "a\nb", ""])
       assert.isString(targetProblem(target), target)
     assert.isUndefined(targetProblem("root@100.88.65.47"))
-    assert.isString(nameProblem("a/b"))
+    assert.isTrue(["a/b", ".."].every((name) => nameProblem(name) !== undefined))
     assert.isUndefined(nameProblem("rack-nerd_1.b"))
   })
 

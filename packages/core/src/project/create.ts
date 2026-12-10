@@ -1,3 +1,4 @@
+import { inside } from "@vibest/schema/layout"
 import { ProjectCreateFailed } from "@vibest/schema/project"
 import { Effect, Exit, FileSystem, Option, Path, type PlatformError } from "effect"
 
@@ -290,7 +291,7 @@ export const createIsolatedWorktrees = Effect.fn("Project.createIsolatedWorktree
   const made: Array<{ readonly repository: string; readonly worktree: string }> = []
   yield* Effect.gen(function* () {
     for (const folder of folders) {
-      const worktree = path.join(workspace, folder.name)
+      const worktree = inside(path, workspace, folder.name)
       made.push({ repository: folder.path, worktree })
       yield* addWorktree(folder.path, worktree, "commit" in folder ? folder.commit : undefined)
       yield* copyIncluded(folder.path, worktree)

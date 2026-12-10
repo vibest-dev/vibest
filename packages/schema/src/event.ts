@@ -1,8 +1,10 @@
 import { Schema, SchemaTransformation, Struct } from "effect"
 
+import { generatedId } from "./id.ts"
+
 export * as Event from "./event.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("evt_"))
+export const ID = Schema.String.check(Schema.isPattern(generatedId("evt")))
 
 export type ID = typeof ID.Type
 
