@@ -26,7 +26,7 @@ export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
 export const VOCABULARY_MIGRATION_ID = "20261209000002_vocabulary"
 export const ACTOR_MIGRATION_ID = "20261209000003_actor"
 export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
-export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000001_automation_target"
+export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000002_automation_target"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,

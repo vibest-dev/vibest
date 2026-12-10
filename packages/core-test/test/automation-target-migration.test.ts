@@ -53,7 +53,7 @@ const seedBeforeAutomationTarget = Effect.gen(function* () {
         ${JSON.stringify(row.action)}, ${row.eventPosition === null ? null : JSON.stringify(row.eventPosition)}, 1, 1)`
 })
 
-describe("20261210000001_automation_target", () => {
+describe("20261210000002_automation_target", () => {
   it.effect("rows of the previous shape get the actor, the time zone, the target beside the action and eventId", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
