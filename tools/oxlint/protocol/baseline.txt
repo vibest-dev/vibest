@@ -33,6 +33,3 @@ entity-in-schema packages/protocol/src/payloads.ts RemoteRun
 entity-in-schema packages/protocol/src/payloads.ts RunSuccess
 entity-in-schema packages/protocol/src/schemas.ts SessionEdge
 no-entity-build packages/server/src/gates.ts declaredOf
-no-entity-build packages/server/src/machine/machines.ts here
-no-entity-build packages/server/src/machine/machines.ts info
-no-entity-build packages/server/src/machine/machines.ts listing
