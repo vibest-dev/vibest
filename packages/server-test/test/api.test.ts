@@ -91,7 +91,7 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "beside it",
-          worktree: id.slice(0, 20),
+          worktreeSessionId: id.slice(0, 20),
         },
       })
 
@@ -108,8 +108,8 @@ describe("vibest.sock", () => {
             callerEnv: {},
             harness: "pi",
             prompt: "beside it",
-            split: id,
-            runtimeSession: "other",
+            splitSessionId: id,
+            runtimeSessionId: "other",
           },
         }),
       )
@@ -158,13 +158,13 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "do it",
-          request: "run-1",
+          requestId: "run-1",
         },
       })
 
       assert.deepStrictEqual(
         yield* spawner["server.session"]["session.run"]({
-          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", request: "run-1" },
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", requestId: "run-1" },
         }),
         first,
       )
@@ -196,14 +196,14 @@ describe("vibest.sock", () => {
 
       const sent = yield* c["server.session"]["session.send"]({
         params: { sessionId: first.sessionId },
-        payload: { message: "more", request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
+        payload: { message: "more", requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
       })
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: {} })
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({
           params: { sessionId: first.sessionId },
-          payload: { message: "more", request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
+          payload: { message: "more", requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
         }),
         sent,
       )
@@ -212,7 +212,7 @@ describe("vibest.sock", () => {
         (yield* Effect.flip(
           c["server.session"]["session.send"]({
             params: { sessionId: first.sessionId },
-            payload: { message: "more", request: "7a2d3b4f-9c8e-4d6b-8f21-3e4a5b6c7d8e" },
+            payload: { message: "more", requestId: "7a2d3b4f-9c8e-4d6b-8f21-3e4a5b6c7d8e" },
           }),
         ))._tag,
         "SessionNotFound",

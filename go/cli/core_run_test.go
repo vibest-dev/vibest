@@ -99,11 +99,11 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	var first, second map[string]any
 	_ = json.Unmarshal([]byte(reqs[1].Body), &first)
 	_ = json.Unmarshal([]byte(reqs[3].Body), &second)
-	id, _ := first["request"].(string)
-	if !isUUIDv4(id) || second["request"] != id {
-		t.Errorf("%v %v", first["request"], second["request"])
+	id, _ := first["requestId"].(string)
+	if !isUUIDv4(id) || second["requestId"] != id {
+		t.Errorf("%v %v", first["requestId"], second["requestId"])
 	}
-	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktree": "ses_dir", "split": "ses_pane", "runtime": "hc", "machine": "mini", "projectId": "prj_remote", "agent": "reviewer", "issueId": "I-43", "runtimeSession": "rt_1"} {
+	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktreeSessionId": "ses_dir", "splitSessionId": "ses_pane", "runtime": "hc", "machine": "mini", "projectId": "prj_remote", "agent": "reviewer", "issueId": "I-43", "runtimeSessionId": "rt_1"} {
 		if first[key] != want {
 			t.Errorf("%s: %v", key, first[key])
 		}
@@ -238,7 +238,7 @@ func TestRequestedTimeoutDoesNotRetrySessionRun(t *testing.T) {
 	ping := api.PingResult{Protocol: (*api.Float)(&protocol), Version: "0.0.2-dev", Capabilities: map[string]bool{api.CapabilityRequests: true}}
 	_, ok := withRequestedOnClient(client, ping, func(c *api.Client, _ api.PingResult, requestID string) (any, error) {
 		var out any
-		err := c.PostJSON(api.EndpointSessionRun.Path, map[string]string{"prompt": "slow", "request": requestID}, &out)
+		err := c.PostJSON(api.EndpointSessionRun.Path, map[string]string{"prompt": "slow", "requestId": requestID}, &out)
 		return out, err
 	})
 	<-done

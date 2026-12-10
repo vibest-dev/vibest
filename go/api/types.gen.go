@@ -7980,26 +7980,26 @@ func (v *SessionRunRequestWithItem) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRunRequest struct {
-	Title          *string                      `json:"title,omitzero"`
-	Prompt         string                       `json:"prompt"`
-	Harness        *string                      `json:"harness,omitzero"`
-	Provider       *string                      `json:"provider,omitzero"`
-	Model          *string                      `json:"model,omitzero"`
-	Env            map[string]string            `json:"env,omitzero"`
-	Agent          *string                      `json:"agent,omitzero"`
-	CallerEnv      map[string]string            `json:"callerEnv"`
-	RuntimeSession *string                      `json:"runtimeSession,omitzero"`
-	Worktree       *string                      `json:"worktree,omitzero"`
-	Split          *string                      `json:"split,omitzero"`
-	Runtime        *string                      `json:"runtime,omitzero"`
-	Request        *string                      `json:"request,omitzero"`
-	Machine        *string                      `json:"machine,omitzero"`
-	ProjectId      *string                      `json:"projectId,omitzero"`
-	Files          []SessionRunRequestFilesItem `json:"files,omitzero"`
-	From           []SessionRunRequestFromItem  `json:"from,omitzero"`
-	To             []SessionRunRequestToItem    `json:"to,omitzero"`
-	With           []SessionRunRequestWithItem  `json:"with,omitzero"`
-	IssueId        *string                      `json:"issueId,omitzero"`
+	Title             *string                      `json:"title,omitzero"`
+	Prompt            string                       `json:"prompt"`
+	Harness           *string                      `json:"harness,omitzero"`
+	Provider          *string                      `json:"provider,omitzero"`
+	Model             *string                      `json:"model,omitzero"`
+	Env               map[string]string            `json:"env,omitzero"`
+	Agent             *string                      `json:"agent,omitzero"`
+	CallerEnv         map[string]string            `json:"callerEnv"`
+	RuntimeSessionId  *string                      `json:"runtimeSessionId,omitzero"`
+	WorktreeSessionId *string                      `json:"worktreeSessionId,omitzero"`
+	SplitSessionId    *string                      `json:"splitSessionId,omitzero"`
+	Runtime           *string                      `json:"runtime,omitzero"`
+	RequestId         *string                      `json:"requestId,omitzero"`
+	Machine           *string                      `json:"machine,omitzero"`
+	ProjectId         *string                      `json:"projectId,omitzero"`
+	Files             []SessionRunRequestFilesItem `json:"files,omitzero"`
+	From              []SessionRunRequestFromItem  `json:"from,omitzero"`
+	To                []SessionRunRequestToItem    `json:"to,omitzero"`
+	With              []SessionRunRequestWithItem  `json:"with,omitzero"`
+	IssueId           *string                      `json:"issueId,omitzero"`
 }
 
 func (v SessionRunRequest) MarshalJSON() ([]byte, error) {
@@ -8725,10 +8725,10 @@ func (v *SessionSendRequestActor) UnmarshalJSON(data []byte) error {
 }
 
 type SessionSendRequest struct {
-	Message string                   `json:"message"`
-	Request *string                  `json:"request,omitzero"`
-	Actor   *SessionSendRequestActor `json:"actor,omitzero"`
-	Steer   *bool                    `json:"steer,omitzero"`
+	Message   string                   `json:"message"`
+	RequestId *string                  `json:"requestId,omitzero"`
+	Actor     *SessionSendRequestActor `json:"actor,omitzero"`
+	Steer     *bool                    `json:"steer,omitzero"`
 }
 
 func (v SessionSendRequest) MarshalJSON() ([]byte, error) {

@@ -4147,7 +4147,7 @@
                         "type": "string"
                       }
                     },
-                    "runtimeSession": {
+                    "runtimeSessionId": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -4157,7 +4157,7 @@
                         }
                       ]
                     },
-                    "worktree": {
+                    "worktreeSessionId": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -4167,7 +4167,7 @@
                         }
                       ]
                     },
-                    "split": {
+                    "splitSessionId": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -4187,7 +4187,7 @@
                         }
                       ]
                     },
-                    "request": {
+                    "requestId": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -5640,7 +5640,7 @@
                     "message": {
                       "type": "string"
                     },
-                    "request": {
+                    "requestId": {
                       "anyOf": [
                         {
                           "type": "string",

@@ -46,11 +46,11 @@ export type Links = {
 const refusedOnAnotherMachine = (input: RunPayload) =>
   [
     input.env !== undefined ? "--env is not sent to another machine" : undefined,
-    input.worktree !== undefined
+    input.worktreeSessionId !== undefined
       ? "--worktree does not go with --machine: the directory is on this machine"
       : undefined,
-    input.split !== undefined ? "--split does not go with --machine: its pane is on this machine" : undefined,
-    input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
+    input.splitSessionId !== undefined ? "--split does not go with --machine: its pane is on this machine" : undefined,
+    input.runtimeSessionId !== undefined ? "--session is not sent to another machine" : undefined,
   ].filter((line) => line !== undefined)
 
 const LIST_BOUND = Duration.seconds(3)
@@ -317,7 +317,7 @@ const make = Effect.gen(function* () {
               start,
               prompt: input.prompt,
               ...(input.files !== undefined && { files: input.files }),
-              request: input.request ?? randomId(),
+              request: input.requestId ?? randomId(),
             },
           }),
         { projectId: from.project, sessionId: from.session },

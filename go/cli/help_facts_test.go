@@ -146,7 +146,7 @@ func (root openAPI) fields(operation map[string]any) []field {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		if name != "request" {
+		if name != "requestId" {
 			out = append(out, field{name, object(properties[name])})
 		}
 	}

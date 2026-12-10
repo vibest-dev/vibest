@@ -20,11 +20,11 @@ export const RunPayload = Schema.Struct({
   env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   agent: Schema.optional(Schema.String),
   callerEnv: Schema.Record(Schema.String, Schema.String),
-  runtimeSession: Schema.optional(Schema.String),
-  worktree: Schema.optional(Schema.String),
-  split: Schema.optional(Schema.String),
+  runtimeSessionId: Schema.optional(Schema.String),
+  worktreeSessionId: Schema.optional(Schema.String),
+  splitSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
-  request: Schema.optional(Schema.String),
+  requestId: Schema.optional(Schema.String),
   machine: Schema.optional(MachineName),
   projectId: Schema.optional(Schema.String),
   files: Attachments,
@@ -109,7 +109,7 @@ export const LaunchSuccess = Schema.Struct({
 
 export const SendBody = Schema.Struct({
   message: Schema.String,
-  request: Schema.optional(RequestId),
+  requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   steer: Schema.optional(Schema.Boolean),
 })

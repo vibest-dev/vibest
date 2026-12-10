@@ -398,7 +398,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession({})
 
-          if (input.split !== undefined && input.runtimeSession !== undefined)
+          if (input.splitSessionId !== undefined && input.runtimeSessionId !== undefined)
             return yield* new Forbidden({
               method: "session.run",
               message: "--split does not go with --session: the pane opens in that session's runtime session",
@@ -472,11 +472,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               model: input.model,
               env: input.env,
               agent: input.agent,
-              worktree: input.worktree === undefined ? undefined : yield* sessionStore.resolveSession(input.worktree),
-              split: input.split === undefined ? undefined : yield* sessionStore.resolveSession(input.split),
+              worktree:
+                input.worktreeSessionId === undefined
+                  ? undefined
+                  : yield* sessionStore.resolveSession(input.worktreeSessionId),
+              split:
+                input.splitSessionId === undefined
+                  ? undefined
+                  : yield* sessionStore.resolveSession(input.splitSessionId),
               runtime: input.runtime,
               parentSessionId: c.sessionId,
-              request: input.request,
+              request: input.requestId,
               files: input.files,
               issue: input.issueId,
               ...(allEndpoints.length > 0 &&
@@ -622,7 +628,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
             if (Predicate.isTagged(caller, "Session"))
               return yield* sessions
-                .admit(caller, input, p.message, p.request, steer)
+                .admit(caller, input, p.message, p.requestId, steer)
                 .pipe(
                   Effect.catchTag("SendRefused", (e) =>
                     Effect.fail(new Forbidden({ method: "session.send", message: e.message })),
@@ -654,7 +660,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.send",
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
-            const queued = yield* sessions.send(target, p.message, yield* actorOf(caller, p.actor), p.request, steer)
+            const queued = yield* sessions.send(target, p.message, yield* actorOf(caller, p.actor), p.requestId, steer)
 
             return { sessionId: target, queued }
           })

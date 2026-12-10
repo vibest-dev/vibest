@@ -276,7 +276,7 @@ func (r endpointRequest) orderedBody(endpoint *Endpoint, requestID string) any {
 	}
 	body := ordered(r.body.Keys(), r.body)
 	if requestID != "" {
-		body.Set("request", requestID)
+		body.Set("requestId", requestID)
 	}
 	return ordered(endpoint.Body, body)
 }

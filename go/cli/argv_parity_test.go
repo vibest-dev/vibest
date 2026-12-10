@@ -247,10 +247,10 @@ func normalizeBody(body string) string {
 	if json.Unmarshal([]byte(body), &object) != nil || object == nil {
 		return body
 	}
-	id, _ := object["request"].(string)
+	id, _ := object["requestId"].(string)
 	uuid := len(id) == 36
 	if uuid {
-		object["request"] = "<uuid>"
+		object["requestId"] = "<uuid>"
 	}
 	hostEnv := false
 	if env, ok := object["callerEnv"].(map[string]any); ok {
