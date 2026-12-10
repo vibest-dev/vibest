@@ -17,6 +17,8 @@ export interface Sample {
   readonly rss: number
   readonly heap: number
   readonly extra: number
+  readonly outside: number
+  readonly settled: { readonly footprint: number; readonly heapCapacity: number; readonly tries: number }
   readonly objects: number
   readonly cpu: number
 }
@@ -28,6 +30,7 @@ type Probed = {
   readonly rss: number
   readonly natural: { readonly footprint: number; readonly heap: number }
   readonly stats: { readonly heapSize: number; readonly extraMemorySize: number; readonly objectCount: number }
+  readonly settled: { readonly footprint: number; readonly heapCapacity: number; readonly tries: number }
 }
 
 export const buildProbed = async (out: string) => {
@@ -116,13 +119,15 @@ export class Meter {
       rss: probed!.rss,
       heap: probed!.stats.heapSize,
       extra: probed!.stats.extraMemorySize,
+      outside: probed!.settled.footprint - probed!.settled.heapCapacity,
+      settled: probed!.settled,
       objects: probed!.stats.objectCount,
       cpu: cpuSeconds(pid!),
     }
 
     this.samples.push(s)
     console.log(
-      `${label.padEnd(30)} natural ${mb(s.natural)} MB (heap ${mb(s.naturalHeap)})  footprint ${mb(s.footprint)} MB  rss ${mb(s.rss)} MB  js heap ${mb(s.heap)} MB  extra ${mb(s.extra)} MB  objects ${s.objects}  cpu ${s.cpu.toFixed(1)} s`,
+      `${label.padEnd(30)} natural ${mb(s.natural)} MB (heap ${mb(s.naturalHeap)})  footprint ${mb(s.footprint)} MB  rss ${mb(s.rss)} MB  js heap ${mb(s.heap)} MB  extra ${mb(s.extra)} MB  outside the heap ${mb(s.outside)} MB (footprint ${mb(s.settled.footprint)} MB, heap capacity ${mb(s.settled.heapCapacity)} MB after ${s.settled.tries} tries)  objects ${s.objects}  cpu ${s.cpu.toFixed(1)} s`,
     )
 
     return s
