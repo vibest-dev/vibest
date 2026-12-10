@@ -63,6 +63,7 @@ export interface FeedState {
   readonly openRuns: ReadonlySet<string>
   readonly query: string
   readonly here: boolean
+  readonly stopped: boolean
   readonly now: number
 }
 
@@ -400,6 +401,9 @@ export const feedView = (t: Theme, state: FeedState, ui: FeedUi): Element => {
               ),
           ),
         ),
+    )
+    .when(state.stopped, (el) =>
+      el.child(div().flex_none().px(PANEL_INSET).child(note(t, "This agent stopped. Send a message to resume it."))),
     )
     .child(composer(t, ui))
 }

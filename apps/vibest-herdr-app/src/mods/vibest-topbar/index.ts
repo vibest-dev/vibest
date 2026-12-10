@@ -22,6 +22,7 @@ import {
   focusProjectTab,
   followMain,
   followPendingLaunch,
+  followStopped,
   followView,
   type MenuAnchor,
   openProjectNewMenu,
@@ -29,6 +30,7 @@ import {
   processNewAction,
   selectTabIndex,
   showTabs,
+  stoppedRef,
   switchRecentTab,
   syncStartRequest,
   viewMode,
@@ -114,16 +116,18 @@ export default class Topbar extends View {
     const groups = projectGroups(live)
     const allPanes = panes()
 
+    const stopped = stoppedRef()
+
     const synced = syncProjectTabs({
       groups,
       sessions: live.sessions,
       vibestMachines: live.machines,
       panes: allPanes,
       localLoaded: this.feed.state.note === "",
-      startActive: start !== null,
+      startActive: start !== null || stopped !== null,
     })
 
-    const activeGroup = activeProject(start?.key ?? null, synced, groups).group
+    const activeGroup = activeProject(start?.key ?? stopped?.projectKey ?? null, synced, groups).group
 
     if (activeGroup !== null) {
       const defaultMachine = synced.focused ? synced.focused.session.machine : null
@@ -152,6 +156,7 @@ export default class Topbar extends View {
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
+    const stopped = checking() ? null : followStopped(groups, this.cx)
 
     const synced = checking()
       ? { tabs: readProjectTabs(), focused: null }
@@ -161,19 +166,23 @@ export default class Topbar extends View {
           vibestMachines: live.machines,
           panes: allPanes,
           localLoaded: this.feed.state.note === "",
-          startActive: start !== null,
+          startActive: start !== null || stopped !== null,
         })
 
     if (!checking()) {
       const feedOn = synced.focused !== null && feedShown(sessionKey(synced.focused.session))
 
-      if (!followView()) followMain(start !== null ? "start" : feedOn ? "feed" : "terminals")
+      if (!followView()) followMain(start !== null ? "start" : stopped !== null || feedOn ? "feed" : "terminals")
       processNewAction(this.cx)
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
 
-    const { key: activeProjectKey, group: activeGroup } = activeProject(start?.key ?? null, synced, groups)
+    const { key: activeProjectKey, group: activeGroup } = activeProject(
+      start?.key ?? stopped?.projectKey ?? null,
+      synced,
+      groups,
+    )
 
     const state = topbarState({
       layout: tree,

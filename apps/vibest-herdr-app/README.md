@@ -65,6 +65,13 @@ start page, shows `project-view`; any other space shows `space-view`, whatever r
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
 Projects list also takes the queued project actions.
 
+A project's tab lasts as long as its session, not its terminal. vibest closes a session's terminal when its harness
+exits and keeps the session (S68), so a root conversation that stopped keeps its tab until it is closed, evicted past
+`PROJECT_TABS_MAX` or archived; only a running root conversation gets a tab on its own and cannot be closed
+(`isClosableEntry` in `src/shared/project-tabs.ts`). Selecting a stopped tab shows its reply feed with a note that the
+agent stopped (`showStopped` in `src/shared/session-ui.ts`); a message sent there starts it in a new terminal, and
+`followStopped` moves the project into that terminal once the session reports it.
+
 The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
