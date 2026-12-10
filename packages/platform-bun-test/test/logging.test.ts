@@ -26,16 +26,6 @@ const logged = (env: Record<string, string>, program: Effect.Effect<void>) =>
     Effect.provide(Layer.fresh(TestConsole.layer)),
   )
 
-const all = Effect.gen(function* () {
-  yield* Effect.logDebug("d")
-  yield* Effect.logInfo("i")
-  yield* Effect.logWarning("w")
-  yield* Effect.logError("e")
-})
-
-const levelsFor = (env: Record<string, string>) =>
-  logged(env, all).pipe(Effect.map(({ lines }) => lines.map((line) => /level=(\w+)/.exec(line)?.[1])))
-
 const fileIn = Effect.gen(function* () {
   return `${yield* tempDirectory("vibest-log-")}/vibestd.log`
 })
@@ -80,15 +70,6 @@ describe.concurrent("Logging.layer", () => {
       assert.include(lines[1]!, "boom\\n")
       assert.include(lines[2]!, 'plugin.id="a b"')
       assert.include(lines[2]!, 'plugin.note="say \\"hi\\""')
-    }).pipe(Effect.provide(Platform.services)),
-  )
-
-  it.live("VIBEST_LOG_LEVEL sets the threshold in any case; unset or invalid logs from Info", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* levelsFor({}), ["INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "loud" }), ["INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "DeBuG" }), ["DEBUG", "INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "error" }), ["ERROR"])
     }).pipe(Effect.provide(Platform.services)),
   )
 })

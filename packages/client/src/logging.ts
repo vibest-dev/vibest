@@ -1,7 +1,6 @@
 import { envFlag } from "@vibest/schema/env-flag"
 import {
   Clock,
-  Config,
   Context,
   Duration,
   Effect,
@@ -190,18 +189,6 @@ const lineStart = (handle: FileSystem.File, from: number) =>
     }
   })
 
-const levels = { DEBUG: "Debug", INFO: "Info", WARN: "Warn", ERROR: "Error" } as const
-
-const levelNamed = new Map(Object.entries(levels))
-
-const minimumLogLevel = Layer.effect(
-  References.MinimumLogLevel,
-  Config.option(Config.String("VIBEST_LOG_LEVEL")).pipe(
-    Effect.map((value) => levelNamed.get(Option.getOrElse(value, () => "").toUpperCase()) ?? levels.INFO),
-    Effect.orElseSucceed(() => levels.INFO),
-  ),
-)
-
 const printsLogs = envFlag("VIBEST_PRINT_LOGS", false)
 
 export const layer = (target: string) =>
@@ -211,6 +198,6 @@ export const layer = (target: string) =>
       const stderrLogger = (yield* printsLogs) ? [Logger.withConsoleError(formatter(run))] : []
       const loggers = Logger.layer([fileLogger(target, run), ...stderrLogger], { mergeWithExisting: false })
 
-      return Layer.mergeAll(loggers.pipe(Layer.orDie), minimumLogLevel)
+      return Layer.mergeAll(loggers.pipe(Layer.orDie), Layer.succeed(References.MinimumLogLevel, "Info"))
     }),
   )
