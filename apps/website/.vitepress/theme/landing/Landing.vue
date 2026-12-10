@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import poster from "./film-poster.jpg"
 import Install from "./Install.vue"
 
 import "./landing.css"
@@ -7,8 +6,6 @@ import RuntimeWindows from "./RuntimeWindows.vue"
 import type { Harness } from "./scene"
 import Story from "./Story.vue"
 import Teams from "./Teams.vue"
-
-const film = ""
 
 const harnesses: readonly { id: Harness; name: string; banner: readonly string[]; note: string }[] = [
   {
@@ -64,19 +61,6 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
         </p>
       </div>
       <Teams />
-    </section>
-
-    <section v-if="film" class="band film">
-      <a :href="film" class="film-link">
-        <img
-          :src="poster"
-          width="960"
-          height="540"
-          alt="The end card of the launch film over its graph of agents."
-          decoding="async"
-        />
-        <span class="film-label">Watch the film</span>
-      </a>
     </section>
 
     <section class="band">

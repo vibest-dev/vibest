@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type ComponentPublicInstance } from "vue"
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 
 import { curve, type Box } from "./graph"
 import Install from "./Install.vue"
@@ -86,14 +86,20 @@ const hand = computed(() => {
   return { key: clock.hand, path: path(edge), back: edge.from !== current.from }
 })
 
-const send = (element: Element | ComponentPublicInstance | null) => {
-  if (!(element instanceof SVGAnimationElement)) return
+watch(
+  () => hand.value?.key,
+  (key) => {
+    const element = stage.value?.querySelector(".carried animateMotion")
 
-  window.setTimeout(() => {
-    element.parentElement?.setAttribute("opacity", "1")
-    element.beginElement()
-  }, 1100)
-}
+    if (key === undefined || !(element instanceof SVGAnimationElement)) return
+
+    window.setTimeout(() => {
+      element.parentElement?.setAttribute("opacity", "1")
+      element.beginElement()
+    }, 1100)
+  },
+  { flush: "post" },
+)
 
 const rows = (pane: Pane) => pane.rows.filter(shown)
 
@@ -215,7 +221,6 @@ onBeforeUnmount(() => {
           </template>
           <circle v-if="hand" :key="`hand-${hand.key}`" class="pulse carried" r="8" opacity="0">
             <animateMotion
-              :ref="send"
               :path="hand.path"
               dur="1.5s"
               begin="indefinite"

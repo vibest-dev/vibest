@@ -22,16 +22,15 @@ const agents: readonly Agent[] = [
   { name: "api-reference-mm4e", harness: "agy", working: false },
 ]
 
+const projects = ["tidepool", "harbor-api", "tide-tables"]
+
 const transcript = [
-  { text: "› Prompt from the vibest plugin", kind: "dim" },
   { text: "❯ Message from @General · Map tests (ses_daeac62f0ffekuDNyfV6H8OYJS)", kind: "msg" },
   { text: "  The station map works: tiles, markers, search, offline. 14 tests pass.", kind: "msg" },
   { text: "⏺ Three of seven teams reported: station map.", kind: "text" },
-  { text: "› Prompt from the vibest plugin", kind: "dim" },
   { text: "❯ Message from @General · Docs (ses_daeac6787ffeL34vIzq6KR1XFF)", kind: "msg" },
   { text: "  Docs: 6 pages reviewed, links checked. Ready to merge.", kind: "msg" },
   { text: "⏺ Four of seven teams reported: docs.", kind: "text" },
-  { text: "› Prompt from the vibest plugin", kind: "dim" },
   { text: "❯ Message from @General · Release check (ses_daeac85c8ffeqTF3jixo4alG54)", kind: "msg" },
   { text: "  Release 2.4.0 installs cleanly on a fresh machine.", kind: "msg" },
   {
@@ -72,13 +71,10 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
       <div class="app" aria-hidden="true">
         <div class="app-side">
           <div class="app-lights"><i /><i /><i /></div>
-          <p class="app-project">tidepool</p>
-          <p class="app-heading">Agents</p>
+          <p class="app-heading">Projects</p>
           <ul>
-            <li v-for="(agent, index) in agents" :key="agent.name" :class="{ first: index === 0 }">
-              <span class="app-name">{{ agent.name }}</span>
-              <span class="app-harness">{{ harnessName[agent.harness] }}</span>
-              <span class="app-ring" :class="{ working: agent.working }" />
+            <li v-for="(project, index) in projects" :key="project" :class="{ first: index === 0 }">
+              <span class="app-name">{{ project }}</span>
             </li>
           </ul>
           <p class="app-machine">This computer</p>
@@ -92,10 +88,22 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
             <p class="dim">⏸ manual mode on · ? for shortcuts</p>
           </div>
         </div>
+        <div class="app-panel">
+          <div class="app-tabs"><span>Overview</span><span class="on">Agents</span><span>Changes</span></div>
+          <ul>
+            <li v-for="agent in agents" :key="agent.name">
+              <span class="app-name">{{ agent.name }}</span>
+              <span class="app-harness">{{ harnessName[agent.harness] }}</span>
+              <span class="app-status" :class="{ working: agent.working }">{{
+                agent.working ? "Working" : "Idle"
+              }}</span>
+            </li>
+          </ul>
+        </div>
       </div>
       <figcaption>
-        <strong>herdr-app on herdr-core.</strong> Every agent of the project sits in herdr-app's own Agents list, with
-        its harness and its state. Click one to step in and type.
+        <strong>herdr-app on herdr-core.</strong> Projects on the left; every agent of the project sits in the Agents
+        panel on the right, with its harness and its state. Click one to step in and type.
       </figcaption>
     </figure>
 
@@ -120,7 +128,6 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
             <p class="text">
               ⏺ Linked the teams that share work: push notices with the alerts page and the surge forecast.
             </p>
-            <p class="dim">› Prompt from the vibest plugin</p>
             <p class="msg">❯ Message from @General · Alerts review (ses_daeac556cffeA1JdJdPIfbZcpc)</p>
             <p class="msg">The alerts page is reviewed and fixed. Ready to merge.</p>
             <p class="text">⏺ Two of seven teams reported: alerts page.</p>
@@ -148,7 +155,6 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
         <div class="rex-main">
           <p class="rex-title"><strong>Claude Code</strong> ~/src/tidepool</p>
           <div class="screen rex-screen">
-            <p class="dim">› Prompt from the vibest plugin</p>
             <p class="msg">❯ Message from @General · Map tests (ses_daeac62f0ffekuDNyfV6H8OYJS)</p>
             <p class="msg">The station map works: tiles, markers, search, offline. 14 tests pass.</p>
             <p class="text">⏺ Three of seven teams reported: station map.</p>

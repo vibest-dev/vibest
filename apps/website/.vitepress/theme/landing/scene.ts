@@ -2,7 +2,7 @@ import type { Box, Side } from "./graph"
 
 export type Harness = "claude" | "pi" | "opencode" | "grok" | "agy"
 
-export type Kind = "you" | "tool" | "out" | "msg" | "dim" | "text"
+export type Kind = "you" | "tool" | "out" | "msg" | "text"
 
 export interface Moment {
   readonly beat: number
@@ -73,7 +73,13 @@ const ids = {
   plan: "ses_daeac493affemhgSMucKBJ10QE",
   build: "ses_daeac4b12ffeKlT4q14fBRFHCX",
   review: "ses_daeac4e38ffeIpC3TTm5T09t7S",
+  alerts: "ses_daeac5218ffeQm7cWkPo2LtHzA",
+  alertsReview: "ses_daeac556cffeA1JdJdPIfbZcpc",
+  tiles: "ses_daeac5c50ffeTr8sNyhD4eKqWb",
+  search: "ses_daeac5e21ffeGx2pLmVb9uRcYo",
 }
+
+const from = (title: string, id: string) => `Message from @General · ${title} (${id.slice(0, 16)}…)`
 
 export const world = { w: 3160, h: 1520 }
 
@@ -105,8 +111,7 @@ export const panes: readonly Pane[] = [
       row('  ⎿ {"edges":[…]}', "out", 0, 5.2),
       row(`⏺ Bash(vibest send ${ids.plan.slice(0, 12)} -- 'Go: plan push notices for surge forecasts.')`, "tool", 1, 0),
       row(`  ⎿ {"sessionId":"${ids.plan.slice(0, 16)}…"}`, "out", 1, 0, 0.4),
-      row("› Prompt from the vibest plugin", "dim", 1, 4),
-      row(`❯ Message from @General · Push review (${ids.review.slice(0, 16)}…)`, "msg", 1, 4),
+      row(`❯ ${from("Push review", ids.review)}`, "msg", 1, 4),
       row("  Push notices reviewed and approved. Ready to merge.", "msg", 1, 4, 0.2),
       row("⏺ One of seven teams reported: push notices.", "text", 1, 4, 0.9),
       later("⏺ Bash(vibest session link ses_daeac4e3 ses_daeac5f1 ses_daeac8a2)", "tool"),
@@ -125,7 +130,7 @@ export const panes: readonly Pane[] = [
     narrow: { x: 920, y: 560, w: 170, h: 190 },
     rows: [
       row("Ready. Waiting for my go.", "text", 0, 2.9),
-      row("Message from @General · tidepool", "msg", 1, 1),
+      row(from("tidepool", ids.lead), "msg", 1, 1),
       row("Go: plan push notices for surge forecasts.", "msg", 1, 1, 0.2),
       row("Wrote docs/push-plan.md: three surge levels.", "text", 1, 1, 0.6),
       row(`$ vibest send ${ids.build.slice(0, 12)} -- 'Plan ready.'`, "tool", 1, 1, 0.9),
@@ -143,8 +148,7 @@ export const panes: readonly Pane[] = [
     narrow: { x: 1115, y: 560, w: 170, h: 190 },
     rows: [
       row("⏺ Ready. Waiting for the plan.", "text", 0, 3.8),
-      row("› Prompt from the vibest plugin", "dim", 1, 2),
-      row("❯ Message from @General · Push plan", "msg", 1, 2),
+      row(`❯ ${from("Push plan", ids.plan)}`, "msg", 1, 2),
       row("  Plan ready: docs/push-plan.md.", "msg", 1, 2, 0.2),
       row("⏺ notify.ts sends the notices; 9 of 9 tests pass.", "text", 1, 2, 0.6),
       row(`⏺ Bash(vibest send ${ids.review.slice(0, 12)} -- 'Built.')`, "tool", 1, 2, 0.9),
@@ -161,7 +165,7 @@ export const panes: readonly Pane[] = [
     narrow: { x: 1310, y: 560, w: 170, h: 190 },
     rows: [
       row("Ready. Waiting for the build.", "text", 0, 4.7),
-      row("Message from @General · Push build", "msg", 1, 3),
+      row(from("Push build", ids.build), "msg", 1, 3),
       row("Built: src/alerts/notify.ts, 9 tests pass.", "msg", 1, 3, 0.2),
       row("Approved.", "text", 1, 3, 0.6),
       row(`$ vibest send ${ids.lead.slice(0, 12)} -- 'Push notices reviewed.'`, "tool", 1, 3, 0.9),
@@ -177,7 +181,7 @@ export const panes: readonly Pane[] = [
     wide: { x: 150, y: 560, w: 250, h: 180 },
     rows: [
       later("◆ Ran vibest send ses_daeac556 -- 'Draft: web/alerts.tsx.'", "tool"),
-      later("❯ Message from @General · Alerts review", "msg"),
+      later(`❯ ${from("Alerts review", ids.alertsReview)}`, "msg"),
       later("  Show the level as text, not only a colour.", "msg"),
       later("◆ Ran vibest send ses_daeac556 -- 'Fixed: level as text.'", "tool"),
     ],
@@ -191,7 +195,7 @@ export const panes: readonly Pane[] = [
     at: 0,
     wide: { x: 450, y: 560, w: 250, h: 180 },
     rows: [
-      later("❯ Message from @General · Alerts page", "msg"),
+      later(`❯ ${from("Alerts page", ids.alerts)}`, "msg"),
       later("  Fixed: level as text.", "msg"),
       later("⏺ The alerts page is reviewed. Ready to merge.", "text"),
     ],
@@ -216,9 +220,9 @@ export const panes: readonly Pane[] = [
   tile("setup", "Push setup", "opencode", 2100, 850, [later("Wrote docs/push-setup.md", "text")]),
   tile("quiet", "Quiet hours", "grok", 2280, 850, [later("◆ Ran bun test docs", "tool")]),
   tile("tiles", "Map tiles", "grok", 1120, 890, [later("◆ Tiles at /tiles/{z}/{x}/{y}.png", "text")]),
-  tile("markers", "Station markers", "agy", 1345, 1050, [later("> Message from @General · Map tiles", "msg")]),
+  tile("markers", "Station markers", "agy", 1345, 1050, [later(`> ${from("Map tiles", ids.tiles)}`, "msg")]),
   tile("search", "Map search", "pi", 1265, 1295, [later("$ vibest send ses_daeac5e2 -- 'Ids match.'", "tool")]),
-  tile("offline", "Offline map", "opencode", 975, 1295, [later("Message from @General · Map search", "msg")]),
+  tile("offline", "Offline map", "opencode", 975, 1295, [later(from("Map search", ids.search), "msg")]),
   tile("tests", "Map tests", "claude", 895, 1050, [later("⏺ 14 tests pass.", "text")]),
   tile("changelog", "Changelog", "agy", 60, 1120, [later("Created CHANGELOG entry", "text")]),
   tile("bump", "Version bump", "opencode", 245, 1120, [later("2.4.0", "text")]),
@@ -339,7 +343,7 @@ export const cameras: Record<"wide" | "narrow", readonly Box[]> = {
   narrow: [
     { x: 910, y: 20, w: 580, h: 740 },
     { x: 910, y: 20, w: 580, h: 740 },
-    { x: 700, y: 0, w: 1200, h: 1520 },
+    { x: 0, y: 0, w: world.w, h: world.h },
   ],
 }
 

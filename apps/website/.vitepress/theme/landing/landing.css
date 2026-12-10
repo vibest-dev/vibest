@@ -621,7 +621,7 @@
 
 .app {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr) 290px;
   height: clamp(400px, 36vw, 500px);
   background: #101319;
 }
@@ -656,25 +656,35 @@
   background: #28c840;
 }
 
-.app-project {
-  font-weight: 650;
-  padding: 0 8px;
-}
-
 .app-heading {
-  margin-top: 14px;
   padding: 0 8px 6px;
   font-size: 11.5px;
   color: var(--term-mute);
 }
 
-.app-side ul {
+.app-side ul,
+.app-panel ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.app-side li {
+.app-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #171b22;
+  border-left: 1px solid var(--term-edge);
+  font: 500 13px/1.4 var(--sans);
+}
+
+.app-panel ul {
+  padding: 8px 6px;
+  overflow: hidden;
+}
+
+.app-side li,
+.app-panel li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -698,15 +708,15 @@
   color: var(--term-mute);
 }
 
-.app-ring {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid #5b6577;
+.app-status {
+  width: 4.5em;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--term-mute);
 }
 
-.app-ring.working {
-  border-color: var(--term-orange);
+.app-status.working {
+  color: var(--term-orange);
 }
 
 .app-machine {
@@ -958,31 +968,6 @@
   max-width: 52ch;
 }
 
-.film-link {
-  position: relative;
-  display: block;
-}
-
-.film-label {
-  position: absolute;
-  left: 24px;
-  bottom: 24px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: var(--thread);
-  color: #fff;
-  font: 650 16px/1 var(--sans);
-}
-
-.film img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 14px;
-  border: 1px solid var(--edge);
-  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.6);
-}
-
 .claims {
   margin: 0;
 }
@@ -1191,7 +1176,7 @@
   }
 
   .app {
-    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-columns: 150px minmax(0, 1fr) 240px;
   }
 }
 
@@ -1235,8 +1220,13 @@
     height: auto;
   }
 
+  .app-side,
   .app-main {
     display: none;
+  }
+
+  .app-panel {
+    border-left: 0;
   }
 
   .tui-body,
@@ -1263,7 +1253,8 @@
   .slot,
   .link,
   .caption,
-  .machine {
+  .machine,
+  .floor {
     transition: none;
   }
 

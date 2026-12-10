@@ -27,7 +27,7 @@ const teams: readonly Team[] = [
     id: "pipeline",
     height: 200,
     name: "Pipeline",
-    text: "Linked as a chain, one way: plan to build, build to review. Each stage can message only the next one, so work moves forward in order.",
+    text: "Linked as a chain, one way: plan to build, build to review. Each stage can message the next one and the agent that started it, so work moves forward in order.",
     members: [
       { id: "plan", title: "Push plan", harness: "pi", x: 98, y: 100 },
       { id: "build", title: "Push build", harness: "claude", x: 320, y: 100 },
