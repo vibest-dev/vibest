@@ -4,7 +4,7 @@ import { cliHeaders, connect, withHeaders } from "@vibest/client/client"
 import { stdioSocket } from "@vibest/client/pipe"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import type { Bus } from "@vibest/core/bus"
-import { senderOfRow, type SenderSql } from "@vibest/core/database/rows"
+import { actorOfRow, type ActorSql } from "@vibest/core/database/rows"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -12,11 +12,12 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
-import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
-import { Sender } from "@vibest/schema/event"
+import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { Actor } from "@vibest/schema/event"
+import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import type { Machines } from "@vibest/server/machine/machines"
-import { Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
+import type { Line } from "@vibest/server/machine/line"
+import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
@@ -28,12 +29,32 @@ export { served }
 type Pipes = {
   readonly cut: Effect.Effect<void>
   readonly hold: Effect.Effect<void>
+  readonly open: { on: boolean }
 }
 
 type Route = {
   socket?: string
+  banner?: string
   exit?: { readonly code: number; readonly stderr: string }
   readonly pipes: Array<Pipes>
+  rewrites?: Array<Rewrite>
+  gate?: Deferred.Deferred<void>
+}
+
+export interface Rewrite {
+  readonly toServer: boolean
+  readonly from: string
+  readonly to: string
+}
+
+const rewritten = (rewrites: ReadonlyArray<Rewrite>, toServer: boolean, chunk: Uint8Array) => {
+  const active = rewrites.filter((r) => r.toServer === toServer)
+
+  if (active.length === 0) return chunk
+  const text = Buffer.from(chunk).toString("latin1")
+  const next = active.reduce((acc, r) => acc.replaceAll(r.from, r.to), text)
+
+  return next === text ? chunk : new Uint8Array(Buffer.from(next, "latin1"))
 }
 
 const closed = () => new Socket.SocketError({ reason: new Socket.SocketReadError({ cause: new Error("pipe closed") }) })
@@ -57,11 +78,44 @@ export class Net {
     this.routes.set(host, route)
   }
 
+  banner(host: string, text: string | undefined) {
+    const route = this.routes.get(host) ?? { pipes: [] }
+
+    if (text === undefined) delete route.banner
+    else route.banner = text
+    this.routes.set(host, route)
+  }
+
+  rewrite(host: string, rewrite: Rewrite) {
+    if (rewrite.from.length !== rewrite.to.length) throw new Error("a rewrite keeps the frame length")
+    const route = this.routes.get(host) ?? { pipes: [] }
+    const rewrites = (route.rewrites ??= [])
+    rewrites.push(rewrite)
+    this.routes.set(host, route)
+
+    return () => {
+      rewrites.splice(rewrites.indexOf(rewrite), 1)
+    }
+  }
+
+  gate(host: string) {
+    const route = this.routes.get(host) ?? { pipes: [] }
+    const gate = Deferred.makeUnsafe<void>()
+    route.gate = gate
+    this.routes.set(host, route)
+
+    return Deferred.succeed(gate, undefined).pipe(Effect.andThen(Effect.sync(() => delete route.gate)))
+  }
+
+  open(host: string) {
+    return (this.routes.get(host)?.pipes ?? []).filter((p) => p.open.on).length
+  }
+
   cutAll(host: string) {
     return Effect.forEach(this.routes.get(host)?.pipes ?? [], (p) => p.cut, { discard: true })
   }
 
-  transport(_dial?: SocketConnector.Interface): Machines.MachineTransport["Service"] {
+  transport(_dial?: SocketConnector.Interface): Line.MachineTransport["Service"] {
     const { argv: seen, routes } = this
 
     return (argv) =>
@@ -69,6 +123,8 @@ export class Net {
         seen.push([...argv])
         const host = argv.at(-2)!
         const route = routes.get(host)
+
+        if (route?.gate !== undefined) yield* Deferred.await(route.gate)
 
         if (route?.socket === undefined || route.exit !== undefined) {
           const exit = route?.exit ?? { code: 255, stderr: `ssh: Could not resolve hostname ${host}` }
@@ -84,6 +140,8 @@ export class Net {
 
         const clientToServer = new stream.PassThrough()
         const serverToClient = new stream.PassThrough()
+
+        if (route.banner !== undefined) serverToClient.write(route.banner)
         yield* Effect.forkScoped(
           servePipe(route.socket, { stdin: clientToServer, stdout: serverToClient }).pipe(Effect.ignore),
         )
@@ -94,9 +152,11 @@ export class Net {
         })
 
         const cut = yield* Deferred.make<void>()
+        const open = { on: true }
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            open.on = false
             Deferred.doneUnsafe(cut, Exit.void)
             clientToServer.destroy()
             serverToClient.destroy()
@@ -104,9 +164,14 @@ export class Net {
         )
 
         const held = { on: false }
+
+        const toServer = (chunk: Uint8Array | string) =>
+          chunk instanceof Uint8Array ? rewritten(route.rewrites ?? [], true, chunk) : chunk
+
         route.pipes.push({
           cut: Deferred.succeed(cut, undefined).pipe(Effect.asVoid),
           hold: Effect.sync(() => (held.on = true)),
+          open,
         })
         const failOnCut = Deferred.await(cut).pipe(Effect.andThen(Effect.fail(closed())))
 
@@ -115,14 +180,25 @@ export class Net {
             pull: Effect.suspend(() =>
               held.on
                 ? Effect.never
-                : r.pull.pipe(Effect.flatMap((chunk) => (held.on ? Effect.never : Effect.succeed(chunk)))),
+                : r.pull.pipe(
+                    Effect.flatMap((chunk) =>
+                      held.on
+                        ? Effect.never
+                        : Effect.succeed(
+                            Arr.map(chunk, (part) =>
+                              part instanceof Uint8Array ? rewritten(route.rewrites ?? [], false, part) : part,
+                            ),
+                          ),
+                    ),
+                  ),
             ).pipe(Effect.raceFirst(failOnCut)),
             upgrade: r.upgrade,
           })),
           writer: Effect.map(inner.writer, (w) => ({
-            write: (chunk: Uint8Array | string | Socket.CloseEvent) => (held.on ? Effect.void : w.write(chunk)),
+            write: (chunk: Uint8Array | string | Socket.CloseEvent) =>
+              held.on ? Effect.void : w.write(chunk instanceof Uint8Array ? toServer(chunk) : chunk),
             writeAll: (chunks: readonly [Uint8Array | string, ...Array<Uint8Array | string>]) =>
-              held.on ? Effect.void : w.writeAll(chunks),
+              held.on ? Effect.void : w.writeAll([toServer(chunks[0]), ...chunks.slice(1).map(toServer)]),
           })),
         })
 
@@ -169,7 +245,7 @@ export const fakeRuns =
                   id,
                   name: input.name,
                   createdAt: at,
-                  lastActive: at,
+                  lastActiveAt: at,
                   runtime: input.runtime ?? peerSession.runtime,
                   terminal: t === "" ? null : { id: t },
                 },
@@ -194,12 +270,12 @@ export const fakeRuns =
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
         return {
-          id: before?.id ?? id,
+          sessionId: before?.id ?? id,
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
           runtime: input.runtime ?? peerSession.runtime,
-          decidedBy: {},
+          decisions: {},
           trace: [],
         }
       }),
@@ -231,45 +307,46 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
 
     const directory = yield* tempDirectory("vibest-b-checkout-")
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
-    const project = yield* db.project.createProject(directory, [{ path: directory, remote }])
+    const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders(layout.home))
+    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
     const as = (remote: string, aProject: string, by = A_ENTRY) =>
       Effect.gen(function* () {
         yield* withHeaders(
           raw["server.remote"]["remote.hello"]({
-            payload: { id: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
+            payload: { machineId: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
           }),
-          remoteHeaders(remote),
+          peerHeaders(remote),
         )
 
-        const call = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, remoteHeaders(remote, aProject, by))
+        const call = <A, E>(effect: Effect.Effect<A, E>) =>
+          withHeaders(effect, peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }))
 
         return Object.assign(call, {
           outbox: Stream.unwrap(
-            withHeaders(raw["server.remote"]["remote.outbox"](), remoteHeaders(remote, aProject, by)),
+            withHeaders(
+              raw["server.remote"]["remote.outbox"](),
+              peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }),
+            ),
           ),
         })
       })
 
-    const sync = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
-      Effect.map(
-        call(
-          raw["server.remote"]["remote.sessionSync"]({
-            payload: {
-              session,
-              agent: "general",
-              name: "do it",
-              start: { repository: REMOTE, commit: COMMIT },
-              prompt: "do it",
-            },
-          }),
-        ),
-        (answer) => ({ ...answer, session }),
+    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
+      call(
+        raw["server.remote"]["remote.run"]({
+          payload: {
+            agent: "general",
+            title: "do it",
+            start: { repository: REMOTE, commit: COMMIT },
+            prompt: "do it",
+            requestId: request,
+          },
+        }),
       )
 
-    return { run, db, raw, cli, as, sync, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
+    return { run, db, raw, cli, as, start, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
 
 export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
@@ -286,10 +363,7 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
     )
 
     const asEntry = <A, E>(effect: Effect.Effect<A, E>) =>
-      withHeaders(
-        effect,
-        sessionHeaders({ sessionId: started.sessionId, projectId: stack.project, repositoryRoot: stack.directory }),
-      )
+      withHeaders(effect, sessionHeaders({ sessionId: started.sessionId, projectId: stack.project }))
 
     return { entryId: started.sessionId, asEntry }
   })
@@ -304,12 +378,15 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-    yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      (rows) => rows[0]?.status === "connected",
+    )
 
     return { net, a, b, entryId, asEntry }
   })
 
-const decodeSender = Schema.decodeUnknownSync(Sender)
+const decodeActor = Schema.decodeUnknownSync(Actor)
 
 export const sendersTo = (recipient: string, which: "task" | "send" | "notice" = "send") =>
   Effect.flatMap(SqlClient.SqlClient, (sql) => {
@@ -322,9 +399,9 @@ export const sendersTo = (recipient: string, which: "task" | "send" | "notice" =
 
     if (which === "notice") where = notice
 
-    return sql<SenderSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
+    return sql<ActorSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
         sender_plugin FROM inbox WHERE recipient_session_id = ${recipient} AND ${where} ORDER BY id`
-  }).pipe(Effect.map((rows) => rows.map((row) => decodeSender(senderOfRow(row)))))
+  }).pipe(Effect.map((rows) => rows.map((row) => decodeActor(actorOfRow(row)))))
 
 export const inboxOf = (recipient: string) =>
   Effect.flatMap(
@@ -333,16 +410,16 @@ export const inboxOf = (recipient: string) =>
       sql<{
         content: string
         senderType: string
-      }>`SELECT content, sender_type FROM inbox WHERE recipient_session_id = ${recipient} ORDER BY id`,
+      }>`SELECT text AS content, sender_type FROM inbox WHERE recipient_session_id = ${recipient} ORDER BY id`,
   )
 
 export const outboxRows = Effect.flatMap(
   SqlClient.SqlClient,
   (sql) =>
     sql<{
-      remoteId: string
+      machineId: string
       sessionId: string
-    }>`SELECT o.remote_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
+    }>`SELECT o.machine_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
         WHERE o.acked_at IS NULL AND s.ended_at IS NULL ORDER BY o.created_at`,
 )
 

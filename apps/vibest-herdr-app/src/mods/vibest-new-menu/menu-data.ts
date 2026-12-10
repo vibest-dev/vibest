@@ -1,7 +1,8 @@
 import type { Program } from "herdr"
 
+import { harnessProblem } from "../../shared/harness-list.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import type { HarnessChoice } from "../../shared/vibest-source.ts"
+import type { VibestHarness } from "../../shared/vibest-model.ts"
 
 export type KnownAgent = Program & {
   readonly run: readonly string[]
@@ -27,22 +28,23 @@ export interface MenuSpaceAgentRow {
   readonly argv: readonly string[]
 }
 
-export const menuHarnessRows = (choices: readonly HarnessChoice[], known: readonly Program[]): MenuHarnessRow[] => {
+export const menuHarnessRows = (harnesses: readonly VibestHarness[], known: readonly Program[]): MenuHarnessRow[] => {
   let shortcut = 0
 
-  return choices.map((choice) => {
-    const visual = harnessVisual(choice.harness, known)
-    const enabled = choice.problem === null
+  return harnesses.map((harness) => {
+    const visual = harnessVisual(harness.id, known)
+    const problem = harnessProblem(harness.availability)
+    const enabled = problem === ""
 
     if (enabled) shortcut += 1
 
     return {
-      harness: choice.harness,
-      label: visual.label || choice.harness,
+      harness: harness.id,
+      label: visual.label || harness.id,
       icon: visual.icon,
       tint: visual.tint,
       enabled,
-      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : choice.problem || "unavailable",
+      hint: enabled ? (shortcut <= 9 ? String(shortcut) : "") : problem,
     }
   })
 }
@@ -88,7 +90,7 @@ export const nextMenuHover = (
 export const MENU_MAX_HEIGHT = 540
 
 export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
-  const base = 14 + 31 + 28 + (hasMachinePicker ? 45 : 0)
+  const base = 14 + 24 + (hasMachinePicker ? 45 : 0)
   const list = Math.max(1, rowCount) * 31
 
   return Math.min(MENU_MAX_HEIGHT, base + list)

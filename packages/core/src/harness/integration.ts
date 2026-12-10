@@ -34,8 +34,8 @@ const make = Effect.gen(function* () {
 
   const noteConversation = (definition: HarnessDefinition, who: HookCaller, raw: string) =>
     Effect.gen(function* () {
-      const event = definition.conversationOf === undefined ? undefined : jsonObject(raw)
-      const conversation = event && definition.conversationOf?.(event)
+      const event = definition.harnessSessionIdOf === undefined ? undefined : jsonObject(raw)
+      const conversation = event && definition.harnessSessionIdOf?.(event)
 
       if (conversation) yield* sessionStore.noteConversation(who.id, conversation, who.process)
     })
@@ -91,18 +91,18 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
-    if ("ids" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.ids)
-      const execution = yield* sessionStore.acceptClaim(who.id, prompt.ids)
+    if ("messageIds" in prompt) {
+      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
+      const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       if (execution === undefined) return
       yield* sessionStore.setStatus(who.id, "working")
 
-      return { execution }
+      return { executionId: execution }
     }
 
-    if ("execution" in prompt) {
-      if (yield* sessionStore.acceptExecution(who.id, prompt.execution))
+    if ("executionId" in prompt) {
+      if (yield* sessionStore.acceptExecution(who.id, prompt.executionId))
         yield* sessionStore.setStatus(who.id, "working")
 
       return
@@ -115,7 +115,9 @@ const make = Effect.gen(function* () {
       return
     }
 
-    yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
+    const execution = yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
+
+    return execution === undefined ? undefined : { executionId: execution }
   })
 
   const ready = Effect.fn("Integration.ready")(function* (
@@ -124,12 +126,17 @@ const make = Effect.gen(function* () {
     reported?: { readonly version: string; readonly protocol: number },
     reporter?: number,
   ) {
-    return yield* sessionStore.patchLive(id, {
+    const process = yield* sessionStore.patchLive(id, {
       ready: yield* Clock.currentTimeMillis,
       reporter,
       ...(pid !== undefined && { pid }),
       ...(reported !== undefined && { integration: reported }),
     })
+
+    if (process === undefined) return {}
+    const executionId = yield* sessionStore.launchExecution(id, process)
+
+    return { processId: process, ...(executionId !== undefined && { executionId }) }
   })
 
   const guard = Effect.fn("Integration.guard")(
@@ -140,9 +147,9 @@ const make = Effect.gen(function* () {
 
       return yield* Guard.check(
         {
-          id: row.id,
+          sessionId: row.id,
           agent: row.agent,
-          project: row.projectId,
+          projectId: row.projectId,
           projectDir: layout.project(row.projectId),
           directory: row.directory,
         },

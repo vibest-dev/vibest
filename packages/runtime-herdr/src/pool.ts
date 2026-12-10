@@ -86,8 +86,9 @@ export class HerdrPool extends Context.Service<
         herdr(socketPath).pipe(
           Effect.tap(Herdr.verifyProtocol),
           Effect.catchTags({
-            HerdrError: (e) => Effect.fail(new HerdrUnreachable({ session, message: `ping: ${e.message}` })),
-            HerdrTransportError: (e) => Effect.fail(new HerdrUnreachable({ session, message: `ping: ${e.message}` })),
+            HerdrError: (e) => Effect.fail(new HerdrUnreachable({ sessionId: session, message: `ping: ${e.message}` })),
+            HerdrTransportError: (e) =>
+              Effect.fail(new HerdrUnreachable({ sessionId: session, message: `ping: ${e.message}` })),
           }),
         )
 
@@ -95,7 +96,9 @@ export class HerdrPool extends Context.Service<
         spawner.string(ChildProcess.make("herdr", ["session", "list", "--json"])).pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(SessionList)),
           Effect.map((list) => list.sessions),
-          Effect.mapError((e) => new HerdrUnreachable({ session, message: `herdr session list: ${e.message}` })),
+          Effect.mapError(
+            (e) => new HerdrUnreachable({ sessionId: session, message: `herdr session list: ${e.message}` }),
+          ),
         )
 
       const watch = (session: string, socketPath: string) =>
@@ -146,7 +149,8 @@ export class HerdrPool extends Context.Service<
         }).pipe(
           Effect.scoped,
           Effect.mapError(
-            (e) => new HerdrUnreachable({ session, message: `herdr server --session ${session}: ${e.message}` }),
+            (e) =>
+              new HerdrUnreachable({ sessionId: session, message: `herdr server --session ${session}: ${e.message}` }),
           ),
           Effect.andThen(
             listSessions(session).pipe(
@@ -166,7 +170,7 @@ export class HerdrPool extends Context.Service<
                 orElse: () =>
                   Effect.fail(
                     new HerdrUnreachable({
-                      session,
+                      sessionId: session,
                       message: `herdr server --session ${session} did not come up in ${Duration.format(START_TIMEOUT)}`,
                     }),
                   ),
@@ -183,7 +187,7 @@ export class HerdrPool extends Context.Service<
 
             if (!found)
               return yield* new HerdrUnreachable({
-                session: "?",
+                sessionId: "?",
                 message: `no herdr session listens on ${location.socketPath}`,
               })
             yield* remember(found.name, found.socket_path)
@@ -211,7 +215,10 @@ export class HerdrPool extends Context.Service<
           const found = (yield* listSessions(session)).find((s) => s.name === session && s.running)
 
           if (!found)
-            return yield* new HerdrUnreachable({ session, message: `herdr session ${session} is not running` })
+            return yield* new HerdrUnreachable({
+              sessionId: session,
+              message: `herdr session ${session} is not running`,
+            })
           yield* remember(session, found.socket_path)
 
           return yield* herdr(found.socket_path)

@@ -53,11 +53,15 @@ export const entrySessionId = async (cwd: string, home: string): Promise<string 
       (db.query("SELECT name FROM pragma_table_info('session')").all() as Array<{ name: string }>).map((c) => c.name),
     )
 
-    const origin = cols.has("origin_remote")
-      ? "AND s.origin_remote IS NULL"
-      : cols.has("origin_peer")
-        ? "AND s.origin_peer IS NULL"
-        : ""
+    const origin = cols.has("origin_machine_id")
+      ? "AND s.origin_machine_id IS NULL"
+      : cols.has("origin_remote_id")
+        ? "AND s.origin_remote_id IS NULL"
+        : cols.has("origin_remote")
+          ? "AND s.origin_remote IS NULL"
+          : cols.has("origin_peer")
+            ? "AND s.origin_peer IS NULL"
+            : ""
 
     const found = db
       .query(
@@ -155,7 +159,7 @@ export const EXECUTIONS = `(SELECT id, session_id, coalesce(outcome, 'working') 
 
 const READ_MODEL = ["session", "process", "execution", "inbox"] as const
 
-export const ledgerSnapshot = (home: string) => {
+export const eventSnapshot = (home: string) => {
   const file = path.join(home, "vibest.db")
 
   if (!fs.existsSync(file)) return undefined

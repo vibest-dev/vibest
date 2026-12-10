@@ -1,4 +1,5 @@
 import childProcess from "node:child_process"
+import fs from "node:fs/promises"
 import path from "node:path"
 import util from "node:util"
 
@@ -19,6 +20,30 @@ const hc = (...argv: Array<string>) =>
     try: async () => (await execFile("hc", argv, { env: process.env, timeout: 30_000 })).stdout,
     catch: (e) => new Runtime.RuntimeError({ code: "failed", message: String(e) }),
   })
+
+const states = path.join(root, "status-state")
+
+const reported = (name: string) =>
+  fs.readFile(path.join(states, name), "utf8").then(
+    (text) => text.trim() as Runtime.AgentStatus,
+    () => "unknown" as const,
+  )
+
+async function* changes() {
+  const seen = new Map<string, number>()
+
+  while (true) {
+    for (const name of await fs.readdir(states).catch(() => [])) {
+      const at = (await fs.stat(path.join(states, name)).catch(() => undefined))?.mtimeMs
+
+      if (at === undefined || seen.get(name) === at) continue
+      seen.set(name, at)
+      yield { type: "state" as const, terminal: { id: prefix + "/" + name }, state: await reported(name) }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
 
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 
@@ -58,7 +83,8 @@ const runtime: Runtime.RuntimeDefinition = {
   process: (terminal) =>
     hc("get", id(terminal)).pipe(Effect.map((raw) => ({ running: JSON.parse(raw).state === "live" }))),
   close: (terminal) => hc("kill", id(terminal)).pipe(Effect.asVoid),
-  events: Stream.never,
+  state: (terminal) => Effect.promise(() => reported(id(terminal))),
+  events: Stream.suspend(() => Stream.fromAsyncIterable(changes(), (e) => e)).pipe(Stream.orDie),
 }
 
 export default Plugin.define({

@@ -3,7 +3,7 @@
   "version": "0.0.2-dev",
   "private": true,
   "description": "The schemas of vibest's facts and wire types, shared by vibestd and the plugin API.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
@@ -11,7 +11,8 @@
   },
   "files": [
     "src",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "exports": {

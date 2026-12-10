@@ -3,7 +3,7 @@
   "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's Grok Build plugin: a session's execution-end result and the tool guard, loaded with `grok --plugin-dir`.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
@@ -11,11 +11,10 @@
   },
   "files": [
     "src",
-    "plugin.json",
-    "hooks/hooks.json",
-    "hooks/vibest.sh",
+    "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "exports": {
@@ -30,6 +29,7 @@
   },
   "devDependencies": {
     "@vibest/schema": "workspace:*",
-    "@vibest/testkit": "workspace:*"
+    "@vibest/testkit": "workspace:*",
+    "@vibest/util": "workspace:*"
   }
 }

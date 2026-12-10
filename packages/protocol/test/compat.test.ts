@@ -26,6 +26,7 @@ interface Stub {
   readonly cli?: Operation["x-cli"]
   readonly access?: string | ReadonlyArray<string>
   readonly protocol?: number
+  readonly generation?: number
   readonly capabilities?: Readonly<Record<string, boolean>>
 }
 
@@ -47,6 +48,7 @@ const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
 
   return {
     protocol: stub.protocol ?? 1,
+    ...(stub.generation !== undefined && { generation: stub.generation }),
     capabilities: stub.capabilities ?? { watch: true },
     access: Object.fromEntries(all.map((each) => [each.id ?? "session.run", each.access ?? "agent"])),
     openapi: {
@@ -246,17 +248,18 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
     ])
   })
 
-  it("5: daemon.ping and daemon.stop take only a new optional field, even with a bump", () => {
-    const ping = (output: Schema, protocol = 1) => contract({ id: "daemon.ping", output, protocol })
+  it("5: server.ping and server.stop take only a new optional field, even with a bump", () => {
+    const ping = (output: Schema, protocol = 1) => contract({ id: "server.ping", output, protocol })
     const old = ping(object({ protocol: { type: "number" } }))
 
     assert.isFalse(check(old, ping(object({ protocol: { type: "number" }, kind: text }, ["protocol"]))).fails)
     assert.isTrue(check(old, ping(object({ protocol: { type: "number" }, kind: text }), 2)).fails)
     assert.isTrue(check(old, ping(object({ version: text }, []), 2)).fails)
     assert.isTrue(
-      check(contract({ id: "daemon.stop" }), contract({ id: "daemon.stop", errors: ["Busy", "Gone"], protocol: 2 }))
+      check(contract({ id: "server.stop" }), contract({ id: "server.stop", errors: ["Busy", "Gone"], protocol: 2 }))
         .fails,
     )
+    assert.isFalse(check(contract({ id: "session.run" }), ping(object({ protocol: { type: "number" } }), 2)).fails)
   })
 })
 
@@ -281,6 +284,16 @@ describe("contract diff: breaking beyond Appendix A's list (as implemented)", ()
 })
 
 describe("contract diff: review round 1 pairs", () => {
+  it("with a here table, every endpoint it does not name admits a remote vibestd: dropping the declared remote is no narrowing", () => {
+    const old = contract({ access: ["agent", "remote"] })
+    const next = { ...contract({ access: "agent" }), here: { "server.stop": "process" } }
+
+    assert.deepStrictEqual(breaking(old, next), [])
+    assert.deepStrictEqual(breaking(next, { ...contract({ access: "agent" }), here: { "session.run": "link" } }), [
+      "session.run access: narrowed from agent, remote to agent",
+    ])
+  })
+
   it("open does not admit a remote vibestd: dropping remote is a narrowing", () => {
     assert.deepStrictEqual(breaking(contract({ access: ["open", "remote"] }), contract({ access: "open" })), [
       "session.run access: narrowed from open, remote to open",
@@ -312,12 +325,12 @@ describe("contract diff: review round 1 pairs", () => {
           output: { $ref: "#/components/schemas/Info" },
           components: { Info: object({ id: text, state: text }, fields) },
         },
-        { id: "daemon.ping", output: { $ref: "#/components/schemas/Info" } },
+        { id: "server.ping", output: { $ref: "#/components/schemas/Info" } },
       )
 
     assert.deepStrictEqual(breaking(shared(["id", "state"]), shared(["id"])), [
       "session.run output.state: made optional",
-      "daemon.ping output.state: made optional",
+      "server.ping output.state: made optional",
     ])
     assert.isTrue(check(shared(["id", "state"]), { ...shared(["id"]), protocol: 2 }).fails)
   })
@@ -356,6 +369,25 @@ describe("contract diff: the verdict", () => {
   it("a breaking difference fails without a bump and passes with one", () => {
     assert.isTrue(check(old, next).fails)
     assert.isFalse(check(old, contract({ input: object({ prompt: text }), protocol: 2 })).fails)
+  })
+
+  it("a breaking difference on a remote-callable endpoint both offer fails without a generation raise", () => {
+    const old = contract({ access: "remote", generation: 1 })
+
+    const narrowed = (generation: number) =>
+      contract({ access: "remote", generation, protocol: 2, input: object({ prompt: text, model: text }) })
+
+    const removed = contract({ id: "session.other", access: "remote", generation: 1, protocol: 2 })
+
+    assert.isTrue(check(old, narrowed(1)).fails)
+    assert.isFalse(check(old, narrowed(2)).fails)
+    assert.isFalse(check(old, removed).fails)
+    assert.isFalse(
+      check(
+        contract({ generation: 1 }),
+        contract({ generation: 1, protocol: 2, input: object({ prompt: text, model: text }) }),
+      ).fails,
+    )
   })
 
   it("an identical contract and an additive one pass without a bump", () => {

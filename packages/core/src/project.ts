@@ -1,5 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import { ProjectInfoResult, ProjectKind, ProjectSearchInput } from "@vibest/schema/project"
+import { ProjectFolder } from "@vibest/schema/project-folder"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
@@ -17,7 +18,7 @@ export { ProjectInfoResult, ProjectKind, ProjectSearchInput } from "@vibest/sche
 const SEARCH_HITS = 50
 const EXTENSIONS = [".md", ".txt", ".json", ".jsonl"]
 
-const KINDS: ReadonlyArray<ProjectKind> = ["memory", "artifacts"]
+const KINDS: ReadonlyArray<ProjectKind> = [ProjectFolder.memory, ProjectFolder.artifacts]
 
 export interface ProjectScope {
   readonly id: string
@@ -25,7 +26,7 @@ export interface ProjectScope {
 
 export interface RecordedRepository {
   readonly path: string
-  readonly remote: string | null
+  readonly url: string | null
 }
 
 export interface RepositoryIdentityEntry {
@@ -114,7 +115,7 @@ export const layer = Layer.effect(
         recorded,
         (entry) =>
           Effect.gen(function* () {
-            const stored = entry.remote === null ? undefined : yield* identityOf(entry.remote)
+            const stored = entry.url === null ? undefined : yield* identityOf(entry.url)
 
             if (stored !== undefined) return { path: entry.path, identity: stored } satisfies RepositoryIdentityEntry
 
@@ -130,10 +131,10 @@ export const layer = Layer.effect(
     const info = Effect.fn("Project.info")((scope: ProjectScope) =>
       Effect.succeed({
         directory: layout.project(scope.id),
-        preferences: path.join(layout.project(scope.id), "preferences.md"),
-        notes: path.join(layout.project(scope.id), "notes.md"),
-        memory: dir(scope, "memory"),
-        artifacts: dir(scope, "artifacts"),
+        preferences: path.join(layout.project(scope.id), ProjectFolder.preferences),
+        notes: path.join(layout.project(scope.id), ProjectFolder.notes),
+        memory: dir(scope, ProjectFolder.memory),
+        artifacts: dir(scope, ProjectFolder.artifacts),
       }),
     )
 

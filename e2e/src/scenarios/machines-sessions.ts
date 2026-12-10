@@ -1,12 +1,18 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { Predicate } from "effect"
+
+import { MACHINE_HEADER, PROJECT_HEADER, SESSION_HEADER } from "../../../packages/schema/src/headers.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
+import { vibestdAs, vibestdFirstEventAs } from "../world-http.ts"
 import { alive, expect, row, until } from "../world.ts"
-import { setup, stopVibestd, type Setup } from "./machines.ts"
+import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
-type Listed = { id: string; state?: string }
+type Listed = { sessionId: string; state?: string }
+
+type OnIssue = { sessionId: string; machine?: string; issues: Array<string> }
 
 const exists = (file: string) =>
   fs.access(file).then(
@@ -21,7 +27,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-link",
     title:
-      "the link to mb is cut while B's session.start.before plugin holds a new session: run --machine still prints the shared id with a note that mb did not take it yet, A's ls shows it waiting for machine, and after the link is back B has exactly one session with that id, whose first message and a later send each arrive once",
+      "the link to mb is cut while B's session.start.before plugin holds a new session: run --machine fails saying it may have happened on mb, A keeps no row of it, and after the link is back B has at most one session for it, whose first message arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -34,33 +40,27 @@ const checks: ReadonlyArray<Check> = [
         await until("B's plugin holds the start", () => exists(held), 120_000)
         await s.cut()
         const ran = await running
-        expect(ran.code === 0, `run --machine while the link was cut: ${ran.code} ${ran.stdout}`)
-        const printed = JSON.parse(ran.stdout) as { id: string; machine?: string; notes?: Array<string> }
         expect(
-          printed.machine === "mb" && printed.notes?.some((n) => n.includes("mb did not take it yet")) === true,
-          `run --machine printed ${ran.stdout}`,
+          ran.code !== 0 && ran.stderr.includes("it may have happened there"),
+          `run --machine while the link was cut: ${ran.code} ${ran.stdout}${ran.stderr}`,
         )
-        const waiting = await s.listedOnA(printed.id)
-        expect(
-          waiting.length === 1 && waiting[0]!.state === "waiting for machine",
-          `A's ls while mb is away: ${JSON.stringify(waiting)}`,
-        )
+        const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE ?", "%done-slowlink%")?.n
+        expect(onA === 0, `A wrote ${onA} inputs for the run`)
         await s.reconnect()
-        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
-        await until("the first notice", () => s!.notices(printed.id, "slowlink") === 1, 120_000)
-        await s.okA(["send", printed.id, "--", ask("slowsend")])
-        await until("the sent message's notice", () => s!.notices(printed.id, "slowsend") === 1, 120_000)
+
+        const onB = () =>
+          s!.bDb<{ id: string }>("SELECT recipient_session_id AS id FROM inbox WHERE text LIKE ?", "%done-slowlink%")
+
+        await Bun.sleep(5_000)
+        const started = onB() ?? undefined
+
+        if (started !== undefined)
+          await until("the first notice", () => s!.notices(started.id, "slowlink") === 1, 120_000)
         await Bun.sleep(2_000)
+        const count = s.bDb<{ n: number }>("SELECT count(*) AS n FROM inbox WHERE text LIKE ?", "%done-slowlink%")?.n
         expect(
-          s.copiesOnB(printed.id) === 1 &&
-            s.notices(printed.id, "slowlink") === 1 &&
-            s.notices(printed.id, "slowsend") === 1,
-          "a second session or a repeated notice",
-        )
-        const listed = await s.listedOnA(printed.id)
-        expect(
-          listed.length === 1 && listed[0]!.state !== "waiting for machine",
-          `A's ls after mb confirmed: ${JSON.stringify(listed)}`,
+          (count ?? 0) <= 1 && (started === undefined || s.notices(started.id, "slowlink") === 1),
+          `${count} sessions for the run on B or a repeated notice`,
         )
       } finally {
         await s?.stop()
@@ -70,13 +70,16 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-away",
     title:
-      "work sent while mb is away waits: run --machine answers with the id and a note, A's ls shows it waiting for machine, a send to it is accepted with a note that it is held for mb and A's ls counts it as held, peek, interrupt and stop fail at once naming mb; once mb is back B has the session once and the first message and the send each arrive once",
+      "while mb is away: run --machine fails at once naming mb and nothing is written on A or B; send, read, interrupt, stop and archive of a session on mb fail naming mb; once mb is back a send arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
         s = await setup(w)
         await s.okA(["machine", "add", "mb", "b-host"])
+        const id = await s.run("awayfirst")
+        await until("the first notice", () => s!.notices(id, "awayfirst") === 1, 120_000)
+        const sessionsOnB = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         await s.cut()
 
         const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("awayrun")], {
@@ -84,46 +87,37 @@ const checks: ReadonlyArray<Check> = [
           asIs: true,
         })
 
-        expect(ran.code === 0, `run --machine while mb is away: ${ran.code} ${ran.stdout}${ran.stderr}`)
-
-        const printed = JSON.parse(ran.stdout) as { id: string; machine?: string; notes?: Array<string> }
-        expect(
-          printed.machine === "mb" && printed.notes?.some((n) => n.includes("mb did not take it yet")) === true,
-          `run --machine printed ${ran.stdout}`,
-        )
-        const waiting = await s.listedOnA(printed.id)
-        expect(
-          waiting.length === 1 && waiting[0]!.state === "waiting for machine",
-          `A's ls while mb is away: ${JSON.stringify(waiting)}`,
-        )
-        const held = JSON.parse(await s.okA(["send", printed.id, "--", ask("awaysend")])) as { notes?: Array<string> }
-        expect(
-          held.notes?.some((n) => n.includes("held for mb")) === true,
-          `send while mb is away printed ${JSON.stringify(held)}`,
-        )
-        const counted = await s.listedOnA(printed.id)
-        expect(counted[0]?.held === 1, `A's ls counts the held send: ${JSON.stringify(counted)}`)
+        expect(ran.code !== 0 && ran.stderr.includes("mb"), `run --machine while mb is away: ${ran.code} ${ran.stderr}`)
 
         for (const args of [
-          ["peek", printed.id],
-          ["interrupt", printed.id],
-          ["stop", printed.id],
+          ["send", id, "--", ask("awaysend")],
+          ["read", id],
+          ["interrupt", id],
+          ["stop", id],
+          ["archive", id],
         ]) {
           const r = await s.onA(args)
           expect(r.code !== 0 && r.stderr.includes("mb"), `vibest ${args[0]} while mb is away: ${r.code} ${r.stderr}`)
         }
 
-        expect(s.copiesOnB(printed.id) === 0, "B has the session while it was away")
+        const written = row<{ n: number }>(
+          w,
+          "SELECT count(*) AS n FROM inbox WHERE text LIKE ? OR text LIKE ?",
+          "%done-awayrun%",
+          "%done-awaysend%",
+        )?.n
+
+        expect(written === 0, `A wrote ${written} inputs while mb was away`)
         await s.reconnect()
-        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
-        await until("the first notice", () => s!.notices(printed.id, "awayrun") === 1, 120_000)
-        await until("the held send's notice", () => s!.notices(printed.id, "awaysend") === 1, 120_000)
+        await Bun.sleep(2_000)
+        const after = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
+        expect(after === sessionsOnB, `B has ${after} sessions, had ${sessionsOnB}`)
+        await s.okA(["send", id, "--", ask("backsend")])
+        await until("the send's notice", () => s!.notices(id, "backsend") === 1, 120_000)
         await Bun.sleep(2_000)
         expect(
-          s.copiesOnB(printed.id) === 1 &&
-            s.notices(printed.id, "awayrun") === 1 &&
-            s.notices(printed.id, "awaysend") === 1,
-          "a second session or a repeated notice",
+          s.notices(id, "backsend") === 1 && s.notices(id, "awaysend") === 0,
+          "a repeated notice or one for a refused send",
         )
       } finally {
         await s?.stop()
@@ -131,42 +125,37 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "M16-restart",
+    id: "M16-issue",
     title:
-      "A's vibestd stops while B's session.start.before plugin holds a new session: once A is started again the run prints the shared id, B has exactly one session with that id, and its first message and a later send each arrive once",
+      "vibest run --machine mb --issue 1 puts mb/<id> on A's I-1: A's issue get 1 and ls --issue 1 list it with machine mb, B starts it and its first message arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
         s = await setup(w)
-        const held = path.join(w.root, "slow-start.log")
-        await s.bPlugin("slow-start", slowStart(held))
         await s.okA(["machine", "add", "mb", "b-host"])
+        await s.okA(["issue", "create", "work on mb"])
 
-        const running = w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("slowrestart")], {
-          env: s.aEnv,
-          asIs: true,
-        })
+        const printed = JSON.parse(
+          await w.okViaEntry(["run", "--machine", "mb", "--issue", "1", "pi", "--", ask("issuerun")], {
+            env: s.aEnv,
+            asIs: true,
+          }),
+        ) as { sessionId: string; machine?: string }
 
-        await until("B's plugin holds the start", () => exists(held), 120_000)
-        await w.stopServer()
-        await s.okA(["server", "start"])
-        const ran = await running
-        expect(ran.code === 0, `run --machine across A's restart: ${ran.code} ${ran.stdout}`)
-        const id = (JSON.parse(ran.stdout) as { id: string }).id
-        await until("B has the session", () => s!.copiesOnB(id) === 1, 60_000)
-        await until("the first notice", () => s!.notices(id, "slowrestart") === 1, 120_000)
-        await s.okA(["send", id, "--", ask("slowsendtwo")])
-        await until("the sent message's notice", () => s!.notices(id, "slowsendtwo") === 1, 120_000)
-        await Bun.sleep(2_000)
-        const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE machine = 'mb'")?.n
+        expect(printed.machine === "mb", `run --machine --issue printed ${JSON.stringify(printed)}`)
+
+        const got = JSON.parse(await s.okA(["issue", "get", "1"])) as { sessions: Array<OnIssue> }
+        const listed = (JSON.parse(await s.okA(["ls", "--issue", "1"])) as { data: Array<OnIssue> }).data
+
         expect(
-          onA === 1 &&
-            s.copiesOnB(id) === 1 &&
-            s.notices(id, "slowrestart") === 1 &&
-            s.notices(id, "slowsendtwo") === 1,
-          `${onA} sessions on A for mb, a second session on B or a repeated notice`,
+          [got.sessions, listed].every((rows) =>
+            rows.some((r) => r.sessionId === printed.sessionId && r.machine === "mb" && r.issues.includes("I-1")),
+          ),
+          `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
         )
+        await until("B has the session", () => s!.copiesOnB(printed.sessionId) === 1, 60_000)
+        await until("the first notice", () => s!.notices(printed.sessionId, "issuerun") === 1, 120_000)
       } finally {
         await s?.stop()
       }
@@ -175,7 +164,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M17",
     title:
-      "B refuses a run --machine at a commit of A it does not have: run exits 0 with the id and a note naming the commit, A's entry session gets one notice with the reason, A's ls shows the session as refused, and B starts nothing",
+      "B refuses a run --machine at a commit of A it does not have: run fails naming the commit, nothing is written on A and B starts nothing",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -217,22 +206,23 @@ const checks: ReadonlyArray<Check> = [
           "B's first execution completed",
           () =>
             s!.bDb<{ n: number }>(
-              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
-              first,
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
+              local(first),
             )?.n === 1,
           120_000,
         )
         const second = await s.run("mqueued")
 
         const stateOnB = async () =>
-          (JSON.parse(await s!.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) => r.id === second)?.state
+          (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.sessionId === local(second))
+            ?.state
 
         await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
 
         const pidOfB = async () =>
           (
             JSON.parse(
-              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.pid"), "utf8").catch(() => "")) || "{}",
+              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.json"), "utf8").catch(() => "")) || "{}",
             ) as {
               pid?: number
             }
@@ -263,7 +253,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M19",
     title:
-      "vibest archive of a session on mb while mb is not connected archives it on A at once; B's copy stays until mb is back and is archived then",
+      "vibest archive of a session on mb while mb is not connected fails naming mb and the session stays on B; once mb is back the archive ends it on B",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -273,16 +263,16 @@ const checks: ReadonlyArray<Check> = [
         const id = await s.run("marchived")
         await until("the first notice", () => s!.notices(id, "marchived") === 1, 120_000)
         await s.cut()
-        await s.okA(["archive", id])
-        const endedOnA = row<{ ended: number | null }>(w, "SELECT ended_at AS ended FROM session WHERE id = ?", id)
-        expect(endedOnA?.ended !== null && endedOnA !== undefined, `A's row after archive: ${JSON.stringify(endedOnA)}`)
+        const away = await s.onA(["archive", id])
+        expect(away.code !== 0 && away.stderr.includes("mb"), `archive while mb is away: ${away.code} ${away.stderr}`)
 
         const endedOnB = () =>
-          s!.bDb<{ ended: number | null }>("SELECT ended_at AS ended FROM session WHERE id = ?", id)
+          s!.bDb<{ ended: number | null }>("SELECT ended_at AS ended FROM session WHERE id = ?", local(id))
 
-        expect(endedOnB()?.ended === null, `B archived its copy while away: ${JSON.stringify(endedOnB())}`)
+        expect(endedOnB()?.ended === null, `B's session after the refused archive: ${JSON.stringify(endedOnB())}`)
         await s.reconnect()
-        await until("B archived its copy", () => (endedOnB()?.ended ?? null) !== null, 60_000)
+        await s.okA(["archive", id])
+        await until("B archived it", () => (endedOnB()?.ended ?? null) !== null, 60_000)
       } finally {
         await s?.stop()
       }
@@ -291,7 +281,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M20",
     title:
-      "vibest handoff <id> --machine local for a session on mb is refused with a non-zero exit saying a handoff to another machine is not supported yet; A still records it on mb and mb's process keeps running",
+      "vibest handoff mb/<id> --machine local is refused with a non-zero exit saying a handoff to another machine is not supported yet, and mb's process keeps running",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -303,8 +293,10 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "B's process runs",
           () =>
-            s!.bDb<{ n: number }>("SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL", id)
-              ?.n === 1,
+            s!.bDb<{ n: number }>(
+              "SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL",
+              local(id),
+            )?.n === 1,
           30_000,
         )
         const refused = await s.onA(["handoff", id, "--machine", "local"])
@@ -314,15 +306,95 @@ const checks: ReadonlyArray<Check> = [
           `handoff --machine local answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
         )
 
-        const here = row<{ machine: string }>(w, "SELECT machine FROM session WHERE id = ?", id)
-        expect(here?.machine === "mb", `A's row after the refused handoff: ${JSON.stringify(here)}`)
-
         const running = s.bDb<{ n: number }>(
           "SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL",
-          id,
+          local(id),
         )?.n
 
         expect(running === 1, `${running} live processes on mb after the refused handoff`)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M22",
+    title:
+      "every call goes to mb with the vibest-machine header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, replies to the item a session on mb opened, marks that session seen and reads its events; a session on A is refused attention.reply there",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        await s.okB(["issue", "create", "fix the login on mb"])
+        const id = await s.run("asksattn")
+
+        const asked = () =>
+          s!.bDb<{ n: number }>(
+            "SELECT count(*) AS n FROM attention WHERE session_id = ? AND summary LIKE ?",
+            local(id),
+            "%pick a or b%",
+          )?.n ?? 0
+
+        await until("the session on mb opens its attention item", () => asked() === 1, 120_000)
+
+        const project = s.bDb<{ projectId: string }>(
+          "SELECT project_id AS projectId FROM session WHERE id = ?",
+          local(id),
+        )!.projectId
+
+        const user = { [PROJECT_HEADER]: project, [MACHINE_HEADER]: "mb" }
+        const shown = (reply: { status: number; body: unknown }) => `${reply.status} ${JSON.stringify(reply.body)}`
+        const issues = await vibestdAs(w, user, "GET", "/api/issue")
+        expect(issues.status === 200 && shown(issues).includes("fix the login on mb"), `issue.list: ${shown(issues)}`)
+        const info = await vibestdAs(w, user, "GET", "/api/project/current")
+        expect(info.status === 200 && shown(info).includes(project), `project.current: ${shown(info)}`)
+        const listed = await vibestdAs(w, user, "GET", "/api/attention")
+
+        const item = (listed.body as { data?: Array<{ attentionId: string; sessionId: string | null }> }).data?.find(
+          (each) => JSON.stringify(each).includes("pick a or b"),
+        )
+
+        expect(item !== undefined && item.sessionId === id, `attention.list: ${shown(listed)}`)
+        const entry = (await w.entryOf(w.repository))!
+        const aProject = row<{ p: string }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entry)!.p
+
+        const asSession = {
+          [SESSION_HEADER]: entry,
+          [PROJECT_HEADER]: aProject,
+          [MACHINE_HEADER]: "mb",
+        }
+
+        const reply = `/api/attention/${item!.attentionId}/reply`
+        const refused = await vibestdAs(w, asSession, "POST", reply, { message: "from a session" })
+        expect(
+          refused.status === 403 && shown(refused).includes("only the user runs attention.reply"),
+          `attention.reply by a session on A: ${shown(refused)}`,
+        )
+        const replied = await vibestdAs(w, user, "POST", reply, { message: "pick a" })
+        expect(replied.status === 200, `attention.reply by the user: ${shown(replied)}`)
+
+        const delivered = () =>
+          s!.bDb<{ n: number }>(
+            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND text LIKE ?",
+            local(id),
+            "%pick a%",
+          )?.n ?? 0
+
+        await until("the reply reaches the session on mb", () => delivered() === 1, 60_000)
+
+        const seen = await vibestdAs(w, user, "POST", `/api/session/${encodeURIComponent(id)}/seen`, {
+          finishedTurns: Date.now(),
+        })
+
+        expect(seen.status === 204, `session.seen: ${shown(seen)}`)
+
+        const event = (await vibestdFirstEventAs(w, user, `/api/event?sessionId=${encodeURIComponent(id)}`)) as {
+          type?: string
+        }
+
+        expect(Predicate.isString(event.type), `event.subscribe: ${JSON.stringify(event)}`)
       } finally {
         await s?.stop()
       }

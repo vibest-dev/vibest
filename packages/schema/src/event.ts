@@ -1,8 +1,10 @@
-import { Schema } from "effect"
+import { Schema, SchemaTransformation, Struct } from "effect"
+
+import { generatedId } from "./id.ts"
 
 export * as Event from "./event.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("evt_"))
+export const ID = Schema.String.check(Schema.isPattern(generatedId("evt")))
 
 export type ID = typeof ID.Type
 
@@ -29,6 +31,12 @@ export interface DurableMeta<Aggregate extends string = string, V extends number
   readonly version: V
 }
 
+export interface Previous<T = unknown> {
+  readonly version: number
+  readonly type?: string
+  readonly schema: Schema.Decoder<T>
+}
+
 export type DurableDefinition<
   Type extends string = string,
   DataSchema extends Schema.Codec<unknown, unknown> = Schema.Codec<unknown, unknown>,
@@ -39,6 +47,7 @@ export type DurableDefinition<
   readonly durability: "durable"
   readonly durable: DurableMeta<Aggregate, V>
   readonly data: DataSchema
+  readonly previous: ReadonlyArray<Previous<DataSchema["Type"]>>
 }
 
 export type EphemeralDefinition<
@@ -89,6 +98,7 @@ export const durable = <
   readonly type: Type
   readonly durable: DurableMeta<Aggregate, V>
   readonly schema: Fields
+  readonly previous?: ReadonlyArray<Previous<Schema.Struct<Fields>["Type"]>>
 }) => {
   const data = Schema.Struct(input.schema)
 
@@ -111,6 +121,7 @@ export const durable = <
     durability: "durable" as const,
     durable: input.durable,
     data,
+    previous: input.previous ?? [],
   })
 }
 
@@ -190,10 +201,17 @@ export const durableMap = <const D extends Definition>(
 
   for (const definition of definitions) {
     if (!isDurable(definition)) continue
-    const key = versionedType(definition.type, definition.durable.version)
+    const { version } = definition.durable
 
-    if (map.has(key)) throw new Error(`Duplicate durable event definition for ${key}`)
-    map.set(key, definition)
+    const keys = [
+      versionedType(definition.type, version),
+      ...definition.previous.map((previous) => versionedType(previous.type ?? definition.type, previous.version)),
+    ]
+
+    for (const key of keys) {
+      if (map.has(key)) throw new Error(`Duplicate durable event definition for ${key}`)
+      map.set(key, definition)
+    }
   }
 
   return readonlyMap(map)
@@ -202,29 +220,63 @@ export const durableMap = <const D extends Definition>(
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-export const AgentFrom = Schema.Struct({
-  session: Schema.String,
+const SessionFields = {
   agent: optional(Schema.String),
   title: optional(Schema.String),
   machine: optional(Schema.String),
+}
+
+export const SessionActor = Schema.Struct({
+  type: Schema.Literal("session"),
+  sessionId: Schema.String,
+  ...SessionFields,
 })
 
-export type AgentFrom = typeof AgentFrom.Type
+export type SessionActor = typeof SessionActor.Type
 
-export const AgentSender = Schema.Struct({ type: Schema.Literal("agent"), ...AgentFrom.fields })
+export const PluginActor = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
 
-export type AgentSender = typeof AgentSender.Type
+export const UserActor = Schema.Struct({
+  type: Schema.Literal("user"),
+  harness: optional(Text),
+  harnessSessionId: optional(Text),
+  app: optional(Text),
+  appSessionId: optional(Text),
+})
 
-export const PluginSender = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
+export type UserActor = typeof UserActor.Type
 
-export const Sender = Schema.Union([
-  AgentSender,
-  PluginSender,
-  Schema.Struct({ type: Schema.Literal("vibest") }),
-  Schema.Struct({ type: Schema.Literal("user") }),
-])
+export type Declared = Omit<UserActor, "type">
 
-export type Sender = typeof Sender.Type
+export const VibestActor = Schema.Struct({ type: Schema.Literal("vibest") })
+
+export const Actor = Schema.Union([SessionActor, PluginActor, VibestActor, UserActor])
+
+export type Actor = typeof Actor.Type
+
+const AgentType = Schema.Literal("agent").pipe(
+  Schema.decodeTo(
+    Schema.Literal("session"),
+    SchemaTransformation.transform({ decode: (): "session" => "session", encode: (): "agent" => "agent" }),
+  ),
+)
+
+export const StoredSessionActor = Schema.Struct({ ...SessionActor.fields, type: AgentType }).pipe(
+  Schema.encodeKeys({ sessionId: "session" }),
+)
+
+export const StoredActor = Schema.Union([StoredSessionActor, PluginActor, VibestActor, UserActor])
+
+export const StoredUntaggedSessionActor = Schema.Struct({ sessionId: Schema.String, ...SessionFields }).pipe(
+  Schema.encodeKeys({ sessionId: "session" }),
+  Schema.decodeTo(
+    SessionActor,
+    SchemaTransformation.transform({
+      decode: (actor) => ({ type: "session" as const, ...actor }),
+      encode: Struct.omit(["type"]),
+    }),
+  ),
+)
 
 export const ProcessEndReason = Schema.Literals([
   "exited",
@@ -238,7 +290,7 @@ export const ProcessEndReason = Schema.Literals([
 
 export type ProcessEndReason = typeof ProcessEndReason.Type
 
-export const ExecutionOutcome = Schema.Literals(["completed", "failed", "interrupted", "lost", "not_started"])
+export const ExecutionOutcome = Schema.Literals(["succeeded", "failed", "interrupted", "lost", "not_started"])
 
 export type ExecutionOutcome = typeof ExecutionOutcome.Type
 

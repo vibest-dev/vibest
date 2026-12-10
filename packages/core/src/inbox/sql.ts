@@ -1,20 +1,14 @@
-import { type Sender } from "@vibest/schema/event"
-import { InboxRow, type InboxStatus } from "@vibest/schema/session"
+import { type Actor } from "@vibest/schema/event"
+import { type Delivery, InboxRow, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
-import {
-  type InboxSql as InboxColumns,
-  localSessionOf,
-  type NewInboxRow,
-  senderKey,
-  toInbox,
-} from "../database/rows.ts"
-import { queueForRemote, senderOf } from "../remote/sql.ts"
-import { envelopeFrom, noticeEnvelope } from "../session/replies.ts"
+import { type InboxSql as InboxColumns, localSessionOf, type NewInboxRow, actorKey, toInbox } from "../database/rows.ts"
+import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
+import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
@@ -29,7 +23,7 @@ export const inboxWhere = (
   order: Statement.Fragment = sql`m.id`,
 ) =>
   sql<InboxColumns>`SELECT m.id, m.recipient_session_id AS session_id, m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title,
-      m.sender_machine, m.sender_plugin, m.content, m.status, m.steer
+      m.sender_machine, m.sender_plugin, m.text, m.status, m.delivery
     FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(Effect.flatMap((rows) => decodeInbox(rows.map(toInbox))))
 
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
@@ -41,12 +35,12 @@ export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: In
   return inboxWhere(
     sql,
     sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
-    sql`coalesce(m.request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, m.steer DESC, CASE WHEN m.steer = 1 THEN -m.id ELSE m.id END`,
+    sql`coalesce(m.request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, m.delivery = 'steer' DESC, CASE WHEN m.delivery = 'steer' THEN -m.id ELSE m.id END`,
   )
 }
 
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
-  sql<{ id: number; content: string }>`SELECT i.id, i.content FROM inbox i
+  sql<{ id: number; text: string }>`SELECT i.id, i.text FROM inbox i
     JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id
     WHERE i.recipient_session_id = ${id} AND i.status = 'pending' AND i.recipient_execution_id IS NULL
     LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
@@ -72,11 +66,11 @@ export const moveInbox = (
       for (const r of moved) {
         if (to === "delivering") {
           yield* bus.publish(
-            SessionEvent.InboxDelivering,
+            SessionEvent.InboxDeliveryStarted,
             {
               sessionId: r.session,
               messageId: r.id,
-              ...(detail?.execution !== undefined && { execution: detail.execution }),
+              ...(detail?.execution !== undefined && { executionId: detail.execution }),
             },
             { at },
           )
@@ -120,13 +114,13 @@ export const queueInbox = (
   publish: Bus.Interface["publish"],
   row: {
     readonly recipient: string
-    readonly sender: Sender
+    readonly sender: Actor
     readonly about?: string | undefined
-    readonly content: string
+    readonly text: string
     readonly request?: string | undefined
     readonly transfer?: string | undefined
     readonly senderExecution?: number | undefined
-    readonly steer?: boolean | undefined
+    readonly delivery?: Delivery | undefined
     readonly at?: number | undefined
   },
 ) =>
@@ -138,12 +132,12 @@ export const queueInbox = (
         sessionId: row.recipient,
         messageId,
         sender: row.sender,
-        content: row.content,
+        text: row.text,
         ...(row.about !== undefined && { aboutSessionId: row.about }),
         ...(row.request !== undefined && { requestId: row.request }),
         ...(row.transfer !== undefined && { transferId: row.transfer }),
         ...(row.senderExecution !== undefined && { senderExecutionId: row.senderExecution }),
-        ...(row.steer === true && { steer: true as const }),
+        delivery: row.delivery ?? "queue",
       },
       row.at === undefined ? undefined : { at: row.at },
     )
@@ -164,27 +158,30 @@ export const linkTask = (
       WHERE i.recipient_session_id = ${sessionId} AND i.status = 'pending' AND i.recipient_execution_id IS NULL`
 
     if (task !== undefined)
-      yield* publish(SessionEvent.InboxDelivering, { sessionId, messageId: task.id, execution }, { at })
+      yield* publish(
+        SessionEvent.InboxDeliveryStarted,
+        { sessionId, messageId: task.id, executionId: execution },
+        { at },
+      )
   })
 
-const recorded = (sql: SqlClient.SqlClient, sender: Sender) =>
+const recorded = (sql: SqlClient.SqlClient, sender: Actor) =>
   Effect.gen(function* () {
     const local = localSessionOf(sender)
-    const found = local === undefined ? undefined : yield* senderOf(sql, local)
 
-    return found === undefined ? sender : { ...found, type: "agent" as const }
+    return local === undefined ? sender : yield* sessionActorOf(sql, local)
   })
 
-export const queuedFrom = (sql: SqlClient.SqlClient, sender: Sender, request: string) =>
+export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>
   recorded(sql, sender).pipe(
     Effect.flatMap(
       (as) => sql<{ session: string; id: number }>`SELECT recipient_session_id AS session, id FROM inbox
-        WHERE sender_key = ${senderKey(as)} AND request_id = ${request}`,
+        WHERE sender_key = ${actorKey(as)} AND request_id = ${request}`,
     ),
     Effect.map((rows) => rows[0]),
   )
 
-const executionOf = (sql: SqlClient.SqlClient, sender: Sender) => {
+const executionOf = (sql: SqlClient.SqlClient, sender: Actor) => {
   const local = localSessionOf(sender)
 
   return local === undefined ? Effect.succeed(undefined) : openExecution(sql, local)
@@ -194,19 +191,19 @@ export const queueSend = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
   recipient: string,
-  sender: Sender,
-  message: string,
+  sender: Actor,
+  text: string,
   request?: string,
-  steer?: boolean,
+  delivery?: Delivery,
 ) =>
   Effect.gen(function* () {
     const id = yield* queueInbox(sql, publish, {
       senderExecution: yield* executionOf(sql, sender),
       recipient,
       sender: yield* recorded(sql, sender),
-      content: envelopeFrom(sender, message),
+      text: envelopeOf(sender, text),
       request,
-      steer,
+      delivery,
     })
 
     if (sender.type === "user")
@@ -221,7 +218,7 @@ const noticeTo = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], r
     yield* queueInbox(sql, publish, {
       recipient,
       sender: { type: "vibest" },
-      content: noticeEnvelope(content),
+      text: noticeEnvelope(content),
     })
 
     return true
@@ -237,7 +234,7 @@ export const insertInboxRow = (
     const heir = yield* nearestAlive(sql, row.sessionId)
 
     if (heir === undefined) {
-      yield* openOrphanAttention(sql, publish, row.sessionId, row.message)
+      yield* openOrphanAttention(sql, publish, row.sessionId, row.text)
 
       return undefined
     }
@@ -245,8 +242,8 @@ export const insertInboxRow = (
     if ("remote" in heir) {
       yield* queueForRemote(sql, publish, heir.remote, heir.session, {
         sessionId: row.sessionId,
-        content: row.message,
-        kind: "notice",
+        text: row.text,
+        type: "notice",
         ...(at !== undefined && { at }),
       })
 
@@ -257,7 +254,7 @@ export const insertInboxRow = (
       recipient: heir.local,
       sender: { type: "vibest" },
       about: row.sessionId,
-      content: noticeEnvelope(row.message),
+      text: noticeEnvelope(row.text),
       at,
     })
 
@@ -274,7 +271,7 @@ export const tellSender = (
     if ((yield* sql`SELECT 1 FROM session WHERE id = ${sender}`).length === 0) return
 
     if (yield* noticeTo(sql, publish, sender, content)) return
-    yield* insertInboxRow(sql, publish, { sessionId: sender, message: content })
+    yield* insertInboxRow(sql, publish, { sessionId: sender, text: content })
   })
 
 export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>
@@ -284,7 +281,7 @@ export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId:
     sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}
       AND (id = (SELECT message_id FROM session WHERE id = ${sessionId})
         OR EXISTS (SELECT 1 FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}
-          AND e.outcome = 'completed' AND e.typed IS NULL))`,
+          AND e.outcome = 'succeeded' AND e.typed IS NULL))`,
     "delivered",
     { execution },
   )

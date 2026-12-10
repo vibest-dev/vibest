@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
-import { Event, PositiveInt, ProcessEndReason, Sender } from "./event.ts"
-import { Routing } from "./plugin.ts"
+import { Event, PositiveInt, ProcessEndReason, Actor, StoredActor } from "./event.ts"
+import { Routing, StoredRouting } from "./plugin.ts"
 import { TerminalTarget } from "./terminal.ts"
 
 export * as ProcessEvent from "./process-event.ts"
@@ -13,35 +13,52 @@ const Base = { sessionId: Text, processId: PositiveInt }
 const Integration = Schema.Struct({ version: Text, protocol: Schema.Int })
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 
+const next = { durable: { aggregate: "sessionId", version: 2 } } as const
+
+const started = {
+  ...Base,
+  harness: Text,
+  provider: optional(Text),
+  model: optional(Text),
+  routing: optional(Routing),
+  harnessSessionId: optional(Text),
+  runtime: Text,
+  terminal: optional(TerminalTarget),
+  pid: optional(PositiveInt),
+  candidate: optional(Schema.Literal(true)),
+}
+
 export const Started = Event.durable({
   type: "process.started",
-  ...options,
-  schema: {
-    ...Base,
-    harness: Text,
-    provider: optional(Text),
-    model: optional(Text),
-    routing: optional(Routing),
-    resume: optional(Text),
-    runtime: Text,
-    terminal: optional(TerminalTarget),
-    pid: optional(PositiveInt),
-    candidate: optional(Schema.Literal(true)),
-  },
+  ...next,
+  schema: started,
+  previous: [
+    {
+      version: 1,
+      schema: Schema.Struct({ ...started, routing: optional(StoredRouting) }).pipe(
+        Schema.encodeKeys({ harnessSessionId: "resume" }),
+      ),
+    },
+  ],
 })
 
 export type Started = Event.Payload<typeof Started>
 
+const updated = {
+  ...Base,
+  terminal: optional(TerminalTarget),
+  pid: optional(PositiveInt),
+  harnessSessionId: optional(Text),
+  integration: optional(Integration),
+}
+
 export const Updated = Event.durable({
   type: "process.updated",
-  ...options,
-  schema: {
-    ...Base,
-    terminal: optional(TerminalTarget),
-    pid: optional(PositiveInt),
-    conversation: optional(Text),
-    integration: optional(Integration),
-  },
+  ...next,
+  schema: updated,
+  previous: [
+    { version: 1, schema: Schema.Struct(updated).pipe(Schema.encodeKeys({ harnessSessionId: "conversation" })) },
+  ],
 })
 
 export type Updated = Event.Payload<typeof Updated>
@@ -58,15 +75,18 @@ export const Ready = Event.durable({
 
 export type Ready = Event.Payload<typeof Ready>
 
+const ended = {
+  ...Base,
+  reason: ProcessEndReason,
+  actor: optional(Actor),
+  failure: optional(Text),
+}
+
 export const Ended = Event.durable({
   type: "process.ended",
-  ...options,
-  schema: {
-    ...Base,
-    reason: ProcessEndReason,
-    by: optional(Sender),
-    failure: optional(Text),
-  },
+  ...next,
+  schema: ended,
+  previous: [{ version: 1, schema: Schema.Struct({ ...ended, actor: optional(StoredActor) }) }],
 })
 
 export type Ended = Event.Payload<typeof Ended>

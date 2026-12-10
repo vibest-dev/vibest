@@ -4,8 +4,8 @@ What a client outside this TypeScript workspace (for example `apps/desktop`) bui
 never edit by hand.
 
 - `openapi.json`: OpenAPI 3.1 specification of every endpoint, request/response schema, and error (`ProtocolRejected`,
-  `InvalidCaller`, `NoSuchSession`, `DaemonStopping`, etc.). Regenerate with `pnpm --filter @vibest/protocol contract`.
-- Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and the loopback UI server (`127.0.0.1:<port>` with `vibest-token`).
+  `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.). Regenerate with `pnpm --filter @vibest/protocol contract`.
+- Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`).
   Streaming endpoints (`GET /api/watch`, `GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).
 
@@ -18,7 +18,7 @@ or any other end, reconnect and take the new `Snapshot` as the truth.
 With capability `projects`: each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session
 `finished` (null: its runtime counts nothing) and may have `status` `done` (idle with a finished execution nobody looked at).
 A `Project` comes again whenever one of its sessions changes. Show these as they are. When a session's terminal is
-drawn in the focused window, send `Session.Seen` (`cli`) `{id, finished}` with the `finished` Watch last gave it, once per
+drawn in the focused window, send `POST /api/session/{sessionId}/seen` `{finished}` with the `finished` Watch last gave it, once per
 finished execution; vibestd writes only a mark that rises, so a stale or repeated call changes nothing, and the result comes back
 through Watch.
 
@@ -28,7 +28,7 @@ provider null meaning the harness's default provider and `default` the model it 
 passes the chosen `harness`, `provider` and `model` to `vibest` unchanged. With `provider`, only that provider's
 models are listed, and a harness that refuses the provider or lists none for it gives that as its `problem`.
 
-`Agents.List` (`open`, payload `{machine?}`): the agent definitions sessions can run as, `{agents, invalid}`. Each agent is
+`Agents.List` (`open`, payload `{machine?}`): the agent definitions sessions can run as, `{data, cursor, invalid}`. Each agent is
 `{id, description, plugin, harness?, provider?, model?, system}`: `plugin` is the id of the plugin that added it
 (`vibest.agent-files` for a file in `~/.vibest/agents`), the launch fields are what a start without them uses, and
 `system` is the full definition prompt. `invalid` lists `{id, source, error, plugin}` for each definition a plugin

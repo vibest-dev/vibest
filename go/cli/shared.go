@@ -1,0 +1,193 @@
+package cli
+
+import (
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/vibest-dev/vibest/go/sock"
+)
+
+const pingTimeout = time.Second
+
+func isJSWhitespace(r rune) bool {
+	return unicode.IsSpace(r) || r == 0xFEFF
+}
+
+func isEmptyInput(text string) bool {
+	return strings.TrimFunc(text, isJSWhitespace) == ""
+}
+
+func readTextInput(raw, what string) (string, bool) {
+	text := raw
+	if raw == "-" {
+		data, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			WriteStderrLine("StdinReadFailed: " + sock.OSErrorText(err))
+			return "", false
+		}
+		text = lossyString(data)
+	}
+	if isEmptyInput(text) {
+		WriteStderrLine(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
+		return "", false
+	}
+	return text, true
+}
+
+func lossyString(data []byte) string {
+	if utf8.Valid(data) {
+		return string(data)
+	}
+	var out strings.Builder
+	for len(data) > 0 {
+		r, size := utf8.DecodeRune(data)
+		if r != utf8.RuneError || size > 1 {
+			out.Write(data[:size])
+			data = data[size:]
+			continue
+		}
+		out.WriteRune(utf8.RuneError)
+		data = data[invalidPrefix(data):]
+	}
+	return out.String()
+}
+
+func invalidPrefix(data []byte) int {
+	width := 0
+	switch b := data[0]; {
+	case b >= 0xC2 && b <= 0xDF:
+		width = 2
+	case b >= 0xE0 && b <= 0xEF:
+		width = 3
+	case b >= 0xF0 && b <= 0xF4:
+		width = 4
+	default:
+		return 1
+	}
+	lo, hi := byte(0x80), byte(0xBF)
+	switch data[0] {
+	case 0xE0:
+		lo = 0xA0
+	case 0xED:
+		hi = 0x9F
+	case 0xF0:
+		lo = 0x90
+	case 0xF4:
+		hi = 0x8F
+	}
+	n := 1
+	for n < width && n < len(data) && data[n] >= lo && data[n] <= hi {
+		n++
+		lo, hi = 0x80, 0xBF
+	}
+	return n
+}
+
+func resolveLexicalPath(cwd, raw string) string {
+	if filepath.IsAbs(raw) {
+		return filepath.Clean(raw)
+	}
+	return filepath.Join(cwd, raw)
+}
+
+func resolveFromCwd(raw string) (string, bool) {
+	cwd, err := syscall.Getwd()
+	if err != nil {
+		return "", false
+	}
+	resolved := resolveLexicalPath(cwd, raw)
+	return resolved, utf8.ValidString(resolved)
+}
+
+func isProjectPrefix(value string) bool {
+	rest, ok := strings.CutPrefix(value, "prj_")
+	if !ok || len(rest) < 8 || len(rest) > 26 {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		if !isASCIIAlnum(rest[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isASCIIAlnum(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
+func stripNullFields(object *sock.Object, keys ...string) {
+	for _, key := range keys {
+		if value, ok := object.Get(key); ok && value == nil {
+			object.Remove(key)
+		}
+	}
+}
+
+func probePing(socket string) (*sock.Object, bool) {
+	response, err := sock.Get(socket, "/api/server/ping", nil, pingTimeout)
+	if err != nil || !response.IsSuccess() {
+		return nil, false
+	}
+	parsed, err := sock.ParseJSON(response.Body)
+	if err != nil {
+		return nil, false
+	}
+	object, ok := parsed.(*sock.Object)
+	if !ok {
+		return nil, false
+	}
+	version, _ := object.Get("version")
+	if _, ok := version.(string); !ok {
+		return nil, false
+	}
+	return object, true
+}
+
+func executeMutatingVoid(method, route string, onSuccess func() bool) int {
+	caller, ok := callerFromEnv()
+	err := errors.New(noCurrentDir)
+	if ok {
+		err = callIgnoringAnswer(caller, method, route, nil)
+	}
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	if !onSuccess() {
+		return 1
+	}
+	return 0
+}
+
+type queryParam struct {
+	key   string
+	value *string
+}
+
+func buildQuery(base string, params ...queryParam) string {
+	route := base
+	sep := "?"
+	for _, param := range params {
+		if param.value == nil {
+			continue
+		}
+		route += sep + param.key + "=" + sock.EncodeURIComponent(*param.value)
+		sep = "&"
+	}
+	return route
+}
+
+func (m *Matches) Optional(id string) *string {
+	if value, ok := m.Value(id); ok {
+		return &value
+	}
+	return nil
+}

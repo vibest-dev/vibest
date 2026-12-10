@@ -2,11 +2,12 @@ import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
-import { icon, iconButton } from "../../shared/icon-button.ts"
+import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
+import { RADIUS, RADIUS_SMALL, quietSurface, raisedSurface } from "../../shared/tokens.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
@@ -14,7 +15,6 @@ export interface TopbarWindow {
   readonly inset: number
   readonly buttons: boolean
   readonly pad: number
-  readonly panels: boolean
 }
 
 export interface TopbarUi {
@@ -28,15 +28,12 @@ export interface TopbarUi {
   add(cx: Context): void
 }
 
-const CLEAR = "#00000000"
 const TAB_HEIGHT = 28
 const TAB_WIDTH = 152
 const TOPBAR_BUTTON = 28
-const TERMINAL_ICON = 12
 const REMOTE_ICON = 12
 const DOT = 8
 const CLOSE_SIZE = 16
-const CLOSE_ICON = 12
 const DRAG_MIN_W = 24
 
 const panelButton = (t: Theme, on: boolean): Element =>
@@ -61,7 +58,7 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
     .flex()
     .items_center()
     .justify_center()
-    .rounded(4)
+    .rounded(RADIUS_SMALL)
     .text_color(t.dim)
     .hover((s) => s.bg(t.border).text_color(t.foreground))
     .cursor_pointer()
@@ -70,7 +67,7 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
       cx.stop_propagation()
       onClose(cx)
     })
-    .child(svg(icon("x")).size(CLOSE_ICON))
+    .child(svg(icon("x")).size(SMALL_ICON))
 
 const trailingSlot = (
   t: Theme,
@@ -92,7 +89,7 @@ const trailingSlot = (
 }
 
 const tabTooltip = (tab: TopbarTab): string => {
-  if ((tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL) {
+  if (tab.kind === "session" && tab.machine !== LOCAL) {
     return `${tab.title} (${tab.machine})`
   }
 
@@ -106,7 +103,7 @@ const addButton = (t: Theme, onAdd: (cx: Context) => void): Element =>
     .flex_none()
     .items_center()
     .justify_center()
-    .rounded(8)
+    .rounded(RADIUS)
     .text_color(t.muted)
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
     .cursor_pointer()
@@ -123,8 +120,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
   const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
 
-  const remoteMachine =
-    (tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL ? tab.machine : null
+  const remoteMachine = tab.kind === "session" && tab.machine !== LOCAL ? tab.machine : null
 
   return h_flex()
     .id(`ws-tab-${index}`)
@@ -135,15 +131,11 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .pr(4)
     .gap(6)
     .items_center()
-    .rounded(8)
-    .border(1)
-    .border_color(active ? t.border : CLEAR)
-    .when(active, (el) => el.bg(t.selected).text_color(t.foreground))
+    .when(active, (el) => raisedSurface(t, el).text_color(t.foreground))
     .when(!active, (el) =>
-      el
-        .bg(t.hover)
+      quietSurface(t, el)
         .text_color(t.muted)
-        .hover((s) => s.bg(`${t.border}80`).border_color(t.border).text_color(t.foreground)),
+        .hover((s) => s.text_color(t.foreground)),
     )
     .cursor_pointer()
     .tooltip(tabTooltip(tab))
@@ -154,14 +146,6 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     })
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
-    .when(tab.kind === "terminal", (el) =>
-      el.child(
-        svg("icons/shell.svg")
-          .size(TERMINAL_ICON)
-          .flex_none()
-          .text_color(active ? t.muted : t.dim),
-      ),
-    )
     .when(remoteMachine !== null, (el) =>
       el.child(
         svg(machineIcon(remoteMachine))
@@ -218,7 +202,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
         .flex_none()
         .gap(4)
         .items_center()
-        .when(win.panels && state.shownPanel === null, (el) => el.child(panelButton(t, false)))
+        .when(state.shownPanel === null, (el) => el.child(panelButton(t, false)))
         .when(win.buttons, (el) =>
           el
             .child(iconButton(t, "minimize", "minus", () => run("window.minimize"), { size: TOPBAR_BUTTON }))

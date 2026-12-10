@@ -35,7 +35,7 @@ const settled = (hc: Hc, core: string) =>
     }
   })
 
-const hcThere = (event: Event) => event.runtimes.find((r) => r.kind === KIND)
+const hcThere = (event: Event) => event.runtimes.find((r) => r.runtime === KIND)
 
 export const connect = (hc: Hc, event: Event) => {
   const notes: Array<VibestPlugin.MachineNote> = []
@@ -180,13 +180,13 @@ export const locate = (
   Effect.gen(function* () {
     const core = remote.link.core
 
-    if (core === undefined) return { missing: false, terminals: NONE, note: `${remote.id} gave no hc link` }
+    if (core === undefined) return { missing: false, terminals: NONE, note: `${remote.machine} gave no hc link` }
     const row = (yield* hc.call("machine.list", {})).machines.find((r) => r.id === core)
 
     if (row === undefined) return { missing: true, terminals: NONE }
 
     if (row.state !== "connected") {
-      const note = stateNote(remote.id, row)
+      const note = stateNote(remote.machine, row)
 
       return {
         missing: false,
@@ -233,12 +233,12 @@ export const mirror = (
   Effect.gen(function* () {
     const held = new Map<string, Event>()
     yield* machine.hook(
-      "connect",
+      "connect.after",
       (event) => Effect.sync(() => held.set(event.name, event)).pipe(Effect.andThen(connect(hc, event))),
       { runtime: KIND },
     )
     yield* machine.hook(
-      "remove",
+      "remove.after",
       (event) => Effect.sync(() => held.delete(event.name)).pipe(Effect.andThen(remove(hc, event))),
       { runtime: KIND },
     )

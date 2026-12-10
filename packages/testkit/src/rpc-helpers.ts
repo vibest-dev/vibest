@@ -31,15 +31,11 @@ export const test = <E>(
 
 export const client = Effect.flatMap(Layout, (layout) => connect(layout.socket))
 
-export const asCli = (raw: Effect.Success<typeof client>, repositoryRoot: string) =>
-  authed(raw, cliHeaders(repositoryRoot))
+export const asCli = (raw: Effect.Success<typeof client>, directory: string) =>
+  Effect.map(projectOf(directory), (projectId) => authed(raw, cliHeaders(projectId)))
 
-export const asSession = (raw: Effect.Success<typeof client>, sessionId: string, repositoryRoot?: string) =>
-  Effect.gen(function* () {
-    const row = yield* (yield* SessionStore.Service).sessionIdentity(sessionId)
-
-    return authed(raw, sessionHeaders({ sessionId, repositoryRoot, projectId: row && String(row.projectId) }))
-  })
+export const asSession = (raw: Effect.Success<typeof client>, sessionId: string) =>
+  Effect.succeed(authed(raw, sessionHeaders({ sessionId })))
 
 export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: string) =>
   Effect.gen(function* () {
@@ -56,17 +52,18 @@ export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: stri
           runtime: "herdr",
           target: { id: "test/entry" },
         },
-        { agent: "coordinator" },
+        { agent: "coordinator", projectDirectory: repositoryRoot },
       )).sessionId
 
-    return authed(raw, sessionHeaders({ sessionId: entry, repositoryRoot, projectId }))
+    return authed(raw, sessionHeaders({ sessionId: entry }))
   })
 
 export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>
   Effect.gen(function* () {
     const raw = yield* client
 
-    const launched = yield* asCli(raw, repositoryRoot)["server.session"]["session.claim"]({
+    const launched = yield* (yield* asCli(raw, repositoryRoot))["server.session"]["session.claim"]({
+      headers: {},
       payload: {
         agent: "coordinator",
         harness: "pi",
@@ -75,7 +72,7 @@ export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>
       },
     })
 
-    return yield* asSession(raw, launched.sessionId, repositoryRoot)
+    return yield* asSession(raw, launched.sessionId)
   })
 
 export const failureTag = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>

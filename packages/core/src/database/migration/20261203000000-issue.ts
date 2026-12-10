@@ -22,7 +22,7 @@ const rewriteEvent = (event: EventRow) => {
   return { type, data: fields }
 }
 
-const rewriteLedger = (tx: SqlClient.SqlClient) =>
+const rewriteEvents = (tx: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     const events = yield* tx<EventRow>`SELECT position, type, data FROM event ORDER BY position`
 
@@ -45,7 +45,7 @@ export const issueMigration: Migration = {
       yield* tx`CREATE INDEX issue_board ON issue (project_id, status, number)`
       yield* tx`CREATE INDEX attention_issue_open ON attention (issue_id)
         WHERE resolved_at IS NULL AND issue_id IS NOT NULL`
-      yield* rewriteLedger(tx)
+      yield* rewriteEvents(tx)
       yield* tx`UPDATE issue SET id = 'iss_' || substr(id, 5)`
       yield* tx`UPDATE attention SET issue_id = 'iss_' || substr(issue_id, 5) WHERE issue_id IS NOT NULL`
     }),

@@ -41,6 +41,7 @@ export interface Context {
   readonly session: {
     readonly hook: (name: "prompt", callback: (event: PromptEvent) => Promise<void>) => Promise<Registration>
     readonly switchModel: (input: { readonly sessionID: string; readonly model: ModelRef }) => Promise<void>
+    readonly interrupt: (input: { readonly sessionID: string }) => Promise<object>
     readonly prompt: (input: {
       readonly sessionID: string
       readonly text: string

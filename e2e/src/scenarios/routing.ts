@@ -9,7 +9,7 @@ import { configurePlugins } from "../world/plugins.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 type Entry = {
-  id: string
+  sessionId: string
   agent: string
   harness: string
   provider: string | null
@@ -17,7 +17,7 @@ type Entry = {
   projectId: string
   createdAt: number
   terminal: { runtime: string; target: { pane?: string } } | null
-  routing?: { decidedBy: Record<string, string> }
+  routing?: { decisions: Record<string, string> }
 }
 
 const writePlugin = async (w: World, id: string, effect: string) => {
@@ -55,15 +55,18 @@ const withDefaultHarness = async (w: World) => {
 }
 
 const sessions = (w: World, cwd = w.repository) =>
-  w.json<{ sessions: Array<Entry> }>(["ls", "--all"], { cwd }).then((l) => l.sessions)
+  w.json<{ data: Array<Entry> }>(["ls", "--stopped"], { cwd }).then((l) => l.data)
 
-const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.id === id)
+const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 
 const runId = async (w: World, args: ReadonlyArray<string>) => {
-  const printed = JSON.parse(await w.okViaEntry(["run", ...args], { timeoutMs: 90_000 })) as { id: string }
-  expect(Object.keys(printed).join() === "id", `vibest run prints only the id: ${JSON.stringify(printed)}`)
+  const printed = JSON.parse(await w.okViaEntry(["run", ...args], { timeoutMs: 90_000 })) as { sessionId: string }
+  expect(
+    Object.keys(printed).join() === "sessionId",
+    `vibest run prints only the session id: ${JSON.stringify(printed)}`,
+  )
 
-  return printed.id
+  return printed.sessionId
 }
 
 const resultOf = (w: World, id: string, marker: string) =>
@@ -141,7 +144,7 @@ const checks: ReadonlyArray<Check> = [
         const id = await runId(w, ["--", ask("routed")])
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decidedBy.provider === "router",
+          e?.harness === "pi" && e.routing?.decisions.provider === "router",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "routed")
@@ -170,7 +173,9 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.id === "pi")
+          (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.find(
+            (h) => h.harnessId === "pi",
+          )
 
         const file = await writePlugin(
           w,
@@ -250,7 +255,7 @@ const checks: ReadonlyArray<Check> = [
           rows<{ harness: string; readyAt: number | null; endedAt: number | null }>(
             w,
             "SELECT harness, ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-            entryRow.id,
+            entryRow.sessionId,
           )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
@@ -315,8 +320,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
-              (h) => h.id === "claude" && !usable(h),
+            (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.some(
+              (h) => h.harnessId === "claude" && !usable(h),
             ),
           30_000,
         )
@@ -381,7 +386,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
     id: "G12",
     covers: ["G2"],
     title:
-      "a plugin's ctx.event.subscribe sees the public ledger facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
+      "a plugin's ctx.event.subscribe sees the public facts of a real Pi subagent in order (session.inbox.enqueued, session.created, session.execution.started, session.execution.succeeded) and no process.* or live events; a new revision of the plugin gets the next agent's facts and the old one stops",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "observe")
@@ -427,15 +432,15 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.api<Array<{ id: string; revision: string }>>("/api/plugin")).find(
-          (p) => p.id === "observer",
-        )!.revision
+        const revision = (
+          await w.api<{ data: Array<{ pluginId: string; revision: string }> }>("/api/plugin")
+        ).data.find((p) => p.pluginId === "observer")!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.api<Array<{ id: string; status: string; revision: string }>>("/api/plugin")).some(
-            (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
-          ),
+          (
+            await w.api<{ data: Array<{ pluginId: string; status: string; revision: string }> }>("/api/plugin")
+          ).data.some((p) => p.pluginId === "observer" && p.status === "active" && p.revision !== revision),
         )
         const before = (await factLines(first)).length
         const two = await runId(w, ["pi", "--", ask("observedagain")])
@@ -444,7 +449,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const all = await factLines(second)
         expect(
           !all.some((line) =>
-            /^(process\.|session\.inbox\.delivering|machine\.connected|remote\.|terminal\.|runtime\.reset|session\.changed|project\.changed|drain\.)/.test(
+            /^(process\.|session\.inbox\.delivery\.started|machine\.connected|remote\.|terminal\.|runtime\.reset|session\.changed|project\.changed|drain\.)/.test(
               line,
             ),
           ),
@@ -480,7 +485,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const id = await runId(w, ["--", ask("promised")])
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decidedBy.provider === "promised",
+          e?.harness === "pi" && e.routing?.decisions.provider === "promised",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "promised")
@@ -518,7 +523,10 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
         await w.freshServer({ env: serverEnv })
-        const listing = async () => (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
+
+        const listing = async () =>
+          (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"])).data.find((h) => h.harnessId === "grok")
+
         const grok = await listing()
         expect(usable(grok) && grok?.listing.type === "pending", `harness ls: ${JSON.stringify(grok)}`)
 
@@ -535,7 +543,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `harness models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
         const failed = await listing()
-        const admitted = (await sessions(w)).find((s) => s.id === id)?.createdAt
+        const admitted = (await sessions(w)).find((s) => s.sessionId === id)?.createdAt
         expect(
           failed?.listing.type === "failed" &&
             failed.listing.reason === "timeout" &&

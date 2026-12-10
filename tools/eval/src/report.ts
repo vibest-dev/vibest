@@ -40,7 +40,7 @@ export const renderMarkdownReport = (report: SuiteReport): string => {
       `- **Persona / Eval Goal**: ${s.personaGoal}`,
       `- **Session ID**: \`${s.sessionId}\` (\`${s.finalState}\`, \`${fmtSec(s.durationMs)}\`)`,
       `- **Ground Truth**: ${s.groundTruthSummary}`,
-      `- **Telemetry**: turns=\`${s.metrics.assistantTurns}\`, bash=\`${s.metrics.bashCalls}\`, mcpSkillRead=\`${String(s.metrics.mcpSkillRead)}\`, codeModeExec=\`${s.metrics.codeModeExecCalls}\`, httpMcp=\`${s.metrics.httpMcpCalls}\`, httpCodeMode=\`${s.metrics.httpCodeModeCalls}\`, httpAuto=\`${s.metrics.httpAutomationCalls}\`, httpErrors=\`${s.metrics.httpErrorCount}\`, spills=\`${s.metrics.spillFiles.length}\``,
+      `- **Telemetry**: turns=\`${s.metrics.assistantTurns}\`, bash=\`${s.metrics.bashCalls}\`, mcpSkillRead=\`${String(s.metrics.mcpSkillRead)}\`, codeModeExec=\`${s.metrics.codeModeExecCalls}\`, httpMcp=\`${s.metrics.httpMcpCalls}\`, httpCodeMode=\`${s.metrics.httpCodeModeCalls}\`, httpAuto=\`${s.metrics.httpAutomationCalls}\`, httpErrors=\`${s.metrics.httpErrorCount}\`, spills=\`${s.metrics.spillFiles.length}\`, children=\`${s.childSessionIds.length}\`, reReviews=\`${s.reReviewAttempts}\`, attention=\`${s.attentionRequests}\``,
       "",
       "### Zero-Hint User Prompt",
       "",
@@ -148,6 +148,9 @@ const renderStoryPanelHtml = (s: StoryRunReport, idx: number): string => {
           <div><span>MCP Skill</span><strong>${s.metrics.mcpSkillRead ? "Read" : "No"}</strong></div>
           <div><span>CodeMode</span><strong>${s.metrics.httpCodeModeCalls} calls</strong></div>
           <div><span>Spills</span><strong>${s.metrics.spillFiles.length}</strong></div>
+          <div><span>Children</span><strong>${s.childSessionIds.length}</strong></div>
+          <div><span>Re-reviews</span><strong>${s.reReviewAttempts}</strong></div>
+          <div><span>Attention</span><strong>${s.attentionRequests}</strong></div>
         </div>
       </div>
 

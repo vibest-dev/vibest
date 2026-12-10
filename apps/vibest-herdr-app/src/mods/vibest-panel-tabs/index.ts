@@ -4,16 +4,7 @@ import { checking, openOverlay, run } from "herdr"
 
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
-import {
-  fileName,
-  OPEN_FILES,
-  openFiles,
-  openFilesRaw,
-  type PanelFile,
-  sameFile,
-  setOpenFiles,
-  shownFile,
-} from "../../shared/file-view.ts"
+import { fileName, openFiles, type PanelFile, sameFile, shownFile } from "../../shared/file-view.ts"
 import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -22,6 +13,7 @@ import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   activePanelTab,
   ALL_TABS,
+  PINNED_TAB,
   closeTab,
   moveTab,
   PANEL_ICONS,
@@ -32,9 +24,7 @@ import {
   closeActivePanelTab,
   closePanelFile,
   FILE_CHILD,
-  OPEN_TABS,
   openPanelTabs,
-  openTabsRaw,
   type PanelBadges,
   panelBadges,
   setOpenPanelTabs,
@@ -44,11 +34,11 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 
-const CLEAR = "#00000000"
 const CLOSE = 16
 const TAB_HEIGHT = 28
-const TAB_WIDTH = 112
+const TAB_WIDTH = 128
 const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
@@ -72,29 +62,11 @@ export default class PanelTabs extends View {
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
     this.selectedIndex = -1
-
-    const saved = localStorage.getItem(OPEN_TABS) ?? ""
-
-    if (saved !== "" && openTabsRaw() === "") setOpenPanelTabs(JSON.parse(saved))
-
-    const files = localStorage.getItem(OPEN_FILES) ?? ""
-
-    if (files !== "" && openFilesRaw() === "") setOpenFiles(JSON.parse(files))
   }
 
   close(): void {
     setPanelFocus("panel-tabs", false)
     this.handle.release()
-  }
-
-  remember(): void {
-    const raw = openTabsRaw()
-
-    if (raw !== "" && raw !== localStorage.getItem(OPEN_TABS)) localStorage.setItem(OPEN_TABS, raw)
-
-    const files = openFilesRaw()
-
-    if (files !== "" && files !== localStorage.getItem(OPEN_FILES)) localStorage.setItem(OPEN_FILES, files)
   }
 
   fileTab(t: Theme, file: PanelFile, on: boolean, index: number): Element {
@@ -109,7 +81,7 @@ export default class PanelTabs extends View {
       .pr(4)
       .gap(4)
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .border(1)
       .border_color(on ? t.border : CLEAR)
       .text_size(TEXT())
@@ -147,10 +119,11 @@ export default class PanelTabs extends View {
               .flex()
               .items_center()
               .justify_center()
-              .rounded(4)
+              .rounded(RADIUS_SMALL)
               .text_color(t.dim)
               .hover((s) => s.bg(t.border).text_color(t.foreground))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .cursor_pointer()
               .on_click((_e, cx) => {
                 cx.stop_propagation()
                 closePanelFile(file, on)
@@ -207,7 +180,7 @@ export default class PanelTabs extends View {
       .flex()
       .items_center()
       .justify_center()
-      .rounded(4)
+      .rounded(RADIUS_SMALL)
       .text_color(t.dim)
       .hover((s) => s.bg(t.border).text_color(t.foreground))
       .cursor_pointer()
@@ -216,7 +189,7 @@ export default class PanelTabs extends View {
         cx.stop_propagation()
         this.closeOpen(tab, shown, cx)
       })
-      .child(svg(icon("x")).size(12))
+      .child(svg(icon("x")).size(SMALL_ICON))
   }
 
   tab(t: Theme, tab: PanelTab, shown: PanelTab | null, badges: PanelBadges, closable: boolean): Element {
@@ -233,7 +206,7 @@ export default class PanelTabs extends View {
       .pr(4)
       .gap(4)
       .items_center()
-      .rounded(8)
+      .rounded(RADIUS)
       .border(1)
       .border_color(on ? t.border : CLEAR)
       .text_size(TEXT())
@@ -303,8 +276,6 @@ export default class PanelTabs extends View {
       if (active.index >= 0) this.scroll.scroll_to_item(active.index)
     }
 
-    this.remember()
-
     if (!checking()) setPanelFocus("panel-tabs", this.handle.is_focused())
 
     return h_flex()
@@ -355,7 +326,11 @@ export default class PanelTabs extends View {
               cx.notify()
             }
           })
-          .children(open.map((tab) => this.tab(t, tab, file === null ? shown : null, badges, open.length > 1)))
+          .children(
+            open.map((tab) =>
+              this.tab(t, tab, file === null ? shown : null, badges, open.length > 1 && tab !== PINNED_TAB),
+            ),
+          )
           .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i))),
       )
       .when(closed.length > 0, (el) =>

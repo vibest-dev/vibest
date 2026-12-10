@@ -143,7 +143,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "legacy",
       }
 
@@ -187,7 +187,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "2026-07-28",
         pool: true,
         idleTimeoutMs: 120,
@@ -287,7 +287,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "2026-07-28",
         pool: true,
         idleTimeoutMs: 0,
@@ -369,7 +369,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const unpooledConfig: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "2026-07-28",
         pool: false,
       }
@@ -447,13 +447,13 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
             yield* rt.add("idle-srv", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               protocol: "2026-07-28",
               pool: true,
               idleTimeoutMs: 100,
             })
 
-            const res = yield* rt.call({ server: "idle-srv", tool: "pid", directory: dir })
+            const res = yield* rt.call({ server: "idle-srv", tool: "pid" })
             const pid = res.content[0]?.type === "text" ? Number(res.content[0].text) : 0
             yield* Effect.sleep("350 millis")
 
@@ -550,20 +550,18 @@ rl.on("line", (line) => {
             yield* rt.add("priv-srv", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               protocol: "2026-07-28",
             })
 
-            yield* rt.connect("priv-srv", dir)
+            yield* rt.connect("priv-srv")
             const cachePath = path.join(vibestHome, "cache", "mcp-metadata-cache.json")
             const diskContent = fs.existsSync(cachePath) ? fs.readFileSync(cachePath, "utf8") : ""
-            const callRes = yield* rt.call({ server: "priv-srv", tool: "refreshed_tool", directory: dir })
+            const callRes = yield* rt.call({ server: "priv-srv", tool: "refreshed_tool" })
 
-            const badExit = yield* rt
-              .call({ server: "priv-srv", tool: "bad_params_tool", directory: dir })
-              .pipe(Effect.exit)
+            const badExit = yield* rt.call({ server: "priv-srv", tool: "bad_params_tool" }).pipe(Effect.exit)
 
-            const countRes = yield* rt.call({ server: "priv-srv", tool: "bad_params_count", directory: dir })
+            const countRes = yield* rt.call({ server: "priv-srv", tool: "bad_params_count" })
 
             return {
               hasSecretOnDisk: diskContent.includes("secret_tool"),
@@ -675,27 +673,25 @@ rl.on("line", (line) => {
             yield* rt.add("ephemeral-ev", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               pool: false,
               protocol: "legacy",
             })
 
             const ephemeralEvents = yield* rt
-              .eventStream({ server: "ephemeral-ev", name: "tick", directory: dir })
+              .eventStream({ server: "ephemeral-ev", name: "tick" })
               .pipe(Stream.runCollect)
 
             yield* rt.add("pooled-ev", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               pool: true,
               idleTimeoutMs: 120,
               protocol: "2026-07-28",
             })
 
-            const pooledEvents = yield* rt
-              .eventStream({ server: "pooled-ev", name: "tick", directory: dir })
-              .pipe(Stream.runCollect)
+            const pooledEvents = yield* rt.eventStream({ server: "pooled-ev", name: "tick" }).pipe(Stream.runCollect)
 
             return {
               ephemeralTypes: Array.from(ephemeralEvents).map((m) => m.type),

@@ -82,7 +82,6 @@ export const unwrapMcpCallResult = (
 export const createLazyMcpDispatcher = Effect.fn("CodeModeMcpBridge.createLazyMcpDispatcher")(function* (
   mcp: Mcp.Interface,
   options: {
-    readonly directory?: string | undefined
     readonly servers?: ReadonlyArray<string> | undefined
   } = {},
 ): Effect.fn.Return<
@@ -92,7 +91,7 @@ export const createLazyMcpDispatcher = Effect.fn("CodeModeMcpBridge.createLazyMc
     args: Schema.Json | undefined,
   ) => Effect.Effect<Schema.Json | undefined, { readonly message: string }>
 > {
-  const listed = yield* mcp.list(options.directory)
+  const listed = yield* mcp.list()
   const allowed = options.servers !== undefined ? new Set(options.servers) : undefined
   const byKey = new Map<string, McpSchema.ServerInfo>()
   const toolMaps = new Map<string, ReadonlyMap<string, string>>()
@@ -109,7 +108,7 @@ export const createLazyMcpDispatcher = Effect.fn("CodeModeMcpBridge.createLazyMc
       let map = toolMaps.get(serverName)
 
       if (map === undefined) {
-        const serverTools = yield* mcp.tools(serverName, options.directory).pipe(Effect.orElseSucceed(() => []))
+        const serverTools = yield* mcp.tools(serverName).pipe(Effect.orElseSucceed(() => []))
         const built = new Map<string, string>()
 
         for (const item of serverTools) {
@@ -151,7 +150,6 @@ export const createLazyMcpDispatcher = Effect.fn("CodeModeMcpBridge.createLazyMc
           server: info.name,
           tool: resolvedTool,
           args: isJsonObject(args) ? args : {},
-          directory: options.directory,
         }),
       ),
       Effect.mapError((error) => ({ message: error.message })),
@@ -163,11 +161,10 @@ export const createLazyMcpDispatcher = Effect.fn("CodeModeMcpBridge.createLazyMc
 export const mountMcpTools = Effect.fn("CodeModeMcpBridge.mountMcpTools")(function* (
   mcp: Mcp.Interface,
   options: {
-    readonly directory?: string | undefined
     readonly servers?: ReadonlyArray<string> | undefined
   } = {},
 ): Effect.fn.Return<MountedMcpTools> {
-  const listed = yield* mcp.list(options.directory)
+  const listed = yield* mcp.list()
   const allowed = options.servers !== undefined ? new Set(options.servers) : undefined
 
   const eligible = listed.filter(
@@ -177,7 +174,7 @@ export const mountMcpTools = Effect.fn("CodeModeMcpBridge.mountMcpTools")(functi
   const fetched = yield* Effect.forEach(
     eligible,
     (server) =>
-      mcp.tools(server.name, options.directory).pipe(
+      mcp.tools(server.name).pipe(
         Effect.orElseSucceed(() => []),
         Effect.map((serverTools) => ({ server, serverTools })),
       ),
@@ -203,7 +200,6 @@ export const mountMcpTools = Effect.fn("CodeModeMcpBridge.mountMcpTools")(functi
               server: tool.server,
               tool: tool.name,
               args: isJsonObject(args) ? args : {},
-              directory: options.directory,
             })
             .pipe(
               Effect.mapError((error) => ({ message: error.message })),

@@ -6,6 +6,7 @@ import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { RADIUS } from "../../shared/tokens.ts"
 import {
   CONTEXT_ROW_H,
   type ContextMenuActionItem,
@@ -58,7 +59,7 @@ export default class VibestContextMenu extends View {
       .h(CONTEXT_ROW_H)
       .px(8)
       .gap(8)
-      .rounded(7)
+      .rounded(RADIUS)
       .items_center()
       .flex_none()
       .text_color(t.foreground)

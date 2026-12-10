@@ -2,8 +2,9 @@
 
 Vibest's own interface for [herdr-app](https://herdr.dev) **0.1.18**: a layout, two themes and the mods the layout
 places. A Projects sidebar lists vibest projects merged across machines, with their sessions; a top bar holds the
-project's tabs; the middle shows the shown tab's terminals; a right panel holds Agents, Issues, Notes, Changes and
-Files.
+project's tabs; the middle shows the shown tab's terminals or its reply feed; a right panel holds Overview, Agents,
+Issues, Notes, Changes and Files. A herdr space that holds no project conversation shows its own tabs and terminals
+instead.
 
 Private: not published, not part of a release.
 
@@ -42,17 +43,30 @@ root (row, padding 0 4)
 │  │  ├─ projects     vibest-projects: projects merged by repository, then machines, then sessions
 │  │  └─ spaces       vibest-spaces: herdr spaces, for quick terminals
 │  └─ sidebar-footer   vibest-sidebar-footer: settings
-└─ workspace (row)
-   ├─ workspace-main (column, at least 320 px)
-   │  ├─ topbar        vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  └─ main (stack)  terminals, each card headed by vibest-pane | start (vibest-start)
-   └─ right-panel (column, 480 px, 364 to 900 px)
-      ├─ right-tabs    vibest-panel-tabs
-      └─ right-stack   changes (shipped) | files (vibest-files) | agents (vibest-agents)
+└─ workspace (stack: one view shows)
+   ├─ project-view (row)   a project's conversations
+   │  ├─ workspace-main (column, at least 320 px)
+   │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
+   │  │  └─ main (stack)   terminals, each card headed by vibest-pane | start (vibest-start) | feed (vibest-feed)
+   │  └─ right-panel (column, 480 px, 364 to 900 px)
+   │     ├─ right-tabs     vibest-panel-tabs
+   │     └─ right-stack    changes (shipped) | files (vibest-files) | agents (vibest-agents)
+   └─ space-view (column)  a herdr space
+      ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
+      └─ space-body        space-terminals: the shown tab's terminals, each card headed by vibest-pane
 ```
 
-The root and `workspace` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges are
-draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
+Projects and spaces are two views of the workspace, never mixed: `project-view` has the project's conversations as
+tabs (vibest sessions only: a plain terminal belongs to a space), the start page, the reply feed and the right panel;
+`space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
+pills, pane cards and pane header, `src/shared/pane-header.ts`), and share no top bar code. Which one shows follows
+the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
+start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
+the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
+Projects list also takes the queued project actions.
+
+The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
+are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
 `vibest-new-menu` and `vibest-panel-menu` are overlays the other mods open.
@@ -68,8 +82,9 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   linted; porting it to TypeScript is open work.
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
-`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. Wire types of vibestd's `Watch` come from
-`@vibest/protocol/schemas` as type-only imports.
+`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
+(`Watch` events, stored session events, issues, attention items, project info, harness choices, launch and send payloads) come from
+`@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
 The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
 another mod's folder, so `build.ts` empties `dist/`, bundles each `src/mods/*/index.ts` it finds on its own into
@@ -78,21 +93,44 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-All live state comes from one connection to vibestd's `Watch` stream, owned by the top bar
-(`src/shared/vibest-source.ts`), which publishes it as the herdr shared value `vibest.state`; the other mods read
+All live state comes from one connection to vibestd's `Watch` stream, owned through a lease by whichever top bar holds
+it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared value `vibest.state`; the other mods read
 that value. It carries projects, sessions and machines, including other machines' projects and sessions, which vibestd
 mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
-The Agents panel reads the shown project's issues and attention items with `vibest issue ls` and `vibest attention ls`
-in the project's directory, when the shown project changes or a `Project` event for it arrives (issue and attention
-changes produce one). vibestd's interface server does not serve `issue.list`, `attention.list`, `attention.resolve`
-or `project.info` yet, which is why these go through the CLI, and why Notes and artifact links say they are not
-available.
+The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first snapshot arrives, so a
+view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
+within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
+`@vibest/schema/version`, a constant-only module), never the one in
+`vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
+running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
+answer is never shown. A machine whose harness list could not be read is asked again after 30 seconds, unless the
+stream reconnected or the owner stopped first.
+
+The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
+`project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
+its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go
+through `attention.reply` and `attention.resolve` the same way. Notes asks `project.current` for the project folder and
+reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
+artifact still say they are not available for a project on another machine. The panel reads issues only for a project
+this machine's live `Watch` lists (`mayRead` in
+`panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
+or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
+records nothing.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
 own (`machine:directory`). This machine comes first and is where a click on the project goes.
+
+Another machine's projects arrive only when vibest is connected to it (`vibest machine add`); the mods never read a
+machine's vibest themselves. Under the project list, the Projects sidebar shows one row for each machine that is not
+connected (`machine-links.ts`): a machine herdr knows (`machines()`) and vibest does not, with a Connect action, and
+a machine vibest reports as connecting, unreachable, on another version, or answering as a different vibest. herdr's
+machine and vibest's machine are the same one when their names are equal: vibest's herdr-core plugin adds a vibest
+machine to herdr under vibest's name, and Connect adds a herdr machine to vibest (`machine.add`) under herdr's name,
+with the ssh target `hc machine ls` gives for it. A machine herdr reaches with its own command (`--via`) has no ssh
+target, so it cannot be connected from here. The rows show only while the `Watch` stream is live.
 
 ## Build, test, install
 

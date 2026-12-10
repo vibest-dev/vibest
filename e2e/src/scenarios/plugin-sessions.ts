@@ -20,17 +20,17 @@ export default Plugin.define({
         Effect.gen(function* () {
           const id = fact.data.sessionId
           if (fact.type === "session.archived") {
-            yield* ctx.session.send({ to: id, message: "after-archive", request: \`after:\${id}\` })
+            yield* ctx.session.send({ to: id, text: "after-archive", request: \`after:\${id}\` })
             return
           }
           const got = yield* ctx.session.get(id)
-          const listed = (yield* ctx.session.list()).some((s) => s.id === id)
+          const listed = (yield* ctx.session.list()).some((s) => s.sessionId === id)
           log({ id, execution: fact.data.executionId, got, listed })
-          if (got === undefined || got.parentId === null) return
+          if (got === undefined || got.parentSessionId === null) return
           for (const _ of [1, 2])
             yield* ctx.session.send({
-              to: got.parentId,
-              message: \`probe-\${id}-\${fact.data.executionId}\`,
+              to: got.parentSessionId,
+              text: \`probe-\${id}-\${fact.data.executionId}\`,
               request: \`probe:\${id}:\${fact.data.executionId}\`,
             })
         }).pipe(Effect.catch((e) => Effect.sync(() => log({ failed: String(e) })))),
@@ -47,8 +47,8 @@ type Probed = {
   listed: boolean
   got?: {
     title: string
-    parentId: string | null
-    latest: { execution: number; outcome: string; sent: number; endedAt: number } | null
+    parentSessionId: string | null
+    latest: { executionId: number; outcome: string; sentCount: number; endedAt: number } | null
   }
 }
 
@@ -65,7 +65,7 @@ const probedLines = (file: string) =>
 const pluginRows = (w: World, recipient: string) =>
   rows<{ content: string; status: string }>(
     w,
-    `SELECT content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'session-probe' ORDER BY id`,
+    `SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'session-probe' ORDER BY id`,
     recipient,
   )
 
@@ -96,7 +96,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         const sender = await runSub(w, m.repo, session, sending.url, "pi-probe-sender", "send to the entry session")
 
         const probed = async (id: string) =>
-          (await probedLines(log)).find((line) => line.id === id && line.got?.latest?.execution === line.execution)
+          (await probedLines(log)).find((line) => line.id === id && line.got?.latest?.executionId === line.execution)
 
         await until(
           "both subagents probed",
@@ -113,10 +113,10 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
           const line = (await probed(id))!
           expect(
             line.listed &&
-              line.got?.parentId === entryId &&
+              line.got?.parentSessionId === entryId &&
               line.got.title !== "" &&
-              line.got.latest?.outcome === "completed" &&
-              line.got.latest.sent === sent,
+              line.got.latest?.outcome === "succeeded" &&
+              line.got.latest.sentCount === sent,
             `${id} probed as ${JSON.stringify(line)}; expected parent ${entryId} and ${sent} sent`,
           )
         }
@@ -151,7 +151,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
           60_000,
         )
         expect(
-          inboxRows(w, "recipient_session_id = ? AND content LIKE '%after-archive%'", quiet) === 0,
+          inboxRows(w, "recipient_session_id = ? AND text LIKE '%after-archive%'", quiet) === 0,
           "the message was queued for the archived subagent",
         )
       } finally {
@@ -169,13 +169,13 @@ const REMINDER = "vibest.report-reminder"
 const reminders = (w: World, recipient: string, about: string) =>
   rows<{ content: string; status: string }>(
     w,
-    `SELECT content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'vibest.report-reminder' AND content LIKE ? ORDER BY id`,
+    `SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'vibest.report-reminder' AND text LIKE ? ORDER BY id`,
     recipient,
     `%(${about})%`,
   )
 
 const completed = (w: World, id: string) =>
-  until(`${id} completed`, () => lastExecution(w, id)?.status === "completed", 90_000)
+  until(`${id} completed`, () => lastExecution(w, id)?.status === "succeeded", 90_000)
 
 const reminderChecks: ReadonlyArray<Check> = [
   {
@@ -286,7 +286,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
       const idleMessages = (recipient: string, about: string) =>
         rows<{ content: string; status: string }>(
           w,
-          "SELECT content, status FROM inbox WHERE recipient_session_id = ? AND sender_type = 'plugin' AND sender_plugin = ? AND content LIKE ?",
+          "SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_type = 'plugin' AND sender_plugin = ? AND text LIKE ?",
           recipient,
           IDLE_STOP,
           `%(${about})%`,
@@ -306,9 +306,9 @@ const idleStopChecks: ReadonlyArray<Check> = [
 
         const by = rows<{ data: string }>(
           w,
-          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.1' ORDER BY seq DESC LIMIT 1",
+          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.2' ORDER BY seq DESC LIMIT 1",
           quiet,
-        ).map((r) => (JSON.parse(r.data) as { by?: unknown }).by)[0]
+        ).map((r) => (JSON.parse(r.data) as { actor?: unknown }).actor)[0]
 
         expect(
           JSON.stringify(by) === JSON.stringify({ type: "plugin", plugin: IDLE_STOP }),

@@ -17,19 +17,24 @@ const find = (bytes: Uint8Array, needle: readonly number[]): number => {
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes.slice()).toString("utf8")
 
-const frame = (block: string): WatchFrame | null => {
+interface Block {
+  readonly event: string
+  readonly body: string
+}
+
+const blockOf = (text: string): Block | null => {
   let event = "message"
   const data: string[] = []
 
-  for (const line of block.replaceAll("\r", "").split("\n")) {
+  for (const line of text.replaceAll("\r", "").split("\n")) {
     if (line.startsWith("event:")) event = line.slice(6).trim()
     else if (line.startsWith("data:")) data.push(line.slice(5).trimStart())
   }
 
-  if (data.length === 0) return null
+  return data.length === 0 ? null : { event, body: data.join("\n") }
+}
 
-  const body = data.join("\n")
-
+const frame = ({ event, body }: Block): WatchFrame => {
   if (event === "message") return { result: [JSON.parse(body)] }
 
   const error = (() => {
@@ -40,14 +45,14 @@ const frame = (block: string): WatchFrame | null => {
     }
   })()
 
-  return { error: { _tag: error?._tag ?? event, message: error?.message } }
+  return { error: { ...error, _tag: error?._tag ?? event } }
 }
 
 export class SseResponse {
   status = 0
   private pending = new Uint8Array(0)
 
-  push(bytes: Uint8Array): WatchFrame[] {
+  blocks(bytes: Uint8Array): Block[] {
     const joined = new Uint8Array(this.pending.length + bytes.length)
 
     joined.set(this.pending)
@@ -65,26 +70,32 @@ export class SseResponse {
 
     if (this.status !== 200) return []
 
-    const frames: WatchFrame[] = []
+    const found: Block[] = []
 
     for (let end = find(this.pending, BLOCK_END); end >= 0; end = find(this.pending, BLOCK_END)) {
-      const next = frame(text(this.pending.subarray(0, end)))
+      const next = blockOf(text(this.pending.subarray(0, end)))
 
       this.pending = this.pending.subarray(end + BLOCK_END.length)
 
-      if (next) frames.push(next)
+      if (next) found.push(next)
     }
 
-    return frames
+    return found
   }
 
-  refusal(): string {
-    const body = text(this.pending)
+  push(bytes: Uint8Array): WatchFrame[] {
+    return this.blocks(bytes).map(frame)
+  }
 
+  messages(bytes: Uint8Array): string[] {
+    return this.blocks(bytes).flatMap((block) => (block.event === "message" ? [block.body] : []))
+  }
+
+  refusalTag(): string {
     try {
-      return JSON.parse(body).message ?? `vibestd answered ${this.status}`
+      return String(JSON.parse(text(this.pending))._tag ?? "")
     } catch {
-      return `vibestd answered ${this.status}`
+      return ""
     }
   }
 }

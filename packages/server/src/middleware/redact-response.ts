@@ -1,9 +1,7 @@
 import { Secret } from "@vibest/core/secret/secret"
-import { CALLER_HEADER } from "@vibest/protocol/protocol"
+import { SESSION_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { Cause, Effect, Predicate, Stream } from "effect"
 import { HttpBody, HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
-
-const AGENT_CALLERS: ReadonlySet<string | undefined> = new Set(["session", "remote"])
 
 const decoder = new TextDecoder()
 
@@ -52,7 +50,8 @@ export const redactResponseLayer = HttpRouter.middleware(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
 
-        if (!AGENT_CALLERS.has(request.headers[CALLER_HEADER])) return yield* effect
+        if (request.headers[SESSION_HEADER] === undefined && request.headers[VIA_HEADER] === undefined)
+          return yield* effect
 
         return yield* effect.pipe(
           Effect.map((response) => redactResponse(response, secrets.redactJson)),

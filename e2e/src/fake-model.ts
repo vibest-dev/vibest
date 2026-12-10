@@ -80,7 +80,7 @@ export const entryModel = () => {
   return { url: `http://127.0.0.1:${server.port}/v1`, stop: () => server.stop(true) }
 }
 
-const projectFolderIn = (system: string) => /The project folder is (\S+) \(VIBEST_PROJECT_DIR\)/.exec(system)
+const projectFolderIn = (system: string) => /The project folder is ([^\s;]+);/.exec(system)
 
 export const creatorIn = (system: string) => /started by (ses_[0-9A-Za-z]{26})/.exec(system)?.[1]
 
@@ -141,7 +141,7 @@ export const delegatingModel = (sub: string, options: { readonly heldMs?: number
     }
 
     if (last?.role === "tool" && !isEntryRunResult(last)) {
-      const id = /"id":\s*\\?"([\w-]+)\\?"/.exec(body)?.[1]
+      const id = /"sessionId":\s*\\?"([\w-]+)\\?"/.exec(body)?.[1]
 
       if (id && !sessionId) sessionId = id
 

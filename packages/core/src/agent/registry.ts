@@ -1,5 +1,5 @@
 import type { InvalidAgent } from "@vibest/plugin/effect"
-import { UnknownAgent } from "@vibest/schema/session"
+import { AgentNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
@@ -24,12 +24,12 @@ export const agentProblem = (definition: AgentDefinition): string | undefined =>
   return undefined
 }
 
-export const unknownAgent = (id: string, agents: Pick<AgentsDomain, "all" | "invalid">) => {
+export const agentNotFound = (id: string, agents: Pick<AgentsDomain, "all" | "invalid">) => {
   const rejected = agents.invalid.findLast((agent) => agent.id === id)
 
-  return new UnknownAgent({
+  return new AgentNotFound({
     agent: id,
-    known: agents.all.map(({ id, description }) => ({ id, description })),
+    known: agents.all.map(({ id, description }) => ({ agentId: id, description })),
     ...(rejected !== undefined && { invalid: `${rejected.source}: ${rejected.error}` }),
   })
 }

@@ -1,0 +1,9 @@
+# The gate checks of pnpm e2e that the Linux E2E jobs leave out, one per line: <check id> <workflows> <kind> <why>.
+# workflows: all (ci.yml and release.yml) or ci (ci.yml only); both pass these ids to --elsewhere and list them in the
+# run's summary. kind: rex (needs Rex and ci.yml's e2e · rex runs it; unused while that job is skipped), deferred (no
+# gate runs it; ci.yml's e2e · deferred runs it without gating and says in its summary whether it now passes).
+RX1 all deferred macOS runners unavailable, skipped by the owner on 2026-12-09
+RX2 all deferred macOS runners unavailable, skipped by the owner on 2026-12-09
+RX5 all deferred macOS runners unavailable, skipped by the owner on 2026-12-09
+H19-rex all deferred macOS runners unavailable, skipped by the owner on 2026-12-09
+G16 all deferred races vibestd's plugin reload: a reload between the folder move and the vibest.json write drops the plugin and sets it up again (once in 17 CI runs, 2026-12-07); whether set-up-once must hold across that gap is to be decided (I-135)

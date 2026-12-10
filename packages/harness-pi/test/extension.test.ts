@@ -2,7 +2,8 @@ import net from "node:net"
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { connect } from "@vibest/client/client"
+import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { noticeEnvelope } from "@vibest/core/session/replies"
@@ -11,7 +12,6 @@ import * as Platform from "@vibest/platform-bun/bun"
 import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
 import {
-  authed,
   FakeRuntime,
   makeRepository,
   savedSession,
@@ -27,7 +27,7 @@ import {
   projectOf,
   entryPending,
 } from "@vibest/testkit/fakes"
-import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -42,6 +42,7 @@ type FakeContext = {
   readonly hasUI?: boolean
   readonly cwd?: string
   readonly isIdle?: () => boolean
+  readonly abort?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
   readonly ui?: { readonly notify: (message: string) => void }
 }
@@ -168,7 +169,7 @@ const executionEnd = (mode: string, sessionId: string, notes: Array<string> = []
 const cli = Effect.gen(function* () {
   const root = yield* makeRepository
 
-  return authed(yield* connect((yield* Layout).socket), cliHeaders(root))
+  return yield* asCli(yield* connect((yield* Layout).socket), root)
 })
 
 const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
@@ -186,13 +187,13 @@ const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
   executionState: "none" as const,
   executionPromptedAt: 0,
   createdAt: 1,
-  lastActive: 1,
+  lastActiveAt: 1,
 })
 
 describe("pi-vibest", () => {
   it("a delivered message renders its header; a message without detail is left to Pi", () => {
     const shown = vibestMessage({
-      details: { detail: [{ sender: { type: "vibest" }, message: "w1 exited." }] },
+      details: { detail: [{ sender: { type: "vibest" }, text: "w1 exited." }] },
     })
 
     if (shown === undefined) throw new Error("renderer returned nothing")
@@ -231,10 +232,8 @@ describe("pi-vibest", () => {
         const notes: Array<string> = []
 
         const s = yield* session({
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
-          VIBEST_PROJECT_ID: coord.projectId,
-          VIBEST_CLI: "/nonexistent-vibest-fixture",
+          VIBEST_CLI_PATH: "/nonexistent-vibest-fixture",
         })
 
         yield* s.emit(
@@ -260,10 +259,53 @@ describe("pi-vibest", () => {
           display: true,
           details: {
             ids: idsOf(s.messages[0]!.message),
-            detail: [{ sender: { type: "vibest" }, message: "survives the gap" }],
+            detail: [{ sender: { type: "vibest" }, text: "survives the gap" }],
           },
         })
         assert.deepStrictEqual(notes, [])
+      }).pipe(Effect.scoped, Effect.provide(pulling())),
+    15_000,
+  )
+
+  it.effect(
+    "Subagent: an interrupt aborts only the execution it names, once, and waits for that execution's turn to run",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const inbox = yield* Inbox.Service
+        const layout = yield* Layout
+        const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        const project = yield* projectOf("r")
+        yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
+        const launch = (yield* sessionStore.startExecution(id, 1)).execution
+        yield* Layer.build(
+          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
+        )
+        let idle = true
+        let aborts = 0
+        const ctx = { ...tuiStart, isIdle: () => idle, abort: () => void aborts++ }
+
+        const s = yield* session({
+          VIBEST_SESSION_ID: id,
+          VIBEST_CLI_PATH: "vibest",
+          VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+        })
+
+        const interrupt = (execution: number) =>
+          Effect.scoped(Effect.andThen(inbox.interrupt(id, execution), TestClock.withLive(Effect.sleep("300 millis"))))
+
+        yield* s.emit("session_start", { reason: "startup" }, ctx)
+        yield* TestClock.withLive(Effect.sleep("300 millis"))
+        yield* interrupt(launch)
+        assert.strictEqual(aborts, 0, "the launch execution's turn has not started")
+        idle = false
+        yield* s.emit("message_start", { message: { role: "user", content: "the launch task" } }, ctx)
+        assert.strictEqual(aborts, 1, "aborted as its turn starts")
+        yield* interrupt(launch)
+        assert.strictEqual(aborts, 1, "once")
+        yield* interrupt(launch + 1)
+        yield* s.emit("message_start", { message: { role: "assistant", content: "" } }, ctx)
+        assert.strictEqual(aborts, 1, "not another execution")
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     15_000,
   )
@@ -279,10 +321,8 @@ describe("pi-vibest", () => {
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
 
         const s = yield* session({
-          VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
-          VIBEST_PROJECT_ID: project,
-          VIBEST_CLI: "vibest",
+          VIBEST_CLI_PATH: "vibest",
         })
 
         yield* s.emit("session_start", { reason: "startup" }, tuiStart)
@@ -294,6 +334,50 @@ describe("pi-vibest", () => {
         yield* untilVirtual(sessionStore.readyAt(id), (at) => at !== undefined)
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     15_000,
+  )
+
+  it.effect(
+    "Subagent: a launch whose first ready and Turn 1 report found no vibestd binds Turn 1 when a ready retry answers before its end",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const sql = yield* SqlClient.SqlClient
+        const layout = yield* Layout
+        const id = "abababab-abab-4bab-8bab-abababababab"
+        const project = yield* projectOf("r")
+        yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
+        const launch = (yield* sessionStore.startExecution(id, 1)).execution
+
+        const s = yield* session({
+          VIBEST_SESSION_ID: id,
+          VIBEST_CLI_PATH: "vibest",
+          VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+        })
+
+        yield* s.emit("session_start", { reason: "startup" }, tuiStart)
+        yield* s.emit("input", { type: "input", text: "the launch task", source: "interactive" }, tuiStart)
+        yield* Layer.build(
+          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
+        )
+        yield* untilVirtual(sessionStore.readyAt(id), (at) => at !== undefined)
+        yield* TestClock.withLive(Effect.sleep("300 millis"))
+        yield* s.emit(
+          "agent_end",
+          { messages: [{ role: "assistant", content: [{ type: "text", text: "turn 1 reply" }] }] },
+          tuiStart,
+        )
+        yield* s.emit("agent_settled", { aborted: false }, tuiStart)
+        yield* until(
+          sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply FROM execution
+            WHERE session_id = ${id}`.pipe(Effect.orDie),
+          (rows) => rows.length === 1 && rows[0]?.id === launch && rows[0]?.outcome === "succeeded",
+        )
+        assert.strictEqual(
+          (yield* sql<{ reply: string | null }>`SELECT reply FROM execution WHERE session_id = ${id}`)[0]?.reply,
+          "turn 1 reply",
+        )
+      }).pipe(Effect.scoped, Effect.provide(pulling())),
+    20_000,
   )
 
   it.effect(
@@ -329,10 +413,8 @@ describe("pi-vibest", () => {
         const notes: Array<string> = []
 
         const s = yield* session({
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
-          VIBEST_PROJECT_ID: coord.projectId,
-          VIBEST_CLI: "vibest",
+          VIBEST_CLI_PATH: "vibest",
         })
 
         yield* s.emit(
@@ -358,7 +440,7 @@ describe("pi-vibest", () => {
         yield* TestClock.withLive(Effect.sleep("3 seconds"))
         assert.deepStrictEqual(yield* contents, [noticeEnvelope("first"), noticeEnvelope("second")])
         assert.deepStrictEqual(
-          (yield* entryPending(sessionStore, inboxStore, yield* projectOf("r"))).map((r) => r.message),
+          (yield* entryPending(sessionStore, inboxStore, yield* projectOf("r"))).map((r) => r.text),
           [noticeEnvelope("after shutdown")],
         )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
@@ -370,7 +452,7 @@ describe("pi-vibest", () => {
     Effect.gen(function* () {
       const s = yield* session({
         VIBEST_SESSION_ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
       assert.deepStrictEqual(
@@ -383,20 +465,18 @@ describe("pi-vibest", () => {
   test(
     "Plain Pi, without VIBEST_SESSION_ID: no handlers but session_shutdown",
     Effect.gen(function* () {
-      for (const env of [{}, { VIBEST_AGENT: "general" }]) {
-        const s = yield* session(env)
-        assert.deepStrictEqual([...s.handlers.keys()], ["session_shutdown"])
-        assert.deepStrictEqual(s.renderers, [])
-        assert.deepStrictEqual(
-          yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
-          [],
-        )
-        assert.isFalse(
-          ["message_update", "tool_execution_end", "session_compact", "session_tree", "agent_start"].some((e) =>
-            s.handlers.has(e),
-          ),
-        )
-      }
+      const s = yield* session({})
+      assert.deepStrictEqual([...s.handlers.keys()], ["session_shutdown"])
+      assert.deepStrictEqual(s.renderers, [])
+      assert.deepStrictEqual(
+        yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
+        [],
+      )
+      assert.isFalse(
+        ["message_update", "tool_execution_end", "session_compact", "session_tree", "agent_start"].some((e) =>
+          s.handlers.has(e),
+        ),
+      )
     }),
   )
 
@@ -425,10 +505,8 @@ describe("pi-vibest", () => {
       yield* inboxStore.insertNoticeTo(coord.sessionId, "<agent-result>one</agent-result>")
 
       const s = yield* session({
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
-        VIBEST_PROJECT_ID: coord.projectId,
-        VIBEST_CLI: "/opt/vibest/bin/vibest",
+        VIBEST_CLI_PATH: "/opt/vibest/bin/vibest",
       })
 
       assert.deepStrictEqual(
@@ -447,7 +525,7 @@ describe("pi-vibest", () => {
         },
       ])
       assert.deepStrictEqual(
-        yield* bash('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready'),
+        yield* bash('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready'),
         [
           {
             block: true,
@@ -517,11 +595,11 @@ describe("pi-vibest", () => {
         )
 
       const s = yield* session({
-        VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
+      yield* s.emit("session_start", { reason: "startup" }, { mode: "rpc" })
       yield* s.emit("input", { type: "input", text: "hello from the pane", source: "interactive" })
       assert.deepStrictEqual(yield* messages(), [{ input: "hello from the pane", inbox: null }])
       yield* s.emit("input", { type: "input", text: "vibest handed this over", source: "extension" })
@@ -529,12 +607,11 @@ describe("pi-vibest", () => {
       assert.deepStrictEqual(yield* messages(), [{ input: "hello from the pane\nagain", inbox: null }])
 
       const coordinator = yield* session({
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
-        VIBEST_PROJECT_ID: coord.projectId,
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       })
 
+      yield* coordinator.emit("session_start", { reason: "startup" }, { mode: "rpc" })
       yield* coordinator.emit("input", { type: "input", text: "the normal conversation", source: "interactive" })
       assert.deepStrictEqual(
         yield* sql<{
@@ -548,7 +625,7 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "VIBEST_EXECUTION binds the first turn once and is cleared after settle or replaced by inbox pull",
+    "the launch execution named by the ready answer binds the first turn once and is cleared after settle; a closed one is not named and an inbox pull binds its own",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
@@ -560,12 +637,9 @@ describe("pi-vibest", () => {
       yield* sessionStore.patchLive(id, { ready: 1 })
 
       const s = yield* session({
-        VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id,
-        VIBEST_PROJECT_ID: project,
-        VIBEST_PROCESS: String(processId),
-        VIBEST_EXECUTION: String(first),
-        VIBEST_CLI: "vibest",
+        VIBEST_PROCESS_ID: String(processId),
+        VIBEST_CLI_PATH: "vibest",
       })
 
       yield* s.emit("session_start", { reason: "startup" }, tuiStart)
@@ -589,7 +663,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id} AND id = ${first}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "completed",
+        (rows) => rows[0]?.outcome === "succeeded",
       )
 
       yield* s.emit("input", { type: "input", text: "human follow-up", source: "interactive" }, tuiStart)
@@ -608,7 +682,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id} AND id > ${first}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "follow-up reply",
+        (rows) => rows[0]?.outcome === "succeeded" && rows[0]?.reply === "follow-up reply",
       )
 
       const lost = (yield* sessionStore.startExecution(id, 2)).execution
@@ -639,12 +713,9 @@ describe("pi-vibest", () => {
       yield* sessionStore.patchLive(id2, { ready: 1 })
 
       const s2 = yield* session({
-        VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id2,
-        VIBEST_PROJECT_ID: project,
-        VIBEST_PROCESS: String(process2),
-        VIBEST_EXECUTION: String(initial),
-        VIBEST_CLI: "vibest",
+        VIBEST_PROCESS_ID: String(process2),
+        VIBEST_CLI_PATH: "vibest",
       })
 
       yield* s2.emit("session_start", { reason: "startup" }, tuiStart)
@@ -662,7 +733,7 @@ describe("pi-vibest", () => {
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
           WHERE session_id = ${id2} AND id > ${initial}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "pulled reply",
+        (rows) => rows[0]?.outcome === "succeeded" && rows[0]?.reply === "pulled reply",
       )
       assert.strictEqual(
         (yield* sql<{
@@ -680,6 +751,7 @@ describe("pi-vibest", () => {
       const c = yield* cli
 
       const launched = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -692,11 +764,8 @@ describe("pi-vibest", () => {
       const saved = savedSession(launched.sessionId)
 
       const env = {
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_PROJECT_ID: launched.projectId,
-        VIBEST_LAUNCH_PID: String(process.pid),
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
       }
 
       const s = yield* session(env)
@@ -707,7 +776,7 @@ describe("pi-vibest", () => {
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("rpc", "s-rpc"))
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("print", "s-print"))
       yield* TestClock.withLive(Effect.sleep("300 millis"))
-      assert.isNull(yield* saved)
+      assert.strictEqual(yield* saved, "s-startup")
       const s1 = `s1:${launched.sessionId}`
       yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
       yield* until(saved, (id) => id === s1)
@@ -725,6 +794,7 @@ describe("pi-vibest", () => {
       yield* TestClock.withLive(Effect.sleep("300 millis"))
       assert.strictEqual(
         (yield* c["server.session"]["session.claim"]({
+          headers: {},
           payload: {
             agent: "coordinator",
             harness: "pi",
@@ -739,6 +809,7 @@ describe("pi-vibest", () => {
       assert.strictEqual(yield* saved, "kept")
 
       const renewed = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -762,6 +833,7 @@ describe("pi-vibest", () => {
       const c = yield* cli
 
       const launched = yield* c["server.session"]["session.claim"]({
+        headers: {},
         payload: {
           agent: "coordinator",
           harness: "pi",
@@ -803,11 +875,8 @@ describe("pi-vibest", () => {
       const notes: Array<string> = []
 
       const s = yield* session({
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_PROJECT_ID: launched.projectId,
-        VIBEST_LAUNCH_PID: String(process.pid),
-        VIBEST_CLI: "vibest",
+        VIBEST_CLI_PATH: "vibest",
         VIBEST_HOME: home,
       })
 
@@ -851,10 +920,8 @@ describe("pi-vibest", () => {
 
       for (const home of [hanging, gone]) {
         const s = yield* session({
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: "L",
-          VIBEST_LAUNCH_PID: String(process.pid),
-          VIBEST_CLI: "false",
+          VIBEST_CLI_PATH: "false",
           VIBEST_HOME: home,
         })
 

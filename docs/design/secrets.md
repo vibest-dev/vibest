@@ -32,7 +32,7 @@ and refreshes it on every write. vibestd opens the store when it starts; when it
 store fails with an error naming the file and the way back, so a lost key never stops vibestd or an update but nothing
 uses the store as if it were empty. While the store is locked, only values vibestd already holds are redacted (none
 after a restart); every secret command tells the user, and what the user sends is the user's own choice. MCP OAuth tokens are ordinary `oauth` credentials of the server's integration. Logins
-and secrets record no ledger fact.
+and secrets record no event.
 
 `VIBEST_SECRETS_KEY` is read once when the store opens and then removed from vibestd's environment, so MCP stdio
 servers and `!command` values never inherit it; every harness launch (entry, start, resume) starts with it set empty, which also overrides a
@@ -40,9 +40,9 @@ value the runtime's own server (herdr) passes on.
 
 ## Who may do what
 
-A command is safe when no output or interaction can carry a value (`secret list|has|get|read|write`, `auth list`);
+A command is safe when no output or interaction can carry a value (`secret ls|has|get|read|write`, `auth ls`);
 anything that takes a value in, signs in, reveals or removes one is sensitive and belongs to the user (`secret
-set|rm|import`, `secret get --reveal`, `auth login|logout|switch`). Sensitive commands are refused twice: the CLI
+set|rm|import`, `secret get --reveal`, `auth login|remove|activate`). Sensitive commands are refused twice: the CLI
 refuses when `VIBEST_SESSION_ID` is set and names the command for the user to run, and the endpoints are user access,
 so a `Session` caller is refused whatever client it uses. `secret.reveal` is the only endpoint that returns a stored
 value.
@@ -60,7 +60,7 @@ in vibestd's own config (`mcp.json` headers, `bearerToken`, `environment`, `oaut
 ## Redaction points
 
 `Secret.redact` replaces known values only: user secrets, key credentials, OAuth access and refresh tokens and client
-secrets, 8 characters or longer, longest first, exact match. The UNVAULTED detector runs only in `secret.read`; on API
+secrets, 8 characters or longer, longest first, exact match. The UNVAULTED detector runs only in `secret.readFile`; on API
 responses it would mangle ids and SHAs.
 
 | Where                                          | How                                                                                                                                                                                                                                                                                                                                                                                                                                             |

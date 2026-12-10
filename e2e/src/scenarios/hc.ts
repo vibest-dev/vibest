@@ -4,7 +4,18 @@ import path from "node:path"
 import type { Schema } from "effect"
 
 import type { Check } from "../check.ts"
-import { ask, delegatingModel, piDir } from "../fake-model.ts"
+import {
+  ask,
+  creatorIn,
+  delegatingModel,
+  entryRun,
+  type Message,
+  piDir,
+  reply,
+  sseHeaders,
+  text,
+  toolCall,
+} from "../fake-model.ts"
 import {
   binary,
   entryIdInLs,
@@ -13,6 +24,7 @@ import {
   needs,
   parseTerminalJson,
   row,
+  rows,
   runId,
   runtimeOf,
   SESSIONS,
@@ -23,14 +35,14 @@ import {
 } from "../world.ts"
 import { project } from "./inbox.ts"
 
-type Entry = { id: string; agent: string; status: string; executionState: string }
+type Entry = { sessionId: string; agent: string; status: string; execution: { outcome: string | null } | null }
 
-type Sample = { at: number; end: number; status: string; executionState: string }
+type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
 
 type Watched = {
-  _tag: string
-  projects: Array<{ id: string; activity: string }>
-  sessions: Array<{ id: string; projectId: string; status: string; finished: number | null }>
+  type: string
+  projects: Array<{ projectId: string; status: string }>
+  sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
 }
 
 type HcListed = { address: string; name?: string | null; state: string }
@@ -170,16 +182,16 @@ const checks: ReadonlyArray<Check> = [
             const at = Date.now()
 
             const listed = await w
-              .json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo })
-              .then((l) => l.sessions)
+              .json<{ data: Array<Entry> }>(["ls"], { cwd: repo })
+              .then((l) => l.data)
               .catch(() => [] as Array<Entry>)
 
             const end = Date.now()
 
             for (const e of listed)
-              samples.set(e.id, [
-                ...(samples.get(e.id) ?? []),
-                { at, end, status: e.status, executionState: e.executionState },
+              samples.set(e.sessionId, [
+                ...(samples.get(e.sessionId) ?? []),
+                { at, end, status: e.status, outcome: e.execution?.outcome },
               ])
             await Bun.sleep(100)
           }
@@ -243,7 +255,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const shown = (id: string) =>
-          JSON.stringify((samples.get(id) ?? []).map((x) => `${x.at % 100_000} ${x.status}/${x.executionState}`))
+          JSON.stringify((samples.get(id) ?? []).map((x) => `${x.at % 100_000} ${x.status}/${x.outcome}`))
 
         const entrySeen = samples.get(entryId) ?? []
         const entryWorking = entrySeen.findIndex((x) => x.status === "working")
@@ -289,7 +301,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S34",
     title:
-      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the entry session in place, in that terminal on that core, and labels it for herdr-app",
+      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the entry session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -342,6 +354,22 @@ const checks: ReadonlyArray<Check> = [
         )
         const all = await core.terminals()
         expect(all.length === 1, `vibest opened terminals of its own: ${JSON.stringify(all)}`)
+
+        const harness = () =>
+          row<{ pid: number | null; ended: number | null }>(
+            w,
+            "SELECT pid, ended_at AS ended FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+            entryId,
+          )
+
+        await until("the entry session's harness pid recorded", () => (harness()?.pid ?? null) !== null, 30_000)
+        process.kill(harness()!.pid!, "SIGTERM")
+        await until("the entry session's exit recorded", () => (harness()?.ended ?? null) !== null, 60_000)
+        await until(
+          "the user's terminal closed with the entry session's harness",
+          async () => !(await core.terminals()).some((t) => t.address === users.address && t.state === "live"),
+          30_000,
+        )
       } finally {
         model.stop()
         await w.stopServer()
@@ -437,16 +465,16 @@ const checks: ReadonlyArray<Check> = [
               timeoutMs: 90_000,
             },
           ),
-        ) as { id: string }
+        ) as { sessionId: string }
 
         await until(
           "the herdr subagent's terminal",
-          () => runtimeOf(w, placed.id).id?.startsWith(`${w.herdrSession}/`) === true,
+          () => runtimeOf(w, placed.sessionId).id?.startsWith(`${w.herdrSession}/`) === true,
           60_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; runtime ${JSON.stringify(runtimeOf(w, placed.id))}`)
+          throw new Error(`${e.message}; runtime ${JSON.stringify(runtimeOf(w, placed.sessionId))}`)
         })
-        const herdrAt = runtimeOf(w, placed.id)
+        const herdrAt = runtimeOf(w, placed.sessionId)
         expect(herdrAt.kind === "herdr", `the herdr subagent runs in ${JSON.stringify(herdrAt)}`)
       } finally {
         model.stop()
@@ -496,30 +524,30 @@ const checks: ReadonlyArray<Check> = [
 
         const snapshot = async () => {
           const first = (await vibestdWatch(w, repo)) as Watched | undefined
-          expect(first?._tag === "Snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
+          expect(first?.type === "snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
           last = first
 
           return first!
         }
 
-        const subOf = (watched: Watched) => watched.sessions.find((s) => s.id === sub)
+        const subOf = (watched: Watched) => watched.sessions.find((s) => s.sessionId === sub)
         await until(
           "the subagent done in Watch after its execution",
           async () => {
             const s = subOf(await snapshot())
 
-            return s?.status === "done" && (s.finished ?? 0) >= 1
+            return s?.status === "done" && (s.finishedTurns ?? 0) >= 1
           },
           180_000,
         ).catch(async (e: Error) => {
           throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`)
         })
-        const { finished, projectId } = subOf(last!)!
+        const { finishedTurns: finished, projectId } = subOf(last!)!
         expect(
-          last!.projects.find((p) => p.id === projectId)?.activity === "done",
+          last!.projects.find((p) => p.projectId === projectId)?.status === "done",
           `the project is not done: ${JSON.stringify(last!.projects)}`,
         )
-        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finished })
+        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
         await until(
           "the subagent idle after Session.Seen",
@@ -544,7 +572,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S59",
     title:
-      "herdr-core runtime: a subagent's harness starts after the user's shell rc, with the vibest that started it still first on PATH when the rc puts another vibest first; when it exits before it started working, its terminal is back at the login shell and the creator is told at once with the terminal's last lines",
+      "herdr-core runtime: a subagent's harness starts after the user's shell rc, with the vibest that started it still first on PATH when the rc puts another vibest first; when it exits before it started working, the creator is told at once with the terminal's last lines and vibest closes that terminal",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -561,7 +589,8 @@ const checks: ReadonlyArray<Check> = [
       const ran = path.join(w.root, "hc-exit-other-vibest-ran")
       await fs.mkdir(other, { recursive: true })
       await fs.writeFile(path.join(other, "vibest"), `#!/bin/sh\necho "$@" >> '${ran}'\nexit 1\n`, { mode: 0o755 })
-      await fs.writeFile(path.join(zdotdir, ".zshrc"), `echo vbt-rc-ran\nPATH='${other}':$PATH\n`)
+      const rcRan = path.join(w.root, "hc-exit-rc-ran")
+      await fs.writeFile(path.join(zdotdir, ".zshrc"), `echo rc >> '${rcRan}'\nPATH='${other}':$PATH\n`)
       const zsh = (Bun.env.SHELL ?? "").endsWith("/zsh")
 
       try {
@@ -610,6 +639,8 @@ const checks: ReadonlyArray<Check> = [
           `the vibest the rc put first ran: ${await fs.readFile(ran, "utf8").catch(() => "")}`,
         )
 
+        if (zsh) expect(await fs.exists(rcRan), "the rc did not run before the pinned subagent's harness")
+
         const sub = await runId(
           w,
           [
@@ -645,28 +676,182 @@ const checks: ReadonlyArray<Check> = [
         expect(notice.includes("ENOTDIR"), `the notice does not carry the terminal's last lines: ${notice}`)
         expect(Date.now() - started < 30_000, "the notice came only after the ready timeout")
 
-        const at = runtimeOf(w, sub)
-
-        const terminal = await core.get(addressOf(at.id!))
-        expect(terminal.state === "live", `the subagent's terminal is gone: ${JSON.stringify(terminal)}`)
-
-        if (zsh) {
-          const screen = (await core.hc("read", terminal.address)).stdout
-          const rc = screen.indexOf("vbt-rc-ran")
-          expect(rc >= 0 && rc < screen.indexOf("ENOTDIR"), `the harness did not start after the rc:\n${screen}`)
-        }
-
-        const typed = await core.hc("send", terminal.address, "echo vbt-shell-$((40+2))")
-        expect(typed.code === 0, `hc send: ${typed.stderr}`)
+        const address = addressOf(runtimeOf(w, sub).id!)
         await until(
-          "the subagent's terminal runs a typed command in the user's shell",
-          async () => (await core.hc("read", terminal.address)).stdout.includes("vbt-shell-42"),
-          15_000,
+          `the subagent's terminal ${address} closed after its harness exited`,
+          async () => !(await core.terminals()).some((t) => t.address === address && t.state === "live"),
+          30_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; screen:\n${(await core.hc("read", terminal.address)).stdout}`)
+          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
         })
       } finally {
         model.stop()
+        await w.stopServer()
+        await core.stop()
+      }
+    },
+  },
+  {
+    id: "S81",
+    title:
+      "herdr-core runtime: a harness whose job runs a shell before it (a shell that is not the terminal's root) starts, runs and finishes a shell command, then answers another input on the same process, with no exit, restart or notice; when the harness really exits back to the root shell, the exit is recorded and its creator told",
+    run: async (w) => {
+      needs("pi", "hc")
+      const realPi = Bun.which("pi")!
+      const seen: Array<string> = []
+
+      const server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        idleTimeout: 0,
+        fetch: async (req) => {
+          const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
+          const entryAnswer = entryRun(messages)
+
+          if (entryAnswer !== undefined) return new Response(entryAnswer, { headers: sseHeaders })
+          const last = messages.at(-1)
+          seen.push(`${last?.role}: ${text(last)}`)
+          const system = text(messages.find((m) => m.role === "system" || m.role === "developer"))
+
+          if (creatorIn(system) === undefined) return new Response(reply("ok"), { headers: sseHeaders })
+          const task = /done-(\w+)/.exec(text(messages.findLast((m) => m.role === "user")))?.[1]
+
+          if (task === "inner" && last?.role === "user")
+            return new Response(toolCall("call-inner", "bash", { command: "sh -c 'sleep 1; echo inner-shell-ran'" }), {
+              headers: sseHeaders,
+            })
+
+          return new Response(reply(task === undefined ? "ok" : `done-${task}\nstatus: completed`), {
+            headers: sseHeaders,
+          })
+        },
+      })
+
+      w.ownRuntimes.add("hc")
+      await w.stopServer()
+      const piAgentDir = await piDir(w, "pi-hc-inner", `http://127.0.0.1:${server.port}/v1`)
+      const core = await isolatedCore(w, piAgentDir, "hc-inner")
+      const zdotdir = path.join(w.root, "hc-inner-zdotdir")
+      const shim = path.join(w.root, "hc-inner-bin")
+      const ran = path.join(w.root, "hc-inner-shim-ran")
+      await fs.mkdir(zdotdir, { recursive: true })
+      await fs.mkdir(shim, { recursive: true })
+      await fs.writeFile(
+        path.join(shim, "pi"),
+        [
+          "#!/bin/sh",
+          `echo ran >> '${ran}'`,
+          "exec 3<&0",
+          "q=",
+          `for a in "$@"; do q="$q '$(printf '%s' "$a" | sed "s/'/'\\\\\\\\''/g")'"; done`,
+          "exec sh -s <<EOF",
+          "sleep 3",
+          `exec '${realPi}' $q <&3 3<&-`,
+          "EOF",
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      )
+
+      const processes = (id: string) =>
+        rows<{ id: number; pid: number | null; ended: number | null }>(
+          w,
+          "SELECT id, pid, ended_at AS ended FROM process WHERE session_id = ? ORDER BY id",
+          id,
+        )
+
+      const notices = (id: string) =>
+        rows<{ c: string }>(w, "SELECT text AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'", id)
+
+      const reply_ = async (id: string, want: string) =>
+        (await w.json<{ reply: { text: string | null } | null }>(["result", id])).reply?.text?.includes(want) === true
+
+      const failing = async (what: string, e: Error) => {
+        const log = await fs.readFile(`${w.vibestHome}/vibestd.log`, "utf8").catch(() => "")
+        throw new Error(
+          `${what}: ${e.message}\nthe model saw: ${JSON.stringify(seen, null, 1)}\nterminals:\n${await core.screens()}\nvibestd.log:\n${log.slice(-4000)}`,
+        )
+      }
+
+      try {
+        const repo = await project(w, "hc-inner")
+        await w.startEntry({
+          harness: "pi",
+          runtime: "hc",
+          cwd: repo,
+          env: { PI_CODING_AGENT_DIR: piAgentDir },
+          processEnv: { CLAUDE_CONFIG_DIR: undefined },
+          extra: ["--runtime", "hc"],
+          hc: { run: core.hc },
+          timeoutMs: 60_000,
+        })
+        await entryInLs<Entry>(w, repo, 60_000)
+
+        const sub = await runId(
+          w,
+          [
+            "pi",
+            "--runtime",
+            "hc",
+            "--env",
+            `PI_CODING_AGENT_DIR=${piAgentDir}`,
+            "--env",
+            `PATH=${shim}:${Bun.env.PATH}`,
+            "--env",
+            `ZDOTDIR=${zdotdir}`,
+            "--title",
+            "Inner shell",
+            "--",
+            ask("inner"),
+          ],
+          { cwd: repo, timeoutMs: 60_000 },
+        )
+
+        await until(
+          "the first execution's reply after its shell command",
+          () => reply_(sub, "done-inner"),
+          120_000,
+        ).catch((e: Error) => failing("first", e))
+        expect(await fs.exists(ran), "the harness did not start through the shell shim")
+        expect(
+          seen.some((m) => m.startsWith("tool: ") && m.includes("inner-shell-ran")),
+          `the shell command did not run to its end: ${JSON.stringify(seen, null, 1)}`,
+        )
+
+        const first = processes(sub)
+        expect(
+          first.length === 1 && first[0]!.ended === null,
+          `processes after the first execution: ${JSON.stringify(first)}`,
+        )
+        expect(notices(sub).length === 0, `notices after the first execution: ${JSON.stringify(notices(sub))}`)
+
+        await w.okViaEntry(["send", sub, "--", ask("again")], { cwd: repo })
+        await until("the second input answered", () => reply_(sub, "done-again"), 120_000).catch((e: Error) =>
+          failing("second", e),
+        )
+
+        const second = processes(sub)
+        expect(
+          second.length === 1 && second[0]!.id === first[0]!.id && second[0]!.ended === null,
+          `processes after the second input: ${JSON.stringify(second)}`,
+        )
+        expect(notices(sub).length === 0, `notices after the second input: ${JSON.stringify(notices(sub))}`)
+
+        const pid = second[0]!.pid
+        expect(pid !== null, `${sub} reported no harness pid`)
+        const command = (await w.run(repo, ["ps", "-o", "command=", "-p", String(pid)])).stdout
+        expect(command.includes("pi"), `pid ${pid} is not the harness: ${command}`)
+        process.kill(pid!, "SIGTERM")
+        await until(`${sub}'s real exit recorded`, () => processes(sub)[0]?.ended !== null, 60_000).catch((e: Error) =>
+          failing("exit", e),
+        )
+        await until(
+          "the creator told of the real exit",
+          () => notices(sub).some((n) => n.c.includes("exited")),
+          30_000,
+        ).catch((e: Error) => failing("exit notice", e))
+      } finally {
+        server.stop(true)
         await w.stopServer()
         await core.stop()
       }
@@ -725,8 +910,8 @@ const checks: ReadonlyArray<Check> = [
                 ["run", "pi", "--runtime", "hc", "--env", env, "--title", task, ...flags, "--", ask(task)],
                 { cwd: repo, timeoutMs: 90_000 },
               ),
-            ) as { id: string }
-          ).id
+            ) as { sessionId: string }
+          ).sessionId
 
         const first = await run("neither")
         const a = await placed(first)

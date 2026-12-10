@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Exit, Schema } from "effect"
+import { Effect, Exit, Schema, SchemaAST } from "effect"
 
 import {
   AllDurableDefinitions,
@@ -8,12 +8,103 @@ import {
   encodeData,
   PublicEvents,
 } from "../src/durable-event-manifest.ts"
-import { Event } from "../src/event.ts"
+import { Event, Actor } from "../src/event.ts"
 import { Identifier } from "../src/identifier.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
 
 describe("event primitives and manifest", () => {
+  it("who did the action is named actor in every event, never by or a verb ending in By", () => {
+    const fields = AllDurableDefinitions.flatMap((definition) =>
+      Object.entries(definition.data.fields).map(([name, schema]) => ({
+        at: `${definition.type}.${name}`,
+        name,
+        schema,
+      })),
+    )
+
+    const actors: ReadonlyArray<unknown> = [Actor, ...Actor.members]
+
+    const senders = fields.filter(
+      ({ schema }) => actors.includes(schema) || ("schema" in schema && actors.includes(schema.schema)),
+    )
+
+    assert.isNotEmpty(senders)
+    assert.include(
+      senders.map(({ at }) => at),
+      "remote.outbox.queued.actor",
+    )
+    assert.deepStrictEqual(
+      senders.filter(({ at, name }) => name !== "actor" && at !== "session.inbox.enqueued.sender").map(({ at }) => at),
+      [],
+    )
+    assert.deepStrictEqual(
+      fields
+        .filter(
+          ({ at, name }) => /^by$|By$/.test(name) || (name === "sender" && at !== "session.inbox.enqueued.sender"),
+        )
+        .map(({ at }) => at),
+      [],
+    )
+  })
+
+  it("stored keys follow the naming rules: no remote for a machine, entity references end in Id, instants in At, durations in Ms", () => {
+    const keysOf = (
+      ast: SchemaAST.AST,
+      at: string,
+    ): ReadonlyArray<{ readonly at: string; readonly name: string; readonly ast: SchemaAST.AST }> => {
+      if (SchemaAST.isObjects(ast))
+        return ast.propertySignatures.flatMap((property) => [
+          { at: `${at}.${String(property.name)}`, name: String(property.name), ast: property.type },
+          ...keysOf(property.type, `${at}.${String(property.name)}`),
+        ])
+
+      if (SchemaAST.isArrays(ast))
+        return [...ast.elements, ...ast.rest].flatMap((element) => keysOf(element, `${at}[]`))
+
+      if (SchemaAST.isUnion(ast)) return ast.types.flatMap((member) => keysOf(member, at))
+
+      return []
+    }
+
+    const entities = [
+      "id",
+      "ids",
+      "session",
+      "project",
+      "process",
+      "execution",
+      "parent",
+      "recipient",
+      "issue",
+      "attention",
+    ]
+
+    const keys = AllDurableDefinitions.flatMap((definition) =>
+      keysOf(SchemaAST.toType(definition.data.ast), definition.type),
+    )
+
+    assert.deepStrictEqual(
+      keys
+        .filter(
+          ({ name, ast }) =>
+            /remote/i.test(name) ||
+            entities.includes(name) ||
+            (SchemaAST.isNumber(ast) &&
+              (name === "ms" || /Time$|^(timeout|duration)$|(created|updated|started|ended|seen)$/i.test(name))),
+        )
+        .map(({ at }) => at),
+      [],
+    )
+  })
+
+  it("R11: every durable event type is lowercase words separated by dots", () => {
+    assert.deepStrictEqual(
+      AllDurableDefinitions.map((definition) => definition.type).filter((type) => !/^[a-z]+(\.[a-z]+)+$/.test(type)),
+      [],
+    )
+  })
+
   for (const ms of [Number.NaN, Number.POSITIVE_INFINITY])
     it.effect(`encoding refuses data whose JSON does not read back (trace ms ${ms})`, () =>
       Effect.gen(function* () {
@@ -22,7 +113,7 @@ describe("event primitives and manifest", () => {
           processId: 1,
           harness: "pi",
           runtime: "herdr",
-          routing: { decidedBy: {}, trace: [{ plugin: "p", hook: "h", outcome: "ok", ms, changes: [] }] },
+          routing: { decisions: {}, trace: [{ plugin: "p", hook: "h", outcome: "ok", durationMs: ms, changes: [] }] },
         }).pipe(Effect.exit)
 
         assert.isTrue(Exit.isFailure(exit))
@@ -52,24 +143,29 @@ describe("event primitives and manifest", () => {
     assert.deepStrictEqual(decoded.data, { value: "hi" })
 
     assert.strictEqual(SessionEvent.Created.durability, "durable")
-    assert.deepStrictEqual(SessionEvent.Created.durable, { aggregate: "sessionId", version: 1 })
+    assert.strictEqual(SessionEvent.Created.durable.aggregate, "sessionId")
+    assert.strictEqual(SessionEvent.Created.durable.version, 3)
   })
 
-  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 39 versioned entries", () => {
+  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 71 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 25)
     assert.strictEqual(AllDurableDefinitions.length, 39)
-    assert.strictEqual(DurableEvents.size, 39)
+    assert.strictEqual(DurableEvents.size, 71)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))
     assert.isFalse(publicTypes.some((type) => type.startsWith("automation.")))
-    assert.isFalse(publicTypes.includes("session.inbox.delivering" as never))
+    assert.isFalse(publicTypes.includes("session.inbox.delivery.started" as never))
     assert.isFalse(publicTypes.includes("machine.connected" as never))
     assert.isFalse(publicTypes.includes("remote.seen" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.queued" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.acked" as never))
 
     assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.Created)
+    assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.Created)
+    assert.strictEqual(DurableEvents.get("session.created.3"), SessionEvent.Created)
+    assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HandedOff)
+    assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HandedOff)
     assert.strictEqual(DurableEvents.get("process.started.1"), ProcessEvent.Started)
   })
 
@@ -88,8 +184,8 @@ describe("event primitives and manifest", () => {
 
       assert.strictEqual(decoded.id, id)
       assert.strictEqual(decoded.type, "session.renamed")
-      assert.deepStrictEqual(decoded.durable, { aggregateId: "s1", seq: 1, version: 1 })
-      assert.deepStrictEqual(decoded.data, { sessionId: "s1", name: "alpha" })
+      assert.deepStrictEqual(decoded.durable, { aggregateId: "s1", seq: 1, version: 2 })
+      assert.deepStrictEqual(decoded.data, { sessionId: "s1", title: "alpha" })
 
       const bad = yield* decodeRow({
         id,
@@ -101,6 +197,112 @@ describe("event primitives and manifest", () => {
       }).pipe(Effect.exit)
 
       assert.isTrue(Exit.isFailure(bad))
+    }),
+  )
+
+  it.effect("decodeRow reads earlier versions and earlier type strings in the current shape", () =>
+    Effect.gen(function* () {
+      const row = (type: string, data: string) => ({
+        id: `evt_${Identifier.make().ascending(100)}`,
+        aggregateId: "s1",
+        seq: 1,
+        created: 100,
+        type,
+        data,
+      })
+
+      const enqueued = yield* decodeRow(
+        row(
+          "session.inbox.enqueued.1",
+          JSON.stringify({
+            sessionId: "s1",
+            messageId: 1,
+            sender: { type: "agent", session: "s2", agent: "lead", machine: "mb" },
+            content: "hi",
+          }),
+        ),
+      )
+
+      const created = yield* decodeRow(
+        row(
+          "session.created.1",
+          JSON.stringify({
+            sessionId: "s1",
+            project: "prj_1",
+            agent: "general",
+            name: "alpha",
+            directory: "/w",
+            origin: { remote: "r1", project: "prj_2", session: "s9" },
+            harness: "pi",
+            runtime: "herdr",
+          }),
+        ),
+      )
+
+      const queued = yield* decodeRow(
+        row(
+          "remote.outbox.queued.1",
+          JSON.stringify({
+            remoteId: "r1",
+            id: "o1",
+            session: "s1",
+            content: "x",
+            from: { session: "s1", title: "Alpha" },
+          }),
+        ),
+      )
+
+      const handedOff = yield* decodeRow(
+        row(
+          "session.handoff.2",
+          JSON.stringify({
+            sessionId: "s1",
+            harness: "pi",
+            runtime: "herdr",
+            process: 2,
+            routing: {
+              decidedBy: { harness: "p" },
+              trace: [{ plugin: "p", hook: "h", outcome: "ok", ms: 3, changes: [] }],
+            },
+            actor: { type: "user" },
+          }),
+        ),
+      )
+
+      const ended = yield* decodeRow(
+        row(
+          "process.ended.1",
+          JSON.stringify({ sessionId: "s1", processId: 1, reason: "exited", actor: { type: "user" } }),
+        ),
+      )
+
+      assert.deepStrictEqual(enqueued.durable.version, 3)
+      assert.deepInclude(enqueued.data, {
+        sender: { type: "session", sessionId: "s2", agent: "lead", machine: "mb" },
+        text: "hi",
+        delivery: "queue",
+      })
+      assert.notProperty(enqueued.data, "content")
+      assert.deepInclude(created.data, {
+        projectId: "prj_1",
+        title: "alpha",
+        origin: { machineId: "r1", projectId: "prj_2", sessionId: "s9" },
+      })
+      assert.deepInclude(queued.data, {
+        machineId: "r1",
+        sessionId: "s1",
+        actor: { type: "session", sessionId: "s1", title: "Alpha" },
+      })
+      assert.notProperty(queued.data, "from")
+      assert.deepInclude(ended.data, { actor: { type: "user" } })
+      assert.strictEqual(handedOff.type, "session.handoff.done")
+      assert.deepInclude(handedOff.data, {
+        processId: 2,
+        routing: {
+          decisions: { harness: "p" },
+          trace: [{ plugin: "p", hook: "h", outcome: "ok", durationMs: 3, changes: [] }],
+        },
+      })
     }),
   )
 })

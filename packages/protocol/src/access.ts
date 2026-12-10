@@ -2,7 +2,14 @@ import { Context, Option } from "effect"
 import type { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 import { type DefinedEndpoint, VibestApi } from "./api.ts"
-import { type Access, AccessAnnotation, type AccessLevel, CodeModeAnnotation, type CodeModeOffer } from "./endpoint.ts"
+import {
+  AccessAnnotation,
+  type AccessLevel,
+  CodeModeAnnotation,
+  type CodeModeOffer,
+  type Here,
+  HereAnnotation,
+} from "./endpoint.ts"
 
 type ApiGroups<A> = A extends HttpApi.HttpApi<infer _Id, infer G> ? G : never
 
@@ -21,37 +28,26 @@ function accessTable(): Readonly<Record<string, AccessLevel>> {
 
 export const ACCESS = accessTable() satisfies Record<EndpointId, AccessLevel>
 
-export const CODEMODE: ReadonlyMap<string, CodeModeOffer> = new Map(
-  endpoints.flatMap((endpoint) =>
-    Option.toArray(Context.getOption(endpoint.annotations, CodeModeAnnotation)).map(
-      (offer): [string, CodeModeOffer] => [endpoint.identifier, offer],
+const annotated = <A>(tag: Context.Key<unknown, A>): ReadonlyMap<string, A> =>
+  new Map(
+    endpoints.flatMap((endpoint) =>
+      Option.toArray(Context.getOption(endpoint.annotations, tag)).map((value): [string, A] => [
+        endpoint.identifier,
+        value,
+      ]),
     ),
-  ),
-)
+  )
 
-const kindsOf = (access: AccessLevel): ReadonlyArray<Access> => [access].flat()
+export const CODEMODE: ReadonlyMap<string, CodeModeOffer> = annotated(CodeModeAnnotation)
 
-const callsFor = (kind: Access): ReadonlyArray<string> =>
+export const HERE: ReadonlyMap<string, Here> = annotated(HereAnnotation)
+
+export const forwarded = (method: string) => !HERE.has(method)
+
+export const REMOTE_CALLS: ReadonlySet<string> = new Set(
   Object.entries(ACCESS)
-    .filter(([, access]) => kindsOf(access).includes(kind))
-    .map(([method]) => method)
-
-export const REMOTE_CALLS: ReadonlySet<string> = new Set(callsFor("remote"))
-
-export const FORWARDED_CALLS: ReadonlySet<string> = new Set(
-  [...REMOTE_CALLS].filter(
-    (method) =>
-      method !== "daemon.ping" &&
-      method !== "harness.list" &&
-      method !== "harness.get" &&
-      method !== "harness.models" &&
-      method !== "agent.list" &&
-      method !== "machine.load" &&
-      method !== "worktree.list" &&
-      method !== "project.clone" &&
-      method !== "project.open" &&
-      method !== "session.launch" &&
-      method !== "watch.subscribe" &&
-      !method.startsWith("remote."),
-  ),
+    .filter(([method, access]) => forwarded(method) || [access].flat().includes("remote"))
+    .map(([method]) => method),
 )
+
+export const STABLE_CALLS: ReadonlySet<string> = new Set(["server.ping", "server.stop"])

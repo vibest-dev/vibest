@@ -3,6 +3,7 @@ import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
 import { launchLine, typedLine } from "@vibest/plugin/effect/launch"
 import { Host } from "@vibest/plugin/host"
+import { REX_CALLER_ENV as CALLER_ENV } from "@vibest/schema/caller-env"
 import {
   Clock,
   Deferred,
@@ -34,13 +35,11 @@ export type Runtime = VibestPlugin.Runtime.RuntimeDefinition
 
 export type RuntimeEvent = VibestPlugin.Runtime.RuntimeEvent<RexTerminal>
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export const formatRexTerminal = (terminal: RexTerminal): string => `${terminal.session}/${terminal.block}`
 
 export const KIND = "rex"
-
-const CALLER_ENV = ["REX_BLOCK"] as const
 
 export const MIN_API_REVISION = API_REVISION
 
@@ -58,7 +57,7 @@ const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max
 
 const keyOf = (terminal: RexTerminal) => `${terminal.session}\0${terminal.block}`
 
-export const agentStateOf = (state: string | undefined): AgentState =>
+export const agentStateOf = (state: string | undefined): AgentStatus =>
   state === undefined ? "unknown" : state === "working" || state === "blocked" ? state : "idle"
 
 const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
@@ -287,9 +286,9 @@ export const make = (deps: {
         if (Option.isNone(changed) || (changed.value.id ?? "") !== "") return Effect.void
 
         return PubSub.publish(events, {
-          type: "state",
+          type: "status",
           terminal,
-          state: agentStateOf(changed.value.record.state),
+          status: agentStateOf(changed.value.record.state),
         })
       }
 
@@ -421,12 +420,10 @@ export const make = (deps: {
 
     const commandOf = (launch: VibestPlugin.Launch) =>
       Effect.gen(function* () {
-        const { VIBEST_EXECUTION: _, ...env } = launch.env
-
         const program =
           launch.argv.length === 0 ? [deps.shell, "-li"] : inLoginShell(deps.shell, yield* written(launchLine(launch)))
 
-        return withEnv(env, program)
+        return withEnv(launch.env, program)
       })
 
     const firstBlock = (ids: ReadonlyArray<string | null> | null): Effect.Effect<string, RuntimeApi.RuntimeError> => {
@@ -527,7 +524,7 @@ export const make = (deps: {
                     )
                   : Effect.fail(new RuntimeApi.RuntimeError({ code: "not_found", message: "no session to open in" }))
 
-          const label = projectLabel(input.project)
+          const label = projectLabel(input.directory)
 
           const ownSession = sessionLabelled(connection, label).pipe(
             Effect.flatMap((sessionId) =>
@@ -650,7 +647,7 @@ export const make = (deps: {
         ),
       )
 
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["state"]> = (terminal) =>
+    const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["agentStatus"]> = (terminal) =>
       withConnection((connection) =>
         blockMethod(connection, terminal, "program_status").pipe(
           decoded(Status),
@@ -790,19 +787,19 @@ export const make = (deps: {
             ? {
                 missing: false,
                 terminals: NONE,
-                note: `no Rex host here is ${remote.id}; add it with rex hosts to open its terminals`,
+                note: `no Rex host here is ${remote.machine}; add it with rex hosts to open its terminals`,
               }
             : {
                 missing: false,
                 terminals: NONE,
                 as: host.label,
-                note: `${remote.id}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
+                note: `${remote.machine}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
               }
         }),
         Effect.orElseSucceed(() => ({
           missing: false,
           terminals: NONE,
-          note: `Rex here cannot look for ${remote.id}`,
+          note: `Rex here cannot look for ${remote.machine}`,
         })),
       )
 
@@ -817,7 +814,7 @@ export const make = (deps: {
       send,
       read,
       process,
-      state,
+      agentStatus,
       close,
       run,
       focus,

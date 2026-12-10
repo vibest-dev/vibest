@@ -3,17 +3,17 @@ import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   describeRun,
   NoCallingSession,
   NoHarnessChosen,
-  NoSuchSession,
+  SessionNotFound,
   runnableNote,
   type RuntimeMachine,
   HarnessUnavailable,
   type HarnessId,
 } from "@vibest/schema/session"
-import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
@@ -48,7 +48,6 @@ import { Git } from "../worktree/git.ts"
 import { Admission } from "./admission.ts"
 import { HandoffPort } from "./handoff-port.ts"
 import * as HandoffFlow from "./handoff.ts"
-import { RemotePort } from "./remote-port.ts"
 import * as Start from "./start.ts"
 import type { Attachment } from "./start.ts"
 
@@ -63,11 +62,11 @@ export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectI
     const id = yield* sessionStore.resolveSession(ref)
     const row = yield* sessionStore.getSession(id)
 
-    if (row === undefined) return yield* new NoSuchSession({ id, message: `no session ${id}` })
+    if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
 
     if (row.projectId !== projectId) return yield* new LinkRefused({ message: `${id} belongs to another project` })
 
-    if (archived(row)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
+    if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
     return id
   })
@@ -99,30 +98,8 @@ export interface RunInput {
   readonly id?: string | undefined
 }
 
-export interface AwayInput {
-  readonly machine: string
-  readonly remote: string
-  readonly start: SessionStart
-  readonly projectId: string
-  readonly root: string
-  readonly name: string
-  readonly prompt: string
-  readonly agent?: string | undefined
-  readonly harness?: string | undefined
-  readonly provider?: string | undefined
-  readonly model?: string | undefined
-  readonly runtime: string
-  readonly parentSessionId: string
-  readonly request?: string | undefined
-  readonly files?: ReadonlyArray<Attachment> | undefined
-  readonly from?: ReadonlyArray<string> | undefined
-  readonly to?: ReadonlyArray<string> | undefined
-  readonly with?: ReadonlyArray<string> | undefined
-  readonly issue?: string | undefined
-}
-
 export interface Accepted extends Routing {
-  readonly id: string
+  readonly sessionId: string
   readonly harness: HarnessId
   readonly provider: string | undefined
   readonly model: string | undefined
@@ -223,7 +200,7 @@ export const make = Effect.gen(function* () {
     session.process !== null &&
     session.process.placedAt !== null &&
     session.process.harness === session.choice.harness &&
-    harnesses.find(session.choice.harness)?.ownSessionId !== true
+    harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
   const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {
@@ -240,8 +217,8 @@ export const make = Effect.gen(function* () {
             id,
             undefined,
             Cause.fail(
-              new NoSuchSession({
-                id,
+              new SessionNotFound({
+                sessionId: id,
                 message: `${id} exited before the runtime reported its session id; run a new session`,
               }),
             ),
@@ -268,7 +245,7 @@ export const make = Effect.gen(function* () {
 
   const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
-      const refuse = (why: string) => new NoSuchSession({ id, message: `--worktree ${id}: ${why}` })
+      const refuse = (why: string) => new SessionNotFound({ sessionId: id, message: `--worktree ${id}: ${why}` })
       const p = yield* sessionStore.getSession(id)
 
       if (!p) return yield* refuse(`no session ${id}`)
@@ -294,9 +271,9 @@ export const make = Effect.gen(function* () {
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
       yield* migrateProjectMemory(fs, layout.project(input.projectId))
-      const senderId = input.parentSessionId ?? input.origin?.reportTo
+      const senderId = input.parentSessionId ?? input.origin?.sessionId
 
-      if (senderId === undefined) return yield* new NoCallingSession()
+      if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
 
       const parent =
@@ -316,7 +293,7 @@ export const make = Effect.gen(function* () {
       const splitId = input.split
 
       const refuseSplit = (why: string) =>
-        new NoSuchSession({ id: splitId ?? "", message: `--split ${splitId}: ${why}` })
+        new SessionNotFound({ sessionId: splitId ?? "", message: `--split ${splitId}: ${why}` })
 
       const splitFrom = splitId === undefined ? undefined : yield* sessionStore.getSession(splitId)
 
@@ -340,7 +317,7 @@ export const make = Effect.gen(function* () {
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
       const prompt = secrets.redact(input.prompt)
-      const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
+      const facts = { directory: root, parentSessionId: input.parentSessionId, prompt, files, issues }
 
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
@@ -355,7 +332,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: { id: input.machine.id },
+          machine: input.machine.id,
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
@@ -368,12 +345,12 @@ export const make = Effect.gen(function* () {
       const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.harnessId)),
       )
 
-      if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
+      if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
-      const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
+      const target = input.machine.id === decision.machine ? input.machine.target : undefined
       const runtimeKind = rt.id
 
       if (splitFrom !== undefined) {
@@ -384,14 +361,14 @@ export const make = Effect.gen(function* () {
       }
 
       const inheritedFrom =
-        inherit !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === inherit.harness
+        inherit !== undefined && Object.keys(decision.decisions).length === 0 && decision.harness === inherit.harness
           ? parent?.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>
         Effect.gen(function* () {
           const origin =
-            Object.keys(decision.decidedBy).length > 0
+            Object.keys(decision.decisions).length > 0
               ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
               : inheritedFrom === undefined
                 ? ""
@@ -414,12 +391,12 @@ export const make = Effect.gen(function* () {
 
       const senderMachine =
         input.parentSessionId === undefined && input.origin !== undefined
-          ? ((yield* remoteStore.nameForRemote(input.origin.remote)) ?? input.origin.remote)
+          ? ((yield* remoteStore.nameForRemote(input.origin.machineId)) ?? input.origin.machineId)
           : undefined
 
       const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
 
-      const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+      const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
 
       const accept = (shared: string | undefined) =>
@@ -435,7 +412,7 @@ export const make = Effect.gen(function* () {
             if (
               shared !== undefined &&
               !(yield* listProjectRepositories(root).pipe(
-                Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
+                Effect.mapError((e) => new ExecutionAllocationFailed({ message: `${root}: ${e.message}` })),
               ))
             )
               yield* copyIncluded(root, cwd).pipe(Effect.mapError(allocating))
@@ -457,7 +434,7 @@ export const make = Effect.gen(function* () {
               executionPromptedAt: 0,
               routing,
               createdAt: now,
-              lastActive: now,
+              lastActiveAt: now,
             }
 
             return yield* lock.withPermits(1)(
@@ -471,7 +448,7 @@ export const make = Effect.gen(function* () {
                   if (retried !== undefined) return { before: retried }
 
                   if (input.env !== undefined && !(yield* roomNow))
-                    return yield* new AllocationFailed({
+                    return yield* new ExecutionAllocationFailed({
                       message: "no free slot; --env cannot be kept for a later start",
                     })
 
@@ -490,11 +467,11 @@ export const make = Effect.gen(function* () {
                         yield* issueStore
                           .update(
                             input.projectId,
-                            boundIssue.id,
+                            boundIssue.issueId,
                             { addSessions: [id] },
                             input.parentSessionId === undefined
                               ? { type: "vibest" }
-                              : { type: "agent", session: input.parentSessionId },
+                              : { type: "session", sessionId: input.parentSessionId },
                           )
                           .pipe(Effect.orDie)
 
@@ -503,8 +480,8 @@ export const make = Effect.gen(function* () {
                   ).pipe(Effect.catchTag("SqlError", Effect.die))
 
                   if (inserted === "parent-ended")
-                    return yield* new NoSuchSession({
-                      id: input.parentSessionId!,
+                    return yield* new SessionNotFound({
+                      sessionId: input.parentSessionId!,
                       message: `${input.parentSessionId} has ended and can no longer start sessions`,
                     })
 
@@ -536,99 +513,17 @@ export const make = Effect.gen(function* () {
         const { before } = accepted
 
         return {
-          id: before.id,
+          sessionId: before.id,
           harness: before.harness || harnessId,
           provider: before.harness === "" ? provider : before.provider,
           model: before.harness === "" ? model : before.model,
           runtime: before.runtime || runtimeKind,
-          decidedBy: before.routing?.decidedBy ?? {},
+          decisions: before.routing?.decisions ?? {},
           trace: before.routing?.trace ?? [],
         }
       }
 
-      return { id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
-    },
-    Effect.scoped,
-    provided,
-  )
-
-  const runAway = Effect.fn("Dispatch.runAway")(
-    function* (input: AwayInput) {
-      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
-      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
-      const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
-      const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
-      const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
-
-      const retried =
-        input.request === undefined ? undefined : yield* sessionStore.runByRequest(input.projectId, input.request)
-
-      if (retried !== undefined) return retried.id
-
-      const id = yield* sessionStore.newSessionId
-      const { files, owned } = yield* attach(input.projectId, id, input.files ?? [])
-
-      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
-      const prompt = secrets.redact(input.prompt)
-      const { root, parentSessionId } = input
-
-      const agent = input.agent ?? (yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues }))
-
-      const now = yield* Clock.currentTimeMillis
-
-      const draft: Omit<NewSession, "projectId"> = {
-        id,
-        agent,
-        name: input.name,
-        harnessId: input.harness ?? "",
-        provider: input.provider ?? null,
-        model: input.model ?? null,
-        harnessSessionId: null,
-        runtime: input.runtime,
-        terminal: null,
-        status: "unknown",
-        startedAt: null,
-        exitedAt: null,
-        executionState: "none",
-        executionPromptedAt: 0,
-        createdAt: now,
-        lastActive: now,
-      }
-
-      const inserted = yield* transaction(
-        Effect.gen(function* () {
-          const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
-            task: input.prompt,
-            parentSessionId: input.parentSessionId,
-            request: input.request,
-            links: { from: fromLinks, to: toLinks, with: withLinks },
-            away: { machine: input.machine, remote: input.remote, start: input.start },
-          })
-
-          if (inserted === true && boundIssue !== undefined)
-            yield* issueStore
-              .update(
-                input.projectId,
-                boundIssue.id,
-                { addSessions: [id] },
-                { type: "agent", session: input.parentSessionId },
-              )
-              .pipe(Effect.orDie)
-
-          return inserted
-        }),
-      ).pipe(Effect.catchTag("SqlError", Effect.die))
-
-      if (inserted === "parent-ended")
-        return yield* new NoSuchSession({
-          id: input.parentSessionId,
-          message: `${input.parentSessionId} has ended and can no longer start sessions`,
-        })
-
-      if (inserted !== true) return inserted.id
-      yield* Ref.set(owned, true)
-
-      return id
+      return { sessionId: id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
     },
     Effect.scoped,
     provided,
@@ -645,7 +540,7 @@ export const make = Effect.gen(function* () {
 
   yield* handoffPort.bind(handoff)
 
-  return { run, runAway, handoff }
+  return { run, handoff }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -667,7 +562,6 @@ export const node = LayerNode.make({
     Delivery.node,
     Executions.node,
     HandoffPort.node,
-    RemotePort.node,
     ProjectStore.node,
     Identity.node,
     Drain.node,

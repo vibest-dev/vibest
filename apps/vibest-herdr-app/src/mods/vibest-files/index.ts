@@ -23,7 +23,7 @@ import {
   isMutedTreeEntry,
 } from "../../shared/file-meta.ts"
 import { fileName, type PanelFile, shownFile } from "../../shared/file-view.ts"
-import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
+import { icon, SMALL_ICON, ICON } from "../../shared/icon-button.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -34,13 +34,14 @@ import {
   showPanelFile,
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { SMALL, terminalFontSize, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { Folder } from "./folder.ts"
 import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
-const TREE_OPEN_KEY = "vibest.files-tree-open"
 const TOOLBAR_H = 36
 const TREE_ROW_H = 26
 const TREE_INDENT = 14
@@ -110,7 +111,7 @@ const toolbarIconButton = (
     .flex_none()
     .items_center()
     .justify_center()
-    .rounded(6)
+    .rounded(RADIUS)
     .cursor_pointer()
     .tooltip(tip)
     .when(accent, (el) =>
@@ -121,7 +122,7 @@ const toolbarIconButton = (
     )
     .when(!accent, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
     .on_click((_e, cx) => options.onClick(cx))
-    .child(svg(iconPath).size(14).flex_none())
+    .child(svg(iconPath).size(ICON).flex_none())
 }
 
 const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onClick: (cx: Context) => void): Element =>
@@ -131,7 +132,7 @@ const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onC
     .flex_none()
     .items_center()
     .justify_center()
-    .rounded(6)
+    .rounded(RADIUS)
     .border(1)
     .border_color(t.border)
     .bg(t.hover)
@@ -161,7 +162,7 @@ export default class Files extends View {
     this.inputFocused = false
     this.editorFocused = false
     this.filter = ""
-    this.treeOpen = localStorage.getItem(TREE_OPEN_KEY) !== "0"
+    this.treeOpen = viewState.filesTreeOpen.get()
     this.mdSource = false
     this.softWrap = true
     this.key = ""
@@ -241,7 +242,7 @@ export default class Files extends View {
 
   setTreeOpen(open: boolean, cx: Context): void {
     this.treeOpen = open
-    localStorage.setItem(TREE_OPEN_KEY, open ? "1" : "0")
+    viewState.filesTreeOpen.set(open)
     cx.notify()
   }
 
@@ -440,7 +441,7 @@ export default class Files extends View {
           )
           .when(file === null, (el) =>
             el
-              .child(svg("mods/files/folder.svg").size(14).flex_none().text_color(t.muted))
+              .child(svg("mods/files/folder.svg").size(ICON).flex_none().text_color(t.muted))
               .child(
                 div()
                   .flex_initial()
@@ -458,7 +459,7 @@ export default class Files extends View {
                 .flex_none()
                 .px(6)
                 .py(1)
-                .rounded(4)
+                .rounded(RADIUS_SMALL)
                 .bg(t.hover)
                 .border(1)
                 .border_color(t.border)
@@ -551,7 +552,7 @@ export default class Files extends View {
           .pr(ROW_X)
           .gap(4)
           .items_center()
-          .rounded(6)
+          .rounded(RADIUS)
           .cursor_pointer()
           .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
           .when(!on, (el) => el.text_color(muted ? t.dim : t.foreground).hover((s) => s.bg(t.hover)))
@@ -565,7 +566,7 @@ export default class Files extends View {
             el
               .child(
                 h_flex()
-                  .size(14)
+                  .size(ICON)
                   .flex_none()
                   .items_center()
                   .justify_center()
@@ -577,7 +578,7 @@ export default class Files extends View {
               )
               .child(
                 svg("mods/files/folder.svg")
-                  .size(14)
+                  .size(ICON)
                   .flex_none()
                   .text_color(muted ? t.dim : t.muted),
               ),
@@ -638,7 +639,7 @@ export default class Files extends View {
         .px(ROW_X)
         .gap(6)
         .items_center()
-        .rounded(6)
+        .rounded(RADIUS)
         .cursor_pointer()
         .tooltip(relPath)
         .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
@@ -695,7 +696,7 @@ export default class Files extends View {
               .px(6)
               .gap(4)
               .items_center()
-              .rounded(6)
+              .rounded(RADIUS)
               .bg(t.hover)
               .border(1)
               .border_color(t.border)
@@ -710,7 +711,7 @@ export default class Files extends View {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .rounded(4)
+                    .rounded(RADIUS_SMALL)
                     .text_color(t.dim)
                     .hover((s) => s.bg(t.border).text_color(t.foreground))
                     .cursor_pointer()
@@ -719,7 +720,7 @@ export default class Files extends View {
                       this.filter = ""
                       cx.notify()
                     })
-                    .child(svg(icon("x")).size(10)),
+                    .child(svg(icon("x")).size(SMALL_ICON)),
                 ),
               ),
           )
@@ -793,7 +794,7 @@ export default class Files extends View {
               h_flex()
                 .gap(6)
                 .items_center()
-                .child(svg(icon("git-compare")).size(14).flex_none().text_color(t.muted))
+                .child(svg(icon("git-compare")).size(ICON).flex_none().text_color(t.muted))
                 .child(
                   div()
                     .font_semibold()
@@ -807,6 +808,7 @@ export default class Files extends View {
                 .id("files-empty-open-changes")
                 .text_size(SMALL())
                 .text_color(t.accent ?? t.ansi4)
+                .hover((s) => s.text_color(t.foreground))
                 .cursor_pointer()
                 .on_click(() => showPanelTab("changes"))
                 .child("Open diff →"),
@@ -825,7 +827,7 @@ export default class Files extends View {
                   .px(8)
                   .gap(6)
                   .items_center()
-                  .rounded(6)
+                  .rounded(RADIUS)
                   .cursor_pointer()
                   .hover((s) => s.bg(t.hover))
                   .on_click((_e, cx) => this.open(item.full, folder.where.on, cx))
@@ -876,11 +878,11 @@ export default class Files extends View {
         .child(
           div()
             .p(8)
-            .rounded(8)
+            .rounded(RADIUS)
             .bg(t.hover)
             .border(1)
             .border_color(t.border)
-            .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(4)),
+            .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(RADIUS_SMALL)),
         )
         .child(
           v_flex()
@@ -892,7 +894,7 @@ export default class Files extends View {
     }
 
     if (this.loaded.markdown !== null && !this.mdSource) {
-      return markdownView(`file-${this.key}`, this.loaded.markdown, t.foreground)
+      return markdownView(`file-${this.key}`, this.loaded.markdown, t.foreground, terminalFontSize())
     }
 
     if (this.loaded.state !== null) {
@@ -930,7 +932,7 @@ export default class Files extends View {
       .id("files")
       .size_full()
       .min_h(0)
-      .rounded(8)
+      .rounded(RADIUS)
       .overflow_hidden()
       .bg(t.background)
       .border_1()

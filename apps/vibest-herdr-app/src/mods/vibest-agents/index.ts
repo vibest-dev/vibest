@@ -3,14 +3,33 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, publishBadges } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
-import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
+import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
-import { activeProjectMember, failedBundle, type InspectorTab, loadedBundle, type ProjectBundle } from "./panel-data.ts"
-import { type InspectorUi, inspectorBadges, inspectorView, shownGroup } from "./view.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
+import {
+  projectNotes,
+  projectSnapshot,
+  replyAttention,
+  resolveAttention,
+  SharedVibestState,
+} from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
+import type { InspectorUi } from "./inspector-types.ts"
+import {
+  activeProjectMember,
+  type BundleFailure,
+  failedBundle,
+  type InspectorTab,
+  type IssuesView,
+  loadedBundle,
+  loadedNotes,
+  mayRead,
+  type ProjectBundle,
+} from "./panel-data.ts"
+import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
 
@@ -22,17 +41,21 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
   machine: member.machine,
   loading: true,
   issues: [],
-  issuesNote: "",
+  failure: null,
   attention: [],
+  info: null,
+  notes: null,
   loadedAt: 0,
 })
 
 export default class Agents extends View {
   now: number
+  startedAt: number
   feed: SharedVibestState
   cx: AsyncContext
   tab: InspectorTab
   flipped: Set<string>
+  issuesView: IssuesView
   replyingId: string | null
   replySending: boolean
   replyInput: InputState
@@ -46,12 +69,14 @@ export default class Agents extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
+    this.startedAt = this.now
     this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
     this.inputFocused = false
     this.tab = inspectorTab()
     this.flipped = new Set()
+    this.issuesView = viewState.issuesView.get()
     this.replyingId = null
     this.replySending = false
     this.bundles = new Map()
@@ -93,6 +118,10 @@ export default class Agents extends View {
 
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
+    const remote = member.machine !== LOCAL
+
+    if (remote ? this.tab !== "notes" : !mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now()))
+      return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)
@@ -107,10 +136,15 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const next = await projectSnapshot(member.project.directory, member.machine).then(
-        (snap) => loadedBundle(existing, snap, Date.now()),
-        (err: Error) => failedBundle(existing, err.message),
-      )
+      const next = await (remote
+        ? projectNotes(member.project.id, member.machine).then(
+            (notes) => loadedNotes(existing, notes, Date.now()),
+            () => failedBundle(existing, "load"),
+          )
+        : projectSnapshot(member.project.id).then(
+            (snap) => loadedBundle(existing, snap, Date.now()),
+            () => failedBundle(existing, "load"),
+          ))
 
       this.bundles.set(key, next)
 
@@ -122,10 +156,10 @@ export default class Agents extends View {
     })
   }
 
-  failed(member: MachineMember, message: string): void {
+  failed(member: MachineMember, failure: BundleFailure): void {
     const key = memberKeyOf(member)
 
-    this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), message))
+    this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), failure))
   }
 
   submitReply(id: string, cx: Context): void {
@@ -138,13 +172,13 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await replyAttention(member.project.directory, id, message, member.machine).then(
+      await replyAttention(member.project.id, id, message).then(
         () => {
           this.replyingId = null
           this.replyInput.set_value("")
           this.refreshMember(member)
         },
-        (err: Error) => this.failed(member, err.message),
+        () => this.failed(member, "reply"),
       )
       this.replySending = false
       task.notify()
@@ -160,7 +194,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await resolveAttention(member.project.directory, id, member.machine).then(
+      await resolveAttention(member.project.id, id).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null
@@ -169,7 +203,7 @@ export default class Agents extends View {
 
           this.refreshMember(member)
         },
-        (err: Error) => this.failed(member, err.message),
+        () => this.failed(member, "dismiss"),
       )
       this.replySending = false
       task.notify()
@@ -197,7 +231,7 @@ export default class Agents extends View {
 
   followTabs(member: MachineMember | null): void {
     const tab = inspectorTab()
-    const opened = tab !== this.tab && tab !== "agents"
+    const opened = tab !== this.tab
 
     this.tab = tab
 
@@ -208,13 +242,8 @@ export default class Agents extends View {
     const state = this.feed.state
     const groups = projectGroups(state)
     const chosen = shownGroup(groups, selected(groups))
-    const focusedTarget = checking() ? null : focusedProjectTarget(readProjectTabs(), groups, state.sessions, panes())
-
-    const fallbackMachine = focusedTarget
-      ? focusedTarget.kind === "session"
-        ? focusedTarget.session.machine
-        : focusedTarget.entry.machine
-      : null
+    const focusedTarget = checking() ? null : focusedVibestSession(groups, state.sessions, panes())
+    const fallbackMachine = focusedTarget ? focusedTarget.session.machine : null
 
     const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallbackMachine)
     const previousKey = this.activeMember ? memberKeyOf(this.activeMember) : null
@@ -247,7 +276,14 @@ export default class Agents extends View {
 
     const ui: InspectorUi = {
       tab: this.tab,
+      now: this.now,
       flipped: this.flipped,
+      issuesView: this.issuesView,
+      toggleIssuesView: (cx) => {
+        this.issuesView = this.issuesView === "board" ? "list" : "board"
+        viewState.issuesView.set(this.issuesView)
+        cx.notify()
+      },
       replyingId: this.replyingId,
       replySending: this.replySending,
       replyInput: this.replyInput,
@@ -273,6 +309,11 @@ export default class Agents extends View {
       },
       submitReply: (id, cx) => this.submitReply(id, cx),
       dismissAttention: (id, cx) => this.dismissAttention(id, cx),
+      openArtifact: (rel) => {
+        const folder = bundle?.info?.artifacts
+
+        if (folder) showPanelFile({ path: `${folder}/${rel}`, on: null })
+      },
     }
 
     return inspectorView(themeColors(), chosen, member, bundle, state, this.now, ui)

@@ -1,0 +1,96 @@
+package cli
+
+type Place int
+
+const (
+	PlacePath Place = iota
+	PlaceQuery
+	PlaceBody
+)
+
+type Kind int
+
+const (
+	KindText Kind = iota
+	KindInt
+	KindBool
+	KindNumber
+	KindJSON
+)
+
+type Output int
+
+const (
+	OutputJSON Output = iota
+	OutputSessions
+	OutputTerminal
+	OutputQueued
+	OutputRemoved
+	OutputArray
+	OutputObject
+	OutputPage
+)
+
+type Endpoint struct {
+	Command   []string
+	Method    string
+	Path      string
+	Brief     string
+	About     string
+	Output    Output
+	HasBody   bool
+	RequestID bool
+	Preflight bool
+	Project   bool
+	Aliases   []string
+	Body      []string
+	Params    []Param
+}
+
+type Group struct {
+	Name  string
+	About string
+}
+
+type Operation struct {
+	ID      string
+	Group   string
+	Method  string
+	Path    string
+	Summary string
+	About   string
+	Stream  bool
+	HasBody bool
+	Project bool
+	Machine bool
+	Fields  []Field
+}
+
+type Field struct {
+	Name      string
+	Place     Place
+	Type      string
+	Kind      Kind
+	List      bool
+	Required  bool
+	LocalPath bool
+	About     string
+	Choices   []string
+}
+
+type Param struct {
+	Field    string
+	Name     string
+	Short    rune
+	Help     string
+	Place    Place
+	Kind     Kind
+	List     bool
+	Required bool
+	Index    int
+	Stdin    bool
+	NonEmpty bool
+	Choices  []string
+	Default  *string
+	Flag     string
+}

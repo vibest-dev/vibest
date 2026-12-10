@@ -1,8 +1,9 @@
 import { Logging } from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
+import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Serve from "@vibest/server/serve"
-import { Cause, Config, Console, Effect, Exit, FileSystem, Layer, Option, Predicate, type Runtime } from "effect"
+import { Cause, Config, Console, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import * as Platform from "#platform"
 
@@ -11,11 +12,7 @@ import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
-  [
-    `an agent may not run vibest ${command}; ask the user to.`,
-    `This shell carries agent session ${sessionId}.`,
-    `If you are the user, run it as env -u VIBEST_SESSION_ID vibest ${command}, or open a terminal that was not started from an agent.`,
-  ].join(" ")
+  `an agent may not run vibest ${command}. This shell carries agent session ${sessionId}`
 
 const userOnly = (command: string) =>
   Config.option(Config.String("VIBEST_SESSION_ID")).pipe(
@@ -24,7 +21,13 @@ const userOnly = (command: string) =>
       const sessionId = Option.getOrUndefined(value) || undefined
 
       return sessionId !== undefined
-        ? Effect.fail(new Forbidden({ method: command, message: userOnlyRefusal(command, sessionId) }))
+        ? Effect.fail(
+            new Forbidden({
+              method: `vibest ${command}`,
+              message: userOnlyRefusal(command, sessionId),
+              actionBy: "user",
+            }),
+          )
         : Effect.void
     }),
   )
@@ -38,11 +41,9 @@ const printFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       if (Option.isNone(error)) return Console.error(Cause.pretty(cause))
       const e = error.value
 
-      if (!Predicate.hasProperty(e, "_tag")) return Console.error(String(e))
-      const { _tag } = e
-      const message = Predicate.hasProperty(e, "message") ? e.message : undefined
-
-      return Console.error(message ? `${_tag}: ${message}` : _tag)
+      return Console.error(
+        Option.match(Schema.decodeUnknownOption(Rendered)(e), { onNone: () => String(e), onSome: renderError }),
+      )
     }),
   )
 
@@ -61,16 +62,8 @@ const runForeground = () =>
       Effect.gen(function* () {
         const layout = yield* Layout
 
-        const harnesses = yield* Config.String("VIBEST_HARNESSES").pipe(Config.withDefault(""), Effect.orDie)
-        const fs = yield* FileSystem.FileSystem
-        const overridden = harnesses !== "" && (yield* fs.exists(harnesses).pipe(Effect.orElseSucceed(() => false)))
-
-        if (harnesses && !overridden)
-          yield* Effect.logWarning(`ignoring VIBEST_HARNESSES=${harnesses}: the directory does not exist`)
-
-        if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
+        yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
-        yield* Platform.restoreNormalJitPolicy
 
         return yield* Serve.run(Platform.server, replacements)
       }),
@@ -83,11 +76,8 @@ const serverLog = Layer.unwrap(
   }),
 )
 
-const startedByAnOlderVibest = (argv: ReadonlyArray<string>) =>
-  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
-
 export const runVibestd = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
-  if (argv.length > 0 && !startedByAnOlderVibest(argv)) {
+  if (argv.length > 0) {
     process.stderr.write("vibestd takes no arguments; start it with vibest server start\n")
     process.exitCode = 2
 

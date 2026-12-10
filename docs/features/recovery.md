@@ -12,14 +12,13 @@ does not list is refused before any pane opens, naming the model, and no session
 
 When a session's pane is killed mid-execution, the execution fails with its failure, the session's process ends (the session stays, and nothing restarts it until
 its next input), and its creator gets one notice that carries the failure, how to
-peek and resume it, and the text of every send that was queued for it and not delivered; the time it took is recorded.
+read its terminal and resume it, and the text of every send that was queued for it and not delivered; the time it took is recorded.
 
 ## S22. Harness killed
 
-When a session's harness process is killed and its pane stays, the same happens as in S21, the pane still exists, and the
-notice ends with the last lines its terminal shows (at most 10, each cut to 200 characters, 2000 in all). `vibest
-archive` of that session then closes the pane, so a day of exits leaves no terminals open behind it; when another live
-session now runs there, archive leaves the pane open and its reasons say why.
+When a session's harness process is killed, the same happens as in S21, and the notice ends with the last lines its
+terminal showed (at most 10, each cut to 200 characters, 2000 in all). vibest then closes that pane (S68), so a day of
+exits leaves no terminals open behind it.
 
 ## S23. vibestd restarted or killed around an execution end
 
@@ -42,10 +41,11 @@ When vibestd is killed while a session's terminal is not open yet, the next vibe
 process ends as failed to launch, its first execution as not started, and its creator gets one notice. The session is
 not archived and keeps its worktree, so its next input starts it.
 
-## S29. vibestd killed while a session starts
+## S29. vibestd killed or stopped while a session starts
 
-When vibestd is killed right after a session's terminal is placed, its task is already in the launch argv: the agent
-works on it once, as one execution, and that execution ends. It sends nothing when it completed; when the harness
+When vibestd is killed or stopped right after a session's terminal is placed, its task is already in the launch argv:
+the agent works on it once, as one execution, and that execution ends. A stop, as a system shutdown sends, leaves the
+harness running in its terminal as a kill does; the next vibestd finds it there. It sends nothing when it completed; when the harness
 reported its start or end while vibestd was down, the execution ends unfinished and the session's creator gets one notice.
 
 ## S30. Archive cut off
@@ -57,4 +57,4 @@ archived and keeps its worktree.
 
 When a session's pane is killed while it is idle, its process ends and nothing restarts it until its next input, its
 completed execution stays completed, and its creator
-gets exactly one notice that it exited, saying how to peek and resume it.
+gets exactly one notice that it exited, saying how to read its terminal and resume it.

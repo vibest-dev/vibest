@@ -1,63 +1,102 @@
 import { Schema, Struct } from "effect"
 
-import { AgentFrom } from "./event.ts"
+import { GuidedError } from "./error.ts"
+import { SessionActor } from "./event.ts"
 
-export class MachineFailed extends Schema.TaggedError<MachineFailed>()(
+export class MachineFailed extends GuidedError<MachineFailed>()(
   "MachineFailed",
   { message: Schema.String },
-  { httpApiStatus: 502 },
+  502,
+  () => ({
+    action:
+      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's status.",
+  }),
 ) {}
 
-export class UnknownMachine extends Schema.TaggedError<UnknownMachine>()(
-  "UnknownMachine",
+export class MachineNotFound extends GuidedError<MachineNotFound>()(
+  "MachineNotFound",
   {
     machine: Schema.String,
-    machines: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  (e) =>
+    e.known.length === 0
+      ? { action: "Ask the user to add the machine (`vibest machine add <name> <target>`).", actionBy: "user" }
+      : { action: "Use one of the listed machine names." },
 ) {
   static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
-    const known = machines.length === 0 ? "none is added (vibest machine add)" : `machines: ${machines.join(", ")}`
+    const known = machines.length === 0 ? "none is added" : `machines: ${machines.join(", ")}`
 
-    return new UnknownMachine({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
+    return new MachineNotFound({
+      machine,
+      known: machines,
+      message: `unknown machine ${JSON.stringify(machine)}; ${known}`,
+    })
   }
 }
 
-export class MachineUnavailable extends Schema.TaggedError<MachineUnavailable>()(
+export const MachineStatus = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
+
+export type MachineStatus = typeof MachineStatus.Type
+
+export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
   "MachineUnavailable",
   {
     machine: Schema.String,
+    status: MachineStatus,
     message: Schema.String,
   },
-  { httpApiStatus: 503 },
+  503,
+  (e) => {
+    switch (e.status) {
+      case "needs_login":
+        return {
+          action: `Ask the user to sign in on ${e.machine} (\`vibest machine login ${e.machine}\`).`,
+          actionBy: "user",
+        }
+      case "needs_update":
+        return {
+          action: `Ask the user to update ${e.machine} (\`vibest machine upgrade ${e.machine}\`).`,
+          actionBy: "user",
+        }
+      case "connecting":
+        return { action: `Retry in a few seconds; ${e.machine} is connecting and nothing was sent.` }
+      case "unreachable":
+      case "connected":
+        return {
+          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's status); nothing was sent.`,
+        }
+    }
+  },
 ) {}
 
-export class MachineIncompatible extends Schema.TaggedError<MachineIncompatible>()(
+export class MachineIncompatible extends GuidedError<MachineIncompatible>()(
   "MachineIncompatible",
   {
     machine: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 409 },
+  409,
+  (e) => ({
+    action: `Ask the user to update the side the message names (\`vibest upgrade\` here, \`vibest machine upgrade ${e.machine}\` there).`,
+    actionBy: "user",
+  }),
 ) {}
 
-export class AlreadyAdded extends Schema.TaggedError<AlreadyAdded>()(
-  "AlreadyAdded",
+export class MachineAlreadyAdded extends GuidedError<MachineAlreadyAdded>()(
+  "MachineAlreadyAdded",
   {
     machine: Schema.String,
-    id: Schema.String,
+    machineId: Schema.String,
   },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `this is the vibestd already added as ${this.machine} (${this.id.slice(0, 8)}); use that name`
-  }
-}
-
-export const MachineState = Schema.Literals(["connecting", "connected", "unreachable", "incompatible", "different"])
-
-export type MachineState = typeof MachineState.Type
+  409,
+  (e) => ({
+    message: `this is the vibestd already added as ${e.machine} (${e.machineId.slice(0, 8)})`,
+    action: `Use the name ${e.machine}.`,
+  }),
+) {}
 
 export const MACHINE_KINDS = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"] as const
 
@@ -74,7 +113,7 @@ export const MachineNote = Schema.Struct({
 export type MachineNote = typeof MachineNote.Type
 
 export const RuntimeThere = Schema.Struct({
-  kind: Schema.String,
+  runtime: Schema.String,
   status: Schema.Literals(["online", "offline", "blocked"]),
   reason: Schema.optional(Schema.String),
   link: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -83,7 +122,7 @@ export const RuntimeThere = Schema.Struct({
 export type RuntimeThere = typeof RuntimeThere.Type
 
 export const RuntimeView = Schema.Struct({
-  kind: Schema.String,
+  runtime: Schema.String,
   status: RuntimeThere.fields.status,
   reason: Schema.optional(Schema.String),
   here: Schema.Struct({
@@ -107,10 +146,10 @@ export type MachineLoad = typeof MachineLoad.Type
 export const MachineInfo = Schema.Struct({
   name: Schema.String,
   target: Schema.String,
-  id: Schema.String,
-  state: MachineState,
-  since: Schema.Number,
-  reason: Schema.optional(Schema.String),
+  machineId: Schema.String,
+  status: MachineStatus,
+  statusChangedAt: Schema.Number,
+  why: Schema.optional(Schema.String),
   connectedAt: Schema.Number,
   vibestd: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
@@ -122,44 +161,41 @@ export const MachineInfo = Schema.Struct({
 
 export type MachineInfo = typeof MachineInfo.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "reason", "kind"]))
+export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "status", "statusChangedAt", "why", "kind"]))
 
 export type ListedMachine = typeof ListedMachine.Type
 
-export class NoProject extends Schema.TaggedError<NoProject>()(
-  "NoProject",
-  { message: Schema.String },
-  { httpApiStatus: 422 },
-) {}
+export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
+  action:
+    "Name the project or repositories the message asks for (`vibest run --project <id>` or `--with`), then run again; no session was started.",
+})) {}
 
-export class NoCommit extends Schema.TaggedError<NoCommit>()(
-  "NoCommit",
-  { message: Schema.String },
-  { httpApiStatus: 422 },
-) {}
+export class NoCommit extends GuidedError<NoCommit>()("NoCommit", { message: Schema.String }, 422, () => ({
+  action: "Commit in the repository the message names, then run again; no session was started.",
+})) {}
 
 export const OUTBOX_ITEM_MAX = 1024 * 1024
 
 export const PROMPT_MAX = 1024 * 1024
 
-export class PromptTooLarge extends Schema.TaggedError<PromptTooLarge>()(
+export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
   "PromptTooLarge",
   { bytes: Schema.Number },
-  { httpApiStatus: 422 },
-) {
-  override get message() {
-    return `the prompt is ${this.bytes} bytes; another machine takes at most ${PROMPT_MAX} bytes (1 MiB)`
-  }
-}
+  422,
+  (e) => ({
+    message: `the prompt is ${e.bytes} bytes; another machine takes at most ${PROMPT_MAX} bytes (1 MiB)`,
+    action: "Shorten the prompt: put the long content in a file in the repository and name the file; nothing was sent.",
+  }),
+) {}
 
 export const OutboxItem = Schema.Struct({
-  id: Schema.String,
-  session: Schema.String,
-  recipient: Schema.String,
-  kind: Schema.Literals(["send", "notice"]),
-  content: Schema.String,
-  from: Schema.optional(AgentFrom),
-  cut: Schema.optional(Schema.Boolean),
+  itemId: Schema.String,
+  sessionId: Schema.String,
+  recipientSessionId: Schema.String,
+  type: Schema.Literals(["send", "notice"]),
+  text: Schema.String,
+  actor: Schema.optional(SessionActor),
+  truncated: Schema.optional(Schema.Boolean),
 })
 
 export type OutboxItem = typeof OutboxItem.Type

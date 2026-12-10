@@ -32,12 +32,13 @@ import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { HeapDump } from "@vibest/server/heap-dump"
 import { Kind } from "@vibest/server/machine/kind"
+import { Line } from "@vibest/server/machine/line"
 import { Load } from "@vibest/server/machine/load"
-import { Machines } from "@vibest/server/machine/machines"
 import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
-import * as Ui from "@vibest/server/ui"
+import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
 import * as effect from "effect"
@@ -265,11 +266,14 @@ const darwinZombie = (sysctl: NonNullable<typeof darwinLibc>["sysctl"], pid: num
   )
 }
 
+const STAT_NUM_THREADS_AT = 17
+
 const linuxZombie = (pid: number) => {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8")
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
 
-    return stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z")
+    return fields[0] === "Z" && fields[STAT_NUM_THREADS_AT] === "1"
   } catch {
     return false
   }
@@ -315,12 +319,6 @@ const openLibc = () => {
 }
 
 const LOCK_EX_NB = 2 | 4
-
-export const restoreNormalJitPolicy = Effect.sync(() => {
-  const unsafe = Bun.unsafe
-
-  if (Predicate.hasProperty(unsafe, "setJITPolicy") && Predicate.isFunction(unsafe.setJITPolicy)) unsafe.setJITPolicy(1)
-})
 
 const lockFailed = (file: string) => (cause: unknown) => new LockFailed({ file, message: messageOf(cause) })
 
@@ -391,7 +389,7 @@ const hostId = readHostId(
 
 const theExitSaysWhyTheLineEnded = () => undefined
 
-const transport: Machines.MachineTransport["Service"] = (argv) =>
+const transport: Line.MachineTransport["Service"] = (argv) =>
   Effect.acquireRelease(
     Effect.try({
       try: () => Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env } }),
@@ -447,7 +445,7 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Machines.machineTransportNode.replace(Layer.succeed(Machines.MachineTransport, transport)),
+  Line.machineTransportNode.replace(Layer.succeed(Line.MachineTransport, transport)),
   pluginLoaderNode.replace(Layer.sync(PluginLoader, makePluginLoader)),
   builtinsNode.replace(
     LayerNode.make({
@@ -476,9 +474,9 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Ui.uiServerLayer.replace(
+  TcpListener.listenerLayer.replace(
     Layer.succeed(
-      Ui.UiServerLayer,
+      TcpListener.ListenerLayer,
       BunHttpServer.layerServer({
         hostname: "127.0.0.1",
         port: 0,
@@ -508,6 +506,9 @@ export const replacements: LayerNode.Replacements = [
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),
+  HeapDump.snapshotNode.replace(
+    Layer.succeed(HeapDump.Snapshot, () => new Uint8Array(Bun.generateHeapSnapshot("v8", "arraybuffer"))),
+  ),
 ]
 
 export const app = (info: App.Interface) => App.node.replace(Layer.succeed(App.Service, info))

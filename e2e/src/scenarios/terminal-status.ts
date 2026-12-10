@@ -4,7 +4,7 @@ import path from "node:path"
 import { Predicate, type Schema } from "effect"
 
 import type { Check } from "../check.ts"
-import { binary, checkout, expect, needs, row, until, type World } from "../world.ts"
+import { binary, checkout, expect, needs, row, rows, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 
 type Reply = string | { tool: string; input: Schema.JsonObject } | { error: string }
@@ -248,11 +248,11 @@ const statusCore = async (
         env,
         timeoutMs: 90_000,
       }),
-    ) as { id: string }
+    ) as { sessionId: string }
 
-    await bind(launched.id)
+    await bind(launched.sessionId)
 
-    return launched.id
+    return launched.sessionId
   }
 
   await w.stopServer()
@@ -334,6 +334,70 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         await hc("kill", terminal())
+      }),
+  },
+  {
+    id: "S82",
+    title:
+      "a Claude subagent on a runtime that reports it idle before its execution-end hook: after one execution and a quiet period longer than the hook grace, a short taken send whose end comes seconds after the runtime's idle completes with its own reply, with no lost execution and no notice in between",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S82", "claude", async ({ env, model, terminal, worker }) => {
+        const claude = await worker("claude")
+        const state = path.join(w.root, "status-state")
+        await fs.mkdir(state, { recursive: true })
+
+        const idle = async () => {
+          await fs.writeFile(path.join(state, terminal()), "idle")
+          await Bun.sleep(2_000)
+        }
+
+        const replied = (want: string) => async () =>
+          (await w.json<{ reply: { text: string | null } | null }>(["result", claude], { env })).reply?.text?.includes(
+            want,
+          ) === true
+
+        await until("the first execution at the model", () => model.waiting.length > 0, 60_000)
+        await idle()
+        await model.next("first-answer")
+        await until("the first execution's reply", replied("first-answer"), 60_000)
+        await Bun.sleep(12_000)
+        await w.okViaEntry(["send", claude, "--", "SECOND-ASK"], { env })
+        await until("the taken send at the model", () => model.waiting.length > 0, 60_000)
+        await idle()
+        await Bun.sleep(2_000)
+        await model.next("second-answer")
+        await until("the taken send's reply", replied("second-answer"), 60_000)
+
+        const executions = rows<{ outcome: string; reply: string | null }>(
+          w,
+          "SELECT outcome, reply FROM execution WHERE session_id = ? ORDER BY id",
+          claude,
+        )
+
+        expect(
+          executions.length === 2 &&
+            executions[0]!.outcome === "succeeded" &&
+            (executions[0]!.reply ?? "").includes("first-answer") &&
+            executions[1]!.outcome === "succeeded" &&
+            (executions[1]!.reply ?? "").includes("second-answer"),
+          `executions: ${JSON.stringify(executions)}`,
+        )
+
+        const lost = rows<{ type: string }>(
+          w,
+          "SELECT type FROM event WHERE aggregate_id = ? AND type LIKE 'session.execution.unresolved%'",
+          claude,
+        )
+
+        expect(lost.length === 0, `unresolved executions on the way: ${JSON.stringify(lost)}`)
+
+        const notices = rows<{ c: string }>(
+          w,
+          "SELECT text AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+          claude,
+        )
+
+        expect(notices.length === 0, `notices about the subagent: ${JSON.stringify(notices)}`)
       }),
   },
 ]

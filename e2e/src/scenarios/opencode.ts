@@ -47,7 +47,7 @@ const fakeOpenCodeModel = (ran: string) => {
       return toolDone
         ? reply("OC-GUARD-DONE")
         : toolCall("call-guard", "shell", {
-            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/opencode/ready > ${ran}`,
             description: "ask vibestd",
           })
 
@@ -224,7 +224,7 @@ const shown = (o: Awaited<ReturnType<typeof openCodeWorld>>, id: string) =>
 
 const fullIntegration = (runtime: Runtime): Check => ({
   id: `H19-${runtime}`,
-  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted; a provider error fails the execution naming it, and the next send completes`,
+  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted through the plugin, and a send right after it is one turn with the interrupted message still in the history; a provider error fails the execution naming it, and the next send completes`,
   run: async (w) => {
     const o = await openCodeWorld(w, runtime, `oc${runtime}`)
     const ids: Array<string> = []
@@ -240,7 +240,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
 
       await wait("the first execution", 1, 180_000)
       expect(
-        o.executions(id)[0]!.outcome === "completed" && o.executions(id)[0]!.reply === "OC-FIRST-DONE",
+        o.executions(id)[0]!.outcome === "succeeded" && o.executions(id)[0]!.reply === "OC-FIRST-DONE",
         `first: ${shown(o, id)}`,
       )
       expect(
@@ -258,7 +258,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
         .flat()
         .find((m) => m.role === "tool")
 
-      expect(guarded.outcome === "completed" && guarded.reply === "OC-GUARD-DONE", `guard: ${shown(o, id)}`)
+      expect(guarded.outcome === "succeeded" && guarded.reply === "OC-GUARD-DONE", `guard: ${shown(o, id)}`)
       expect(
         !(await fs.exists(o.ran)) && /vibestd|vibest\.sock|refus/i.test(text(toolResult)),
         `the refused command ran or the refusal was not the tool's result: ${text(toolResult)}`,
@@ -274,7 +274,7 @@ const fullIntegration = (runtime: Runtime): Check => ({
       await o.send(id, "oc-resume")
       await wait("the resumed execution", 3, 180_000)
       const resumed = o.executions(id)[2]!
-      expect(resumed.outcome === "completed" && resumed.reply === "OC-REMEMBERS", `resume: ${shown(o, id)}`)
+      expect(resumed.outcome === "succeeded" && resumed.reply === "OC-REMEMBERS", `resume: ${shown(o, id)}`)
       expect(
         row<{ c: string | null }>(w, `SELECT s.harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, id)?.c ===
           conversation,
@@ -283,17 +283,25 @@ const fullIntegration = (runtime: Runtime): Check => ({
       await o.send(id, "oc-hold")
       await until("the held request", () => o.model.requests.some((m) => text(m.at(-1)).includes("oc-hold")), 60_000)
       await w.ok(["interrupt", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
-      await wait("the interrupted execution", 4, 60_000)
-      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
 
       await o.send(id, "oc-fail")
       await wait("the failed execution", 5, 180_000)
+      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
       const failed = o.executions(id)[4]!
       expect(failed.outcome === "failed" && (failed.failure ?? "") !== "", `failure: ${shown(o, id)}`)
 
+      const failedRequest =
+        o.model.requests.findLast((m) => text(m[0]).includes("OpenCode") && lastUser(m).includes("oc-fail")) ?? []
+
+      expect(
+        failedRequest.some((m) => m.role === "user" && text(m).includes("oc-hold")) &&
+          failedRequest.filter((m) => m.role === "user" && text(m).includes("oc-fail")).length === 1,
+        `the interrupted message left OpenCode's history, or the send after it is not one turn: ${JSON.stringify(failedRequest.map(text))}`,
+      )
+
       await o.send(id, "oc-after")
       await wait("the execution after the failure", 6)
-      expect(o.executions(id)[5]!.outcome === "completed", `after the failure: ${shown(o, id)}`)
+      expect(o.executions(id)[5]!.outcome === "succeeded", `after the failure: ${shown(o, id)}`)
     } finally {
       await o.close(ids)
     }
@@ -307,15 +315,17 @@ const listed: Check = {
     if (!Bun.which("opencode", { PATH: w.env().PATH ?? "" })) throw new Skip("opencode is not on PATH")
     await w.ok(["server", "start"])
 
-    const entries = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+    const entries = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 })).data
 
-    const entry = entries.find((h) => h.id === "opencode")
+    const entry = entries.find((h) => h.harnessId === "opencode")
     expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
 
-    const models = await w.json<Array<HarnessModel>>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
+    const models = (
+      await w.json<{ data: Array<HarnessModel> }>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
+    ).data
 
     expect(
-      models.some((m) => !!m.provider && m.id !== ""),
+      models.some((m) => !!m.provider && m.modelId !== ""),
       `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
     )
   },
@@ -347,7 +357,7 @@ const draftAndChild: Check = {
       await until("the child session to finish", () => o.model.childDone(), 60_000)
       await Bun.sleep(5_000)
       expect(
-        o.executions(id).every((e) => e.reply !== "CHILD-DONE") && o.executions(id)[1]!.outcome === "completed",
+        o.executions(id).every((e) => e.reply !== "CHILD-DONE") && o.executions(id)[1]!.outcome === "succeeded",
         `a child's end reached the parent: ${shown(o, id)}`,
       )
 
@@ -388,12 +398,12 @@ const realModel: Check = {
       ids.push(id)
       await until("the first execution", () => o.ended(id, 1), 300_000)
       const first = o.executions(id)[0]!
-      expect(first.outcome === "completed" && (first.reply ?? "").includes("GLM-FIRST"), `first: ${shown(o, id)}`)
+      expect(first.outcome === "succeeded" && (first.reply ?? "").includes("GLM-FIRST"), `first: ${shown(o, id)}`)
 
       await o.send(id, "Reply with exactly the word GLM-SECOND and nothing else. Do not use any tools.")
       await until("the delivered execution", () => o.ended(id, 2), 300_000)
       const second = o.executions(id)[1]!
-      expect(second.outcome === "completed" && (second.reply ?? "").includes("GLM-SECOND"), `second: ${shown(o, id)}`)
+      expect(second.outcome === "succeeded" && (second.reply ?? "").includes("GLM-SECOND"), `second: ${shown(o, id)}`)
     } finally {
       await o.close(ids)
     }

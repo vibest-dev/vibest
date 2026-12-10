@@ -1,12 +1,10 @@
-import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { NoSuchProject } from "@vibest/schema/project"
-import { type WorktreeList, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
+import { ProjectNotFound } from "@vibest/schema/project"
+import { type WorktreeProject, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
 import { Effect, FileSystem, Path } from "effect"
 
 import { ALLOCATION_LEAF } from "../paths.ts"
 import { listProjectRepositories } from "../project/create.ts"
-import { locateProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { SessionStore } from "../session/store.ts"
 import { Git } from "./git.ts"
@@ -23,7 +21,7 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
   const git = yield* Git.Service
   const known = yield* git.state(folder).pipe(Effect.orElseSucceed(() => undefined))
 
-  if (known === undefined) return { folder, state: "unknown" as const } satisfies WorktreeRepository
+  if (known === undefined) return { folder, status: "unknown" as const } satisfies WorktreeRepository
 
   const changed = yield* git.uncommitted(folder).pipe(
     Effect.map((lines) => lines.length),
@@ -35,7 +33,7 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
 
   const head = known.branch !== "" ? { branch: known.branch } : commit !== "" ? { commit } : undefined
 
-  const state =
+  const status =
     changed === undefined
       ? "unknown"
       : changed > 0
@@ -49,7 +47,7 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
   return {
     folder,
     ...(head !== undefined && head),
-    state,
+    status,
     ...(changed !== undefined && changed > 0 && { changed }),
   } satisfies WorktreeRepository
 })
@@ -83,17 +81,8 @@ const placesOf = Effect.fn("Worktree.places")(function* (dir: string) {
   return [{ folder: yield* real(dir), main }]
 })
 
-const rootOf = (folder: string) =>
-  locateProject(folder).pipe(
-    Effect.map((at) => at.root),
-    Effect.catchTag("NotInRepository", () => Effect.succeed(folder)),
-    Effect.catchTag("PlatformError", () => Effect.succeed(folder)),
-  )
-
 const byPath = <A extends { readonly path: string }>(rows: Array<A>) =>
   rows.sort((a, b) => a.path.localeCompare(b.path))
-
-const byId = <A extends { readonly id: string }>(rows: Array<A>) => rows.sort((a, b) => a.id.localeCompare(b.id))
 
 export const list = Effect.fn("Worktree.list")(function* (project: string | undefined) {
   const projectStore = yield* ProjectStore.Service
@@ -110,25 +99,9 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
   const chosen = yield* Effect.gen(function* () {
     if (project === undefined) return recorded
 
-    if (ProjectPrefix.test(project)) {
-      const found = recorded.filter((row) => row.id === project)
+    const found = recorded.filter((row) => row.id === project)
 
-      if (found.length === 0) return yield* new NoSuchProject({ project })
-
-      return found
-    }
-
-    const given = yield* fs.realPath(project).pipe(Effect.orElseSucceed(() => project))
-    const root = yield* rootOf(given)
-    const found: Array<(typeof recorded)[number]> = []
-
-    for (const row of recorded) {
-      const directory = yield* real(row.directory)
-
-      if (directory === root || directory === given || row.directory === project) found.push(row)
-    }
-
-    if (found.length === 0) return yield* new NoSuchProject({ project })
+    if (found.length === 0) return yield* new ProjectNotFound({ projectId: project })
 
     return found
   })
@@ -145,9 +118,9 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     const at = yield* real(row.directory)
 
     const session = {
-      id: row.id,
-      title: row.name,
-      state: row.endedAt === null ? ("live" as const) : ("archived" as const),
+      sessionId: row.id,
+      title: row.title,
+      status: row.endedAt === null ? ("live" as const) : ("archived" as const),
       projectId: row.projectId,
     }
 
@@ -197,10 +170,15 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
 
       for (const session of sessionsAt.get(at) ?? []) {
         if (session.projectId !== projectId) continue
-        sessions.push({ id: session.id, title: session.title, state: session.state })
+        sessions.push({ sessionId: session.sessionId, title: session.title, status: session.status })
       }
 
-      const worktree = { path: at, repositories, sessions: byId(sessions) }
+      const worktree = {
+        path: at,
+        repositories,
+        sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
+      }
+
       const listed = grouped.get(projectId)
 
       if (listed === undefined) grouped.set(projectId, [worktree])
@@ -208,14 +186,14 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     }
   }
 
-  const projects = []
+  const projects: WorktreeProject[] = []
 
   for (const row of chosen) {
     const worktrees = byPath(grouped.get(row.id) ?? [])
 
     if (worktrees.length === 0 && project === undefined) continue
-    projects.push({ id: row.id, directory: row.directory, worktrees })
+    projects.push({ projectId: row.id, directory: row.directory, worktrees })
   }
 
-  return { projects } satisfies WorktreeList
+  return projects
 })

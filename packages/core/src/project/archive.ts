@@ -25,9 +25,9 @@ export const make = Effect.gen(function* () {
       const active = yield* automations.list({ projectId, status: "active" })
 
       const paused = yield* Effect.forEach(active, (automation) =>
-        automations.pause(automation.id).pipe(
-          Effect.as([automation.id]),
-          Effect.catchTag("AutomationNotFoundError", () => Effect.succeed([])),
+        automations.pause(automation.automationId).pipe(
+          Effect.as([automation.automationId]),
+          Effect.catchTag("AutomationNotFound", () => Effect.succeed([])),
         ),
       )
 
@@ -44,15 +44,22 @@ export const make = Effect.gen(function* () {
     if (live.length > 0 && options.force !== true)
       return yield* new ProjectArchiveRefused({
         message: `${projectId} still has live sessions: ${live.join(", ")}; archive them with vibest archive <id>, or pass --force to archive them with the project`,
+        reason: { type: "live_sessions", sessionIds: live },
       })
 
     const archivedSessions = unarchived.map((row) => row.id)
     const keptWorktrees: Array<string> = []
 
     for (const id of archivedSessions) {
-      const outcome = yield* sessions
-        .archive(id)
-        .pipe(Effect.mapError((e) => new ProjectArchiveRefused({ message: `archiving ${id} failed: ${e.message}` })))
+      const outcome = yield* sessions.archive(id).pipe(
+        Effect.mapError(
+          (e) =>
+            new ProjectArchiveRefused({
+              message: `archiving ${id} failed: ${e.message}`,
+              reason: { type: "session_archive_failed", sessionId: id },
+            }),
+        ),
+      )
 
       if (outcome?.worktree === "kept") keptWorktrees.push(outcome.path)
     }
@@ -60,7 +67,7 @@ export const make = Effect.gen(function* () {
     const pausedAutomations = yield* pauseAutomations(projectId)
     yield* projectStore.setArchived(projectId, true)
 
-    return { id: projectId, archivedSessions, keptWorktrees, pausedAutomations }
+    return { projectId, archivedSessionIds: archivedSessions, keptWorktrees, pausedAutomationIds: pausedAutomations }
   })
 
   const gone = (directory: string) =>

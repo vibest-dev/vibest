@@ -1,11 +1,11 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import type { Taken, InboxRow } from "@vibest/schema/session"
+import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, Layer, Option, Queue, Stream } from "effect"
+import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Scope, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
@@ -22,6 +22,21 @@ import { InboxStore } from "./store.ts"
 
 export const INBOX_WAIT = Duration.seconds(25)
 
+export type Waited = "ready" | { readonly interrupt: number } | undefined
+
+interface Subscriber {
+  readonly process: number | undefined
+  readonly wakes: Queue.Queue<InboxSignal>
+  readonly interrupts: Queue.Queue<InboxSignal>
+}
+
+interface Interrupting {
+  readonly execution: number
+  readonly told: Set<number | undefined>
+}
+
+const WAKE: InboxSignal = { type: "wake" }
+
 export type Presence = "idle" | "busy" | "gone" | "unknown"
 
 export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
@@ -37,18 +52,19 @@ export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
 
 export type Undelivered = ReadonlyArray<{
   readonly id: number
-  readonly message: string
+  readonly text: string
   readonly kind?: string
-  readonly sender?: Sender
+  readonly sender?: Actor
 }>
 
 export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
   readonly take: (sessionId: string, process: number | undefined) => Effect.Effect<Taken | undefined>
-  readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<boolean>
+  readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<Waited>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
-  readonly stream: (sessionId: string) => Stream.Stream<null>
+  readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
+  readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
   readonly claimRetype: (sessionId: string) => Effect.Effect<string | undefined>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
@@ -70,12 +86,38 @@ export const layer = Layer.effect(
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
 
     const handedOver = new Map<string, string>()
-    const waiting = new Map<string, Set<Queue.Queue<null>>>()
+    const waiting = new Map<string, Set<Subscriber>>()
+    const interrupting = new Map<string, Interrupting>()
 
     const wake = (id: string | undefined) =>
       Effect.sync(() => {
-        for (const signal of (id === undefined ? undefined : waiting.get(id)) ?? []) Queue.offerUnsafe(signal, null)
+        for (const subscriber of (id === undefined ? undefined : waiting.get(id)) ?? [])
+          Queue.offerUnsafe(subscriber.wakes, WAKE)
       })
+
+    const tell = (subscriber: Subscriber, entry: Interrupting) => {
+      if (entry.told.has(subscriber.process)) return
+      entry.told.add(subscriber.process)
+      Queue.offerUnsafe(subscriber.interrupts, { type: "interrupt", executionId: entry.execution })
+    }
+
+    const interrupt = (sessionId: string, execution: number) =>
+      Effect.asVoid(
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const entry: Interrupting = { execution, told: new Set() }
+            interrupting.set(sessionId, entry)
+
+            for (const subscriber of waiting.get(sessionId) ?? []) tell(subscriber, entry)
+
+            return entry
+          }),
+          (entry) =>
+            Effect.sync(() => {
+              if (interrupting.get(sessionId) === entry) interrupting.delete(sessionId)
+            }),
+        ),
+      )
 
     yield* reactor.on(
       [
@@ -87,29 +129,42 @@ export const layer = Layer.effect(
       (event) => wake(event.data.sessionId),
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
-    yield* reactor.on([SessionEvent.InboxDelivered, SessionEvent.InboxDelivering], (event) =>
+    yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
+      Effect.sync(() => handedOver.delete(event.data.sessionId)),
+    )
+    yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
       Effect.sync(() => {
-        if (!("execution" in event.data) || event.data.execution !== undefined) handedOver.delete(event.data.sessionId)
+        if (event.data.executionId !== undefined) handedOver.delete(event.data.sessionId)
       }),
     )
 
-    const stream = (sessionId: string) =>
+    const stream = (sessionId: string, process: number | undefined) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const signal = yield* Queue.sliding<null>(1)
+          const subscriber: Subscriber = {
+            process,
+            wakes: yield* Queue.sliding<InboxSignal>(1),
+            interrupts: yield* Queue.sliding<InboxSignal>(1),
+          }
+
           yield* Effect.acquireRelease(
-            Effect.sync(() => waiting.set(sessionId, (waiting.get(sessionId) ?? new Set()).add(signal))),
+            Effect.sync(() => waiting.set(sessionId, (waiting.get(sessionId) ?? new Set()).add(subscriber))),
             () =>
               Effect.sync(() => {
                 const open = waiting.get(sessionId)
-                open?.delete(signal)
+                open?.delete(subscriber)
 
                 if (open?.size === 0) waiting.delete(sessionId)
               }),
           )
-          Queue.offerUnsafe(signal, null)
+          Queue.offerUnsafe(subscriber.wakes, WAKE)
 
-          return Stream.fromQueue(signal)
+          const entry = interrupting.get(sessionId)
+
+          if (entry !== undefined && (yield* sessionStore.openExecution(sessionId)) === entry.execution)
+            tell(subscriber, entry)
+
+          return Stream.merge(Stream.fromQueue(subscriber.interrupts), Stream.fromQueue(subscriber.wakes))
         }),
       )
 
@@ -137,7 +192,7 @@ export const layer = Layer.effect(
       const content = yield* render(session, rows)
       handedOver.set(sessionId, content)
 
-      return { ids: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
+      return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
     const ready = (sessionId: string, process: number | undefined) =>
@@ -151,12 +206,16 @@ export const layer = Layer.effect(
       })
 
     const wait = Effect.fn("Inbox.wait")((sessionId: string, process: number | undefined) =>
-      stream(sessionId).pipe(
-        Stream.mapEffect(() => ready(sessionId, process)),
-        Stream.filter((isReady) => isReady),
+      stream(sessionId, process).pipe(
+        Stream.mapEffect((signal) =>
+          signal.type === "interrupt"
+            ? Effect.succeed<Waited>({ interrupt: signal.executionId })
+            : Effect.map(ready(sessionId, process), (isReady): Waited => (isReady ? "ready" : undefined)),
+        ),
+        Stream.filter(Predicate.isNotUndefined),
         Stream.runHead,
         Effect.timeoutOption(INBOX_WAIT),
-        Effect.map(Option.isSome),
+        Effect.map((found) => Option.getOrUndefined(Option.flatten(found))),
       ),
     )
 
@@ -175,10 +234,10 @@ export const layer = Layer.effect(
             Effect.forEach(
               [...Map.groupBy(rows, (r) => (r.sender === undefined ? null : (localSessionOf(r.sender) ?? null)))],
               ([sender, group]) => {
-                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.message).join("\n\n")}`
+                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.text).join("\n\n")}`
 
                 return sender === null
-                  ? inboxStore.insertInbox({ sessionId: session.id, message })
+                  ? inboxStore.insertInbox({ sessionId: session.id, text: message })
                   : inboxStore.insertNoticeTo(sender, message)
               },
               { discard: true },
@@ -198,11 +257,11 @@ export const layer = Layer.effect(
         if (task.length === 0) return
         yield* inboxStore.dropUnsent(session.id, reason)
 
-        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.message).join("\n\n")}`
+        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
         const sender = task[0]?.sender
         const local = sender === undefined ? undefined : localSessionOf(sender)
 
-        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, message })
+        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
         else yield* inboxStore.insertNoticeTo(local, message)
       }),
     )
@@ -223,6 +282,7 @@ export const layer = Layer.effect(
       wait,
       render,
       stream,
+      interrupt,
       claimRetype,
       undelivered,
       dropQueue,

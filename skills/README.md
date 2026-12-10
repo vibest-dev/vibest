@@ -5,7 +5,7 @@ A subagent's result reaches the entry session only when the subagent sends it wi
 
 Each harness integration's `skills` links here. `packages/cli/script/build-harnesses.ts` copies the skills into each
 harness's `harnesses/` bundle (none for Grok, whose sessions read them through `vibest skill`), `packages/cli/script/build.ts`
-packs them into vibestd's assets, and `crates/vibest` embeds them for `vibest skill ls` and `vibest skill get`
+packs them into vibestd's assets, and `skills/skills.go` embeds them in `bin/vibest` for `vibest skill ls` and `vibest skill get`
 (`packages/cli/test/help-and-skills.test.ts` compares each with its source). The plugins load at launch; the only
 write to a harness's own config is agy's plugin entry, which `vibest harness setup agy` adds after the user confirms it.
 

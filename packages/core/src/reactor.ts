@@ -2,7 +2,7 @@ import { Cause, type Duration, Effect, FiberMap, FiberSet, Stream } from "effect
 
 import * as AttentionProjector from "./attention/projector.ts"
 import { Bus, type BusEvent } from "./bus.ts"
-import { projectorsOf } from "./database/ledger.ts"
+import { projectorsOf } from "./database/event-log.ts"
 import * as IssueProjector from "./issue/projector.ts"
 import * as ProjectProjector from "./project/projector.ts"
 import * as RemoteProjector from "./remote/projector.ts"

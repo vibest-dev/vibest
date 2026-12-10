@@ -1,33 +1,18 @@
-import { setShared, shared } from "herdr"
+import type { PanelFile } from "./panel-file.ts"
+import { viewState } from "./view-state.ts"
 
-export interface PanelFile {
-  readonly path: string
-  readonly on: string | null
-}
+export type { PanelFile } from "./panel-file.ts"
 
-const FILE = "vibest.shown-file"
-export const OPEN_FILES = "vibest.panel-files"
-
-export const openFilesRaw = (): string => String(shared(OPEN_FILES) ?? "")
-
-const parse = <T>(text: string, empty: T): T => {
-  if (text === "") return empty
-
-  const value: T = JSON.parse(text)
-
-  return value
-}
-
-export const shownFile = (): PanelFile | null => parse<PanelFile | null>(String(shared(FILE) ?? ""), null)
+export const shownFile = (): PanelFile | null => viewState.shownFile.get()
 
 export const setShownFile = (file: PanelFile | null): void => {
-  setShared(FILE, file ? JSON.stringify(file) : null)
+  viewState.shownFile.set(file)
 }
 
-export const openFiles = (): readonly PanelFile[] => parse<readonly PanelFile[]>(openFilesRaw(), [])
+export const openFiles = (): readonly PanelFile[] => viewState.panelFiles.get()
 
 export const setOpenFiles = (files: readonly PanelFile[]): void => {
-  setShared(OPEN_FILES, JSON.stringify(files))
+  viewState.panelFiles.set(files)
 }
 
 export const sameFile = (a: PanelFile | null, b: PanelFile | null): boolean =>

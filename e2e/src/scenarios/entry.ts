@@ -61,7 +61,7 @@ const piReady = async (w: World, what: string) => {
 }
 
 const completed = (w: World, id: string) =>
-  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)?.n ??
   0
 
 const typePrompt = async (socket: string, pane: string, text: string) => {
@@ -127,13 +127,13 @@ const checks: ReadonlyArray<Check> = [
         expect(entry.directory === root, `entry session directory ${entry.directory}, not ${root}`)
         const terminal = (JSON.parse(entry.runtime ?? "{}") as { id?: string }).id ?? ""
         expect(terminal.startsWith(`${w.herdrSession}/`), `entry session terminal ${terminal}`)
-        const file = path.join(w.root, "tmp", "vibest", entry.id, "system-prompt.md")
+        const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
         await until(
           "Pi lists the system prompt file in its loaded context",
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
           30_000,
         ).catch(async (e: Error) => fail(`${e.message}: ${file}; screen:\n${await screen(socket, pane)}`))
-        const info = await w.api<{ directory: string }>("/api/project/info")
+        const info = await w.api<{ directory: string }>("/api/project/current")
         expect((await Bun.file(file).text()).includes(info.directory), `${file} does not name ${info.directory}`)
       } finally {
         model.stop()
@@ -143,7 +143,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S10-resume",
     title:
-      "a Pi entry session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --new` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
+      "a Pi entry session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --fresh` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -182,13 +182,15 @@ const checks: ReadonlyArray<Check> = [
           `result of the entry session: ${JSON.stringify(resultOf)}`,
         )
 
-        const listing = await w.json<{ sessions: Array<{ id: string; executionState: string }> }>(["ls"], {
+        const listing = await w.json<{
+          data: Array<{ sessionId: string; execution: { outcome: string | null } | null }>
+        }>(["ls"], {
           cwd: w.repository,
         })
 
         expect(
-          listing.sessions.find((e) => e.id === one.id)?.executionState === "completed",
-          `vibest ls: ${JSON.stringify(listing.sessions.map((e) => [e.id, e.executionState]))}`,
+          listing.data.find((e) => e.sessionId === one.id)?.execution?.outcome === "succeeded",
+          `vibest ls: ${JSON.stringify(listing.data.map((e) => [e.sessionId, e.execution]))}`,
         )
         await exitEntry(w, socket, first.pane, one.id)
 
@@ -203,14 +205,14 @@ const checks: ReadonlyArray<Check> = [
         )
         await exitEntry(w, socket, again.pane, one.id)
 
-        const fresh = await start(["--new"], "the --new entry session")
+        const fresh = await start(["--fresh"], "the --fresh entry session")
         const two = liveEntry(w)!
-        expect(two.id !== one.id, `--new kept session ${one.id}`)
-        const started = await readyConversation(w, "the --new entry session")
-        expect(started !== one.conversation, `--new resumed conversation ${started}`)
+        expect(two.id !== one.id, `--fresh kept session ${one.id}`)
+        const started = await readyConversation(w, "the --fresh entry session")
+        expect(started !== one.conversation, `--fresh resumed conversation ${started}`)
         const shown = await screen(socket, fresh.pane)
 
-        if (shown.includes("done-first")) fail(`--new shows the old conversation:\n${shown}`)
+        if (shown.includes("done-first")) fail(`--fresh shows the old conversation:\n${shown}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)
@@ -231,7 +233,7 @@ const checks: ReadonlyArray<Check> = [
         return r.stdout.trim()
       }
 
-      const info = (cwd: string) => w.api<{ directory: string }>("/api/project/info", cwd).then((i) => i.directory)
+      const info = (cwd: string) => w.json<{ directory: string }>(["project", "add"], { cwd }).then((i) => i.directory)
       const shop = w.repository
       await fs.writeFile(path.join(shop, ".gitignore"), "vendor/\n")
       await git(shop, "add", ".gitignore")
@@ -274,9 +276,9 @@ const checks: ReadonlyArray<Check> = [
             JSON.parse(
               await w.okViaEntry(["run", "pi", "--env", env, "--", ask(task)], { cwd, timeoutMs: 60_000 }),
             ) as {
-              id: string
+              sessionId: string
             }
-          ).id
+          ).sessionId
 
         const [inShop, inAdmin] = await Promise.all([run(shop, "shop"), run(admin, "admin")])
 
@@ -296,8 +298,8 @@ const checks: ReadonlyArray<Check> = [
               "shop's worktree holds vendor/sdk",
             )
           const other = task === "shop" ? admin : shop
-          const listed = await w.json<{ sessions: Array<{ id: string }> }>(["ls", "--all"], { cwd: other })
-          expect(!listed.sessions.some((e) => e.id === id), `${task}'s run is listed in the other repository`)
+          const listed = await w.json<{ data: Array<{ sessionId: string }> }>(["ls", "--stopped"], { cwd: other })
+          expect(!listed.data.some((e) => e.sessionId === id), `${task}'s run is listed in the other repository`)
         }
       } finally {
         model.stop()
@@ -333,12 +335,12 @@ const checks: ReadonlyArray<Check> = [
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,
         )
 
-        type Listed = { agent: string; harness: string; routing?: { decidedBy: Record<string, string> } }
+        type Listed = { agent: string; harness: string; routing?: { decisions: Record<string, string> } }
 
         const entry = await entryInLs<Listed>(w, repo, 60_000)
         expect(entry.harness === "pi", `entry session harness ${entry.harness}`)
         expect(
-          entry.routing?.decidedBy["harness"] === "vibest.harness-default",
+          entry.routing?.decisions["harness"] === "vibest.harness-default",
           `harness decided by ${JSON.stringify(entry.routing)}`,
         )
         expect((await core.terminals()).length > 0, "no terminal in the isolated herdr-core")

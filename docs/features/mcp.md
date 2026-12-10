@@ -1,6 +1,6 @@
 # MCP
 
-vibestd manages Model Context Protocol (MCP) servers from `~/.vibest/mcp.json` and project `.mcp.json`, pooling
+vibestd manages Model Context Protocol (MCP) servers from `~/.vibest/mcp.json`, pooling
 connections with scale-to-zero eviction, encrypting OAuth credentials, and supporting official SEP-2640 skills and
 SEP-3415 events through a consolidated `vibest mcp` CLI. Each capability below says what it is and when it counts as
 working.
@@ -8,15 +8,21 @@ working.
 ## MCP1. Configuring and listing MCP servers (Scheme A CLI)
 
 `vibest mcp add` writes a local or remote MCP server definition to `~/.vibest/mcp.json`; `vibest mcp remove <server>`
-(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp ls`:
+(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp ls`, `vibest mcp get` and `vibest mcp types`:
 
-- `vibest mcp ls`: lists configured servers with type, status, cached tool count, and supported capabilities.
-- `vibest mcp ls <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
-- `vibest mcp ls <server> --skills` / `--events`: filters to only skills or only events.
-- `vibest mcp ls <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
+- `vibest mcp ls`: lists configured servers with type, status, cached tool count, and supported capabilities, as a page `{ data, cursor }`.
+- `vibest mcp types [server]`: the TypeScript `declare const tools` declarations CodeMode offers.
+- `vibest mcp get <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
+- `vibest mcp get <server> --skills` / `--events`: filters to only skills or only events.
+- `vibest mcp get <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
+`~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. No call names a folder and
+MCP takes none from its caller: a local server runs in its configured `directory`, or in `~/.vibest` without one, whoever
+calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `directory`
+reports `~/.vibest` as its working directory to a session, to a person in a project and to a call outside any project.
+
 Values starting with `!` in headers, bearer tokens, OAuth client secrets, or local environment variables are never
 executed during config read, list, or cache fingerprinting — only immediately before opening a connection (`!!` escapes
 a literal `!`).
@@ -31,11 +37,11 @@ parent process. Closing the connection or vibestd terminates the entire child pr
 
 ## MCP3. Pooled connections and scale-to-zero idle eviction
 
-Sessions sharing identical server identity (command/URL, args, resolved `cwd`, secret fingerprints, credential ID) share
+Sessions sharing identical server identity (command/URL, args, resolved `directory`, secret fingerprints, credential ID) share
 one pooled connection in `McpPool`; servers that negotiate legacy protocol or refuse the shared handshake fall back
 automatically to a private connection. Slots live in an Effect `RcMap`: each holder and each active event stream holds
 a reference, and when the last one is released the slot is evicted after `idleTimeoutMs` (default 180s for global
-servers, 60s for workspace-`cwd` servers; `0` evicts at once) and its child process group is killed. A slot whose
+servers, 60s for workspace-`directory` servers; `0` evicts at once) and its child process group is killed. A slot whose
 holders all leave while it is still connecting finishes connecting and then idles out the same way. A slot that fails,
 falls back to legacy or is closed by its server is invalidated only while it is still the live slot for its key, so a
 late failure never evicts a newer slot.
@@ -62,24 +68,24 @@ are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` wit
 
 Tool metadata is cached by SHA-256 fingerprint of server identity and tool filters, rendering compact TypeScript
 signatures via `renderTsShape`. Listings marked `cacheScope: "private"`, `ttlMs: 0`, or from local servers with unfixed
-workspace-dependent `cwd` stay in memory only and are never written to disk. Stale-while-revalidate updates the cache on
+workspace-dependent `directory` stay in memory only and are never written to disk. Stale-while-revalidate updates the cache on
 connect, on `notifications/tools/list_changed`, and once automatically when `callTool` hits `-32602` or an unknown tool.
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard
 
-Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp ls <server> --skills`,
+Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp get <server> --skills`,
 paginated up to 20 pages) returning progressive skill frontmatter (`uri`, `frontmatter`, `resources` with optional
 `digest` and `size`). `vibest mcp read <server> <uri>` invokes `resources/read` and, whenever a `skill://` resource
 carries a `sha256:<64-hex>` digest in `skills/list`, verifies the SHA-256 hash of the returned content using
-constant-time comparison and fails closed (`McpToolCallError`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
+constant-time comparison and fails closed (`McpToolCallFailed`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
 guard output size (2,000 lines or 50 KiB, or the caller's `maxBytes`), as `vibest mcp exec` does for CodeMode values and
-logs: vibestd writes the full result to the calling session's project scratchpad (`VIBEST_SCRATCHPAD_DIR`; an automation
+logs: vibestd writes the full result to the calling session's project scratchpad (an automation
 uses the project of the session that created it), or to `~/.vibest/tool-output` for a call with no session, and a bounded
 preview comes back with `truncated: true` and `outputFile`; binary content is always written to a file. These files,
 like inbox backlog files (S70), are kept 7 days; when the file cannot be written the preview says so.
 
 ## MCP8. SEP-3415 MCP Events
 
-Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp ls <server> --events`) and
+Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp get <server> --events`) and
 `events/stream` routed by `_meta["io.modelcontextprotocol/subscriptionId"]`, with a 60-second heartbeat silence timeout,
 `active.truncated` cursor gap detection, and pool stream pinning (an extra `RcMap` reference on the pooled slot) while subscribed.

@@ -1,495 +1,26 @@
-import { h_flex, Input, type InputState, v_flex } from "gpui-base"
-import { type Context, div, type Element, type FocusHandle, image, type KeyEvent, svg } from "gpui-kit"
+import { v_flex } from "gpui-base"
+import { div, type Element } from "gpui-kit"
 
-import { harnessVisual } from "../../shared/harness-visual.ts"
-import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
-import { COMPACT_ROW, PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
+import { PANE_TEXT_X } from "../../shared/metrics.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
-import {
-  type AgentRow,
-  groupAgents,
-  type MachineMember,
-  mainSession,
-  type ProjectGroup,
-} from "../../shared/project-groups.ts"
-import { relativeTime, type Selected, showSession, statusLabel } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { groupAgents, type MachineMember, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import type { Selected } from "../../shared/session-ui.ts"
+import { SMALL } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
-import type { VibestAttention, VibestIssue } from "../../shared/vibest-source.ts"
-import {
-  type ProjectBundle,
-  artifactRelPath,
-  groupIssues,
-  type InspectorTab,
-  isClosedIssue,
-  openIssueCount,
-  projectOfflineMachines,
-  sessionChipInfo,
-  type IssueGroup,
-  issueLabel,
-  issueTone,
-} from "./panel-data.ts"
-
-const CLEAR = "#00000000"
-
-export interface InspectorUi {
-  readonly tab: InspectorTab
-  readonly flipped: ReadonlySet<string>
-  readonly replyingId: string | null
-  readonly replySending: boolean
-  readonly replyInput: InputState
-  readonly handle: FocusHandle
-  focusPanel(cx: Context): void
-  onKeyDown(e: KeyEvent, cx: Context): void
-  toggleGroup(status: string, cx: Context): void
-  toggleReply(id: string, cx: Context): void
-  submitReply(id: string, cx: Context): void
-  dismissAttention(id: string, cx: Context): void
-}
+import { RADIUS, ROW_HEIGHT } from "../../shared/tokens.ts"
+import type { VibestState } from "../../shared/vibest-model.ts"
+import { agentsBody } from "./agents-panel.ts"
+import type { InspectorUi } from "./inspector-types.ts"
+import { issuesBody } from "./issues-panel.ts"
+import { notesBody } from "./notes-panel.ts"
+import { overviewBody } from "./overview-panel.ts"
+import { openIssueCount, type ProjectBundle } from "./panel-data.ts"
 
 export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | null): Selected | null => {
   const [first] = groups
 
   return chosen ?? (first ? { group: first, top: mainSession(first.tops) } : null)
 }
-
-const firstBranch = (branch: string): string => {
-  const [first = "", ...rest] = branch.split(",").map((b) => b.trim())
-
-  return rest.length > 0 ? `${first} +${rest.length}` : first
-}
-
-const statusText = (t: Theme, status: string): Element =>
-  div()
-    .flex_none()
-    .text_size(SMALL())
-    .text_color(t[status] ?? t.idle ?? t.dim)
-    .child(statusLabel(status))
-
-const agentIcon = (t: Theme, harness: string): Element => {
-  const visual = harnessVisual(harness, [])
-
-  return visual.tint
-    ? svg(visual.icon).size(ICON).flex_none().text_color(t.muted)
-    : image(visual.icon).size(ICON).flex_none()
-}
-
-const guide = (t: Theme): Element =>
-  div()
-    .w(16)
-    .ml(16)
-    .flex_none()
-    .border_l(1)
-    .border_color(t.border ?? CLEAR)
-
-const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group: ProjectGroup | undefined): Element =>
-  h_flex()
-    .mx(PANE_INSET)
-    .flex_none()
-    .items_stretch()
-    .children(Array.from({ length: depth }, () => guide(t)))
-    .child(
-      v_flex()
-        .id(`agent-${s.machine}-${s.id}`)
-        .flex_1()
-        .min_w(0)
-        .px(ROW_X)
-        .py(ROW_Y)
-        .rounded(8)
-        .hover((el) => el.bg(t.hover))
-        .cursor_pointer()
-        .on_click(() => showSession(s, group))
-        .child(
-          h_flex()
-            .gap(8)
-            .items_center()
-            .child(agentIcon(t, s.harness))
-            .child(
-              v_flex()
-                .flex_1()
-                .min_w(0)
-                .child(div().truncate().text_size(TEXT()).font_medium().text_color(t.foreground).child(s.name))
-                .when(s.branch !== "", (el) =>
-                  el.child(div().truncate().text_size(SMALL()).text_color(t.dim).child(firstBranch(s.branch))),
-                ),
-            )
-            .child(
-              v_flex()
-                .flex_none()
-                .items_end()
-                .child(statusText(t, s.status))
-                .child(
-                  h_flex()
-                    .gap(8)
-                    .items_center()
-                    .text_size(SMALL())
-                    .text_color(t.dim)
-                    .when(s.machine !== LOCAL, (el) =>
-                      el.child(div().px(4).rounded(4).bg(t.hover).text_color(t.muted).child(s.machine)),
-                    )
-                    .child(relativeTime(s.lastActive, now)),
-                ),
-            ),
-        ),
-    )
-
-const chipButton = (
-  t: Theme,
-  id: string,
-  label: string,
-  leadIcon: string | null,
-  onClick: ((cx: Context) => void) | null,
-): Element =>
-  h_flex()
-    .id(id)
-    .h(20)
-    .px(6)
-    .gap(4)
-    .items_center()
-    .rounded(5)
-    .flex_none()
-    .border(1)
-    .border_color(t.border)
-    .bg(t.hover)
-    .text_size(SMALL())
-    .text_color(onClick === null ? t.dim : t.muted)
-    .when(onClick !== null, (el) =>
-      el
-        .cursor_pointer()
-        .hover((s) => s.bg(t.selected).text_color(t.foreground))
-        .on_click((_e, cx) => {
-          cx.stop_propagation()
-          onClick!(cx)
-        }),
-    )
-    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(SMALL_ICON).flex_none().text_color(t.dim)))
-    .child(div().max_w(140).truncate().child(label))
-
-const actionPill = (
-  t: Theme,
-  id: string,
-  label: string,
-  primary: boolean,
-  disabled: boolean,
-  onClick: (cx: Context) => void,
-): Element =>
-  h_flex()
-    .id(id)
-    .h(24)
-    .px(8)
-    .items_center()
-    .justify_center()
-    .rounded(6)
-    .flex_none()
-    .border(1)
-    .border_color(primary ? t.accent : t.border)
-    .bg(primary ? t.accent : t.background)
-    .text_size(SMALL())
-    .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
-    .when(!disabled, (el) =>
-      el
-        .cursor_pointer()
-        .when(!primary, (s) => s.hover((h) => h.bg(t.selected)))
-        .on_click((_e, cx) => {
-          cx.stop_propagation()
-          onClick(cx)
-        }),
-    )
-    .child(label)
-
-const attentionCard = (
-  t: Theme,
-  item: VibestAttention,
-  issuesById: ReadonlyMap<string, VibestIssue>,
-  group: ProjectGroup | undefined,
-  ui: InspectorUi,
-): Element => {
-  const linkedIssue = item.issueId ? (issuesById.get(item.issueId) ?? null) : null
-  const linkedSession = item.sessionId ? sessionChipInfo(item.sessionId, group?.sessions ?? []) : null
-  const replying = ui.replyingId === item.id
-
-  return v_flex()
-    .id(`attention-${item.id}`)
-    .px(ROW_X)
-    .py(ROW_Y)
-    .gap(6)
-    .rounded(8)
-    .flex_none()
-    .border(1)
-    .border_color(t.blocked)
-    .bg(t.hover)
-    .child(div().text_size(TEXT()).text_color(t.foreground).child(item.summary))
-    .when(linkedIssue !== null || linkedSession !== null, (el) =>
-      el.child(
-        h_flex()
-          .gap(6)
-          .flex_wrap()
-          .items_center()
-          .when(linkedIssue !== null, (row) =>
-            row.child(
-              div()
-                .px(6)
-                .py(1)
-                .rounded(5)
-                .bg(t.selected)
-                .border(1)
-                .border_color(t.border)
-                .text_size(SMALL())
-                .text_color(t.muted)
-                .child(`I-${linkedIssue!.number}`),
-            ),
-          )
-          .when(linkedSession !== null, (row) =>
-            row.child(
-              chipButton(
-                t,
-                `att-ses-${item.id}`,
-                linkedSession!.label,
-                "terminal",
-                linkedSession!.session?.terminal ? () => showSession(linkedSession!.session!, group) : null,
-              ),
-            ),
-          ),
-      ),
-    )
-    .child(
-      h_flex()
-        .gap(6)
-        .items_center()
-        .child(
-          actionPill(t, `att-reply-${item.id}`, replying ? "Cancel" : "Reply", false, ui.replySending, (cx) =>
-            ui.toggleReply(item.id, cx),
-          ),
-        )
-        .child(
-          actionPill(t, `att-dismiss-${item.id}`, "Dismiss", false, ui.replySending, (cx) =>
-            ui.dismissAttention(item.id, cx),
-          ),
-        ),
-    )
-    .when(replying, (el) =>
-      el.child(
-        h_flex()
-          .gap(6)
-          .items_center()
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .h(26)
-              .px(8)
-              .flex()
-              .items_center()
-              .rounded(6)
-              .bg(t.background)
-              .border(1)
-              .border_color(t.border)
-              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
-          )
-          .child(
-            actionPill(t, `att-send-${item.id}`, ui.replySending ? "Sending…" : "Send", true, ui.replySending, (cx) =>
-              ui.submitReply(item.id, cx),
-            ),
-          ),
-      ),
-    )
-}
-
-const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined): Element => {
-  const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
-
-  return v_flex()
-    .id(`issue-${issue.id}`)
-    .px(ROW_X)
-    .py(ROW_Y)
-    .gap(5)
-    .rounded(8)
-    .flex_none()
-    .hover((el) => el.bg(t.hover))
-    .child(
-      h_flex()
-        .gap(6)
-        .items_center()
-        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(`I-${issue.number}`))
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .text_size(TEXT())
-            .text_color(issue.status === "done" || issue.status === "canceled" ? t.muted : t.foreground)
-            .child(issue.title),
-        ),
-    )
-    .when(hasLinks, (el) =>
-      el.child(
-        h_flex()
-          .gap(4)
-          .flex_wrap()
-          .items_center()
-          .children(
-            issue.sessions.map((sessionId, idx) => {
-              const info = sessionChipInfo(sessionId, group?.sessions ?? [])
-
-              return chipButton(
-                t,
-                `issue-ses-${issue.id}-${idx}`,
-                info.label,
-                "terminal",
-                info.session?.terminal ? () => showSession(info.session!, group) : null,
-              )
-            }),
-          )
-          .children(
-            issue.artifacts.map((ref, idx) =>
-              chipButton(t, `issue-art-${issue.id}-${idx}`, artifactRelPath(ref) ?? ref, "file-text", null),
-            ),
-          ),
-      ),
-    )
-}
-
-const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: number): Element => {
-  const group = shown?.group
-  const rows = shown ? groupAgents(shown.group, shown.top) : []
-  const offline = projectOfflineMachines(group, state.machines)
-
-  return v_flex()
-    .id("agents-list")
-    .flex_1()
-    .min_h(0)
-    .py(PANE_INSET)
-    .overflow_y_scrollbar()
-    .when(rows.length === 0, (el) =>
-      el.child(
-        div()
-          .px(PANE_TEXT_X)
-          .py(PANE_TEXT_Y)
-          .text_size(TEXT())
-          .text_color(t.muted)
-          .child(group ? "No agents under this conversation." : "No vibest projects yet."),
-      ),
-    )
-    .children(rows.map((row) => agentRow(t, row, now, group)))
-    .children(
-      offline.map((m) =>
-        div()
-          .id(`offline-${m.name}`)
-          .px(PANE_TEXT_X)
-          .pt(PANE_TEXT_Y)
-          .text_size(SMALL())
-          .text_color(t.dim)
-          .truncate()
-          .when(m.reason !== "", (el) => el.tooltip(m.reason))
-          .child(`${m.name} is offline`),
-      ),
-    )
-}
-
-const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
-  const open = isClosedIssue(g.status) === ui.flipped.has(g.status)
-
-  return v_flex()
-    .flex_none()
-    .child(
-      h_flex()
-        .id(`issues-${g.status}`)
-        .h(COMPACT_ROW)
-        .px(ROW_X)
-        .gap(4)
-        .items_center()
-        .rounded(8)
-        .cursor_pointer()
-        .text_size(SMALL())
-        .text_color(t.dim)
-        .hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => ui.toggleGroup(g.status, cx))
-        .child(
-          svg(icon(open ? "chevron-down" : "chevron-right"))
-            .size(SMALL_ICON)
-            .flex_none(),
-        )
-        .child(
-          div()
-            .font_medium()
-            .text_color(t[issueTone(g.status)] ?? t.muted)
-            .child(issueLabel(g.status)),
-        )
-        .child(String(g.issues.length)),
-    )
-    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group))))
-}
-
-const issuesBody = (
-  t: Theme,
-  group: ProjectGroup | undefined,
-  member: MachineMember | null,
-  bundle: ProjectBundle | null,
-  ui: InspectorUi,
-): Element => {
-  if (!group || !member) {
-    return div()
-      .px(PANE_TEXT_X)
-      .py(PANE_TEXT_Y)
-      .text_size(TEXT())
-      .text_color(t.muted)
-      .child("No vibest project selected.")
-  }
-
-  const issues = bundle?.issues ?? []
-  const attention = bundle?.attention ?? []
-  const groups = groupIssues(issues)
-  const issuesById = new Map(issues.map((issue) => [issue.id, issue]))
-  const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
-  const note = bundle?.issuesNote ?? ""
-
-  return v_flex()
-    .id("issues-list")
-    .flex_1()
-    .min_h(0)
-    .p(PANE_INSET)
-    .gap(8)
-    .overflow_y_scrollbar()
-    .when(attention.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .gap(6)
-          .flex_none()
-          .child(
-            h_flex()
-              .px(ROW_X)
-              .gap(6)
-              .items_center()
-              .child(div().text_size(SMALL()).font_medium().text_color(t.blocked).child("Needs attention"))
-              .child(
-                div()
-                  .px(5)
-                  .rounded(4)
-                  .bg(`${t.blocked}26`)
-                  .text_size(SMALL())
-                  .text_color(t.blocked)
-                  .child(String(attention.length)),
-              ),
-          )
-          .children(attention.map((item) => attentionCard(t, item, issuesById, group, ui))),
-      ),
-    )
-    .when(note !== "", (el) => el.child(div().px(ROW_X).text_size(SMALL()).text_color(t.dim).child(note)))
-    .when(loading, (el) => el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.dim).child("Loading issues…")))
-    .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
-      el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
-    )
-    .children(groups.map((g) => issueSection(t, g, group, ui)))
-}
-
-const notesBody = (t: Theme): Element =>
-  div()
-    .px(PANE_TEXT_X)
-    .py(PANE_TEXT_Y)
-    .text_size(TEXT())
-    .text_color(t.muted)
-    .child("Project notes are not available in this panel yet.")
 
 const inspectorBody = (
   t: Theme,
@@ -501,17 +32,19 @@ const inspectorBody = (
   ui: InspectorUi,
 ): Element => {
   switch (ui.tab) {
+    case "overview":
+      return overviewBody(t, shown, member, bundle)
     case "agents":
-      return agentsBody(t, shown, state, now)
+      return agentsBody(t, shown, bundle, state, now, ui)
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "notes":
-      return notesBody(t)
+      return notesBody(t, member, bundle)
   }
 }
 
 const panelNote = (t: Theme, note: string): Element =>
-  div().h(24).px(PANE_TEXT_X).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
+  div().h(ROW_HEIGHT).px(PANE_TEXT_X).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
 
 export const inspectorView = (
   t: Theme,
@@ -529,7 +62,7 @@ export const inspectorView = (
     .bg(t.background)
     .border(1)
     .border_color(t.border)
-    .rounded(8)
+    .rounded(RADIUS)
     .overflow_hidden()
     .track_focus(ui.handle)
     .on_mouse_down("left", (_e, cx) => ui.focusPanel(cx))

@@ -1,0 +1,39 @@
+{
+  "session": [
+    {
+      "sessionId": "ses_abc",
+      "wire": "ses_abc"
+    },
+    {
+      "sessionId": "ses_abc",
+      "process": "7",
+      "wire": "ses_abc;process=7"
+    }
+  ],
+  "harness": [
+    {
+      "harness": "claude",
+      "wire": "claude"
+    },
+    {
+      "harness": "claude",
+      "session": "0b1c-2d",
+      "wire": "claude;session=\"0b1c-2d\""
+    },
+    {
+      "harness": "pi",
+      "session": "a\"b\\c",
+      "wire": "pi;session=\"a\\\"b\\\\c\""
+    }
+  ],
+  "invalid": [
+    "",
+    "ses abc",
+    "1abc;x",
+    "claude;session=\"unterminated",
+    "claude;Session=1",
+    "claude;session=\"中文\"",
+    "claude;session=\"a\\q\"",
+    "claude junk"
+  ]
+}

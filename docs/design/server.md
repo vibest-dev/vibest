@@ -5,23 +5,26 @@ Implementation notes for [surfaces and protocol](architecture.md#13-surfaces-and
 ## Lifecycle and replacement
 
 From omac's `daemon.ts`, `drain.ts`, `replace.ts` (copied): a start lock held by `flock` on
-`vibestd.pid` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
-`vibestd.pid`; only the user's command starts vibestd, never an agent's (it would inherit the agent's
+`vibestd.json` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
+`vibestd.json`; only the user's command starts vibestd, never an agent's (it would inherit the agent's
 sandbox). `server restart` and `update` replace it only after `y` on a terminal, while agents keep running: the old
-one refuses new changes with `DaemonStopping`, drains its own operations (admitted requests, deliveries, launches,
+one refuses new changes with `ServerStopping`, drains its own operations (admitted requests, deliveries, launches,
 archives; `core/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
 vibestd operations, not agent lifetimes. While it drains, only a settlement of work already started is admitted;
 other work waits and wakes once a refused Stop reopens. The start lock's
 file handle must stay referenced for vibestd's whole scope: Bun collects an unreferenced handle within seconds (on
 Linux in about 2-3 s without a forced GC) and the lock goes with it while the process lives, so the finalizer that
 closes the handle is what keeps it (`serve.test.ts` checks it under `Bun.gc`).
-On Bun, `vibestd.pid` is both the record and the start lock: `flock` on the file itself, so readers still read it
+On Bun, `vibestd.json` is both the record and the start lock: `flock` on the file itself, so readers still read it
 while it is held and a killed vibestd leaves no stale lock. It is written in place and never replaced (a new inode
 would be unlocked) or unlinked (a contender may have the old inode open); release empties it. A failed `flock` is
 taken as held by another process without reading errno.
-A replacement never signals vibestd and never removes its socket or lock; the outcome is what Ping shows afterwards.
+A replacement never signals a vibestd that answers Ping and never removes its socket or lock; the outcome is what Ping shows afterwards.
+A vibestd from before protocol 29 answers `server.ping` with 404 (a timeout or refused connection is never taken for one); `vibest server restart`, `vibest server stop` and
+`vibest upgrade` stop it with SIGTERM at the pid in `vibestd.json`, once `ps -p <pid> -o command=` shows `vibest` or
+`vibestd`, wait 15 s for that pid to exit, and do not ask it first (it cannot refuse with `ServerBusy`).
 A new vibestd that fails after the stop gets the command that starts the old binary again, when it is another file.
-It sends one `daemon.stop` (the same call on every protocol since it was added, so in the running vibestd's
+It sends one `server.stop` (the same call on every protocol since 29, so in the running vibestd's
 protocol), never again: only one of vibestd's own refusals, decoded, changes nothing; an accepted, lost or
 undecodable reply, or none, is a hint and Ping decides. A vibestd before 0.0.1-beta.10 refuses while any agent or
 queued message is active. The client waits 55 s for the reply (above an older vibestd's two 20 s quiet checks and a
@@ -30,27 +33,30 @@ proof it exited, so the new vibestd waits for the lock, boundedly. With `--versi
 replacement ends in about two minutes whatever the other side does, not counting the wait for the yes.
 
 Every start of vibestd (`vibest server start`, the auto-start of a CLI or a harness plugin, the new vibestd of a replacement)
-starts `libexec/vibestd` with no arguments in the background (`start_server` in `crates/vibest-api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
+starts `libexec/vibestd` with no arguments in the background (`StartServer` in `go/api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
+vibestd (and `vibest server --foreground`) starts with the environment of the shell that started it minus the variables `go/harnessdetect` reads to detect a harness or its host (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CURSOR_CONVERSATION_ID`, `CONDUCTOR_SESSION_ID` and the like), so nothing it starts (an MCP server, a runtime server, a harness pane) believes it runs inside the session of the harness whose terminal started vibestd.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to
-exit uses it.
+exit uses it. On Linux a zombie counts only with one thread left: while a multithreaded program such as the Go `vibest`
+execs the harness from a thread other than its first, `/proc` shows the pid as a zombie for that moment, and the process
+is alive.
 
-`vibest update` replaces vibestd the way `vibest server restart` does, without asking: once the new version is
-installed it sends `daemon.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
-protocol), waits until the old vibestd stops answering, and starts the new one the same way. The old vibestd
+`vibest upgrade` replaces vibestd the way `vibest server restart` does, without asking: once the new version is
+installed it sends `server.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
+protocol from 29 on), waits until the old vibestd stops answering, and starts the new one the same way. The old vibestd
 never starts its successor, and nothing crosses the restart beyond what the database and the runtime already hold;
 agents keep running in their terminals meanwhile. A refused Stop leaves the old vibestd serving and starts nothing.
 
-After `vibest update` installs another version and vibestd answers Ping with that version, the old process does not
+After `vibest upgrade` installs another version and vibestd answers Ping with that version, the old process does not
 offer the agent restarts itself: across a protocol change vibestd refuses it (`IncompatibleServer`). It runs the
 installed binary as `<installed vibest> update --restart-agents-after <pid> [--yes]` on the same terminal and exits
-with its status. The child runs only the restart offer, with `--yes` deciding as for `vibest update`, and passes
+with its status. The child runs only the restart offer, with `--yes` deciding as for `vibest upgrade`, and passes
 `<pid>` (the parent's) to `agent.restart` as `after`, so an entry session whose terminal the user ran it in is restarted only once
 the outer command has exited. This hidden flag is a contract between versions: the old binary writes the call, the
 new one reads it, so every later version keeps accepting `--restart-agents-after <pid>` and `--yes` with this meaning.
 When vibestd still runs another version (a declined restart), the old process offers the restarts itself. A CLI older
-than vibestd is told to run `vibest update` again, or how to stop vibestd by hand to keep the older version.
+than vibestd is told to run `vibest upgrade` again, or how to stop vibestd by hand to keep the older version.
 
 ## Log file
 
@@ -58,11 +64,11 @@ than vibestd is told to run `vibest update` again, or how to stop vibestd by han
 
 ## Metrics and slow spans
 
-vibestd runs under a tracer (`packages/server/src/observability.ts`) that records every ended span (each `Effect.fn` and `Effect.withSpan`) in the `vibest_span_duration` histogram by span name and outcome (success, failure, interrupt), and logs `slow span` with the name, trace id, milliseconds and outcome when one lasts at least `VIBEST_SLOW_SPAN` (an Effect duration such as `10 seconds`; 5 seconds by default; an unreadable value logs a warning and keeps the default). The log never carries span attributes or failure causes, which can hold payloads. Spans that wait by design (a harness becoming ready, a plugin hook timeout) can cross the threshold. Span ends reach the recorder through an in-memory queue, so the span's own fiber does no logging. The Bus counts every committed event by type in `vibest_bus_events` (session executions, inbox deliveries and the rest). Metrics live in memory only; when vibestd stops, the tracer's layer ends the queue, waits for the recorder to drain it, then logs one `vibestd metrics` line with every counter that recorded something and the 20 timings with the most total time.
+vibestd runs under a tracer (`packages/server/src/observability.ts`) that records every ended span (each `Effect.fn` and `Effect.withSpan`) in the `vibest_span_duration` histogram by span name and outcome (success, failure, interrupt), and logs `slow span` with the name, trace id, milliseconds and outcome when one lasts at least 5 seconds. The log never carries span attributes or failure causes, which can hold payloads. Spans that wait by design (a harness becoming ready, a plugin hook timeout) can cross the threshold. Span ends reach the recorder through an in-memory queue, so the span's own fiber does no logging. The Bus counts every committed event by type in `vibest_bus_events` (session executions, inbox deliveries and the rest). Metrics live in memory only; when vibestd stops, the tracer's layer ends the queue, waits for the recorder to drain it, then logs one `vibestd metrics` line with every counter that recorded something and the 20 timings with the most total time.
 
 ## Server start
 
-In `packages/server/src/serve.ts`: take the flock on `vibestd.pid`, retrying while it is busy (a
+In `packages/server/src/serve.ts`: take the flock on `vibestd.json`, retrying while it is busy (a
 vibestd whose socket closed may still run its finalizers, or another starter is mid-attempt; each attempt is a fresh
 connection) and exiting once a vibestd that holds it answers. With the lock held, whatever still answers on
 `vibest.sock` took none (an older vibestd or another program): its socket stays and the start fails, after three
@@ -71,7 +77,7 @@ migrates the database the old one left, sessions are recovered and the socket se
 The lock is taken first and released last, after the socket server has closed and removed its path, so a successor's
 socket is never unlinked. The PID line is written into the locked file, and releasing the lock empties it; it is for
 people to read, since a stale file's PID may belong to another process by now, and nothing signals it. An accepted
-`daemon.stop` keeps a 200 ms grace (`STOP_REPLY_GRACE` in `packages/server/src/serve.ts`) before the server closes so its reply is written; a lost reply is still handled by
+`server.stop` keeps a 200 ms grace (`STOP_REPLY_GRACE` in `packages/server/src/serve.ts`) before the server closes so its reply is written; a lost reply is still handled by
 the client, which watches Ping. Each vibestd has its own plugin registry (a service, never a global), and one event bus that
 Db and Runtimes depend on, so a commit is visible to whoever subscribed first. The services form one graph
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
@@ -82,21 +88,21 @@ same graph. The RPC and HTTP servers list the whole services group (`packages/se
 ## Admission while draining
 
 Changes are counted at the RPC and HTTP entry until they end, failed or interrupted ones too, and refused once a
-`daemon.stop` drains (`DaemonStopping` over RPC, 503 over HTTP), except settlements of work already handed out: a
+`server.stop` drains (`ServerStopping` over RPC, 503 over HTTP), except settlements of work already handed out: a
 hook's execution start (`Prompt`) or execution end (`ExecutionEnd`) and an inbox ack. While it drains these are still admitted;
 after the Stop is accepted they are refused too. Refused while draining, a run's first execution would never show its
 pickup proof (its launch then holds the drain open) and an execution end would lose its result. An execution end is one
 transaction that writes the execution's `session.execution.succeeded` with its reply, without the session lock; a write that fails fails the request, so the caller sees a
 failure, not a silent retry. An execution start is written once, when the hook arrives, without the session's lock (held through a send's whole
-confirm): `userPrompt` accepts the open execution, so the pending send sees its pickup proof while it still waits.
+confirm): `prompt` accepts the open execution, so the pending send sees its pickup proof while it still waits.
 
 ## Session requests
 
 Middleware checks caller and protocol headers before a handler runs and never calls
-`client.annotate`, so a later request on the same socket starts clean. A session's environment must name its own
-project (`VIBEST_PROJECT_ID`); one naming another or none is refused, over RPC as over HTTP. The integration version
+`client.annotate`, so a later request on the same socket starts clean. A session's project is the one on its row; a
+`vibest-project-id` that names another is refused, over RPC as over HTTP. The integration version
 and protocol a session's request carries are recorded on its row when they changed, whether or not the protocol
-matches and before the protocol check, so an agent left on an old integration is known and `vibest update` restarts
+matches and before the protocol check, so an agent left on an old integration is known and `vibest upgrade` restarts
 it (it stops the process and queues a continue input, and Dispatch resumes the same harness session with it); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken
 from the session's own harness only, latest wins (a `/clear` changes it): a process of another harness under the same
 session id (an old entry session after a switch) changes nothing. ACCESS roles: `open` (protocol only), `session` (a
@@ -109,7 +115,7 @@ vibestd hands the message to the nearest session above it that is still running,
 is left the send is refused (the user reads the last reply). It manages (interrupts, removes) the sessions whose nearest
 living creator it is. One entry session per Project: every start passes one check that holds the
 Project's lock through the launch, as a stop does, so two starts at once cannot both pass; the check fails open
-(nothing running) when the runtime cannot be reached or cannot tell, and an entry session that `vibest update` is
+(nothing running) when the runtime cannot be reached or cannot tell, and an entry session that `vibest upgrade` is
 restarting counts as running. A stop of an entry session that is restarting is refused rather than waited for, since its
 next harness starts in seconds. An entry session's working directory places it only in a Project without a directory;
 otherwise it starts sessions in its own Project wherever its shell is.

@@ -46,7 +46,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
   await runId(
     w,
-    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    ["pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
     { cwd: repo, timeoutMs: 90_000 },
   )
 
@@ -90,7 +90,7 @@ export const entryIdOf = (w: World) =>
 const sendsFrom = (w: World, sender: string, recipient: string) =>
   rows<{ id: number; status: string; execution: number | null; content: string }>(
     w,
-    "SELECT id, status, recipient_execution_id AS execution, content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+    "SELECT id, status, recipient_execution_id AS execution, text AS content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
     sender,
     recipient,
   )
@@ -126,7 +126,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; recipient: string | null; content: string }>(
             w,
-            "SELECT status, recipient_session_id AS recipient, content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            "SELECT status, recipient_session_id AS recipient, text AS content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
             id,
           )
 
@@ -180,7 +180,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.1' AND json_extract(data, '$.messageId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?",
             entryId,
             sent[0]!.id,
           ) === 1 &&
@@ -250,7 +250,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sender.session') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?",
             siblingId,
             id,
           ) === 0,
@@ -313,7 +313,7 @@ const sendChecks: ReadonlyArray<Check> = [
           `missing a Forbidden refusal: ${written}`,
         )
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sender.session') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -363,7 +363,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; sender: string | null }>(
             w,
-            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(content, 'was not delivered') > 0",
+            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(text, 'was not delivered') > 0",
             entryId,
           )
 
@@ -410,15 +410,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const seqOf = (type: string) =>
-          row<{ seq: number }>(
-            w,
-            "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?",
-            sub,
-            `${type}.1`,
-          )?.seq
+          row<{ seq: number }>(w, "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?", sub, type)
+            ?.seq
 
-        const started = seqOf("session.execution.allocated")
-        const placed = seqOf("process.updated")
+        const started = seqOf("session.execution.allocated.1")
+        const placed = seqOf("process.updated.2")
         expect(
           started !== undefined && placed !== undefined && started < placed,
           `session.execution.allocated at ${started}, process.updated at ${placed}`,
@@ -492,7 +488,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          merged?.status === "completed" && sends.length === 2 && sends.every((s) => s.execution === merged.id),
+          merged?.status === "succeeded" && sends.length === 2 && sends.every((s) => s.execution === merged.id),
           `the sends ${JSON.stringify(sends)} are not both on the merged execution ${JSON.stringify(merged)}`,
         )
         expect(
@@ -519,7 +515,7 @@ const checks: ReadonlyArray<Check> = [
       const tasks = ["first", "second", "third"]
       const userTasks = ["ufirst", "usecond", "uthird"]
 
-      const sendsFrom = (sub: string, sender: "agent" | "user") =>
+      const sendsFrom = (sub: string, sender: "session" | "user") =>
         rows<{ status: string; execution: number | null }>(
           w,
           "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = ? AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
@@ -527,7 +523,7 @@ const checks: ReadonlyArray<Check> = [
           sender,
         )
 
-      const allSends = (sub: string) => [...sendsFrom(sub, "agent"), ...sendsFrom(sub, "user")]
+      const allSends = (sub: string) => [...sendsFrom(sub, "session"), ...sendsFrom(sub, "user")]
 
       const expectSpilled = async (first: string, batch: ReadonlyArray<string>) => {
         const prompt = model.promptOf(first) ?? ""
@@ -563,7 +559,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
 
-        for (const sender of ["agent", "user"] as const) {
+        for (const sender of ["session", "user"] as const) {
           const batch = sendsFrom(sub, sender)
           expect(
             batch.every((s) => s.execution !== null && s.execution === batch[0]?.execution),
@@ -572,7 +568,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         expect(
-          sendsFrom(sub, "agent")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
+          sendsFrom(sub, "session")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
           "the user's sends share an execution with the entry session's",
         )
 
@@ -618,7 +614,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sender.session') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -631,7 +627,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S4",
     title:
-      "after vibest interrupt stops a Pi subagent's held execution, which sends and notifies nothing, the next vibest send starts an execution whose answer arrives",
+      "after vibest interrupt stops a Pi subagent's held execution, which sends and notifies nothing, a vibest send right after it starts exactly one execution whose answer arrives",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -675,9 +671,10 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(
-          JSON.stringify(executions.map((t) => t.status)) === '["interrupted","completed"]',
+          JSON.stringify(executions.map((t) => t.status)) === '["interrupted","succeeded"]',
           `the subagent's executions: ${JSON.stringify(executions)}`,
         )
+        expect(model.asked("next") === 1, `the send after the interrupt reached the model ${model.asked("next")} times`)
         expectFacts(w, sub, [
           "session.execution.allocated",
           "session.execution.interrupted",
@@ -720,7 +717,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = rows<{ execution: number; content: string }>(
           w,
-          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
+          "SELECT recipient_execution_id AS execution, text AS content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
           sub,
         )
 
@@ -741,20 +738,20 @@ const checks: ReadonlyArray<Check> = [
           ).map((t) => t.status)
 
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded"]',
           `the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
 
         await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
         await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
+          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded","succeeded"]',
           `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
         expect(
           countFacts(
             w,
-            "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
+            "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.delivery') = 'steer'",
             sub,
           ) === 1,
           "the steer on the idle session was not a plain send",
@@ -785,7 +782,7 @@ const checks: ReadonlyArray<Check> = [
           [
             "run",
             "pi",
-            "--session",
+            "--runtime-session",
             session,
             "--model",
             "no-such-model-e2e",

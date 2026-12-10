@@ -20,10 +20,10 @@ describe("vibest.sock legacy and edge cases", () => {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
       const raw = yield* client
-      const cli = asCli(raw, repo)
+      const cli = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.run"]({
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -32,8 +32,8 @@ describe("vibest.sock legacy and edge cases", () => {
         (row) => (row?.process?.placedAt ?? null) !== null && row?.openExecution !== null,
       )
       yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
-      const got = yield* cli["server.session"]["session.get"]({ params: { id } })
-      assert.strictEqual(got.reply?.status, "lost")
+      const got = yield* cli["server.session"]["session.get"]({ params: { sessionId: id } })
+      assert.strictEqual(got.reply?.outcome, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
     }),
   )
@@ -41,8 +41,6 @@ describe("vibest.sock legacy and edge cases", () => {
   test(
     "a legacy Ping fails closed; a different package version does not",
     Effect.gen(function* () {
-      const repo = yield* makeRepository
-
       const serve = (result: Schema.JsonObject) =>
         Effect.gen(function* () {
           const home = yield* tempDirectory("vibest-ping-")
@@ -53,7 +51,7 @@ describe("vibest.sock legacy and edge cases", () => {
               () =>
                 new Promise<http.Server>((resolve) => {
                   const listening = http.createServer((req, res) => {
-                    if (req.method === "GET" && req.url === "/api/daemon/ping") {
+                    if (req.method === "GET" && req.url === "/api/server/ping") {
                       const body = JSON.stringify(result)
                       res.writeHead(200, {
                         "content-type": "application/json",
@@ -77,7 +75,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const legacy = yield* serve({ version: "0.0.0", runtimes: [] })
 
       const refused = yield* Effect.exit(
-        withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.die("must not call"), { start: false }).pipe(
+        withVibest(Claim.cli({}), () => Effect.die("must not call"), { start: false }).pipe(
           Effect.provideService(Layout, legacy.layout),
         ),
       )
@@ -93,11 +91,11 @@ describe("vibest.sock legacy and edge cases", () => {
       )
       assert.include(said, `vibest ${VERSION} (`)
       assert.include(said, "kill -TERM <pid>")
-      assert.include(said, "vibestd is older (0.0.0); run vibest update")
+      assert.include(said, "vibestd is older (0.0.0); run vibest upgrade")
       const olderBuildWithoutRuntimes = yield* serve({ protocol: 2, version: VERSION, runtimeSessions: [] })
 
       const olderRefused = yield* Effect.exit(
-        withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.die("must not call"), { start: false }).pipe(
+        withVibest(Claim.cli({}), () => Effect.die("must not call"), { start: false }).pipe(
           Effect.provideService(Layout, olderBuildWithoutRuntimes.layout),
         ),
       )
@@ -105,7 +103,7 @@ describe("vibest.sock legacy and edge cases", () => {
       assert.strictEqual(failureTag(olderRefused), "IncompatibleServer")
       const newer = yield* serve({ protocol: PROTOCOL, version: "9.9.9", runtimes: [] })
       assert.strictEqual(
-        yield* withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.succeed("ok"), { start: false }).pipe(
+        yield* withVibest(Claim.cli({}), () => Effect.succeed("ok"), { start: false }).pipe(
           Effect.provideService(Layout, newer.layout),
         ),
         "ok",
@@ -127,7 +125,7 @@ describe("vibest.sock legacy and edge cases", () => {
 
       assert.include(
         olderClient,
-        `older than vibestd 9.9.9 (pid unknown, command unknown) on ${newer.layout.socket}, which speaks protocol ${PROTOCOL + 1}. Run vibest update (again, if this was vibest update)`,
+        `older than vibestd 9.9.9 (pid unknown, command unknown) on ${newer.layout.socket}, which speaks protocol ${PROTOCOL + 1}. Run vibest upgrade (again, if this was vibest upgrade)`,
       )
       assert.include(olderClient, `To keep vibest ${VERSION} instead`)
       assert.include(olderClient, "kill -TERM <pid>")
@@ -135,7 +133,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const lacking = yield* serve({ protocol: PROTOCOL, version: "0.9.0", runtimes: [], capabilities: {} })
 
       const lackRefused = yield* Effect.exit(
-        withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.die("must not call"), {
+        withVibest(Claim.cli({}), () => Effect.die("must not call"), {
           start: false,
           needs,
         }).pipe(Effect.provideService(Layout, lacking.layout)),
@@ -143,11 +141,11 @@ describe("vibest.sock legacy and edge cases", () => {
 
       assert.strictEqual(failureTag(lackRefused), "IncompatibleServer")
       const lackSaid = String(Exit.isFailure(lackRefused) && Cause.pretty(lackRefused.cause))
-      assert.include(lackSaid, "vibestd is older (0.9.0); run vibest update")
+      assert.include(lackSaid, "vibestd is older (0.9.0); run vibest upgrade")
       assert.include(lackSaid, "has no harness.list")
       assert.include(lackSaid, "vibest server restart")
       assert.strictEqual(
-        yield* withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.succeed("no need"), {
+        yield* withVibest(Claim.cli({}), () => Effect.succeed("no need"), {
           start: false,
         }).pipe(Effect.provideService(Layout, lacking.layout)),
         "no need",
@@ -161,7 +159,7 @@ describe("vibest.sock legacy and edge cases", () => {
       })
 
       assert.strictEqual(
-        yield* withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.succeed("ok"), {
+        yield* withVibest(Claim.cli({}), () => Effect.succeed("ok"), {
           start: false,
           needs,
         }).pipe(Effect.provideService(Layout, having.layout)),

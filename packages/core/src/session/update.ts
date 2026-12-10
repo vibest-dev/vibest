@@ -15,7 +15,7 @@ import { SessionStore } from "./store.ts"
 export * as Update from "./update.ts"
 
 export interface Outdated {
-  readonly id: string
+  readonly sessionId: string
   readonly agent: string
   readonly harness: HarnessId
   readonly integration: string | null
@@ -26,7 +26,7 @@ export interface Outdated {
 export const AFTER_WAIT = Duration.seconds(10)
 
 export const CONTINUE =
-  "vibest update is done and restarted this agent; do not run it again, continue the interrupted work."
+  "vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work."
 
 export const continueText = (version: string) => `${CONTINUE} vibest is now ${version}.`
 
@@ -76,7 +76,7 @@ export const make = Effect.gen(function* () {
             terminalOf(row) !== null,
         )
         .map((row): Outdated => ({
-          id: row.id,
+          sessionId: row.id,
           agent: row.agent,
           harness: row.choice.harness,
           integration: row.process?.integration?.version ?? null,

@@ -1,17 +1,27 @@
+import { Attention } from "@vibest/schema/attention"
+import { Issue } from "@vibest/schema/issue"
+import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import type { VibestSession } from "../../shared/vibest-model.ts"
+import { MODS_OUTDATED, REFUSED, type VibestMachine, type VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import { emptyState } from "../../shared/watch-state.ts"
 import {
   activeProjectMember,
+  agentCards,
   artifactRelPath,
+  focusOf,
   groupIssues,
+  issueBoard,
+  machineNote,
   openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
   failedBundle,
   loadedBundle,
+  mayRead,
+  overviewUnknown,
   type ProjectBundle,
 } from "./panel-data.ts"
 
@@ -33,7 +43,7 @@ const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => (
 })
 
 const makeIssue = (number: number, status: VibestIssueStatus, overrides: Partial<VibestIssue> = {}): VibestIssue => ({
-  id: `tsk_${number}`,
+  issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
   projectId: "prj_1",
   number,
   title: `Issue ${number}`,
@@ -109,6 +119,13 @@ describe("panel-data", () => {
     expect(openIssueCount(issues)).toBe(6)
   })
 
+  it("builds the notes file from the project folder and the shared name", () => {
+    const folder = "/home/me/.vibest/projects/prj_1"
+
+    expect(projectNotesPath(folder)).toBe(`${folder}/${ProjectFolder.notes}`)
+    expect(projectNotesPath(`${folder}/`)).toBe(`${folder}/${ProjectFolder.notes}`)
+  })
+
   it("extracts relative artifact paths", () => {
     expect(artifactRelPath("artifacts/plan.md")).toBe("plan.md")
     expect(artifactRelPath("./artifacts/reports/summary.md")).toBe("reports/summary.md")
@@ -124,23 +141,59 @@ describe("panel-data", () => {
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
   })
 
+  it("reads a project only from a live watch that lists it on this machine", () => {
+    const [local, remote] = group.members
+    const now = 1_000_000
+    const lease = { owner: "a", at: now }
+    const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
+
+    expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
+    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
+  })
+
+  it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
+    const [local] = group.members
+    const now = 1_000_000
+    const lease = { owner: "a", at: now }
+    const cached = { ...emptyState(""), projects: [local!.project] }
+
+    expect(mayRead({ ...cached, note: "Connecting…" }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...cached, note: "Not connected to vibest" }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...cached, note: MODS_OUTDATED }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...cached, note: REFUSED }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead(cached, null, local!, now - 1, now)).toBe(false)
+    expect(mayRead(cached, { owner: "a", at: now - 10 * 60_000 }, local!, now - 1, now)).toBe(false)
+    expect(mayRead(cached, { owner: "a", at: now - 5_000 }, local!, now - 1_000, now)).toBe(false)
+  })
+
   it("returns only disconnected machines that belong to the selected project group", () => {
-    const machines = [
-      { name: "local", state: "connected", reason: "" },
-      { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
-      { name: "work.home", state: "unreachable", reason: "cannot reach 192.168.1.8" },
+    const machines: VibestMachine[] = [
+      { name: "local", state: "connected", why: "" },
+      { name: "mac-mini", state: "unreachable", why: "ssh timed out" },
+      { name: "work.home", state: "unreachable", why: "cannot reach 192.168.1.8" },
     ]
 
     expect(projectOfflineMachines(group, machines)).toEqual([
-      { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
+      { name: "mac-mini", state: "unreachable", why: "ssh timed out" },
     ])
     expect(projectOfflineMachines(null, machines)).toEqual([])
+  })
+
+  it("words a machine that is not connected by its state and why, and gives the login command when it needs one", () => {
+    expect(machineNote({ name: "mac-mini", state: "unreachable", why: "ssh timed out" })).toBe(
+      "mac-mini · unreachable · ssh timed out",
+    )
+    expect(machineNote({ name: "vps", state: "connecting", why: "" })).toBe("vps · connecting")
+    expect(machineNote({ name: "vps", state: "needs_login", why: "ssh refused the key" })).toBe(
+      "vps needs a login: run vibest machine login vps",
+    )
   })
 })
 
 describe("reloading a project's issues", () => {
   const issue: VibestIssue = {
-    id: "i1",
+    issueId: Issue.ID.make("iss_000000000001IssueIssueIssu"),
     projectId: "p",
     number: 1,
     title: "t",
@@ -152,7 +205,7 @@ describe("reloading a project's issues", () => {
   }
 
   const item: VibestAttention = {
-    id: "a1",
+    attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
     projectId: "p",
     sessionId: null,
     issueId: null,
@@ -168,27 +221,227 @@ describe("reloading a project's issues", () => {
     machine: "local",
     loading: true,
     issues: [],
-    issuesNote: "",
+    failure: null,
     attention: [],
+    info: null,
+    notes: null,
     loadedAt: 0,
   }
 
-  it("keeps the shown attention when a reply fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [], attention: [item] }, 5)
-    const failed = failedBundle(shown, "attention a1 is already resolved")
+  const [here, elsewhere] = group.members
 
-    expect([failed.attention, failed.issuesNote]).toEqual([[item], "attention a1 is already resolved"])
+  it("says nothing about what needs the person until the shown project's issues have loaded", () => {
+    expect(overviewUnknown(here!, null)).toBe("Loading…")
+    expect(overviewUnknown(here!, empty)).toBe("Loading…")
   })
 
-  it("keeps the shown issues and attention when a reload or a Dismiss fails, and says why", () => {
-    const shown = loadedBundle(empty, { issues: [issue], attention: [item] }, 5)
-    const failed = failedBundle({ ...shown, loading: true }, "vibest: timed out")
+  it("lets the overview speak once the shown project's issues are loaded", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
 
-    expect([failed.issues, failed.attention, failed.issuesNote, failed.loading]).toEqual([
+    expect(overviewUnknown(here!, shown)).toBe("")
+    expect(overviewUnknown(here!, { ...shown, loading: true })).toBe("")
+  })
+
+  it("says the issues could not be loaded instead of claiming nothing needs the person", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)
+
+    expect(overviewUnknown(here!, failedBundle(empty, "load"))).toBe("Couldn't load issues")
+    expect(overviewUnknown(here!, failedBundle(shown, "load"))).toBe("Couldn't load issues")
+  })
+
+  it("keeps the overview when only a reply or a Dismiss failed", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
+
+    expect(overviewUnknown(here!, failedBundle(shown, "reply"))).toBe("")
+    expect(overviewUnknown(here!, failedBundle(shown, "dismiss"))).toBe("")
+  })
+
+  it("says a project on another machine has no overview here, loaded or not", () => {
+    const said = "Issues and attention are not available for a project on another machine."
+
+    expect(overviewUnknown(elsewhere!, null)).toBe(said)
+    expect(overviewUnknown(elsewhere!, empty)).toBe(said)
+  })
+
+  it("says no project is selected when none is", () => {
+    expect(overviewUnknown(null, null)).toBe("No vibest project selected.")
+  })
+
+  it("keeps the shown attention when a reply fails, and says why", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [item], info: null, notes: null }, 5)
+    const failed = failedBundle(shown, "reply")
+
+    expect([failed.attention, failed.failure]).toEqual([[item], "reply"])
+  })
+
+  it("keeps the shown issues, attention and notes when a reload or a Dismiss fails, and says why", () => {
+    const shown = loadedBundle(empty, { issues: [issue], attention: [item], info: null, notes: "# Notes" }, 5)
+    const failed = failedBundle({ ...shown, loading: true }, "load")
+
+    expect([failed.issues, failed.attention, failed.notes, failed.failure, failed.loading]).toEqual([
       [issue],
       [item],
-      "vibest: timed out",
+      "# Notes",
+      "load",
       false,
     ])
+  })
+})
+
+describe("agentCards", () => {
+  const issue = (number: number, sessions: readonly string[]): VibestIssue => ({
+    issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+    projectId: "prj_1",
+    number,
+    title: `Issue ${number}`,
+    status: "in_progress",
+    sessions,
+    artifacts: [],
+    createdAt: 1,
+    updatedAt: 1,
+  })
+
+  it("puts the agents that need the person first, then those working, and sets the finished ones apart", () => {
+    const rows = [
+      {
+        session: makeSession({
+          id: "a",
+          name: "Helper A",
+          agent: "helper",
+          parentId: "top",
+          status: "done",
+          lastActive: 5,
+        }),
+        depth: 0,
+      },
+      {
+        session: makeSession({ id: "b", name: "Helper B", parentId: "top", status: "working", lastActive: 9 }),
+        depth: 0,
+      },
+      { session: makeSession({ id: "c", name: "Reviewer", parentId: "b", status: "idle", lastActive: 7 }), depth: 1 },
+      {
+        session: makeSession({ id: "d", name: "Helper D", parentId: "top", status: "blocked", lastActive: 1 }),
+        depth: 0,
+      },
+    ]
+
+    const attention: VibestAttention[] = [
+      {
+        attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
+        projectId: "prj_1",
+        sessionId: "c",
+        issueId: null,
+        summary: "Which branch?",
+        createdAt: 1,
+        updatedAt: 1,
+        resolvedAt: null,
+      },
+      {
+        attentionId: Attention.ID.make("att_000000000002AttentionAtten"),
+        projectId: "prj_1",
+        sessionId: "a",
+        issueId: null,
+        summary: "Answered already",
+        createdAt: 1,
+        updatedAt: 1,
+        resolvedAt: 2,
+      },
+    ]
+
+    const cards = agentCards(rows, [issue(2, ["a"]), issue(1, ["b"]), issue(3, ["a"])], attention)
+
+    expect(cards.active.map((card) => card.session.id)).toEqual(["c", "d", "b"])
+    expect(cards.finished.map((card) => card.session.id)).toEqual(["a"])
+    expect(cards.active[0]).toMatchObject({ startedBy: "Helper B", issues: [], role: "coordinator" })
+    expect(cards.active[0]?.asks.map((ask) => ask.summary)).toEqual(["Which branch?"])
+    expect(cards.active[2]?.issues.map((each) => each.number)).toEqual([1])
+    expect(cards.finished[0]).toMatchObject({ startedBy: null, asks: [], role: "helper" })
+    expect(cards.finished[0]?.issues.map((each) => each.number)).toEqual([2, 3])
+  })
+})
+
+describe("issueBoard", () => {
+  it("gives a column to each status that has issues, and names the statuses that have none", () => {
+    const issue = (number: number, status: VibestIssueStatus): VibestIssue => ({
+      issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+      projectId: "prj_1",
+      number,
+      title: `Issue ${number}`,
+      status,
+      sessions: [],
+      artifacts: [],
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    const board = issueBoard([issue(3, "done"), issue(1, "done"), issue(2, "todo")])
+
+    expect(board.columns.map((column) => [column.status, column.issues.map((each) => each.number)])).toEqual([
+      ["todo", [2]],
+      ["done", [1, 3]],
+    ])
+    expect(board.empty).toEqual(["backlog", "in_progress", "in_review", "blocked", "canceled"])
+  })
+})
+
+describe("focusOf", () => {
+  const issue = (number: number, status: VibestIssueStatus, sessions: readonly string[]): VibestIssue => ({
+    issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+    projectId: "prj_1",
+    number,
+    title: `Issue ${number}`,
+    status,
+    sessions,
+    artifacts: [],
+    createdAt: 1,
+    updatedAt: 1,
+  })
+
+  const row = (id: string, name: string, status: VibestSession["status"]) => ({
+    session: makeSession({ id, name, parentId: "top", status }),
+    depth: 0,
+  })
+
+  it("says first what waits for the person, then what is ready to review, then what is working", () => {
+    const issues = [issue(1, "in_progress", ["w"]), issue(2, "in_review", ["d"]), issue(3, "done", ["i"])]
+
+    const attention: VibestAttention[] = [
+      {
+        attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
+        projectId: "prj_1",
+        sessionId: "w",
+        issueId: null,
+        summary: "Which branch?",
+        createdAt: 1,
+        updatedAt: 1,
+        resolvedAt: null,
+      },
+    ]
+
+    const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "done")]
+
+    const focus = focusOf(
+      agentCards([...rows, row("i", "Old", "idle"), row("r", "Runner", "working")], issues, attention),
+      issues,
+      attention,
+    )
+
+    expect(focus.needsYou.map((item) => [item.title, item.detail])).toEqual([
+      ["Which branch?", "Asker"],
+      ["Stuck is waiting for you", ""],
+    ])
+    expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.id])).toEqual([
+      ["I-2 Issue 2", "In review", "d"],
+      ["Finisher finished", "I-2", "d"],
+    ])
+    expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
+    expect(focus.headline).toBe("2 waiting for you")
+  })
+
+  it("says so when nothing needs the person", () => {
+    const quiet = focusOf(agentCards([row("r", "Runner", "working"), row("i", "Old", "idle")], [], []), [], [])
+
+    expect(quiet.headline).toBe("Nothing needs you. 1 working")
+    expect(focusOf(agentCards([row("i", "Old", "idle")], [], []), [], []).headline).toBe("Nothing needs you")
   })
 })

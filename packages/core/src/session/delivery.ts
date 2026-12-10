@@ -1,4 +1,5 @@
-import { NoSuchSession, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import type { Actor } from "@vibest/schema/event"
+import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
@@ -42,7 +43,7 @@ import { SessionStore, requireSession } from "./store.ts"
 export * as Delivery from "./delivery.ts"
 
 export const unreachable = (session: SessionRow) => (e: { readonly message: string }) =>
-  Effect.fail(new RuntimeUnreachable({ session: runtimeOf(session), message: e.message }))
+  Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: e.message }))
 
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
@@ -83,7 +84,7 @@ export const make = Effect.gen(function* () {
     const task = yield* inboxStore.untakenTask(session.id)
 
     if (task !== undefined) {
-      const first = yield* taskInput(session, task.content)
+      const first = yield* taskInput(session, task.text)
 
       const notStarted = yield* into(first.text, first.onHandover)
 
@@ -167,7 +168,8 @@ export const make = Effect.gen(function* () {
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
     const session = yield* requireSession(sessionStore, id)
 
-    if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
+    if (archived(session))
+      return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
 
     const localRoot = isRoot(session) && !(yield* sessionStore.startedByRemote(id))
 
@@ -237,7 +239,7 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, actor?: Actor) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -258,9 +260,9 @@ export const make = Effect.gen(function* () {
         if (!(yield* sessionStore.executionAccepted(id)) && !busy(state))
           return { message: `${id} is not working; nothing to interrupt` }
 
-        if (!(yield* interruptAgent(h, session, terminal)))
+        if (!(yield* interruptAgent(h, session, terminal, actor)))
           return yield* new SessionBusy({
-            id,
+            sessionId: id,
             message: `${id} did not stop within ${Duration.format(STOP_WAIT)}; it may still be working`,
           })
 
@@ -289,7 +291,7 @@ export const make = Effect.gen(function* () {
           }
         const last = yield* sessionStore.latestReply(id)
 
-        if (last?.execution === execution && last.status === "interrupted")
+        if (last?.executionId === execution && last.outcome === "interrupted")
           return { message: `${id} interrupted; its terminal, worktree and session are kept` }
 
         return {
@@ -307,7 +309,8 @@ export const make = Effect.gen(function* () {
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
-    yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
+
+    return yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
   })
 
   const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {

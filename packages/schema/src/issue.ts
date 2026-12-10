@@ -1,11 +1,13 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
 import { PositiveInt } from "./event.ts"
-import { ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId, SessionId } from "./id.ts"
+import { ProjectFolder } from "./project-folder.ts"
 
 export * as Issue from "./issue.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("iss_")).pipe(
+export const ID = Schema.String.check(Schema.isPattern(generatedId("iss"))).pipe(
   Schema.brand("Issue.ID"),
   Schema.annotate({ identifier: "IssueId" }),
 )
@@ -26,7 +28,11 @@ export type Status = typeof Status.Type
 
 export const CLOSED: ReadonlySet<Status> = new Set(["done", "canceled"])
 
-const ARTIFACTS_FOLDER = "artifacts/"
+export const NUMBER_REF = /^(?:[Ii]-)?([1-9]\d*)$/
+
+export const isNumberRef = (ref: string) => NUMBER_REF.test(ref)
+
+const ARTIFACTS_FOLDER = `${ProjectFolder.artifacts}/`
 
 const URL_REF = /^https?:\/\/\S+$/i
 
@@ -43,7 +49,7 @@ const isArtifactPath = (value: string) =>
 export const isArtifactRef = (value: string) => isArtifactPath(value) || isUrl(value)
 
 export const Info = Schema.Struct({
-  id: ID,
+  issueId: ID,
   projectId: ProjectId,
   number: PositiveInt,
   title: Schema.NonEmptyString,
@@ -57,47 +63,69 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const CreateInput = Schema.Struct({
-  title: Schema.String,
+  title: Schema.String.annotate({ description: "Its title" }),
   status: Schema.optionalKey(Status),
-  sessions: Schema.optionalKey(Schema.Array(Schema.String)),
-  artifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+  sessions: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "A session working on it (ses_… or a unique prefix). Repeat for each",
+    }),
+  ),
+  artifacts: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "An artifact of it: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+    }),
+  ),
 }).annotate({ identifier: "IssueCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type
 
 export const UpdateInput = Schema.Struct({
-  title: Schema.optionalKey(Schema.String),
+  title: Schema.optionalKey(Schema.String.annotate({ description: "Its new title" })),
   status: Schema.optionalKey(Status),
-  addSessions: Schema.optionalKey(Schema.Array(Schema.String)),
-  removeSessions: Schema.optionalKey(Schema.Array(Schema.String)),
-  addArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
-  removeArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+  addSessions: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Link a session to it. Repeat for each",
+    }),
+  ),
+  removeSessions: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Unlink a session from it. Repeat for each",
+    }),
+  ),
+  addArtifacts: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+    }),
+  ),
+  removeArtifacts: Schema.optionalKey(
+    Schema.Array(Schema.String).annotate({
+      description: "Remove an artifact. Repeat for each",
+    }),
+  ),
 }).annotate({ identifier: "IssueUpdateInput" })
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class NoSuchIssue extends Schema.TaggedError<NoSuchIssue>()(
-  "NoSuchIssue",
-  { ref: Schema.String },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    return `no issue ${this.ref} in this project`
-  }
-}
+export class IssueNotFound extends GuidedError<IssueNotFound>()(
+  "IssueNotFound",
+  { issueId: Schema.String },
+  404,
+  (e) => ({
+    message: `no issue ${e.issueId} in this project`,
+    action: "Run `vibest issue ls` and use a listed reference.",
+  }),
+) {}
 
-export class AmbiguousIssue extends Schema.TaggedError<AmbiguousIssue>()(
+export class AmbiguousIssue extends GuidedError<AmbiguousIssue>()(
   "AmbiguousIssue",
   { prefix: Schema.String, matches: Schema.Array(Schema.String) },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the issue id`
-  }
-}
-
-export class InvalidIssue extends Schema.TaggedError<InvalidIssue>()(
-  "InvalidIssue",
-  { message: Schema.String },
-  { httpApiStatus: 422 },
+  409,
+  (e) => ({
+    message: `${e.prefix} matches ${e.matches.join(", ")}`,
+    action: "Retry with more characters of the issue id.",
+  }),
 ) {}
+
+export class InvalidIssue extends GuidedError<InvalidIssue>()("InvalidIssue", { message: Schema.String }, 422, () => ({
+  action: "Fix the input as the message says and retry; nothing was recorded.",
+})) {}

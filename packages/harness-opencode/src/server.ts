@@ -6,10 +6,11 @@ import { Claim, claimHeaders, hookCall, HttpConnector, makeClient } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { Accepted, parseExecution, senderHead } from "@vibest/schema/session"
+import { Accepted, senderHead } from "@vibest/schema/session"
 import {
   Cause,
   Config,
+  Deferred,
   Effect,
   Exit,
   FiberSet,
@@ -42,15 +43,15 @@ const decodeDelivered = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.A
 const decodeAccepted = Schema.decodeUnknownOption(Accepted)
 
 type Report =
-  | { readonly type: "accepted"; readonly ids: ReadonlyArray<number> }
-  | { readonly type: "accepted"; readonly execution: number }
+  | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
+  | { readonly type: "accepted"; readonly executionId: number }
   | { readonly type: "input"; readonly text: string }
   | {
-      readonly type: "execution_end"
-      readonly text: string
-      readonly error?: string
+      readonly type: "execution.end"
+      readonly reply: string
+      readonly failure?: string
       readonly interrupted?: true
-      readonly execution?: number
+      readonly executionId?: number
     }
 
 const conversationOf = (session: string) => session.replace(/^ses_/, "")
@@ -77,7 +78,7 @@ const envString = (name: string) =>
 
 const vibestCommand = Layer.effect(
   VibestCommand,
-  Config.String("VIBEST_CLI").pipe(
+  Config.String("VIBEST_CLI_PATH").pipe(
     Config.map((cli) => [cli]),
     Config.withDefault(["vibest"]),
   ),
@@ -101,10 +102,29 @@ const integration = (ctx: Context, sessionId: string) =>
       const scope = yield* Effect.scope
       const run = yield* FiberSet.makeRuntimePromise<Services>()
       const current = yield* Ref.make(Predicate.isString(ctx.options.session) ? ctx.options.session : undefined)
-      const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS"))
-      const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION")))
+      const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS_ID"))
+      const initial = yield* Ref.make<number | undefined>(undefined)
+      const launchOpen = yield* Ref.make(true)
+      const missed = yield* Ref.make(false)
+      const launched = yield* Deferred.make<void>()
       const bound = yield* Ref.make<number | undefined>(undefined)
+
+      const launch = (execution: number | undefined) =>
+        Effect.gen(function* () {
+          if (execution !== undefined && (yield* Ref.getAndSet(launchOpen, false)))
+            yield* Ref.set((yield* Ref.get(missed)) ? bound : initial, execution)
+          yield* Deferred.succeed(launched, undefined)
+        })
+
+      const launchDecided = Deferred.await(launched).pipe(
+        Effect.timeout("3 seconds"),
+        Effect.ignore,
+        Effect.andThen(Deferred.succeed(launched, undefined)),
+      )
+
       const busy = yield* Ref.make(false)
+      const asked = yield* Ref.make<number | undefined>(undefined)
+      const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
 
       const claim = Effect.gen(function* () {
@@ -113,6 +133,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
         return Claim.session({
           sessionId,
+          harness: HARNESS,
           pluginVersion: VERSION,
           ...(session !== undefined && { harnessSessionId: conversationOf(session) }),
           ...(process !== undefined && { process }),
@@ -128,18 +149,22 @@ const integration = (ctx: Context, sessionId: string) =>
           )
         })
 
-      const ready = (payload: {
-        readonly pid?: number
-        readonly conversation?: { readonly harness: string; readonly id: string }
-      }) =>
+      const ready = (payload: { readonly pid?: number; readonly harnessSessionId?: string }) =>
         Effect.gen(function* () {
-          const answer = yield* withVibest(yield* claim, (client) => client["server.hook"]["hook.ready"]({ payload }), {
-            start: false,
-          })
+          const answer = yield* withVibest(
+            yield* claim,
+            (client) => client["server.hook"]["hook.ready"]({ params: { harness: HARNESS }, payload }),
+            {
+              start: false,
+            },
+          )
 
-          if (answer.process !== undefined) yield* Ref.set(processId, String(answer.process))
+          if (answer.processId !== undefined) yield* Ref.set(processId, String(answer.processId))
+
+          if (payload.pid !== undefined) yield* launch(answer.executionId)
         }).pipe(
           Effect.timeout("2 seconds"),
+          Effect.tapError(() => (payload.pid === undefined ? Effect.void : launch(undefined))),
           Effect.retry({
             while: (e) =>
               Predicate.isTagged(e, "ServerUnavailable") ||
@@ -166,12 +191,31 @@ const integration = (ctx: Context, sessionId: string) =>
             ctx.session.prompt({
               sessionID: session,
               text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
-              metadata: { vibest: { ids: [...taken.ids] } },
+              metadata: { vibest: { ids: [...taken.messageIds] } },
               delivery: "queue",
             }),
           ).pipe(Effect.tapError(() => Ref.set(busy, false)))
         }).pipe(Effect.ignore),
       )
+
+      const settle = Effect.gen(function* () {
+        const execution = yield* Ref.get(asked)
+        const session = yield* Ref.get(current)
+
+        if (execution === undefined || execution !== (yield* Ref.get(bound)) || session === undefined) return
+
+        if (execution === (yield* Ref.get(interrupted)) || !(yield* Ref.get(busy))) return
+        yield* Ref.set(interrupted, execution)
+        yield* Effect.tryPromise(() => ctx.session.interrupt({ sessionID: session })).pipe(Effect.ignore)
+      })
+
+      const bindAnswer = (exit: Exit.Exit<unknown, unknown>) =>
+        Effect.gen(function* () {
+          const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
+
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
+          yield* settle
+        })
 
       const configuredModel = Effect.tryPromise(() =>
         ctx.model.default({ location: { directory: ctx.location.directory } }),
@@ -204,11 +248,11 @@ const integration = (ctx: Context, sessionId: string) =>
           const delivered = decodeDelivered(event.metadata?.vibest)
 
           if (Option.isSome(delivered)) {
+            yield* launchDecided
+            yield* Ref.set(launchOpen, false)
+            yield* Ref.set(initial, undefined)
             yield* Ref.set(bound, undefined)
-            const exit = yield* report("hook.prompt", { type: "accepted", ids: delivered.value.ids })
-            const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
-
-            if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
+            yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", messageIds: delivered.value.ids }))
 
             return
           }
@@ -216,43 +260,48 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
-            yield* ready({ conversation: { harness: HARNESS, id: conversationOf(event.sessionID) } })
+            yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
           }
 
           if (event.prompt.text.trim() === "") return
+          yield* launchDecided
           const first = yield* Ref.getAndSet(initial, undefined)
 
           if (first !== undefined) {
             yield* Ref.set(bound, first)
             yield* Ref.set(busy, true)
             yield* pinLaunchModel(event.sessionID)
-            yield* report("hook.prompt", { type: "accepted", execution: first })
+            yield* report("hook.prompt", { type: "accepted", executionId: first })
+            yield* settle
 
             return
           }
 
           if (!(yield* Ref.getAndSet(busy, true))) yield* Ref.set(bound, undefined)
-          yield* report("hook.prompt", { type: "input", text: event.prompt.text })
+          const typed = yield* report("hook.prompt", { type: "input", text: event.prompt.text })
+          yield* Exit.isSuccess(typed) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
+          yield* bindAnswer(typed)
         })
 
       const ended = (event: ExecutionEvent) =>
         Effect.gen(function* () {
           if (event.data.sessionID !== (yield* Ref.get(current))) return
 
-          if (!EXECUTION_ENDS.includes(event.type)) return yield* Ref.set(busy, true)
+          if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
 
           const messages = yield* Effect.tryPromise(() =>
             ctx.session.context({ sessionID: event.data.sessionID }),
           ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
 
-          const execution = yield* Ref.getAndSet(bound, undefined)
+          if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
+          const executionId = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
           yield* report("hook.executionEnd", {
-            type: "execution_end",
-            text: lastReply(messages),
-            ...(event.type === "session.execution.failed" && { error: failureOf(event) }),
+            type: "execution.end",
+            reply: lastReply(messages),
+            ...(event.type === "session.execution.failed" && { failure: failureOf(event) }),
             ...(event.type === "session.execution.interrupted" && { interrupted: true }),
-            ...(execution !== undefined && { execution }),
+            ...(executionId !== undefined && { executionId }),
           })
           yield* Ref.set(busy, false)
           yield* takeNext
@@ -304,12 +353,18 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.forkIn(scope),
       )
 
-      yield* withVibest(
+      const subscription = withVibest(
         yield* claim,
         (client) =>
           client["server.inbox"]
             ["inbox.subscribe"]()
-            .pipe(Effect.flatMap((stream) => Stream.runForEach(stream, () => takeNext))),
+            .pipe(
+              Effect.flatMap((stream) =>
+                Stream.runForEach(stream, (signal) =>
+                  signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.executionId), settle) : takeNext,
+                ),
+              ),
+            ),
         { start: false },
       ).pipe(
         Effect.retry({
@@ -318,9 +373,9 @@ const integration = (ctx: Context, sessionId: string) =>
         }),
         Effect.repeat(Schedule.spaced("2 seconds")),
         Effect.ignore,
-        Effect.forkIn(scope),
       )
 
+      yield* Deferred.await(launched).pipe(Effect.andThen(subscription), Effect.forkIn(scope))
       yield* ready({ pid: process.pid }).pipe(Effect.forkIn(scope))
     }),
   )

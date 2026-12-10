@@ -91,7 +91,7 @@ try {
     schemaTsconfig,
     JSON.stringify(
       {
-        extends: path.join(repoRoot, "tools/tsconfig/base.json"),
+        extends: path.join(schemaDir, "tsconfig.json"),
         compilerOptions: {
           noEmit: false,
           emitDeclarationOnly: true,
@@ -163,8 +163,6 @@ try {
     }
   }
 
-  const pkgPath = path.join(pluginDir, "package.json")
-  const original = fs.readFileSync(pkgPath, "utf8")
   const { "@vibest/schema": _, ...remainingDeps } = pkg.dependencies
 
   const packed = {
@@ -173,7 +171,7 @@ try {
     description: pkg.description,
     license: pkg.license,
     repository: pkg.repository,
-    files: ["dist", "README.md", "LICENSE"],
+    files: ["dist", "README.md", "LICENSE", "NOTICE"],
     type: pkg.type,
     exports: {
       ".": { types: "./dist/promise/index.d.ts", import: "./dist/promise/index.js" },
@@ -182,19 +180,20 @@ try {
       "./host": null,
       "./promise/adapter": null,
       "./testing": null,
+      "./fakes/*": null,
     },
     publishConfig: pkg.publishConfig,
     ...(Object.keys(remainingDeps).length > 0 ? { dependencies: remainingDeps } : undefined),
     peerDependencies: pkg.peerDependencies,
   }
 
-  fs.writeFileSync(pkgPath, `${JSON.stringify(packed, null, 2)}\n`)
+  const staged = path.join(tmpConfigs, "package")
+  fs.cpSync(distDir, path.join(staged, "dist"), { recursive: true, filter: (from) => from !== packsDir })
 
-  try {
-    run(["pnpm", "pack", "--pack-destination", packsDir], pluginDir)
-  } finally {
-    fs.writeFileSync(pkgPath, original)
-  }
+  for (const file of ["README.md", "LICENSE"]) fs.copyFileSync(path.join(pluginDir, file), path.join(staged, file))
+  fs.copyFileSync(path.join(repoRoot, "NOTICE"), path.join(staged, "NOTICE"))
+  fs.writeFileSync(path.join(staged, "package.json"), `${JSON.stringify(packed, null, 2)}\n`)
+  run(["pnpm", "pack", "--pack-destination", packsDir], staged)
 } finally {
   fs.rmSync(tmpConfigs, { recursive: true, force: true })
 }

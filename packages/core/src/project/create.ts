@@ -1,3 +1,4 @@
+import { inside } from "@vibest/schema/layout"
 import { ProjectCreateFailed } from "@vibest/schema/project"
 import { Effect, Exit, FileSystem, Option, Path, type PlatformError } from "effect"
 
@@ -17,7 +18,7 @@ export interface ProjectFolder {
   readonly source: string
   readonly path: string
   readonly branch: string
-  readonly origin: string | undefined
+  readonly url: string | undefined
   readonly uncommitted: ReadonlyArray<string>
 }
 
@@ -58,15 +59,15 @@ const inspect = (directory: string, given: string, base: string | undefined) =>
 
     if (!safeRepositoryDirectory(name))
       return yield* refuse(`repository name ${JSON.stringify(name)} cannot be a folder name`)
-    const origin = yield* git.originUrl(source)
+    const url = yield* git.originUrl(source)
     const uncommitted = yield* git.uncommitted(source).pipe(Effect.mapError((e) => refuse(e.message)))
 
-    return { name, source, path: path.join(directory, name), branch, origin, uncommitted } satisfies ProjectFolder
+    return { name, source, path: path.join(directory, name), branch, url, uncommitted } satisfies ProjectFolder
   })
 
 const copy = (folder: ProjectFolder) =>
   Git.Service.use((git) =>
-    git.copyRepository({ source: folder.source, dest: folder.path, branch: folder.branch, origin: folder.origin }),
+    git.copyRepository({ source: folder.source, dest: folder.path, branch: folder.branch, origin: folder.url }),
   ).pipe(
     Effect.mapError(
       (e) => new ProjectCreateFailed({ message: `copy ${folder.source} -> ${folder.path}: ${e.message}` }),
@@ -239,7 +240,7 @@ export const projectRoot = Effect.fn("Project.projectRoot")(function* (directory
 
 export interface RepositoryPlace {
   readonly path: string
-  readonly remote: string | undefined
+  readonly url: string | undefined
 }
 
 export const projectRepositories = Effect.fn("Project.projectRepositories")(function* (root: string) {
@@ -260,7 +261,7 @@ export const projectRepositories = Effect.fn("Project.projectRepositories")(func
     uniquePaths,
     (repoPath) =>
       Git.Service.use((git) => git.remoteUrl(repoPath)).pipe(
-        Effect.map((remote): RepositoryPlace => ({ path: repoPath, remote })),
+        Effect.map((url): RepositoryPlace => ({ path: repoPath, url })),
       ),
     { concurrency: REPO_CONCURRENCY },
   )
@@ -290,7 +291,7 @@ export const createIsolatedWorktrees = Effect.fn("Project.createIsolatedWorktree
   const made: Array<{ readonly repository: string; readonly worktree: string }> = []
   yield* Effect.gen(function* () {
     for (const folder of folders) {
-      const worktree = path.join(workspace, folder.name)
+      const worktree = inside(path, workspace, folder.name)
       made.push({ repository: folder.path, worktree })
       yield* addWorktree(folder.path, worktree, "commit" in folder ? folder.commit : undefined)
       yield* copyIncluded(folder.path, worktree)

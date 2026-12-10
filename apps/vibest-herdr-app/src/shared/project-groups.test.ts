@@ -47,11 +47,51 @@ describe("projectGroups", () => {
     expect(vibest?.activity).toBe("working")
   })
 
+  it("merges a project of several repositories however each machine lists them, and not one with another repository", () => {
+    const web = { path: "/w", identity: "h/web" }
+    const api = { path: "/a", identity: "h/api" }
+    const here: VibestProject = { ...base, id: "here", repositories: [web, api] }
+
+    const there: VibestProject = {
+      ...base,
+      id: "there",
+      machine: "mini",
+      repositories: [api, web, { ...web, path: "/w2" }],
+    }
+
+    const more: VibestProject = {
+      ...base,
+      id: "more",
+      machine: "air",
+      repositories: [api, web, { path: "/d", identity: "h/docs" }],
+    }
+
+    const merged = projectGroups({ projects: [there, more, here], sessions: [], machines: [], note: "" })
+
+    expect(merged.map((g) => [g.key, g.members.map((m) => m.project.id)])).toEqual([
+      ["h/api+h/web", ["here", "there"]],
+      ["h/api+h/docs+h/web", ["more"]],
+    ])
+  })
+
   it("keeps a fork apart from its upstream, and names both by owner when their names clash", () => {
     const fork = groups.find((g) => g.key === "github.com/me/vibest")
 
     expect(fork?.members).toHaveLength(1)
     expect(fork?.label).toBe("me/vibest")
+  })
+
+  it("names a project the way its folder spells it when the folder is the repository's name", () => {
+    const labelOf = (directory: string, identity: string): string | undefined =>
+      projectGroups({
+        projects: [{ ...base, directory, repositories: [{ path: directory, identity }] }],
+        sessions: [],
+        machines: [],
+        note: "",
+      })[0]?.label
+
+    expect(labelOf("/work/MyRepo", "github.com/acme/myrepo")).toBe("MyRepo")
+    expect(labelOf("/work/shop-fix", "github.com/acme/shop")).toBe("shop")
   })
 
   it("names a multi-repository project after its folder and a remote-less one after its folder", () => {

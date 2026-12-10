@@ -61,10 +61,9 @@ const concatBytes = (a: Uint8Array, b: Uint8Array): Uint8Array => {
   return merged
 }
 
-export type FramePushResult = {
-  readonly magic: "pending" | "ok" | "mismatch"
-  readonly frames: ReadonlyArray<PipeFrame>
-}
+export type FramePushResult =
+  | { readonly magic: "pending" | "ok"; readonly frames: ReadonlyArray<PipeFrame> }
+  | { readonly magic: "mismatch"; readonly frames: ReadonlyArray<PipeFrame>; readonly received: Uint8Array }
 
 export class FrameParser {
   private buffer: Uint8Array = new Uint8Array(0)
@@ -77,7 +76,7 @@ export class FrameParser {
       const checkLen = Math.min(this.buffer.byteLength, PIPE_MAGIC.byteLength)
 
       for (let i = 0; i < checkLen; i++) {
-        if (this.buffer[i] !== PIPE_MAGIC[i]) return { magic: "mismatch", frames: [] }
+        if (this.buffer[i] !== PIPE_MAGIC[i]) return { magic: "mismatch", frames: [], received: this.buffer }
       }
 
       if (this.buffer.byteLength < PIPE_MAGIC.byteLength) return { magic: "pending", frames: [] }

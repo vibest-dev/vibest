@@ -67,14 +67,16 @@ const extractToolResultMap = (entries: ReadonlyArray<Schema.JsonObject>): Readon
   return results
 }
 
-const RequestCounts = Schema.Array(
-  Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
-)
+const RequestCounts = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
+  ),
+})
 
 export const parseRequestCounts = (json: string): ReadonlyArray<HttpRequestCount> => {
   try {
-    return Schema.decodeUnknownSync(RequestCounts)(JSON.parse(json)).filter(
-      (r) => r.route !== "/api/daemon/ping" && r.route !== "/api/server/requests" && r.route !== "/api/session",
+    return Schema.decodeUnknownSync(RequestCounts)(JSON.parse(json)).data.filter(
+      (r) => r.route !== "/api/server/ping" && r.route !== "/api/server/requests" && r.route !== "/api/session",
     )
   } catch {
     return []

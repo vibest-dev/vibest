@@ -1,0 +1,2 @@
+#!/bin/sh
+TURBO_SCM_BASE=origin/main exec pnpm exec turbo run build typecheck lint lint:root test test:oxlint --affected

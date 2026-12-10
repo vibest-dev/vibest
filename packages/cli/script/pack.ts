@@ -5,7 +5,7 @@ import util from "node:util"
 
 import pkg from "../package.json" with { type: "json" }
 import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
-import { buildBinaries, buildRustEntrypoint } from "./build.ts"
+import { buildBinaries, buildGoEntrypoint } from "./build.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 
@@ -61,6 +61,7 @@ try {
   if (buildCode !== 0) process.exit(buildCode)
 
   const licensePath = path.join(cliDir, "LICENSE")
+  const noticePath = path.join(cliDir, "..", "..", "NOTICE")
 
   for (const t of targets) {
     const pkgDir = path.join(stage, `cli-${t.id}`)
@@ -68,10 +69,11 @@ try {
     const binPath = path.join(pkgDir, "bin", "vibest")
     fs.chmodSync(cliPath, 0o755)
 
-    const rustCode = buildRustEntrypoint(binPath, t)
+    const goCode = buildGoEntrypoint(binPath, t)
 
-    if (rustCode !== 0) process.exit(rustCode)
+    if (goCode !== 0) process.exit(goCode)
     fs.copyFileSync(licensePath, path.join(pkgDir, "LICENSE"))
+    fs.copyFileSync(noticePath, path.join(pkgDir, "NOTICE"))
 
     const manifest = {
       name: `@vibest/cli-${t.id}`,
@@ -82,7 +84,7 @@ try {
       os: [t.os],
       cpu: [t.cpu],
       ...(t.libc ? { libc: [t.libc] } : undefined),
-      files: ["bin", "libexec", "LICENSE"],
+      files: ["bin", "libexec", "LICENSE", "NOTICE"],
       publishConfig: { access: "public" },
     }
 
@@ -101,6 +103,7 @@ try {
   fs.copyFileSync(path.join(cliDir, "bin", "vibest"), path.join(wrapperDir, "bin", "vibest"))
   fs.chmodSync(path.join(wrapperDir, "bin", "vibest"), 0o755)
   fs.copyFileSync(licensePath, path.join(wrapperDir, "LICENSE"))
+  fs.copyFileSync(noticePath, path.join(wrapperDir, "NOTICE"))
 
   const optionalDependencies = Object.fromEntries(PLATFORM_TARGETS.map((t) => [`@vibest/cli-${t.id}`, pkg.version]))
 
@@ -111,7 +114,7 @@ try {
     license: pkg.license,
     repository: pkg.repository,
     bin: { vibest: "./bin/vibest" },
-    files: ["bin", "LICENSE"],
+    files: ["bin", "LICENSE", "NOTICE"],
     type: "module",
     exports: { "./package.json": "./package.json" },
     publishConfig: { access: "public" },

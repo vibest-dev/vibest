@@ -258,6 +258,9 @@ importers:
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
 
   apps/website:
     dependencies:
@@ -403,6 +406,48 @@ importers:
         specifier: workspace:*
         version: link:../runtime-herdr
 
+  packages/core-test:
+    devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@effect/platform-node-shared':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
+      '@effect/sql-sqlite-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@opencode/ai':
+        specifier: 'catalog:'
+        version: 2.4.4
+      '@vibest/client':
+        specifier: workspace:*
+        version: link:../client
+      '@vibest/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vibest/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@vibest/runtime-herdr':
+        specifier: workspace:*
+        version: link:../runtime-herdr
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+
   packages/harness-agy:
     devDependencies:
       '@vibest/schema':
@@ -411,6 +456,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
 
   packages/harness-claude:
     devDependencies:
@@ -432,6 +480,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
 
   packages/harness-opencode:
     dependencies:
@@ -585,6 +636,63 @@ importers:
         specifier: workspace:*
         version: link:../runtime-herdr-core
 
+  packages/platform-bun-test:
+    devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@effect/sql-sqlite-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@vibest/client':
+        specifier: workspace:*
+        version: link:../client
+      '@vibest/codemode':
+        specifier: workspace:*
+        version: link:../codemode
+      '@vibest/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vibest/herdr-sdk':
+        specifier: workspace:*
+        version: link:../herdr-sdk
+      '@vibest/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@vibest/platform-bun':
+        specifier: workspace:*
+        version: link:../platform-bun
+      '@vibest/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@vibest/plugin-builtins':
+        specifier: workspace:*
+        version: link:../plugin-builtins
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@vibest/runtime-herdr':
+        specifier: workspace:*
+        version: link:../runtime-herdr
+      '@vibest/runtime-herdr-core':
+        specifier: workspace:*
+        version: link:../runtime-herdr-core
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@vibest/server':
+        specifier: workspace:*
+        version: link:../server
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+
   packages/plugin:
     dependencies:
       '@vibest/schema':
@@ -640,6 +748,33 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+
+  packages/plugin-harnesses-test:
+    devDependencies:
+      '@vibest/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vibest/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@vibest/plugin-harnesses':
+        specifier: workspace:*
+        version: link:../plugin-harnesses
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/plugin-idle-stop:
     dependencies:
@@ -708,6 +843,30 @@ importers:
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
 
+  packages/runtime-herdr-test:
+    devDependencies:
+      '@effect/platform-node-shared':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
+      '@vibest/herdr-sdk':
+        specifier: workspace:*
+        version: link:../herdr-sdk
+      '@vibest/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@vibest/runtime-herdr':
+        specifier: workspace:*
+        version: link:../runtime-herdr
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+
   packages/runtime-rex:
     dependencies:
       '@effect/platform-node-shared':
@@ -716,6 +875,9 @@ importers:
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -769,6 +931,45 @@ importers:
       '@vibest/runtime-herdr':
         specifier: workspace:*
         version: link:../runtime-herdr
+
+  packages/server-test:
+    devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@vibest/client':
+        specifier: workspace:*
+        version: link:../client
+      '@vibest/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vibest/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@vibest/plugin-harnesses':
+        specifier: workspace:*
+        version: link:../plugin-harnesses
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@vibest/runtime-herdr':
+        specifier: workspace:*
+        version: link:../runtime-herdr
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@vibest/server':
+        specifier: workspace:*
+        version: link:../server
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/testkit:
     dependencies:
@@ -826,6 +1027,22 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
+
+  replay:
+    dependencies:
+      '@vibest/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
+      '@vibest/e2e':
+        specifier: workspace:*
+        version: link:../e2e
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
 
   skills: {}
 
@@ -849,6 +1066,9 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@vibest/schema':
         specifier: workspace:*
         version: link:../../packages/schema

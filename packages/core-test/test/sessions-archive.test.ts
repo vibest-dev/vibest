@@ -1,0 +1,95 @@
+import { assert, describe } from "@effect/vitest"
+import { exitedAt, terminalOf } from "@vibest/core/database/rows"
+import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
+import { Exits } from "@vibest/core/session/exits"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Layout } from "@vibest/schema/layout"
+import { makeRepository } from "@vibest/testkit/session"
+import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
+import { Effect, FileSystem, Path } from "effect"
+
+import { settled, until } from "../../core/fakes/observe.ts"
+import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+
+describe.concurrent("an exited session", () => {
+  const exitedSession = Effect.gen(function* () {
+    const herdr = yield* FakeRuntime
+    const w = yield* idleSession(yield* makeRepository)
+    yield* herdr.updateAgent(w.id, (a) => ({ ...a, alive: false }))
+    yield* w.sessions.check(w.id)
+    yield* until(w.sessionStore.getSession(w.id), (row) => (row ? exitedAt(row) : null) !== null)
+    yield* settled
+
+    return { ...w, herdr }
+  })
+
+  test(
+    "its terminal closes when its harness exits, and it reports no terminal after",
+    Effect.gen(function* () {
+      const w = yield* exitedSession
+      const target = w.row.process!.terminal!
+      yield* until(w.herdr.callsTo("close"), (calls) => calls.some((c) => c.terminal === target["id"]))
+      assert.isNull(terminalOf((yield* w.sessionStore.getSession(w.id))!))
+    }),
+  )
+
+  test(
+    "its exit notice shows the tail of its terminal",
+    Effect.gen(function* () {
+      const w = yield* runWorking(yield* makeRepository)
+      const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
+      const exits = yield* Exits.make
+      const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
+      yield* exits.settle({ ...runtime, read: () => Effect.succeed(screen) }, w.id, w.row.process!.id)
+      const [notice] = yield* sqlNotices(w.id)
+      assert.include(notice, `Its terminal shows:\n\n${shownTail(screen)}`)
+      assert.notInclude(notice, "x".repeat(201))
+    }),
+  )
+})
+
+describe.concurrent("vibest archive", () => {
+  test(
+    "removes its own session folder and nothing beside it",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const layout = yield* Layout
+      const w = yield* idleSession(yield* makeRepository)
+      const own = layout.sessionFolder(w.row.projectId, w.id)
+      const sessionsFolder = path.dirname(own)
+      const sibling = path.join(sessionsFolder, "ses_ffffffffffffSiblingSiblin")
+      yield* fs.makeDirectory(path.join(own, "files"), { recursive: true })
+      yield* fs.writeFileString(path.join(own, "files", "brief.md"), "brief")
+      yield* fs.makeDirectory(sibling, { recursive: true })
+      yield* fs.writeFileString(path.join(sibling, "keep.md"), "keep")
+      yield* fs.writeFileString(path.join(sessionsFolder, "beside.md"), "keep")
+      yield* w.sessions.archive(w.id)
+      assert.isFalse(yield* fs.exists(own))
+      assert.isTrue(yield* fs.exists(path.join(sibling, "keep.md")))
+      assert.isTrue(yield* fs.exists(path.join(sessionsFolder, "beside.md")))
+    }),
+  )
+
+  test(
+    "run --worktree: --keep-worktree keeps the directory at that archive only; the last session's archive removes it",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const repo = yield* makeRepository
+      const owner = yield* idleSession(repo)
+      const { sessionId: id } = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
+      yield* until(
+        owner.sessionStore.getSession(id),
+        (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
+      )
+      const worktree = yield* sessionWorktree(owner.id)
+      assert.include(
+        (yield* owner.sessions.archive(owner.id, { keepWorktree: true }))!.reasons.join("\n"),
+        "--keep-worktree",
+      )
+      const out = (yield* owner.sessions.archive(id))!
+      assert.strictEqual(out.worktree, "removed")
+      assert.isFalse(yield* fs.exists(worktree))
+    }),
+  )
+})

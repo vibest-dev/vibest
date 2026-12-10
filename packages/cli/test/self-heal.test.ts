@@ -51,7 +51,7 @@ const fakeVibestd = (socket: string, ping: Schema.JsonObject, pauseAcceptedSocke
       const server = http.createServer((req, res) => {
         const url = new URL(req.url ?? "/", "http://vibest")
 
-        if (req.method === "GET" && url.pathname === "/api/daemon/ping") {
+        if (req.method === "GET" && url.pathname === "/api/server/ping") {
           methods.push("Ping")
           const body = JSON.stringify(ping)
 
@@ -125,10 +125,10 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
               status: "unknown",
               startedAt: 1,
               exitedAt: 1,
-              executionState: "completed",
+              executionState: "succeeded",
               executionPromptedAt: 0,
               createdAt: 1,
-              lastActive: 1,
+              lastActiveAt: 1,
             },
             yield* projectOf(seededProject),
           )
@@ -161,18 +161,22 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
             Effect.map(Effect.flip(e), (x) => x._tag)
 
           const stop = (instance: string, headers: Record<string, string>) =>
-            withHeaders(raw["server.server"]["daemon.stop"]({ payload: { instance } }), headers)
+            withHeaders(raw["server.server"]["server.stop"]({ payload: { instance } }), headers)
 
-          assert.strictEqual(yield* tag(stop(old.instance!, {})), "InvalidCaller")
-          assert.strictEqual(yield* tag(stop(old.instance!, protocolHeaders())), "InvalidCaller")
+          assert.strictEqual(yield* tag(stop("another", {})), "WrongInstance", "a call naming no session is the user's")
           assert.strictEqual(
-            yield* tag(stop(old.instance!, sessionHeaders({ sessionId: "05c00000-05c0-405c-805c-05c0000005c0" }))),
+            yield* tag(stop(old.instance!, sessionHeaders({ sessionId: "ses_05c0000005c0405c805c05c000" }))),
             "NoSuchSession",
           )
-          assert.strictEqual(yield* tag(stop("another", cliHeaders(layout.home))), "WrongInstance")
+          assert.strictEqual(yield* tag(stop("another", cliHeaders())), "WrongInstance")
+          assert.strictEqual(
+            yield* tag(stop("another", { ...protocolHeaders(), "vibest-caller": "cli" })),
+            "WrongInstance",
+            "an older vibest stops this one with the caller of protocol 29",
+          )
           assert.strictEqual((yield* pingOf(layout.socket)).instance, old.instance)
 
-          assert.deepStrictEqual(yield* stop(old.instance!, cliHeaders(layout.home)), { instance: old.instance! })
+          assert.deepStrictEqual(yield* stop(old.instance!, cliHeaders()), { instance: old.instance! })
           assert.strictEqual((yield* Fiber.join(server).pipe(Effect.timeout("10 seconds"))).code, 0)
           assert.isFalse(yield* probe(layout.socket))
 

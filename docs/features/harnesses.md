@@ -14,7 +14,7 @@ reason). A harness whose CLI is missing says so. `status` is worked out again on
 ## H2. Listing models
 
 `vibest harness models <harness>` lists a non-empty set of models for an installed harness (`id`, `name`, `default` and
-`provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no-list` or `failed`), the
+`provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. `vibest harness models` asks every
 available harness at once and prints one entry per harness: its models, or the error that refused them. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
@@ -62,7 +62,7 @@ each. Whether this machine can start one is checked only when it is asked for: a
 ## H9. Antigravity (agy)
 
 `agy` appears in `vibest harness ls` and its models in `vibest harness models`, read from the agy CLI without a model turn.
-The subscription list has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+The usage list (`usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
@@ -76,7 +76,7 @@ its `SessionStart`, and the execution completes at agy's `Stop` with the reply f
 that step is `DONE`, has no `tool_calls`, and `content` is a string, and clears it otherwise. vibestd reads that file while
 handling the hook, on the machine where agy wrote it. The reply is empty, and the execution still ends, when the path is
 missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
-text). `vibest peek` still shows the terminal. A
+text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
 with `agy --conversation`.
 
@@ -119,7 +119,7 @@ names no update command), and a session on it does not start. A version that can
 ## H16. Grok Build (grok)
 
 `grok` appears in `vibest harness ls` and its models in `vibest harness models`, read from `grok models` without a model
-turn. The subscription list has no grok data: vibest runs no background usage probe, because `grok usage` starts
+turn. The usage list (`usage.list`) has no grok data: vibest runs no background usage probe, because `grok usage` starts
 grok's background service. vibest never reads grok's own config or credential files and never signs in.
 
 ## H17. A grok session runs on its reports
@@ -147,7 +147,10 @@ OpenCode plugin, the system prompt (as an instruction file), vibest's skills and
 through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
 the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is
-interrupted when OpenCode reports it interrupted (`vibest interrupt` sends `Esc Esc`). Messages for the session are pulled by the
+interrupted when OpenCode reports it interrupted. `vibest interrupt` presses no key: it reaches the plugin over the session's
+inbox stream, and the plugin calls OpenCode's plain session interrupt for the session it reports to vibestd, so the interrupted
+message stays in OpenCode's history and nothing is put into or taken from the input box; a message sent right after the interrupt
+is delivered as one turn after it. OpenCode's own `Esc Esc` stays the person's, with OpenCode's take-back of a prompt not yet answered. Messages for the session are pulled by the
 plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends; the prompt begins with the same `Message from` line
 the other harnesses show, naming the sender. A tool call vibest's guard refuses
 fails with the guard's reason as the tool's result and the session goes on; when vibestd cannot be reached the call is refused. A

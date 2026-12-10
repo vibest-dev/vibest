@@ -1,5 +1,5 @@
 import { type BusEvent } from "@vibest/core/bus"
-import { archived, executionStateOf, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
+import { archived, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { IssueStore } from "@vibest/core/issue/store"
@@ -14,35 +14,39 @@ import { SessionStore } from "@vibest/core/session/store"
 import {
   type ProjectRepository,
   type ProjectRow,
+  type SessionExecution,
   type SessionInfo,
-  type SessionState,
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
+import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Predicate } from "effect"
+import { Context, Effect, Layer, Predicate } from "effect"
 
 import { ListScope } from "./machine/remote.ts"
 
-export const WatchEvents = Data.taggedEnum<WatchEvent>()
+export const watchEvent = (event: WatchEvent): WatchEvent => event
 
 const LS_TASK = 500
 
-const taskForLs = (task: string | null) =>
+export const taskForLs = (task: string | null) =>
   task !== null && task.length > LS_TASK ? `${task.slice(0, LS_TASK - 1)}…` : task
 
-const stateOf = (session: SessionView, waiting: boolean): SessionState => {
-  if (archived(session)) return "archived"
+const executionOf = (session: SessionView): SessionExecution | null => {
+  if (session.openExecution !== null)
+    return { executionId: session.openExecution.id, outcome: null, summary: "", endedAt: null }
 
-  if (waiting) return "waiting for a slot"
+  const last = session.lastExecution
 
-  if (session.process !== null && session.process.endedAt === null)
-    return session.openExecution === null ? "idle" : "running"
-
-  if (session.lastExecution?.outcome === "not_started") return "refused"
-
-  return session.process?.endReason === "stopped" ? "stopped" : "idle"
+  return last === null
+    ? null
+    : {
+        executionId: last.id,
+        outcome: last.outcome,
+        summary: last.reply?.trim().split("\n")[0] ?? "",
+        endedAt: last.endedAt,
+      }
 }
 
 export const toInfo = (
@@ -51,52 +55,52 @@ export const toInfo = (
   waiting: boolean,
   issues: ReadonlyArray<string>,
 ): SessionInfo => ({
-  id: session.id,
-  name: session.name,
+  sessionId: session.id,
+  title: session.title,
   agent: session.agent,
   issues,
-  state: stateOf(session, waiting),
   harness: session.choice.harness,
   provider: session.choice.provider,
   model: session.choice.model,
   status: session.status,
   startedAt: session.process?.placedAt ?? null,
   exitedAt: exitedAt(session),
-  executionState: executionStateOf(session),
+  exitReason: session.process?.endReason ?? null,
+  waiting,
+  archivedAt: session.endedAt,
   projectId: session.projectId,
   runtime: session.choice.runtime,
-  terminal: exitedAt(session) !== null ? null : terminalOf(session),
+  terminal: terminalOf(session),
   worktree: session.worktree,
   repositoryRoot: session.repositoryRoot ?? null,
   git: session.git ?? null,
   ...(session.process?.routing && { routing: session.process.routing }),
   createdAt: session.createdAt,
-  lastActive: session.lastActive,
+  lastActiveAt: session.lastActiveAt,
   task: brief?.task ?? null,
-  latest: brief?.latest ?? null,
-  ...(session.choice.machine !== "" && { machine: session.choice.machine }),
+  execution: executionOf(session),
 })
 
-export const shownBy = (sessions: ReadonlyArray<SessionInfo>) =>
-  new Map(sessions.map((session) => [session.id, session]))
+type Created = { readonly createdAt: number; readonly sessionId: string }
 
-export const awayInfo = (owner: SessionInfo, mirror: SessionInfo | undefined, refused: boolean): SessionInfo =>
-  mirror === undefined || mirror.machine !== owner.machine
-    ? { ...owner, state: refused ? "refused" : "waiting for machine" }
-    : {
-        ...owner,
-        state: mirror.state,
-        status: mirror.status,
-        executionState: mirror.executionState,
-        startedAt: mirror.startedAt,
-        exitedAt: mirror.exitedAt,
-        terminal: mirror.terminal,
-        worktree: mirror.worktree,
-        repositoryRoot: mirror.repositoryRoot,
-        git: mirror.git,
-        ...(mirror.routing !== undefined && { routing: mirror.routing }),
-        ...(mirror.view !== undefined && { view: mirror.view }),
-      }
+const byCreation = (a: Created, b: Created) =>
+  a.createdAt - b.createdAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0)
+
+export const mergedPage = <A extends Created>(
+  rows: ReadonlyArray<A>,
+  ends: ReadonlyArray<Created>,
+  limit: number,
+): Paged<A> => {
+  const sorted = [...rows].sort(byCreation)
+  const bound = [...ends].sort(byCreation)[0]
+  const kept = bound === undefined ? sorted : sorted.filter((row) => byCreation(row, bound) <= 0)
+  const page = pageOf(kept, limit, (row) => [row.createdAt, row.sessionId])
+  const last = page.data.at(-1)
+
+  return page.next !== undefined || bound === undefined || last === undefined
+    ? page
+    : { data: page.data, next: [last.createdAt, last.sessionId] }
+}
 
 interface CachedRepositories {
   readonly directory: string | null
@@ -130,48 +134,46 @@ export const sessionListing = (deps: {
       return repositories
     })
 
-  const listedRows = (rows: ReadonlyArray<SessionView>, shown: ReadonlyMap<string, SessionInfo>) =>
+  const listedRows = (rows: ReadonlyArray<SessionView>) =>
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
       const waiting = new Set(yield* sessionStore.waitQueue())
       const issues = yield* issueStore.refsOf(ids)
 
-      return yield* Effect.forEach(rows, (row) =>
-        Effect.gen(function* () {
-          const brief = briefs.get(row.id)
+      return rows.map((row) => {
+        const brief = briefs.get(row.id)
 
-          const info = {
-            ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
-            task: taskForLs(brief?.task ?? null),
-          }
-
-          if (info.machine === undefined || info.state === "archived") return info
-
-          const away = yield* sessionStore.away(row.id)
-          const held = yield* remoteStore.heldTo(row.id)
-
-          return { ...awayInfo(info, shown.get(row.id), away?.refused === true), ...(held > 0 && { held }) }
-        }),
-      )
+        return {
+          ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
+          task: taskForLs(brief?.task ?? null),
+        }
+      })
     })
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>, shown: ReadonlyMap<string, SessionInfo>) =>
-    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), (rows) => listedRows(rows, shown))
+  const onIssue = (projectId: string, ids: ReadonlyArray<string>, page?: PageRequest) =>
+    Effect.flatMap(sessions.list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) }), (rows) =>
+      listedRows(rows),
+    )
 
-  const listed = (scope: ListScope, stopped: boolean, shown: ReadonlyMap<string, SessionInfo>, unarchived = false) =>
+  const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
     Effect.gen(function* () {
-      if (Predicate.isTagged(scope, "Nothing")) return []
-
       const waiting = yield* sessionStore.waitQueue()
 
       if (Predicate.isTagged(scope, "Remote"))
-        return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }), shown)
+        return yield* listedRows(
+          yield* sessions.list({ remote: scope, stopped, unarchived, waiting, ...(page !== undefined && { page }) }),
+        )
       const projectId = Predicate.isTagged(scope, "Project") ? scope.id : undefined
 
       return yield* listedRows(
-        yield* sessions.list({ ...(projectId !== undefined && { projectId }), stopped, unarchived, waiting }),
-        shown,
+        yield* sessions.list({
+          ...(projectId !== undefined && { projectId }),
+          stopped,
+          unarchived,
+          waiting,
+          ...(page !== undefined && { page }),
+        }),
       )
     })
 
@@ -185,10 +187,10 @@ export const sessionListing = (deps: {
 
   const watched = (infos: ReadonlyArray<SessionInfo>) =>
     Effect.gen(function* () {
-      const ids = infos.map((info) => info.id)
+      const ids = infos.map((info) => info.sessionId)
       const parents = yield* sessionStore.sessionParents(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
-      const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.remoteId, row.name]))
+      const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
 
       return yield* Effect.forEach(
         infos,
@@ -196,9 +198,9 @@ export const sessionListing = (deps: {
           Effect.map(seenAt(info.terminal), (seen): WatchSession => ({
             ...info,
             status: unseenDone(info.status, seen),
-            parentId: parents.get(info.id) ?? null,
-            finished: seen?.finished ?? null,
-            to: resolveEdgeRefs(edges.get(info.id) ?? [], machineByRemote),
+            parentSessionId: parents.get(info.sessionId) ?? null,
+            finishedTurns: seen?.finishedTurns ?? null,
+            to: resolveEdgeRefs(edges.get(info.sessionId) ?? [], machineByRemote),
           })),
         { concurrency: "unbounded" },
       )
@@ -209,10 +211,10 @@ export const sessionListing = (deps: {
       Effect.forEach(
         rows,
         (row) =>
-          Effect.map(resolveRepositories(row.id, row.directory, true), (repositories): ProjectRow => ({
+          Effect.map(resolveRepositories(row.projectId, row.directory, true), (repositories): ProjectRow => ({
             ...row,
-            activity: projectActivity(
-              sessions.flatMap((s) => (s.projectId === row.id && s.exitedAt === null ? [s.status] : [])),
+            status: projectActivity(
+              sessions.flatMap((s) => (s.projectId === row.projectId && s.exitedAt === null ? [s.status] : [])),
             ),
             repositories,
           })),
@@ -234,7 +236,7 @@ export const sessionListing = (deps: {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const ended = WatchEvents.SessionEnded({ id, projectId: identity.projectId })
+      const ended = watchEvent({ type: "session.ended", sessionId: id, projectId: identity.projectId })
       const row = yield* sessionStore.getSession(id)
 
       if (row === undefined || archived(row)) return [ended]
@@ -242,35 +244,35 @@ export const sessionListing = (deps: {
       const view = yield* sessions
         .get(id)
         .pipe(
-          Effect.catchTag("NoSuchSession", () =>
+          Effect.catchTag("SessionNotFound", () =>
             Effect.succeed({ ...row, worktree: "", repositoryRoot: undefined, git: undefined }),
           ),
         )
 
-      const info = (yield* listedRows([view], new Map()))[0]
+      const info = (yield* listedRows([view]))[0]
 
       if (info === undefined) return [ended]
       const [session] = yield* watched([info])
 
-      return [WatchEvents.Session({ session: session! })]
+      return [watchEvent({ type: "session.updated", session: session! })]
     })
 
   const watchProject = (id: string) =>
     Effect.gen(function* () {
       const [row] = yield* projectStore.watchProjects(id)
 
-      if (row === undefined) return [WatchEvents.ProjectRemoved({ id })]
+      if (row === undefined) return [watchEvent({ type: "project.removed", projectId: id })]
       const activity = projectActivity(yield* projectStatuses(id))
-      const repositories = yield* resolveRepositories(row.id, row.directory, false)
+      const repositories = yield* resolveRepositories(row.projectId, row.directory, false)
 
-      return [WatchEvents.Project({ project: { ...row, activity, repositories } })]
+      return [watchEvent({ type: "project.updated", project: { ...row, status: activity, repositories } })]
     })
 
   const watchHarness = (id: string) =>
     harnessGet(id).pipe(
       Effect.provideService(Harness.Service, harness),
       Effect.provideService(Harnesses.Service, harnesses),
-      Effect.map((info) => [WatchEvents.Harness({ harness: info })]),
+      Effect.map((info) => [watchEvent({ type: "harness.updated", harness: info })]),
       Effect.catchTag("HarnessNotFound", () => Effect.succeed([])),
     )
 
@@ -307,8 +309,8 @@ export const sessionListing = (deps: {
         )
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "runtime.reset")
-          for (const info of yield* listed(ListScope.All(), false, new Map()))
-            if (info.runtime === event.data.runtime) sessionIds.add(info.id)
+          for (const info of yield* listed(ListScope.All(), false))
+            if (info.runtime === event.data.runtime) sessionIds.add(info.sessionId)
       }
 
       for (const id of sessionIds) {

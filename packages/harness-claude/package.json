@@ -3,18 +3,17 @@
   "version": "0.0.2-dev",
   "private": true,
   "description": "VIBEST for Claude Code: native execution-end reports, the tool guard, and the entry session inbox.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
     "directory": "packages/harness-claude"
   },
   "files": [
-    ".claude-plugin/plugin.json",
-    "hooks/hooks.json",
-    "hooks/register.mjs",
+    "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "scripts": {

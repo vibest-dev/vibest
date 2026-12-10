@@ -1,5 +1,4 @@
-import { ExecutionOutcome, ProcessEndReason, type AgentFrom, type Sender } from "@vibest/schema/event"
-import { MessageStatus } from "@vibest/schema/model"
+import { ExecutionOutcome, ProcessEndReason, type SessionActor, type Actor } from "@vibest/schema/event"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
@@ -23,7 +22,7 @@ const NewSessionFields = {
   executionPromptedAt: Schema.Number,
   routing: Schema.optional(Routing),
   createdAt: Schema.Number,
-  lastActive: Schema.Number,
+  lastActiveAt: Schema.Number,
 }
 
 export const NewSession = Schema.Struct(NewSessionFields)
@@ -52,7 +51,7 @@ export const SessionProcess = Schema.Struct({
 export const OpenExecution = Schema.Struct({
   id: Schema.Number,
   process: Schema.NullOr(Schema.Number),
-  bookedAt: Schema.Number,
+  allocatedAt: Schema.Number,
   startedAt: Schema.NullOr(Schema.Number),
 })
 
@@ -71,19 +70,18 @@ export const SessionChoice = Schema.Struct({
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   runtime: Schema.String,
-  machine: Schema.String,
 })
 
 export const SessionRow = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
   agent: Schema.String,
-  name: Schema.String,
+  title: Schema.String,
   status: AgentStatus,
   createdAt: Schema.Number,
-  lastActive: Schema.Number,
+  lastActiveAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
-  parentId: Schema.NullOr(Schema.String),
+  parentSessionId: Schema.NullOr(Schema.String),
   choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
@@ -96,7 +94,7 @@ export const archived = (row: Pick<SessionRow, "endedAt">) => row.endedAt !== nu
 
 export const exitedAt = (row: Pick<SessionRow, "process">) => row.process?.endedAt ?? null
 
-export const isRoot = (row: Pick<SessionRow, "parentId">) => row.parentId === null
+export const isRoot = (row: Pick<SessionRow, "parentSessionId">) => row.parentSessionId === null
 
 export const sessionEnded = (row: SessionRow | undefined) =>
   row === undefined || exitedAt(row) !== null || archived(row)
@@ -104,7 +102,7 @@ export const sessionEnded = (row: SessionRow | undefined) =>
 export const terminalOf = (row: Pick<SessionRow, "process">): Terminal | null => {
   const process = row.process
 
-  return process === null || process.terminal === null || process.runtime === ""
+  return process === null || process.endedAt !== null || process.terminal === null || process.runtime === ""
     ? null
     : { runtime: process.runtime, target: process.terminal }
 }
@@ -136,11 +134,11 @@ export const executionStateOf = (row: Pick<SessionRow, "openExecution" | "lastEx
   row.openExecution !== null ? "open" : (row.lastExecution?.outcome ?? "none")
 
 export const executionStartedAt = (row: Pick<SessionRow, "openExecution" | "lastExecution">) =>
-  row.openExecution?.bookedAt ?? 0
+  row.openExecution?.allocatedAt ?? 0
 
 export type NewInboxRow = {
   readonly sessionId: string
-  readonly message: string
+  readonly text: string
 }
 
 export type RunBefore = {
@@ -152,7 +150,7 @@ export type RunBefore = {
   readonly routing: typeof Routing.Type | undefined
 }
 
-export type RepositoryRow = { readonly path: string; readonly remote: string | undefined }
+export type RepositoryRow = { readonly path: string; readonly url: string | undefined }
 
 export type ProcessStart = {
   readonly harness: string
@@ -167,16 +165,16 @@ export type ProcessStart = {
 
 export type Integration = { readonly version: string; readonly protocol: number }
 
-export const senderKey = (sender: Sender) => {
+export const actorKey = (sender: Actor) => {
   if (sender.type === "plugin") return `plugin:${sender.plugin}`
 
-  return sender.type === "agent" ? `${sender.machine ?? ""}/${sender.session}` : sender.type
+  return sender.type === "session" ? `${sender.machine ?? ""}/${sender.sessionId}` : sender.type
 }
 
-export const localSessionOf = (sender: Sender) =>
-  sender.type === "agent" && sender.machine === undefined ? sender.session : undefined
+export const localSessionOf = (sender: Actor) =>
+  sender.type === "session" && sender.machine === undefined ? sender.sessionId : undefined
 
-export type SenderSql = {
+export type ActorSql = {
   readonly senderType: string
   readonly senderSessionId: string | null
   readonly senderAgent: string | null
@@ -185,47 +183,48 @@ export type SenderSql = {
   readonly senderPlugin: string | null
 }
 
-export const senderColumns = (sender: Sender) => ({
+export const actorColumns = (sender: Actor) => ({
   type: sender.type,
-  session: sender.type === "agent" ? sender.session : null,
-  agent: sender.type === "agent" ? (sender.agent ?? null) : null,
-  title: sender.type === "agent" ? (sender.title ?? null) : null,
-  machine: sender.type === "agent" ? (sender.machine ?? null) : null,
+  session: sender.type === "session" ? sender.sessionId : null,
+  agent: sender.type === "session" ? (sender.agent ?? null) : null,
+  title: sender.type === "session" ? (sender.title ?? null) : null,
+  machine: sender.type === "session" ? (sender.machine ?? null) : null,
   plugin: sender.type === "plugin" ? sender.plugin : null,
 })
 
-export const senderOfRow = (row: SenderSql) => ({
+export const actorOfRow = (row: ActorSql) => ({
   type: row.senderType,
-  ...(row.senderSessionId !== null && { session: row.senderSessionId }),
+  ...(row.senderSessionId !== null && { sessionId: row.senderSessionId }),
   ...(row.senderAgent !== null && { agent: row.senderAgent }),
   ...(row.senderTitle !== null && { title: row.senderTitle }),
   ...(row.senderMachine !== null && { machine: row.senderMachine }),
   ...(row.senderPlugin !== null && { plugin: row.senderPlugin }),
 })
 
-export type FromSql = {
-  readonly fromSession: string | null
-  readonly fromAgent: string | null
-  readonly fromTitle: string | null
-  readonly fromMachine: string | null
+export type SessionActorSql = {
+  readonly actorSessionId: string | null
+  readonly actorAgent: string | null
+  readonly actorTitle: string | null
+  readonly actorMachine: string | null
 }
 
-export const fromOf = (row: FromSql): AgentFrom | null =>
-  row.fromSession === null
+export const sessionActorOfRow = (row: SessionActorSql): SessionActor | null =>
+  row.actorSessionId === null
     ? null
     : {
-        session: row.fromSession,
-        ...(row.fromAgent !== null && { agent: row.fromAgent }),
-        ...(row.fromTitle !== null && { title: row.fromTitle }),
-        ...(row.fromMachine !== null && { machine: row.fromMachine }),
+        type: "session",
+        sessionId: row.actorSessionId,
+        ...(row.actorAgent !== null && { agent: row.actorAgent }),
+        ...(row.actorTitle !== null && { title: row.actorTitle }),
+        ...(row.actorMachine !== null && { machine: row.actorMachine }),
       }
 
-export type InboxSql = SenderSql & {
+export type InboxSql = ActorSql & {
   readonly id: number
   readonly sessionId: string
-  readonly content: string
+  readonly text: string
   readonly status: string
-  readonly steer: number
+  readonly delivery: "steer" | "queue"
 }
 
 export type ExecutionEnd = {
@@ -264,25 +263,16 @@ export const limitText = (failure: ExecutionFailure, about: LimitAbout = {}) => 
 export const toInbox = (row: InboxSql) => {
   return {
     id: row.id,
-    sender: senderOfRow(row),
+    sender: actorOfRow(row),
     recipient: row.sessionId,
-    message: row.content,
+    text: row.text,
     status: row.status,
-    ...(row.steer === 1 && { steer: true as const }),
+    delivery: row.delivery,
   }
 }
 
-export const isMessageStatus = Schema.is(MessageStatus)
-
 export const decodeRoutingJson = Schema.decodeSync(Schema.fromJsonString(Routing))
-
-export type MessageStatusName = typeof MessageStatus.Type
 
 export type SessionBrief = {
   readonly task: string | null
-  readonly latest: {
-    readonly status: MessageStatusName
-    readonly summary: string
-    readonly endedAt: number | null
-  } | null
 }

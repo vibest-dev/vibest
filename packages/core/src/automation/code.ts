@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
+import { PROJECT_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { Effect, Option, Result, type Schema } from "effect"
 
 import type { CodeMode } from "../codemode.ts"
@@ -73,8 +74,7 @@ export type Outcome =
 
 export const run = Effect.fn("AutomationCode.run")(function* (
   codemode: CodeMode.Interface,
-  directory: string,
-  action: Automation.CodeAction,
+  action: Automation.StoredCodeAction,
   input: RunInput,
 ): Effect.fn.Return<Outcome> {
   const valid = validateCode(codemode, action.code)
@@ -87,17 +87,15 @@ export const run = Effect.fn("AutomationCode.run")(function* (
     state: input.state,
     now: input.now,
     runs: input.runs,
-    args: action.args ?? null,
+    args: action.codeArgs ?? null,
     ...(input.event !== undefined && { event: input.event }),
   }
 
   const headers =
     input.caller !== undefined
       ? {
-          "vibest-caller": "session",
-          "vibest-session-id": input.caller.sessionId,
-          "vibest-project-id": input.caller.projectId,
-          "vibest-repository": directory,
+          [SESSION_HEADER]: input.caller.sessionId,
+          [PROJECT_HEADER]: input.caller.projectId,
         }
       : undefined
 
@@ -105,7 +103,6 @@ export const run = Effect.fn("AutomationCode.run")(function* (
     .execute(
       {
         code: action.code,
-        directory,
         bindings: { ...payload, input: payload },
         limits: CODE_LIMITS,
       },
@@ -127,7 +124,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   const output = result.logs.length > 0 ? boundedOutput(result.logs.join("\n")) : undefined
 
   if (!result.ok) {
-    const invalid = result.error.kind === "ParseError" || result.error.kind === "ToolDenied"
+    const invalid = result.error.kind === "parse_error" || result.error.kind === "tool_denied"
 
     return {
       ok: false,

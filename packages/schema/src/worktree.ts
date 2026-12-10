@@ -1,23 +1,23 @@
 import { Schema } from "effect"
 
-export const RepositoryState = Schema.Literals(["clean", "dirty", "unsaved", "unknown"])
+export const RepositoryStatus = Schema.Literals(["clean", "dirty", "unsaved", "unknown"])
 
-export type RepositoryState = typeof RepositoryState.Type
+export type RepositoryStatus = typeof RepositoryStatus.Type
 
 export const WorktreeRepository = Schema.Struct({
   folder: Schema.String,
   branch: Schema.optional(Schema.String),
   commit: Schema.optional(Schema.String),
-  state: RepositoryState,
+  status: RepositoryStatus,
   changed: Schema.optional(Schema.Number),
 })
 
 export type WorktreeRepository = typeof WorktreeRepository.Type
 
 export const WorktreeSession = Schema.Struct({
-  id: Schema.String,
+  sessionId: Schema.String,
   title: Schema.String,
-  state: Schema.Literals(["live", "archived"]),
+  status: Schema.Literals(["live", "archived"]),
 })
 
 export type WorktreeSession = typeof WorktreeSession.Type
@@ -31,15 +31,9 @@ export const WorktreeInfo = Schema.Struct({
 export type WorktreeInfo = typeof WorktreeInfo.Type
 
 export const WorktreeProject = Schema.Struct({
-  id: Schema.String,
+  projectId: Schema.String,
   directory: Schema.String,
   worktrees: Schema.Array(WorktreeInfo),
 })
 
 export type WorktreeProject = typeof WorktreeProject.Type
-
-export const WorktreeList = Schema.Struct({
-  projects: Schema.Array(WorktreeProject),
-})
-
-export type WorktreeList = typeof WorktreeList.Type

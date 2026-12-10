@@ -120,11 +120,26 @@ export const node = LayerNode.make({
   deps: [PlatformNode.childProcessSpawner],
 })
 
+const SSH_OVER_HTTPS_PORT: ReadonlyMap<string, string> = new Map([
+  ["ssh.github.com", "github.com"],
+  ["altssh.gitlab.com", "gitlab.com"],
+  ["altssh.bitbucket.org", "bitbucket.org"],
+])
+
+const canonicalHost = (host: string) => {
+  const name = host
+    .toLowerCase()
+    .replace(/\.$/, "")
+    .replace(/^www\./, "")
+
+  return SSH_OVER_HTTPS_PORT.get(name) ?? name
+}
+
 export const repositoryIdentity = Effect.fn("RepositoryUrl.repositoryIdentity")(function* (url: string) {
   const remote = parseRemote(url)
 
   if (remote === undefined) return undefined
   const host = remote.ssh ? yield* (yield* Service).hostName(remote.host) : remote.host
 
-  return `${host.toLowerCase()}/${remote.path}`
+  return `${canonicalHost(host)}/${remote.path.toLowerCase()}`
 })

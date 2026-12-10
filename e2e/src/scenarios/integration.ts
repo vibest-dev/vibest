@@ -36,26 +36,32 @@ import {
 } from "../world.ts"
 import { dropHerdrSession } from "./inbox.ts"
 
-export const listed = async (w: World, id: string, cwd = w.repository) =>
-  (
-    await w
-      .json<{ sessions: Array<{ id: string; status: string; executionState: string; worktree: string }> }>(["ls"], {
-        cwd,
-      })
-      .then((l) => l.sessions)
-  ).find((e) => e.id === id)
+type Listed = {
+  sessionId: string
+  status: string
+  execution: { outcome: string | null } | null
+  worktree: string
+}
 
-export const executionState = async (w: World, id: string, cwd = w.repository) =>
-  (await listed(w, id, cwd))?.executionState
+export const listed = async (w: World, id: string, cwd = w.repository) =>
+  (await w.json<{ data: Array<Listed> }>(["ls"], { cwd }).then((l) => l.data)).find((e) => e.sessionId === id)
+
+export const executionOutcome = async (w: World, id: string, cwd = w.repository) => {
+  const session = await listed(w, id, cwd)
+
+  return session === undefined ? undefined : session.execution === null ? "none" : (session.execution.outcome ?? "open")
+}
 
 export const latest = async (w: World, id: string, cwd = w.repository) => {
   const reply = (
     await w.json<{
-      reply?: { execution: number; status: string; text: string | null; failure: string | null } | null
+      reply?: { executionId: number; outcome: string; text: string | null; failure: string | null } | null
     }>(["result", id], { cwd })
   ).reply
 
-  return reply ? { id: reply.execution, status: reply.status, message: reply.text || reply.failure || "" } : undefined
+  return reply
+    ? { id: reply.executionId, status: reply.outcome, message: reply.text || reply.failure || "" }
+    : undefined
 }
 
 const ends = async (w: World, id: string) =>
@@ -81,12 +87,12 @@ export const withSession = async (
   let id = ""
 
   try {
-    const run = await w.okViaEntry(["run", harness, ...flags, "--session", session, "--", task], {
+    const run = await w.okViaEntry(["run", harness, ...flags, "--runtime-session", session, "--", task], {
       timeoutMs: 120_000,
       ...options,
     })
 
-    id = (JSON.parse(run) as { id: string }).id
+    id = (JSON.parse(run) as { sessionId: string }).sessionId
     await body({ id, socket })
   } finally {
     if (id) await w.vibest(["archive", id], { timeoutMs: 60_000, ...options })
@@ -185,7 +191,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ session, processEnv: env })
 
         const run = async (flags: ReadonlyArray<string>) =>
-          await runId(w, [...flags, "--session", session, "--", "Answer once."], {
+          await runId(w, [...flags, "--runtime-session", session, "--", "Answer once."], {
             env,
             timeoutMs: 120_000,
           })
@@ -196,7 +202,7 @@ const checks: ReadonlyArray<Check> = [
         ]
 
         for (const id of subs) {
-          await until(`${id}'s result`, async () => (await executionState(w, id)) === "completed", 120_000)
+          await until(`${id}'s result`, async () => (await executionOutcome(w, id)) === "succeeded", 120_000)
           expect(/pong/.test((await latest(w, id))?.message ?? ""), `${id}: ${(await latest(w, id))?.message}`)
           expect(
             (row<{ n: number }>(
@@ -209,15 +215,18 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const entry = (
-          await w.json<{ sessions: Array<{ id: string; agent: string }> }>(["ls"]).then((l) => l.sessions)
+          await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["ls"]).then((l) => l.data)
         ).find((e) => e.agent === "coordinator")
 
         expect(entry !== undefined, "no entry session")
         await until(
           "the Pi entry session's ready report",
           () =>
-            row<{ c: string | null }>(w, `SELECT harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, entry!.id)
-              ?.c != null,
+            row<{ c: string | null }>(
+              w,
+              `SELECT harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`,
+              entry!.sessionId,
+            )?.c != null,
           60_000,
         )
         expect(
@@ -263,10 +272,9 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "I2",
-    title:
-      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES or sibling harnesses/; a VIBEST_HARNESSES left pointing at a removed directory is ignored",
+    title: "vibest finds its embedded plugins standalone, without a sibling harnesses/",
     run: async (w) => {
-      const beside = await w.vibest(["doctor"], { env: { VIBEST_HARNESSES: undefined }, timeoutMs: 120_000 })
+      const beside = await w.vibest(["doctor"], { timeoutMs: 120_000 })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
@@ -275,14 +283,14 @@ const checks: ReadonlyArray<Check> = [
       await fs.mkdir(home)
 
       const standalone = await w.run(w.repository, [soloBin, "doctor"], {
-        env: { VIBEST_HARNESSES: undefined, VIBEST_HOME: home },
+        env: { VIBEST_HOME: home },
         timeoutMs: 120_000,
       })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
 
-      const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "{}")) as {
+      const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "{}")) as {
         pid?: number
       }
 
@@ -291,28 +299,6 @@ const checks: ReadonlyArray<Check> = [
           process.kill(pid.pid, "SIGTERM")
         } catch {}
       }
-
-      const missing = path.join(w.root, "nonexistent-harnesses")
-      const badHome = path.join(w.root, "bad-home")
-      await fs.mkdir(badHome)
-
-      const stale = await w.run(w.repository, [soloBin, "doctor"], {
-        env: { VIBEST_HARNESSES: missing, VIBEST_HOME: badHome },
-        timeoutMs: 120_000,
-      })
-
-      const badPid = JSON.parse(await fs.readFile(path.join(badHome, "vibestd.pid"), "utf8").catch(() => "{}")) as {
-        pid?: number
-      }
-
-      if (badPid.pid) {
-        try {
-          process.kill(badPid.pid, "SIGTERM")
-        } catch {}
-      }
-
-      for (const h of ["pi", "claude"])
-        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(stale.stdout), `${h}:\n${stale.stdout}`)
     },
   },
   {
@@ -340,7 +326,7 @@ const checks: ReadonlyArray<Check> = [
 
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
-        const names = (JSON.parse(ls.stdout) as Array<{ name: string }>).map((skill) => skill.name)
+        const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
         expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")
@@ -354,7 +340,7 @@ const checks: ReadonlyArray<Check> = [
           traversal.code === 1 && traversal.stderr.startsWith('UnknownSkill: no built-in skill "../core"'),
           `skill get ../core: ${traversal.code} ${traversal.stderr}`,
         )
-        expect(!(await Bun.file(path.join(home, "vibestd.pid")).exists()), "vibest skill started vibestd")
+        expect(!(await Bun.file(path.join(home, "vibestd.json")).exists()), "vibest skill started vibestd")
       } finally {
         await fs.rm(outside, { recursive: true, force: true })
       }
@@ -379,7 +365,7 @@ const checks: ReadonlyArray<Check> = [
           ? {
               tool: "bash",
               input: {
-                command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+                command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready > ${ran}`,
               },
             }
           : "pong\nstatus: completed"
@@ -388,7 +374,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-i3", model.url)}`
         await withSession(w, "pi", ["--env", env], "guard and result", async ({ id }) => {
-          await until("the session's result", async () => (await executionState(w, id)) === "completed", 120_000)
+          await until("the session's result", async () => (await executionOutcome(w, id)) === "succeeded", 120_000)
           expect(
             results.some((r) => r.includes("vibest.sock is vibestd's socket")),
             `the vibest.sock call was not refused: ${JSON.stringify(results)}`,
@@ -406,11 +392,20 @@ const checks: ReadonlyArray<Check> = [
     id: "I7",
     covers: ["I4", "R7", "S4"],
     title:
-      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working; I4: vibest's plugin loads beside a plugin the user installed",
+      "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working, and a send right after `vibest interrupt` is exactly one turn; a message of many lines sent after the Esc, which Claude refuses from the plugin and vibestd pastes into the pane, is delivered into one execution; I4: vibest's plugin loads beside a plugin the user installed",
     run: async (w) => {
       needs("herdr", "claude")
       const HOLD = "Keep working on this until you are stopped."
       const BACKGROUND = "Start a background shell, then keep working until you are stopped."
+
+      const PASTED = [
+        HOLD,
+        ...Array.from(
+          { length: 8 },
+          (_, n) => `Line ${n}: a message of many lines, as an agent's message is, which vibestd pastes.`,
+        ),
+      ].join("\n")
+
       let held = 0
 
       const model = fakeAnthropic((r) => {
@@ -430,8 +425,8 @@ const checks: ReadonlyArray<Check> = [
         const flags = await claudeEnv(w, "executions", model.url)
         const besideRan = await installBesidePlugin(w, claudeConfigOf(flags))
         await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
-          const settled = (want: string) => async () => (await executionState(w, id)) === want
-          await until("the answer's result", settled("completed"), 120_000)
+          const settled = (want: string) => async () => (await executionOutcome(w, id)) === want
+          await until("the answer's result", settled("succeeded"), 120_000)
           const first = await latest(w, id)
           expect(/summary: e2e answer/.test(first?.message ?? ""), `answer: ${first?.message.slice(0, 500)}`)
           expect(await Bun.file(besideRan).exists(), "I4: the installed plugin's SessionStart hook did not run")
@@ -468,7 +463,7 @@ const checks: ReadonlyArray<Check> = [
               id,
             )?.n
 
-          await w.ok(["send", id, HOLD])
+          await w.ok(["send", id, PASTED])
           await until("the second held execution at the model", () => held === 2, 60_000)
           await until("the second held execution open", settled("open"), 60_000)
           await until("the message after the Esc delivered", delivered, 30_000)
@@ -494,6 +489,15 @@ const checks: ReadonlyArray<Check> = [
             `the answer after vibest interrupt with background work: ${JSON.stringify(fourth)}`,
           )
           expect(notices() === 0, `${notices()} notices after the Esc and two vibest interrupts, not none`)
+
+          const carries = (r: (typeof model.requests)[number]) =>
+            r.messages.filter((m) => m.role === "user" && text(m).includes(BACKGROUND)).length
+
+          const background = model.requests.filter((r) => carries(r) > 0)
+          expect(
+            held === 3 && background.length > 0 && background.every((r) => carries(r) === 1),
+            `the send right after vibest interrupt is not one turn: ${held} held, ${JSON.stringify(background.map(carries))}`,
+          )
         })
       } finally {
         model.stop()
@@ -529,8 +533,8 @@ const checks: ReadonlyArray<Check> = [
       try {
         const flags = await claudeEnv(w, "taking", model.url)
         await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id }) => {
-          const settled = (want: string) => async () => (await executionState(w, id)) === want
-          await until("the task's result", settled("completed"), 120_000)
+          const settled = (want: string) => async () => (await executionOutcome(w, id)) === want
+          await until("the task's result", settled("succeeded"), 120_000)
           await w.ok(["send", id, "FIRST-HOLD"])
           await until("the first send held at the model", () => holding, 60_000)
           await until("its execution open", settled("open"), 60_000)
@@ -539,7 +543,7 @@ const checks: ReadonlyArray<Check> = [
 
           const waiting = row<{ status: string; execution: number | null }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%SECOND-ASK%'",
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND text LIKE '%SECOND-ASK%'",
             id,
           )
 
@@ -561,7 +565,7 @@ const checks: ReadonlyArray<Check> = [
           )
 
           expect(
-            executions.length === 3 && executions.every((e) => e.outcome === "completed"),
+            executions.length === 3 && executions.every((e) => e.outcome === "succeeded"),
             `executions: ${JSON.stringify(executions)}`,
           )
           expect(
@@ -571,7 +575,7 @@ const checks: ReadonlyArray<Check> = [
 
           const delivered = rows<{ content: string; status: string; execution: number }>(
             w,
-            "SELECT content, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
+            "SELECT text AS content, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
             id,
           )
 
@@ -630,9 +634,9 @@ const checks: ReadonlyArray<Check> = [
       try {
         const flags = await claudeEnv(w, "queued", model.url)
         await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
-          const settled = (want: string) => async () => (await executionState(w, id)) === want
+          const settled = (want: string) => async () => (await executionOutcome(w, id)) === want
           const reply = (want: string) => async () => (await latest(w, id))?.message.includes(want) === true
-          await until("the task's result", settled("completed"), 120_000)
+          await until("the task's result", settled("succeeded"), 120_000)
           await w.ok(["send", id, "FIRST-HOLD"])
           await until("the first send held at the model", () => firstHeld, 60_000)
           await until("its execution open", settled("open"), 60_000)
@@ -669,7 +673,7 @@ const checks: ReadonlyArray<Check> = [
 
           expect(
             executions.length === replies.length &&
-              executions.every((e, i) => e.outcome === "completed" && (e.reply ?? "").includes(replies[i]!)),
+              executions.every((e, i) => e.outcome === "succeeded" && (e.reply ?? "").includes(replies[i]!)),
             `executions: ${JSON.stringify(executions)}`,
           )
 
@@ -683,7 +687,7 @@ const checks: ReadonlyArray<Check> = [
 
           const third = row<{ status: string; execution: number | null }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%THIRD-ASK%'",
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND text LIKE '%THIRD-ASK%'",
             id,
           )
 
@@ -725,7 +729,8 @@ const checks: ReadonlyArray<Check> = [
       type Info = { directory: string; preferences: string; memory: string; artifacts: string }
 
       await w.ok(["server", "start"])
-      const own = await w.api<Info>("/api/project/info")
+      await w.ok(["project", "add"])
+      const own = await w.api<Info>("/api/project/current")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
       const ran = path.join(w.root, "guard-ran.txt")
@@ -744,7 +749,7 @@ const checks: ReadonlyArray<Check> = [
           step: {
             tool: "Bash",
             input: {
-              command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+              command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready > ${ran}`,
             },
           },
           reason: hookReason,
@@ -767,7 +772,7 @@ const checks: ReadonlyArray<Check> = [
           async ({ id, socket }) => {
             await until(
               "the session's result",
-              async () => (await executionState(w, id)) === "completed",
+              async () => (await executionOutcome(w, id)) === "succeeded",
               180_000,
             ).catch((e: Error) => {
               throw new Error(`${e.message}; the model got ${model.requests.length} requests`)
@@ -797,9 +802,9 @@ const checks: ReadonlyArray<Check> = [
 
             const pane = (
               await w
-                .json<{ sessions: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
-                .then((l) => l.sessions)
-            ).find((e) => e.id === id)?.terminal?.target.pane
+                .json<{ data: Array<{ sessionId: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"])
+                .then((l) => l.data)
+            ).find((e) => e.sessionId === id)?.terminal?.target.pane
 
             const info = (await herdr(socket, "pane.process_info", { pane_id: pane ?? "" })).process_info as {
               foreground_processes?: Array<{ name: string; argv?: Array<string> | null }>

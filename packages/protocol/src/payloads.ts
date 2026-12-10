@@ -1,7 +1,9 @@
-import { AgentFrom } from "@vibest/schema/event"
+import { SessionActor } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
+import { LocalPath } from "@vibest/schema/local-path"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
+import { Delivery } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
 import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -11,7 +13,7 @@ export const Attachments = Schema.optional(
 )
 
 export const RunPayload = Schema.Struct({
-  name: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
   prompt: Schema.String,
   harness: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
@@ -19,41 +21,59 @@ export const RunPayload = Schema.Struct({
   env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   agent: Schema.optional(Schema.String),
   callerEnv: Schema.Record(Schema.String, Schema.String),
-  runtimeSession: Schema.optional(Schema.String),
-  worktree: Schema.optional(Schema.String),
-  split: Schema.optional(Schema.String),
+  runtimeSessionId: Schema.optional(Schema.String),
+  worktreeSessionId: Schema.optional(Schema.String),
+  splitSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
-  request: Schema.optional(Schema.String),
+  requestId: Schema.optional(Schema.String),
   machine: Schema.optional(MachineName),
-  project: Schema.optional(Schema.String),
+  projectId: Schema.optional(Schema.String),
   files: Attachments,
   from: Schema.optional(Schema.Array(SessionRef)),
   to: Schema.optional(Schema.Array(SessionRef)),
   with: Schema.optional(Schema.Array(SessionRef)),
-  issue: Schema.optional(Schema.String),
+  issueId: Schema.optional(Schema.String),
 })
 
 export type RunPayload = typeof RunPayload.Type
 
 export const RunSuccess = Schema.Struct({
-  id: SessionId,
+  sessionId: SessionId,
   machine: Schema.optional(MachineName),
   harness: Schema.String,
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
-  ...Routing.fields,
+  routing: Routing,
   notes: Schema.optional(Schema.Array(MachineNote)),
 })
 
 export const HandoffPayload = Schema.Struct({
-  harness: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  machine: Schema.optional(MachineName),
+  harness: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+    }),
+  ),
+  provider: Schema.optional(
+    Schema.String.annotate({
+      description: "The provider. With --harness, leave it out for that harness's default",
+    }),
+  ),
+  model: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models",
+    }),
+  ),
+  machine: Schema.optional(
+    MachineName.annotate({
+      description: "The machine the session runs on; a handoff to another machine is refused",
+    }),
+  ),
 })
 
 export const HandoffSuccess = Schema.Struct({
-  id: SessionId,
+  sessionId: SessionId,
   harness: Schema.String,
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
@@ -62,7 +82,6 @@ export const HandoffSuccess = Schema.Struct({
 })
 
 export const LaunchPayload = Schema.Struct({
-  projectId: Schema.optional(Schema.String),
   sessionId: Schema.optional(Schema.String),
   fresh: Schema.optional(Schema.Boolean),
   move: Schema.optional(Schema.Boolean),
@@ -73,9 +92,8 @@ export const LaunchPayload = Schema.Struct({
   agentNamed: Schema.optional(Schema.Boolean),
   focus: Schema.optional(Schema.Boolean),
   callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  runtimeSession: Schema.optional(Schema.String),
+  runtimeSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
-  machine: Schema.optional(MachineName),
 })
 
 export type LaunchPayload = typeof LaunchPayload.Type
@@ -87,17 +105,29 @@ export const LaunchSuccess = Schema.Struct({
   terminal: TerminalTarget,
   place: Schema.String,
   attach: Schema.NullOr(Schema.Array(Schema.String)),
-  routing: Schema.optional(Schema.String),
+  routingSummary: Schema.optional(Schema.String),
 })
 
 export const SendBody = Schema.Struct({
-  message: Schema.String,
-  request: Schema.optional(RequestId),
-  from: Schema.optional(AgentFrom),
-  steer: Schema.optional(Schema.Boolean),
+  text: Schema.String,
+  requestId: Schema.optional(RequestId),
+  actor: Schema.optional(SessionActor),
+  delivery: Schema.optional(Delivery),
 })
 
 export type SendBody = typeof SendBody.Type
+
+export const SeenBody = Schema.Struct({ finishedTurns: Schema.Number })
+
+export const ProjectAddBody = Schema.Struct({ directory: LocalPath })
+
+export const ProjectArchiveBody = Schema.Struct({ force: Schema.optional(Schema.Boolean) })
+
+export const MachineAddBody = Schema.Struct({ name: MachineName, target: Schema.String })
+
+export const AttentionReplyBody = Schema.Struct({
+  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+})
 
 export const AttachPayload = Schema.Struct({
   callerEnv: Schema.Record(Schema.String, Schema.String),
@@ -115,12 +145,12 @@ export const AttachSuccess = Schema.Struct({
   hasRoot: Schema.Boolean,
   place: Schema.Union([
     Schema.Struct({
-      in: Schema.Literals(["terminal"]),
+      type: Schema.Literal("terminal"),
       runtime: Schema.String,
       terminal: TerminalTarget,
     }),
     Schema.Struct({
-      in: Schema.Literals(["launch"]),
+      type: Schema.Literal("launch"),
       runtime: Schema.String,
     }),
   ]),
@@ -154,7 +184,7 @@ export const ClaimSuccess = Schema.Struct({
   harnessSessionId: Schema.NullOr(Schema.String),
   projectId: ProjectId,
   runtime: Schema.optional(Schema.String),
-  routing: Schema.optional(Schema.String),
+  routingSummary: Schema.optional(Schema.String),
   command: Schema.Struct({
     file: Schema.String,
     args: Schema.Array(Schema.String),
@@ -170,63 +200,38 @@ export const ProjectCreateSuccess = Schema.Struct({
       source: Schema.String,
       path: Schema.String,
       branch: Schema.String,
-      origin: Schema.optional(Schema.String),
+      url: Schema.optional(Schema.String),
       uncommitted: Schema.Array(Schema.String),
     }),
   ),
 })
 
 export const RemoteHelloSuccess = Schema.Struct({
-  id: Schema.String,
+  machineId: Schema.String,
   name: Schema.String,
   version: Schema.String,
   kind: Schema.optional(MachineKind),
   runtimes: Schema.optional(Schema.Array(RuntimeThere)),
 })
 
-export const RemoteSessionSync = Schema.Struct({
-  session: SessionId,
-  agent: Schema.String,
-  name: Schema.String,
+export const RemoteRun = Schema.Struct({
+  agent: Schema.optional(Schema.String),
+  title: Schema.String,
   harness: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
   start: SessionStart,
   prompt: Schema.String,
-  files: Attachments,
-  links: Schema.optional(Schema.Array(Schema.Struct({ session: SessionId, remote: Schema.String }))),
-  handoff: Schema.optional(
-    Schema.Struct({
-      harness: Schema.optional(Schema.String),
-      provider: Schema.optional(Schema.String),
-      model: Schema.optional(Schema.String),
-    }),
-  ),
-  archived: Schema.optional(Schema.Boolean),
+  files: Schema.optional(Attachments),
+  requestId: Schema.String,
 })
 
-export type RemoteSessionSync = typeof RemoteSessionSync.Type
-
-export const RemoteSessionSyncSuccess = Schema.Struct({
-  refused: Schema.optional(Schema.String),
-  archived: Schema.optional(Schema.Boolean),
-  message: Schema.optional(Schema.String),
-  choice: Schema.optional(
-    Schema.Struct({
-      harness: Schema.String,
-      provider: Schema.optional(Schema.String),
-      model: Schema.optional(Schema.String),
-      ...Routing.fields,
-    }),
-  ),
-})
-
-export type RemoteSessionSyncSuccess = typeof RemoteSessionSyncSuccess.Type
+export type RemoteRun = typeof RemoteRun.Type
 
 export const MachineAddSuccess = Schema.Struct({
   name: MachineName,
-  id: Schema.String,
+  machineId: Schema.String,
   vibestd: Schema.String,
   version: Schema.String,
   kind: Schema.optional(MachineKind),

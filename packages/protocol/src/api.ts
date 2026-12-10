@@ -6,6 +6,7 @@ import { AttentionGroup, type AttentionEndpoint } from "./groups/attention.ts"
 import { AutomationGroup, type AutomationEndpoint } from "./groups/automation.ts"
 import { CodeModeGroup, type CodeModeEndpoint } from "./groups/codemode.ts"
 import { CredentialGroup, type CredentialEndpoint } from "./groups/credential.ts"
+import { DebugGroup, type DebugEndpoint } from "./groups/debug.ts"
 import { EventGroup, type EventEndpoint } from "./groups/event.ts"
 import { GenerateGroup, type GenerateEndpoint } from "./groups/generate.ts"
 import { HarnessGroup, type HarnessEndpoint } from "./groups/harness.ts"
@@ -22,36 +23,36 @@ import { RuntimeGroup, type RuntimeEndpoint } from "./groups/runtime.ts"
 import { SecretGroup, type SecretEndpoint } from "./groups/secret.ts"
 import { ServerGroup, type ServerEndpoint } from "./groups/server.ts"
 import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
-import { SubscriptionGroup, type SubscriptionEndpoint } from "./groups/subscription.ts"
+import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
 import { WatchGroup, type WatchEndpoint } from "./groups/watch.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
-import { SchemaErrorMiddleware } from "./middleware.ts"
+import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 
 export const VibestApi = HttpApi.make("server")
-  .add(ServerGroup)
-  .add(ProjectGroup)
-  .add(SessionGroup)
-  .add(InboxGroup)
-  .add(HookGroup)
-  .add(WorktreeGroup)
-  .add(AgentGroup)
-  .add(HarnessGroup)
-  .add(RuntimeGroup)
-  .add(PluginGroup)
-  .add(McpGroup)
-  .add(CodeModeGroup)
-  .add(AutomationGroup)
-  .add(IntegrationGroup)
-  .add(CredentialGroup)
-  .add(SecretGroup)
-  .add(GenerateGroup)
-  .add(IssueGroup)
-  .add(AttentionGroup)
-  .add(SubscriptionGroup)
-  .add(MachineGroup)
-  .add(RemoteGroup)
-  .add(EventGroup)
-  .add(WatchGroup)
+  .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(InboxGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(HookGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(WorktreeGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AgentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(HarnessGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(RuntimeGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(PluginGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(McpGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(CodeModeGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AutomationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(IntegrationGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(CredentialGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(SecretGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(GenerateGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(UsageGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(MachineGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(RemoteGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(WatchGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(DebugGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .annotateMerge(
     OpenApi.annotations({
       title: "vibest HttpApi",
@@ -59,6 +60,7 @@ export const VibestApi = HttpApi.make("server")
     }),
   )
   .middleware(SchemaErrorMiddleware)
+  .add(ServerGroup)
 
 export type VibestApi = typeof VibestApi
 
@@ -68,6 +70,7 @@ export type DefinedEndpoint =
   | AutomationEndpoint
   | CodeModeEndpoint
   | CredentialEndpoint
+  | DebugEndpoint
   | EventEndpoint
   | GenerateEndpoint
   | HarnessEndpoint
@@ -84,6 +87,6 @@ export type DefinedEndpoint =
   | SecretEndpoint
   | ServerEndpoint
   | SessionEndpoint
-  | SubscriptionEndpoint
+  | UsageEndpoint
   | WatchEndpoint
   | WorktreeEndpoint

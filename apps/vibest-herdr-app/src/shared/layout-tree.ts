@@ -14,6 +14,7 @@ export interface LayoutNode {
 
 export const RIGHT_STACK = "right-stack"
 export const RIGHT_PANEL = "right-panel"
+export const WORKSPACE = "workspace"
 
 export const findNode = (node: LayoutNode | undefined, id: string): LayoutNode | undefined => {
   if (node?.id === id) return node

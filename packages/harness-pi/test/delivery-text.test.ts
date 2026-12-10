@@ -2,14 +2,14 @@ import { assert, describe, it } from "@effect/vitest"
 
 import { deliveryText } from "../src/delivery-text.ts"
 
-const agent = (message: string) => ({
+const agent = (text: string) => ({
   sender: {
-    type: "agent" as const,
+    type: "session" as const,
     agent: "general",
     title: "Upgrade without stopping agents",
-    session: "ses_6b8b00e4111141118111111111",
+    sessionId: "ses_6b8b00e4111141118111111111",
   },
-  message,
+  text,
 })
 
 describe("Pi delivery text", () => {
@@ -17,8 +17,8 @@ describe("Pi delivery text", () => {
     assert.strictEqual(
       deliveryText([
         agent("Progress: done\nmore"),
-        { sender: { type: "vibest" }, message: "w1 exited." },
-        { sender: { type: "user" }, message: "hello" },
+        { sender: { type: "vibest" }, text: "w1 exited." },
+        { sender: { type: "user" }, text: "hello" },
       ]),
       [
         "Message from @General · Upgrade without stopping agents (ses_6b8b00e4111141118111111111)",
@@ -36,7 +36,7 @@ describe("Pi delivery text", () => {
   it("a plugin message names the plugin", () => {
     assert.strictEqual(
       deliveryText([
-        { sender: { type: "plugin", plugin: "vibest.report-reminder" }, message: "w1 ended without a message" },
+        { sender: { type: "plugin", plugin: "vibest.report-reminder" }, text: "w1 ended without a message" },
       ]),
       "Message from Vibest · vibest.report-reminder\nw1 ended without a message",
     )
@@ -46,20 +46,20 @@ describe("Pi delivery text", () => {
     assert.strictEqual(
       deliveryText([
         {
-          sender: { type: "agent", agent: "general", title: "Ask me", session: "aaaaaaaa", machine: "mb" },
-          message: "report",
+          sender: { type: "session", agent: "general", title: "Ask me", sessionId: "aaaaaaaa", machine: "mb" },
+          text: "report",
         },
       ]).split("\n")[0],
-      "Message from @General · Ask me (aaaaaaaa on mb)",
+      "Message from @General · Ask me (mb/aaaaaaaa)",
     )
   })
 
   it("a remote sender without an agent shows the machine only", () => {
     const lines = deliveryText([
-      { sender: { type: "agent", session: "aaaaaaaa", machine: "mb" }, message: "report" },
+      { sender: { type: "session", sessionId: "aaaaaaaa", machine: "mb" }, text: "report" },
     ]).split("\n")
 
-    assert.strictEqual(lines[0], "Message from @Mb · (aaaaaaaa on mb)")
+    assert.strictEqual(lines[0], "Message from @Mb · (mb/aaaaaaaa)")
     assert.strictEqual(lines[1], "report")
   })
 

@@ -35,7 +35,7 @@ export type Runtime = VibestPlugin.Runtime.RuntimeDefinition
 
 export type RuntimeEvent = VibestPlugin.Runtime.RuntimeEvent<HcTerminal>
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export const hcTerminal = (socket: string, address: string, defaultSocket?: string): HcTerminal =>
   socket === defaultSocket ? { address } : { address, socket }
@@ -43,7 +43,7 @@ export const hcTerminal = (socket: string, address: string, defaultSocket?: stri
 export const formatHcTerminal = (terminal: HcTerminal): string =>
   terminal.socket === undefined ? terminal.address : `${terminal.address}@${terminal.socket}`
 
-export const agentStateOf = (status: api.Status | null | undefined): AgentState =>
+export const agentStateOf = (status: api.Status | null | undefined): AgentStatus =>
   status === null || status === undefined
     ? "unknown"
     : status.state === "working" || status.state === "blocked"
@@ -82,7 +82,7 @@ export const seenOf = (t: api.Terminal): VibestPlugin.Runtime.Seen => {
   const label = t.labels[LABEL.seen]
   const seen = label === undefined || !/^\d+$/.test(label) ? null : Number(label)
 
-  return { finished: t.turn ?? 0, seen }
+  return { finishedTurns: t.turn ?? 0, seenTurn: seen }
 }
 
 export const PRESENT_SESSION = "session"
@@ -90,12 +90,22 @@ export const PRESENT_PROJECT_ID = "projectId"
 
 const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
 
-export const atShell = (foreground: Pick<api.Foreground, "name" | "argv"> | null | undefined): boolean => {
-  if (foreground === null || foreground === undefined) return false
+const shellLike = (foreground: Pick<api.Foreground, "name" | "argv">): boolean => {
   const name = foreground.name.replace(/^-/, "").replace(/^.*\//, "")
 
   return INTERACTIVE_SHELLS.has(name) && foreground.argv.slice(1).every((arg) => arg.startsWith("-"))
 }
+
+export const atShell = (
+  root: number | null | undefined,
+  foreground: Pick<api.Foreground, "name" | "argv" | "pid"> | null | undefined,
+): boolean =>
+  root !== null &&
+  root !== undefined &&
+  foreground !== null &&
+  foreground !== undefined &&
+  foreground.pid === root &&
+  shellLike(foreground)
 
 const POSIX_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 
@@ -123,9 +133,9 @@ export const terminalName = (input: VibestPlugin.Runtime.OpenInput<HcTerminal>, 
 
   const base =
     session !== undefined
-      ? slug(input.label) || slug(input.launch.env["VIBEST_HARNESS"] ?? "") || "agent"
+      ? slug(input.label) || slug(input.launch.harness ?? "") || "agent"
       : slug(
-          input.project
+          input.directory
             .replace(/[\\/]+$/, "")
             .split(/[\\/]/)
             .at(-1) ?? "",
@@ -215,7 +225,13 @@ export const make = (deps: {
     }
 
     const track = (core: Core, t: api.Terminal) => {
-      if (t.state === "live" && t.argv.length > 0 && !atShell(t.foreground ?? { name: t.argv[0]!, argv: t.argv }))
+      if (
+        t.state === "live" &&
+        t.argv.length > 0 &&
+        !(t.foreground === null || t.foreground === undefined
+          ? shellLike({ name: t.argv[0]!, argv: t.argv })
+          : atShell(t.pid, t.foreground))
+      )
         core.busy.add(t.address)
     }
 
@@ -250,9 +266,9 @@ export const make = (deps: {
         return state === "unknown"
           ? Effect.void
           : PubSub.publish(events, {
-              type: "state",
+              type: "status",
               terminal: hcTerminal(socket, terminal, deps.socket),
-              state,
+              status: state,
             })
       }
 
@@ -263,7 +279,9 @@ export const make = (deps: {
         })
 
       if (type === "foreground") {
-        if (!atShell(decodeForeground(data))) {
+        const foreground = decodeForeground(data)
+
+        if (foreground === null || foreground === undefined || !shellLike(foreground)) {
           core.busy.add(terminal)
 
           return core.hc
@@ -271,7 +289,16 @@ export const make = (deps: {
             .pipe(Effect.asVoid, Effect.ignore)
         }
 
-        return core.busy.has(terminal) ? exited(socket, core, terminal) : wake(core, terminal)
+        return core.hc.call("terminal.get", { terminal }).pipe(
+          Effect.flatMap((t) =>
+            !atShell(t.pid, t.foreground)
+              ? Effect.void
+              : core.busy.has(terminal)
+                ? exited(socket, core, terminal)
+                : wake(core, terminal),
+          ),
+          Effect.ignore,
+        )
       }
 
       return Effect.void
@@ -401,10 +428,9 @@ export const make = (deps: {
       Effect.gen(function* () {
         const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
         const parentAddress = input.parent?.address
-        const project = input.launch.env["VIBEST_PROJECT_ID"]
+        const project = input.projectId
         const session = input.launch.env["VIBEST_SESSION_ID"]
         const argv = yield* argvOf(input.launch)
-        const { VIBEST_EXECUTION: _, ...shellEnv } = input.launch.env
 
         const runOn = (socket: string, parent: string | undefined) =>
           Effect.gen(function* () {
@@ -417,7 +443,7 @@ export const make = (deps: {
                   argv: [...argv],
                   name: terminalName(input, attempt++),
                   cwd: input.cwd,
-                  env: shellEnv,
+                  env: input.launch.env,
                   labels: {
                     [LABEL.runtime]: KIND,
                     [LABEL.seen]: "0",
@@ -467,7 +493,7 @@ export const make = (deps: {
         Effect.map((r) => r.text),
       )
 
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["state"]> = (terminal) =>
+    const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["agentStatus"]> = (terminal) =>
       get(terminal).pipe(
         Effect.flatMap((t) =>
           t.state === "live"
@@ -489,7 +515,7 @@ export const make = (deps: {
               ? { running: false }
               : { running: false, exitCode: t.exit_code }
 
-          if (!atShell(t.foreground)) return { running: true }
+          if (!atShell(t.pid, t.foreground)) return { running: true }
 
           return { running: shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs) }
         }),
@@ -524,7 +550,7 @@ export const make = (deps: {
                 message: `terminal ${formatHcTerminal(terminal)} has finished`,
               })
 
-            if (atShell(t.foreground)) return
+            if (atShell(t.pid, t.foreground)) return
             yield* Deferred.await(back).pipe(
               Effect.timeoutOrElse({
                 duration: SHELL_WAIT,
@@ -616,7 +642,7 @@ export const make = (deps: {
       send,
       read,
       process,
-      state,
+      agentStatus,
       close,
       run,
       present,

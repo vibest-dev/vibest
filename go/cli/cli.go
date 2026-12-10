@@ -1,0 +1,120 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"syscall"
+	"unicode/utf8"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/connect"
+	"github.com/vibest-dev/vibest/go/harnessdetect"
+	"github.com/vibest-dev/vibest/go/hook"
+	"github.com/vibest-dev/vibest/go/sock"
+)
+
+func connectCommand() *Command {
+	return &Command{
+		Name:  "connect",
+		About: "What another machine's vibestd runs over ssh. Joins stdin and stdout to this machine's vibestd, and starts it when it is not running. Not for direct use",
+		Hide:  true,
+		Run:   connectRun,
+	}
+}
+
+func connectRun(m *Matches) int {
+	return runConnect()
+}
+
+func Main(args []string) int {
+	for _, arg := range args {
+		if !utf8.ValidString(arg) {
+			WriteStderrLine("vibest: arguments must be valid UTF-8")
+			return 2
+		}
+	}
+	switch {
+	case len(args) == 2 && args[0] == "server" && args[1] == "--foreground":
+		return execVibestd()
+	case len(args) == 1 && args[0] == "connect":
+		return runConnect()
+	case len(args) >= 2 && args[0] == "harness" && args[1] == "hook" && !slices.Contains(args[2:], "-h") && !slices.Contains(args[2:], "--help"):
+		return runHarnessHook(args[2:])
+	}
+	return Run(args)
+}
+
+func currentExeError(err error) string {
+	return "vibest: could not locate current executable: " + sock.OSErrorText(err)
+}
+
+func execVibestd() int {
+	selfExe, err := api.CanonicalCurrentExe()
+	if err != nil {
+		WriteStderrLine(currentExeError(err))
+		return 127
+	}
+	target, err := api.ResolveVibestdExecFrom(selfExe)
+	if err != nil {
+		WriteStderrLine("vibest: " + err.Error())
+		return 127
+	}
+	env := harnessdetect.Without(os.Environ())
+	if os.Getenv("VIBEST_CLI_PATH") == "" {
+		env = append(env, "VIBEST_CLI_PATH="+selfExe)
+	}
+	err = syscall.Exec(target, []string{selfExe}, env)
+	WriteStderrLine("vibest: failed to exec " + target + ": " + sock.OSErrorText(err))
+	if errors.Is(err, syscall.ENOENT) {
+		return 127
+	}
+	return 126
+}
+
+func runConnect() int {
+	if refusedToAgent("connect") {
+		return 1
+	}
+	err := connect.Run(os.Stdin, os.Stdout)
+	var connectErr *connect.Error
+	if errors.As(err, &connectErr) && connectErr.Kind == connect.ServerUnavailable {
+		err = startThenConnect()
+	}
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	return 0
+}
+
+func startThenConnect() error {
+	options, err := api.ServerOptionsFromEnv()
+	if err != nil {
+		return err
+	}
+	if _, err := api.EnsureServer(options); err != nil {
+		return err
+	}
+	return connect.Run(os.Stdin, os.Stdout)
+}
+
+func runHarnessHook(tail []string) int {
+	return hook.Run(tail, os.Stdin, os.Stdout, os.Stderr)
+}
+
+func WriteStdout(text string) {
+	_, _ = os.Stdout.WriteString(text)
+}
+
+func WriteStderr(text string) {
+	_, _ = os.Stderr.WriteString(text)
+}
+
+func WriteStdoutLine(text string) {
+	WriteStdout(text + "\n")
+}
+
+func WriteStderrLine(text string) {
+	WriteStderr(text + "\n")
+}

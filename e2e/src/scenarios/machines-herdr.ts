@@ -5,10 +5,11 @@ import { note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"
-import { cloneB, fakeSsh, noticesOf, sh, stopVibestd, subModel, vibestOn } from "./machines.ts"
+import { fakeSsh, sh } from "./fake-ssh.ts"
+import { cloneB, local, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
 type Listed = {
-  id: string
+  sessionId: string
   state?: string
   agent?: string
   machine?: string
@@ -23,7 +24,7 @@ type Listed = {
 type Profile = { id: string; label: string; target: string; session: string; enabled?: boolean }
 
 type MachineView = {
-  runtimes?: Array<{ kind: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
+  runtimes?: Array<{ runtime: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
 }
 
 const setup = async (w: World, evidence: string) => {
@@ -197,7 +198,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M7",
     title:
-      "herdr terminals on another machine: an agent run --machine starts opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know is refused by B (exit 0, a note, refused in A's ls) and starts nothing there; machine add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --machine row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --machine, whose notice arrives through the same saved machine; machine rm removes it",
+      "herdr terminals on another machine: an agent run --machine starts opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; machine add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --machine row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --machine, whose notice arrives through the same saved machine; machine rm removes it",
     run: async (w, evidence) => {
       let s: Setup | undefined
 
@@ -215,74 +216,70 @@ const checks: ReadonlyArray<Check> = [
         expect((await s.profiles()).length === 0, "herdr saved B's plain herdr server")
         await s.stopB()
 
-        const listed = JSON.parse(await s.okA(["machine", "ls"])) as Array<MachineView>
+        const listed = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
         await w.writeEvidence(path.join(evidence, "M7-machine-ls-added.json"), JSON.stringify(listed, null, 2))
         const saved = await s.profiles()
         expect(
           saved.length === 1 && saved[0]!.label === label && saved[0]!.session === s.sessions.b,
           `A's herdr machines: ${JSON.stringify(saved)}`,
         )
-        const machines = JSON.parse(await s.okA(["machine", "ls"])) as Array<MachineView>
-        const herdr = machines[0]?.runtimes?.find((r) => r.kind === "herdr")
+        const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
+        const herdr = machines[0]?.runtimes?.find((r) => r.runtime === "herdr")
         expect(herdr?.here.visible === true && herdr.here.as === label, `machine ls: ${JSON.stringify(machines)}`)
 
         const printed = await runId(w, ["--machine", "mb", "pi", "--", ask("hseven")], { env: s.aEnv, asIs: true })
 
         const id8 = printed
 
-        const bRow = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-          (r) => r.id === printed,
+        const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find(
+          (r) => r.sessionId === local(printed),
         )
 
         expect(bRow?.runtime === "herdr", `B's row: ${JSON.stringify(bRow)}`)
         expect(bRow?.agent === "general", `B's row ran as ${bRow?.agent}, not the default general`)
 
-        const aRow = (JSON.parse(await s.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-          (r) => r.id === printed,
+        const aRow = (JSON.parse(await s.okA(["ls"])) as { data: Array<Listed> }).data.find(
+          (r) => r.sessionId === printed,
         )
 
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
-        const unknown = JSON.parse(
-          await w.okViaEntry(["run", "--machine", "mb", "--agent", "nosuch", "pi", "--", ask("hnone")], {
-            env: s.aEnv,
-            asIs: true,
-          }),
-        ) as { id: string; notes?: Array<string> }
+        const unknown = await w.viaEntry(["run", "--machine", "mb", "--agent", "nosuch", "pi", "--", ask("hnone")], {
+          env: s.aEnv,
+          asIs: true,
+        })
 
         expect(
-          unknown.notes?.some((n) => n.startsWith("mb refused it: ") && n.includes("nosuch")) === true,
-          `unknown agent on B: ${JSON.stringify(unknown)}`,
+          unknown.code !== 0 && unknown.stderr.includes("nosuch"),
+          `unknown agent on B: ${unknown.code} ${unknown.stdout}${unknown.stderr}`,
         )
-
-        const refusedRow = (JSON.parse(await s.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-          (r) => r.id === unknown.id,
-        )
-
-        expect(refusedRow?.state === "refused", `A's ls of the refused run: ${JSON.stringify(refusedRow)}`)
 
         const coordinator = await runId(w, ["--machine", "mb", "--agent", "coordinator", "pi", "--", ask("hcoord")], {
           env: s.aEnv,
           asIs: true,
         })
 
-        const onB = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
+        const onB = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
-          onB.find((r) => r.id === coordinator)?.agent === "coordinator",
-          `B's rows: ${JSON.stringify(onB.map((r) => [r.id, r.agent]))}`,
+          onB.find((r) => r.sessionId === local(coordinator))?.agent === "coordinator",
+          `B's rows: ${JSON.stringify(onB.map((r) => [r.sessionId, r.agent]))}`,
         )
         expect(onB.length === 2, `the refused run left a session on B: ${onB.length}`)
 
-        const name = herdrPane(
-          s.bDb<{ terminal: string }>(
-            "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-            bRow!.id,
-          )?.terminal,
-        )!
+        const bPane = () =>
+          herdrPane(
+            s!.bDb<{ terminal: string | null }>(
+              "SELECT terminal FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+              bRow!.sessionId,
+            )?.terminal,
+          )
+
+        await until("B's row has its pane", () => bPane() !== undefined, 60_000)
+        const name = bPane()!
 
         const shown = async () =>
-          (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-            (r) => r.machine === "mb" && r.id === bRow!.id,
+          (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
+            (r) => r.machine === "mb" && r.sessionId === printed,
           )
 
         let first: Listed | undefined
@@ -312,7 +309,7 @@ const checks: ReadonlyArray<Check> = [
           () =>
             (s!.bDb<{ n: number }>(
               "SELECT count(*) AS n FROM execution WHERE session_id = ? AND typed IS NOT NULL",
-              bRow!.id,
+              bRow!.sessionId,
             )?.n ?? 0) === 1,
           60_000,
         )
@@ -335,8 +332,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "A's row of the agent after B's herdr session restarted has its terminal",
           async () => {
-            const row = (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-              (r) => r.machine === "mb" && r.id === again,
+            const row = (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
+              (r) => r.machine === "mb" && r.sessionId === again,
             )
 
             return (

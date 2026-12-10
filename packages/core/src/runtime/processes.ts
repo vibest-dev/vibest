@@ -93,7 +93,9 @@ export const layer = Layer.effect(
       cwdUsers: Effect.fn("Processes.cwdUsers")((dirs) =>
         platform.uid === undefined || !Number.isInteger(platform.uid) || platform.uid < 0
           ? Effect.succeed(undefined)
-          : lsof(platform.uid).pipe(Effect.map((run) => cwdHolders(run, platform.pid, dirs))),
+          : lsof(platform.uid).pipe(
+              Effect.map((run) => cwdHolders(run, platform.pid, dirs, (pid) => platform.liveness(pid) === "exited")),
+            ),
       ),
       tree: Effect.fn("Processes.tree")((root) =>
         validPid(root)
@@ -180,6 +182,7 @@ export const cwdHolders = (
   run: ProcessRun | undefined,
   self: number,
   dirs: ReadonlyArray<string>,
+  exited: (pid: number) => boolean,
 ): ReadonlyArray<number> | undefined => {
   if (run === undefined || run.exitCode !== 0 || run.stderr.trim() !== "") return undefined
   const holders = new Set<number>()
@@ -222,10 +225,14 @@ export const cwdHolders = (
       } else if (field[0] === "n") {
         if (pid === undefined || file === undefined) return undefined
 
-        if (value.startsWith(`/proc/${pid}/cwd (readlink: `) && pid !== self)
-          unreadable.push({ pid, parent, command: command ?? "" })
-        else if (DIAGNOSTIC.test(value)) return undefined
-        else {
+        if (DIAGNOSTIC.test(value)) {
+          if (pid === self) return undefined
+
+          if (!exited(pid)) {
+            if (!value.startsWith(`/proc/${pid}/cwd (readlink: `)) return undefined
+            unreadable.push({ pid, parent, command: command ?? "" })
+          }
+        } else {
           if (pid === self) canary = true
 
           if (dirs.some((dir) => mayBeIn(value, dir))) holders.add(pid)

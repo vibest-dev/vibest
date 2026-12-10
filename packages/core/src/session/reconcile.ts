@@ -108,7 +108,8 @@ export const make = Effect.gen(function* () {
     if (Option.isNone(maybe)) return
     const seen = maybe.value
     const reportedPid = session.process?.pid
-    const pidExited = Predicate.isNumber(reportedPid) && (yield* processes.liveness(reportedPid)) === "exited"
+    const liveness = Predicate.isNumber(reportedPid) ? yield* processes.liveness(reportedPid) : "unknown"
+    const pidExited = liveness === "exited"
     const state = pidExited || stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
     if (state !== undefined && session.status !== state) yield* sessionStore.setStatus(session.id, state)
@@ -118,7 +119,7 @@ export const make = Effect.gen(function* () {
       (yield* Effect.gen(function* () {
         const terminalRunning = terminal !== undefined && (yield* alive(h, terminal))
 
-        return !terminalRunning || pidExited
+        return pidExited || (liveness !== "alive" && !terminalRunning)
       }))
 
     if (state === undefined) {
@@ -130,8 +131,8 @@ export const make = Effect.gen(function* () {
 
     const adapter = yield* harnesses.get(harnessIdOf(session))
 
-    if (!adapter.ownSessionId && h.session !== undefined && terminal !== undefined) {
-      const sessionId = yield* h.session(terminal).pipe(Effect.catch(() => Effect.succeed(null)))
+    if (!adapter.ownHarnessSessionId && h.harnessSessionId !== undefined && terminal !== undefined) {
+      const sessionId = yield* h.harnessSessionId(terminal).pipe(Effect.catch(() => Effect.succeed(null)))
 
       if (sessionId !== null && sessionId !== (session.process?.harnessSessionId ?? null))
         yield* sessionStore.noteConversation(id, sessionId)
@@ -169,30 +170,32 @@ export const make = Effect.gen(function* () {
 
     if (s === "blocked") {
       if (
-        !(yield* Ref.getAndSet(r.blockedNotified, true)) &&
+        (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
         (yield* sessionStore.creatorOf(session.id)) !== undefined
       ) {
         const since = new Date(yield* Clock.currentTimeMillis)
         const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
         yield* notice(
           session,
-          `${sessionLabel(session)} (${harnessIdOf(session)}) is waiting for a permission decision since ${hhmm}`,
+          `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
         )
       }
 
       return
     }
 
-    yield* Ref.set(r.blockedNotified, false)
+    yield* Ref.set(r.blockedNotified, undefined)
 
-    if (!ended) return yield* Ref.set(r.endedAt, undefined)
-    const endedAt = yield* Ref.updateAndGet(r.endedAt, (e) => e ?? now)
-    const grace = Duration.toMillis(HOOK_GRACE) - (now - endedAt!)
+    if (!ended || execution === undefined) return yield* Ref.set(r.idleSeen, undefined)
+
+    const before = yield* Ref.get(r.idleSeen)
+    const idleSince = before?.execution === execution ? before.at : now
+    yield* Ref.set(r.idleSeen, { execution, at: idleSince })
+    const grace = Duration.toMillis(HOOK_GRACE) - (now - idleSince)
 
     if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
 
-    if (execution === undefined) return
-    const failure = `the harness stopped without its end hook (a usage limit?)`
+    const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
     yield* sessionStore.closeExecution(id, execution, "lost", {
       failure: { message: failure },
       notice: `${sessionLabel(session)} ended its execution with an error: ${failure}`,
@@ -291,8 +294,8 @@ export const make = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
   })
 
-  yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
-    event.data.execution === undefined ? armClaim(event.data.sessionId) : Effect.void,
+  yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
+    event.data.executionId === undefined ? armClaim(event.data.sessionId) : Effect.void,
   )
   yield* reactor.on(
     [
@@ -327,6 +330,20 @@ export const make = Effect.gen(function* () {
   yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
   yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
   yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(event.data.sessionId))
+  yield* reactor.on([ProcessEvent.Ended], (event) =>
+    Effect.gen(function* () {
+      const left = yield* sessionStore.leftTerminal(event.data.sessionId, event.data.processId)
+
+      if (left === undefined) return
+      const h = yield* runtimes.route(left.runtime)
+      yield* h.close(left.target).pipe(
+        Effect.catchIf(
+          (e) => e.code === "not_found",
+          () => Effect.void,
+        ),
+      )
+    }),
+  )
   yield* reactor.on([RuntimeReset], (event) =>
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
   )

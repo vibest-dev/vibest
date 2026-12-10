@@ -1,57 +1,70 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
+import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { Attention } from "@vibest/schema/attention"
-import { Effect, Predicate } from "effect"
+import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
+import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as CallerChecks from "./caller.ts"
-import { actorOf } from "./issue.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { scope, resolveAt, userDirectory } = yield* CallerChecks.Service
+    const { project: scope, readProject, actor } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const sessions = yield* Session.Service
 
     return handlers
       .handle("attention.open", ({ payload }) =>
         Effect.gen(function* () {
-          const project = yield* scope("attention.open")
-          const caller = yield* Caller
-          const sessionId = Predicate.isTagged(caller, "Session") ? caller.sessionId : undefined
+          const caller = CallerChecks.callingSession(yield* Caller)
 
-          return yield* attention.open(project.id, sessionId, payload, yield* actorOf)
+          if (caller !== undefined && !caller.here)
+            return yield* new Forbidden({
+              method: "attention.open",
+              message: `session ${caller.sessionId} runs on another machine; it asks for attention there, where a reply reaches it`,
+            })
+
+          const project = yield* scope("attention.open")
+
+          return yield* attention.open(project.id, caller?.sessionId, payload, yield* actor)
         }),
       )
       .handle("attention.reply", ({ params, payload }) =>
         Effect.gen(function* () {
-          const project = yield* resolveAt(yield* userDirectory("attention.reply", payload.directory))
-          const item = yield* attention.get(project.id, params.ref)
+          const project = yield* scope("attention.reply")
+          const item = yield* attention.get(project.id, params.attentionId)
 
           if (item.resolvedAt !== null)
-            return yield* new Attention.InvalidAttention({ message: `${item.id} is already resolved` })
+            return yield* new Attention.InvalidAttention({ message: `${item.attentionId} is already resolved` })
 
           if (item.sessionId === null)
-            return yield* new Attention.InvalidAttention({ message: `${item.id} names no session to reply to` })
-          yield* sessions.send(item.sessionId, payload.message, { type: "user" })
+            return yield* new Attention.InvalidAttention({
+              message: `${item.attentionId} names no session to reply to`,
+            })
+          yield* sessions.send(item.sessionId, payload.message, yield* actor)
 
-          return yield* attention.get(project.id, item.id)
+          return yield* attention.get(project.id, item.attentionId)
         }),
       )
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
-          const { directory, ...input } = payload
-          const project = yield* scope("attention.resolve", directory)
+          const project = yield* scope("attention.resolve")
 
-          return yield* attention.resolve(project.id, input, yield* actorOf)
+          return pageReply({ data: yield* attention.resolve(project.id, payload, yield* actor) })
         }),
       )
       .handle("attention.list", ({ query }) =>
-        scope("attention.list", query.directory).pipe(
-          Effect.flatMap((project) => attention.list(project.id, query.all === true)),
-        ),
+        Effect.gen(function* () {
+          const project = yield* readProject("attention.list")
+          const page = yield* pageRequest(query)
+
+          const rows = yield* attention.list(project?.id, query.resolved === true, page)
+
+          return pageReply(pageOf(rows, page.limit, (item) => [item.updatedAt, item.attentionId]))
+        }),
       )
   }),
 )

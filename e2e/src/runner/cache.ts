@@ -46,8 +46,10 @@ const version = async (argv: ReadonlyArray<string>, env: Record<string, string>)
 
 const closure = async (file: string, seen: Set<string>) => {
   if (seen.has(file)) return
+  const text = await fs.readFile(file, "utf8").catch(() => undefined)
+
+  if (text === undefined) return
   seen.add(file)
-  const text = await fs.readFile(file, "utf8")
 
   for (const m of text.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+\.ts)"/g))
     await closure(path.resolve(path.dirname(file), m[1]!), seen)

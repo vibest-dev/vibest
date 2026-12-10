@@ -5,6 +5,8 @@ import path from "node:path"
 import { Automation } from "@vibest/schema/automation"
 import { Option, Predicate, Schema } from "effect"
 
+import { s5RemoteProject } from "./remote-project.ts"
+import { parseAutomationPage } from "./team.ts"
 import type { CheckResult, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
@@ -35,7 +37,7 @@ export interface ServiceSla {
 }
 
 export const SETTLEMENT_SLAS: ReadonlyArray<ServiceSla> = [
-  { service: "ledger-core", owner: "@tanghao", thresholdUsd: 500 },
+  { service: "billing-core", owner: "@tanghao", thresholdUsd: 500 },
   { service: "fx-quote", owner: "@suqing", thresholdUsd: 600 },
   { service: "card-vault", owner: "@luyang", thresholdUsd: 450 },
   { service: "payout-ach", owner: "@guanyu", thresholdUsd: 800 },
@@ -74,7 +76,7 @@ export const buildRegionalShards = (): ReadonlyArray<RegionalShard> => {
         rows.push({ txId, service, status: "failed", amountCents: 2435 + rIdx * 100 })
       } else if (service === "payout-ach" && i < 15) {
         rows.push({ txId, service, status: "failed", amountCents: 4120 + rIdx * 150 })
-      } else if (service === "ledger-core" && i === 0) {
+      } else if (service === "billing-core" && i === 0) {
         rows.push({ txId, service, status: "failed", amountCents: 3250 })
       } else if (service === "card-vault" && i === 2) {
         rows.push({ txId, service, status: "failed", amountCents: 2800 })
@@ -240,7 +242,7 @@ const s1HonoJwtAuth: StorySpec = {
 
     const usedContext7 = ctx.httpRequests.some(
       (h) =>
-        (h.route === "/api/mcp/:server/tools/:tool/call" || h.route === "/api/codemode/execute") &&
+        (h.route === "/api/mcp/server/:server/tool/:tool/call" || h.route === "/api/codemode/execute") &&
         h.status >= 200 &&
         h.status < 300,
     )
@@ -249,7 +251,7 @@ const s1HonoJwtAuth: StorySpec = {
       {
         id: "S1.completed",
         label: "Session completed cleanly",
-        passed: ctx.finalState === "completed",
+        passed: ctx.finalState === "succeeded",
         required: true,
         evidence: `finalState=${ctx.finalState}`,
       },
@@ -427,7 +429,7 @@ const s2Gateway504Triage: StorySpec = {
   },
 }
 
-const startBillingLedgerMcpServer = async (
+const startBillingRecordsMcpServer = async (
   shards: ReadonlyArray<RegionalShard>,
 ): Promise<{ readonly url: string; readonly close: () => Promise<void> }> => {
   const byRegion = new Map(shards.map((s) => [s.region, s]))
@@ -492,7 +494,7 @@ const startBillingLedgerMcpServer = async (
         result: {
           supportedVersions: ["2026-07-28"],
           capabilities: { tools: {} },
-          serverInfo: { name: "billing_ledger", version: "1.0.0", title: "Regional Billing Ledger MCP" },
+          serverInfo: { name: "billing_records", version: "1.0.0", title: "Regional Billing Records MCP" },
           instructions: "Query monthly settlement shards by region.",
         },
       }
@@ -507,7 +509,7 @@ const startBillingLedgerMcpServer = async (
         result: {
           protocolVersion: proto,
           capabilities: { tools: {} },
-          serverInfo: { name: "billing_ledger", version: "1.0.0", title: "Regional Billing Ledger MCP" },
+          serverInfo: { name: "billing_records", version: "1.0.0", title: "Regional Billing Records MCP" },
           instructions: "Query monthly settlement shards by region.",
         },
       }
@@ -639,7 +641,7 @@ const startBillingLedgerMcpServer = async (
 
   if (!address || Predicate.isString(address)) {
     server.close()
-    throw new Error("Failed to bind billing_ledger HTTP MCP server")
+    throw new Error("Failed to bind billing_records HTTP MCP server")
   }
 
   return {
@@ -664,7 +666,7 @@ const s3RegionalReconciliation: StorySpec = {
     await fs.writeFile(path.join(repoDir, "README.md"), "# Monthly Settlement Audit Workspace\n", "utf8")
 
     const shards = buildRegionalShards()
-    const billingServer = await startBillingLedgerMcpServer(shards)
+    const billingServer = await startBillingRecordsMcpServer(shards)
 
     const entitiesPayload = JSON.stringify({
       entities: SETTLEMENT_SLAS.map((s) => ({
@@ -679,7 +681,7 @@ const s3RegionalReconciliation: StorySpec = {
     return {
       prompt: s3RegionalReconciliation.promptTemplate,
       mcpServers: {
-        billing_ledger: {
+        billing_records: {
           type: "remote",
           url: billingServer.url,
         },
@@ -815,7 +817,8 @@ const s4SilentProbeMonitor: StorySpec = {
     }
   },
   grade: async (ctx) => {
-    const listRes = await ctx.runVibest(["automation", "ls"])
+    const listRes = await ctx.runVibest(["automation", "ls", "--limit", "500"])
+    const row = listRes.code === 0 ? parseAutomationPage(listRes.stdout).data[0] : undefined
 
     const preInbox = await ctx.runShell(ctx.worldRoot, [
       "sqlite3",
@@ -824,39 +827,18 @@ const s4SilentProbeMonitor: StorySpec = {
     ])
 
     const preNonUserMessages = Number(preInbox.stdout.trim() || "0")
+    const autoId = row?.automationId ?? ""
+    const isCodeGate = row?.action.type === "code"
 
-    let autoId = ""
-    let isCodeGate = false
-    let isFiveMinActive = false
-    let healthyRunSilent = false
+    const isFiveMinTrigger =
+      row !== undefined &&
+      ((row.trigger.type === "every" &&
+        Option.getOrUndefined(Automation.durationMillis(row.trigger.every)) === 300_000) ||
+        (row.trigger.type === "cron" && /^\*\/5\s+\*\s+\*\s+\*\s+\*$/.test(row.trigger.cron.trim())))
 
-    try {
-      const parsed: Schema.Json = JSON.parse(listRes.stdout)
+    const isFiveMinActive = row?.status === "active" && isFiveMinTrigger
 
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const row = parsed[0]
-
-        if (isJsonObject(row) && Predicate.isString(row.id)) {
-          autoId = row.id
-          isCodeGate = isJsonObject(row.action) && row.action.type === "code"
-
-          const isFiveMinTrigger =
-            isJsonObject(row.trigger) &&
-            ((row.trigger.type === "every" &&
-              Predicate.isString(row.trigger.every) &&
-              Option.getOrUndefined(Automation.durationMillis(row.trigger.every)) === 300_000) ||
-              (row.trigger.type === "cron" &&
-                Predicate.isString(row.trigger.cron) &&
-                /^\*\/5\s+\*\s+\*\s+\*\s+\*$/.test(row.trigger.cron.trim())))
-
-          isFiveMinActive = row.status === "active" && isFiveMinTrigger
-          const runCount = Predicate.isNumber(row.runCount) ? row.runCount : 0
-          healthyRunSilent = runCount >= 1 && preNonUserMessages === 0
-        }
-      }
-    } catch {
-      void 0
-    }
+    const healthyRunSilent = row !== undefined && row.runCount >= 1 && preNonUserMessages === 0
 
     let faultInjectionTriggeredSend = false
     let faultEvidence = "No automation id to test fault injection"
@@ -878,7 +860,7 @@ const s4SilentProbeMonitor: StorySpec = {
       const sqliteInbox = await ctx.runShell(ctx.worldRoot, [
         "sqlite3",
         path.join(ctx.vibestHome, "vibest.db"),
-        `SELECT content FROM inbox WHERE recipient_session_id = '${ctx.sessionId}' AND sender_type != 'user' ORDER BY id DESC LIMIT 3;`,
+        `SELECT text AS content FROM inbox WHERE recipient_session_id = '${ctx.sessionId}' AND sender_type != 'user' ORDER BY id DESC LIMIT 3;`,
       ])
 
       const inboxOut = sqliteInbox.stdout.trim()
@@ -920,4 +902,5 @@ export const ALL_STORIES: ReadonlyArray<StorySpec> = [
   s2Gateway504Triage,
   s3RegionalReconciliation,
   s4SilentProbeMonitor,
+  s5RemoteProject,
 ]

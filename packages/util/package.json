@@ -2,17 +2,21 @@
   "name": "@vibest/util",
   "version": "0.0.2-dev",
   "private": true,
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts"
+    "./*": "./src/*.ts",
+    "./fakes/*": "./fakes/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p fakes/tsconfig.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/util",
     "lint": "cd ../.. && oxlint packages/util"
   },
   "dependencies": {
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
   }
 }

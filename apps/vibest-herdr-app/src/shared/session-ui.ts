@@ -1,15 +1,15 @@
-import { h_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
+import { findNode, WORKSPACE } from "./layout-tree.ts"
+import { liveLayout } from "./live-layout.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import {
   activeFocus,
-  focusedProjectTarget,
-  protectTerminalTab,
+  focusedVibestSession,
   readProjectTabs,
   recordActivatedProjectTab,
   removeProjectTab,
@@ -18,19 +18,18 @@ import {
 import {
   entryTabKey,
   findProjectForSessionId,
-  findProjectForTabId,
-  findProjectForTerminal,
   lastActiveProjectTab,
   previousProjectTab,
   projectTabAtIndex,
   type ProjectTabEntry,
   projectTabList,
-  type TerminalTabEntry,
 } from "./project-tabs.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { LOCAL, type VibestSession } from "./vibest-model.ts"
 import { launch, markSeen } from "./vibest-source.ts"
+import { SIGNAL } from "./view-state-slots.ts"
+import { viewState } from "./view-state.ts"
 
 export const relativeTime = (at: number | null, now: number): string => {
   if (at === null) return ""
@@ -73,30 +72,12 @@ export const statusText = (t: Theme, status: string): Element | null => {
 
 export const statusLabel = (status: string): string => labelOf(status) ?? "Idle"
 
-export const statusMark = (t: Theme, status: string, lastActive: number | null, now: number): Element => {
-  const label = labelOf(status)
-
-  if (label === null) return div().text_size(SMALL()).text_color(t.dim).child(relativeTime(lastActive, now))
-
-  const color = t[status] ?? t.foreground
-
-  return h_flex()
-    .gap(8)
-    .items_center()
-    .text_size(SMALL())
-    .font_medium()
-    .text_color(color)
-    .when(status !== "working", (el) => el.child(div().size(8).flex_none().rounded_full().bg(color)))
-    .child(label)
-}
-
-const RECENT = "vibest.recent"
 const RECENT_KEEP = 8
 const FOCUS_TRIES = 30
 const FOCUS_MS = 100
-const PENDING_LAUNCH_KEY = "vibest.pending-launch"
+const PENDING_LAUNCH_KEY = SIGNAL.pendingLaunch
 const PENDING_LAUNCH_MS = 30_000
-const NEW_ACTION_KEY = "vibest.new-action"
+const NEW_ACTION_KEY = SIGNAL.newAction
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.id}`
 
@@ -151,28 +132,6 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     if (child) return { group, top: rootTop(group, child) }
   }
 
-  const tabs = readProjectTabs()
-
-  for (const terminal of drawn) {
-    const match = findProjectForTerminal(tabs, terminal)
-
-    if (!match) continue
-
-    const group = groups.find((g) => g.key === match.projectKey)
-
-    if (group) return { group, top: mainSession(group.tops) }
-  }
-
-  if (tab) {
-    const byTab = findProjectForTabId(tabs, tab) ?? findProjectForTabId(tabs, local(tab))
-
-    if (byTab) {
-      const group = groups.find((g) => g.key === byTab.projectKey)
-
-      if (group) return { group, top: mainSession(group.tops) }
-    }
-  }
-
   return null
 }
 
@@ -193,23 +152,17 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
     recordActivatedProjectTab(project.key, sessionTabEntryFrom(s))
   }
 
-  setShared(OPENED, terminal)
-
   if (panes().some((p) => p.terminal === terminal)) run("pane.focus", { terminal })
   else run("terminal.peek", { terminal })
 
   return true
 }
 
-const recentProjects = (): string[] => {
-  const list = shared(RECENT)
-
-  return Array.isArray(list) ? list.map(String) : []
-}
+const recentProjects = (): readonly string[] => viewState.recentProjects.get()
 
 export const previousProject = (): string | null => recentProjects()[1] ?? null
 
-const START = "vibest.starting"
+const START = SIGNAL.starting
 const MAIN = "main"
 
 export interface StartPlace {
@@ -254,25 +207,33 @@ export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): St
   return start
 }
 
-const OPENED = "vibest.opened-from-project"
+export type ViewMode = "project" | "space"
 
-const openedFromProject = (): boolean => {
-  const terminal = shared(OPENED)
+const VIEW_CHILD: Record<ViewMode, string> = { project: "project-view", space: "space-view" }
 
-  if (!terminal) return false
+export const viewMode = (): ViewMode => {
+  if (startRequest() !== null) return "project"
 
-  const target = String(terminal)
-  const f = activeFocus()
+  const active = spaces().find((s) => s.active)
 
-  if (!f) return false
-
-  if (f.terminal === target || f.shown === target) return true
-
-  return panes().some((p) => p.tab === f.tab && p.terminal === target)
+  return active !== undefined && isProjectSpace(active.id) ? "project" : "space"
 }
 
-export const inVibest = (): boolean =>
-  startRequest() !== null || isProjectTab(activeFocus()?.tab) || openedFromProject()
+export const followView = (): boolean => {
+  const child = VIEW_CHILD[viewMode()]
+
+  if (findNode(liveLayout(), WORKSPACE)?.active === child) return false
+
+  run("layout.select", { stack: WORKSPACE, child })
+
+  return true
+}
+
+export type MainChild = "terminals" | "start" | "feed"
+
+export const followMain = (child: MainChild): void => {
+  if (findNode(liveLayout(), MAIN)?.active !== child) run("layout.select", { stack: MAIN, child })
+}
 
 export const startPlace = (request: StartRequest): StartPlace | undefined =>
   request.places.find((p) => p.machine === request.machine) ?? request.places[0]
@@ -287,7 +248,6 @@ const showStart = (request: StartRequest | null): void => {
 export const showTabs = (): void => {
   clearPanelFocus()
   showStart(null)
-  setShared(OPENED, null)
 }
 
 export const chooseMachine = (machine: string): void => {
@@ -302,7 +262,8 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
   if (!place) return
 
   const sessionId = await launch(
-    { projectId: place.projectId, harness, runtime: "hc", focus: false, fresh: request.fresh },
+    place.projectId,
+    { harness, runtime: "hc", focus: false, fresh: request.fresh },
     place.machine,
   )
 
@@ -311,19 +272,33 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
 
 const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p.terminal === terminal)
 
-const adopt = (terminal: string, s: VibestSession): void => {
-  if (paneOf(terminal)) return
-
+const place = (terminal: string, s: VibestSession): void => {
   hc(["label", terminal, `herdr.space=${PROJECT_SPACE}`, `herdr.tab=${sessionTab(s)}`]).catch(
     (): undefined => undefined,
   )
 }
 
+const adopt = (terminal: string, s: VibestSession): void => {
+  if (!paneOf(terminal)) place(terminal, s)
+}
+
+const moveIntoProject = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
+  const pane = paneOf(terminal)
+
+  if (pane === undefined) return place(terminal, s)
+
+  if (isProjectTab(pane.tab)) return
+
+  if (tries === FOCUS_TRIES) run("terminal.park", { terminal })
+
+  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => moveIntoProject(terminal, s, next, tries - 1))
+}
+
 const focusWhenShown = (terminal: string, label: string | null, cx: Context, tries = FOCUS_TRIES): void => {
   const pane = paneOf(terminal)
 
-  if (pane) {
-    if (label !== null && isProjectTab(pane.tab)) run("tab.rename", { id: pane.tab, name: label })
+  if (pane && isProjectTab(pane.tab)) {
+    if (label !== null) run("tab.rename", { id: pane.tab, name: label })
 
     run("pane.focus", { terminal })
 
@@ -335,14 +310,13 @@ const focusWhenShown = (terminal: string, label: string | null, cx: Context, tri
 
 const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: Context): void => {
   showStart(null)
-  setShared(OPENED, terminal)
   recordActivatedProjectTab(group.key, sessionTabEntryFrom(s))
-  adopt(terminal, s)
+  moveIntoProject(terminal, s, cx)
   focusWhenShown(terminal, group.label, cx)
 }
 
 const remember = (key: string): void =>
-  setShared(RECENT, [key, ...recentProjects().filter((k) => k !== key)].slice(0, RECENT_KEEP))
+  viewState.recentProjects.set([key, ...recentProjects().filter((k) => k !== key)].slice(0, RECENT_KEEP))
 
 export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): void => {
   remember(group.key)
@@ -411,24 +385,11 @@ export const openSpaceNewMenu = (at: MenuAnchor = "pointer"): void => {
   })
 }
 
-type NewAction =
-  | {
-      readonly kind: "terminal"
-      readonly projectKey: string
-      readonly label: string
-      readonly place: StartPlace
-    }
-  | {
-      readonly kind: "agent"
-      readonly projectKey: string
-      readonly place: StartPlace
-      readonly harness: string
-    }
-
-export const requestNewTerminal = (projectKey: string, label: string, place: StartPlace): void => {
-  const action: NewAction = { kind: "terminal", projectKey, label, place }
-
-  setShared(NEW_ACTION_KEY, JSON.stringify(action))
+interface NewAction {
+  readonly kind: "agent"
+  readonly projectKey: string
+  readonly place: StartPlace
+  readonly harness: string
 }
 
 export const requestNewAgent = (projectKey: string, place: StartPlace, harness: string): void => {
@@ -457,76 +418,10 @@ const pendingLaunch = (): PendingLaunch | null => {
   }
 }
 
-interface HcRunReply {
-  readonly address?: string
-  readonly terminal?: string
-  readonly result?: { readonly address?: string }
-  readonly error?: { readonly message?: string }
-}
-
-const spawnProjectTerminal = async (projectKey: string, place: StartPlace, cx: AsyncContext): Promise<void> => {
-  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-  const tabId = `${TAB_PREFIX}term-${unique}`
-
-  const args = [
-    "run",
-    "--bg",
-    "--json",
-    "--no-parent",
-    ...(place.directory ? ["--cwd", place.directory] : []),
-    ...(place.machine !== LOCAL ? ["--on", place.machine] : []),
-    "--label",
-    `herdr.space=${PROJECT_SPACE}`,
-    "--label",
-    `herdr.tab=${tabId}`,
-  ]
-
-  const ran = await hc(args)
-
-  if (ran.code !== 0) {
-    let message = ran.stderr.trim() || ran.stdout.trim() || "Failed to start terminal"
-
-    try {
-      const parsed: HcRunReply | null = JSON.parse(ran.stdout || ran.stderr)
-
-      if (parsed?.error?.message) message = parsed.error.message
-    } catch {
-      message = ran.stderr.trim() || ran.stdout.trim() || "Failed to start terminal"
-    }
-
-    throw new Error(message)
-  }
-
-  const parsed: HcRunReply | null = JSON.parse(ran.stdout)
-  const rawAddress = parsed?.address ?? parsed?.result?.address ?? parsed?.terminal ?? ""
-
-  if (!rawAddress) throw new Error("hc run returned no terminal address")
-
-  const terminal = place.machine === LOCAL || rawAddress.includes("/") ? rawAddress : `${place.machine}/${rawAddress}`
-
-  const entry: TerminalTabEntry = {
-    kind: "terminal",
-    machine: place.machine,
-    terminal,
-    tabId,
-    title: "Terminal",
-  }
-
-  remember(projectKey)
-  showStart(null)
-  setShared(OPENED, terminal)
-  protectTerminalTab(terminal)
-  recordActivatedProjectTab(projectKey, entry)
-  focusWhenShown(terminal, null, cx)
-}
-
 const launchProjectAgent = async (projectKey: string, place: StartPlace, harness: string): Promise<void> => {
   remember(projectKey)
 
-  const sessionId = await launch(
-    { projectId: place.projectId, harness, runtime: "hc", focus: false, fresh: true },
-    place.machine,
-  )
+  const sessionId = await launch(place.projectId, { harness, runtime: "hc", focus: false, fresh: true }, place.machine)
 
   if (sessionId !== null) {
     const next: PendingLaunch = { projectKey, sessionId, until: Date.now() + PENDING_LAUNCH_MS }
@@ -552,23 +447,11 @@ export const processNewAction = (cx: AsyncContext): void => {
 
   if (!action) return
 
-  if (action.kind === "terminal") {
-    const { projectKey, place } = action
-
-    cx.spawn(async (task) => {
-      await spawnProjectTerminal(projectKey, place, task).catch((error: Error) => {
-        notify({ title: "Could not open terminal", body: error.message, level: "error" })
-      })
-    })
-
-    return
-  }
-
   const { projectKey, place, harness } = action
 
   cx.spawn(async () => {
-    await launchProjectAgent(projectKey, place, harness).catch((error: Error) => {
-      notify({ title: `Could not start ${harness}`, body: error.message, level: "error" })
+    await launchProjectAgent(projectKey, place, harness).catch(() => {
+      notify({ title: `Couldn't start ${harness}`, level: "error" })
     })
   })
 }
@@ -602,16 +485,6 @@ export const focusProjectTab = (
 ): boolean => {
   clearPanelFocus()
 
-  if (entry.kind === "terminal") {
-    remember(projectKey)
-    showStart(null)
-    setShared(OPENED, entry.terminal)
-    recordActivatedProjectTab(projectKey, entry)
-    focusWhenShown(entry.terminal, null, cx)
-
-    return true
-  }
-
   const live = sessions.find((s) => s.machine === entry.machine && s.id === entry.sessionId)
 
   const group =
@@ -633,16 +506,9 @@ export const openProject = (group: ProjectGroup, cx: Context): void => {
   clearPanelFocus()
   const saved = lastActiveProjectTab(readProjectTabs(), group.key)
 
-  if (saved?.kind === "terminal" && panes().some((p) => p.terminal === saved.terminal)) {
-    focusProjectTab(group.key, saved, [group], group.sessions, cx)
-
-    return
-  }
-
-  const restored =
-    saved?.kind === "session"
-      ? group.sessions.find((s) => s.machine === saved.machine && s.id === saved.sessionId && s.terminal !== null)
-      : undefined
+  const restored = saved
+    ? group.sessions.find((s) => s.machine === saved.machine && s.id === saved.sessionId && s.terminal !== null)
+    : undefined
 
   if (restored) {
     if (restored.parentId === null && group.tops.includes(restored)) {
@@ -669,16 +535,7 @@ export const closeCurrentProjectTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  const list = projectTabList(readProjectTabs(), projectKey)
-  const target = list.entries.find((item) => entryTabKey(item) === key)
   const { focus } = removeProjectTab(projectKey, key)
-
-  if (target?.kind === "terminal") {
-    const pane = paneOf(target.terminal)
-
-    if (pane) run("tab.close", { id: pane.tab, confirmed: true })
-    else run("terminal.kill", { terminal: target.terminal })
-  }
 
   if (focus !== null) focusProjectTab(projectKey, focus, groups, sessions, cx)
 }
@@ -688,20 +545,17 @@ const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly Vi
 
   if (start) return start.key
 
-  const tabs = readProjectTabs()
-  const target = focusedProjectTarget(tabs, groups, sessions, panes())
+  if (viewMode() === "space") return null
 
-  if (target !== null) return target.kind === "session" ? target.group.key : target.projectKey
+  const tabs = readProjectTabs()
+  const target = focusedVibestSession(groups, sessions, panes())
+
+  if (target !== null) return target.group.key
 
   const tab = activeFocus()?.tab
 
   if (isProjectTab(tab)) {
-    const localTab = local(tab ?? "")
-    const byTab = findProjectForTabId(tabs, tab ?? "") ?? findProjectForTabId(tabs, localTab)
-
-    if (byTab) return byTab.projectKey
-
-    return findProjectForSessionId(tabs, localTab.slice(TAB_PREFIX.length))
+    return findProjectForSessionId(tabs, local(tab ?? "").slice(TAB_PREFIX.length))
   }
 
   return null
@@ -724,7 +578,8 @@ export const switchRecentTab = (
     }
   }
 
-  const g = groups.find((group) => group.key === previousProject())
+  const key = viewMode() === "space" ? (recentProjects()[0] ?? null) : previousProject()
+  const g = groups.find((group) => group.key === key)
 
   if (g) openProject(g, cx)
 }
@@ -745,8 +600,6 @@ export const selectTabIndex = (
     return
   }
 
-  if (inVibest()) return
-
   const space = spaces().find((s) => s.active && !isProjectSpace(s.id))
   const tab = space?.tabs[index - 1]
 
@@ -761,6 +614,12 @@ export const closeActiveTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
+  if (viewMode() === "space") {
+    run("tab.close")
+
+    return
+  }
+
   if (recentlyClosedPanel()) return
 
   if (isPanelFocused() && closeActivePanelTab()) {
@@ -776,15 +635,9 @@ export const closeActiveTab = (
   }
 
   const tabs = readProjectTabs()
-  const target = focusedProjectTarget(tabs, groups, sessions, panes())
+  const target = focusedVibestSession(groups, sessions, panes())
 
   if (target !== null) {
-    if (target.kind === "terminal") {
-      closeCurrentProjectTab(target.projectKey, entryTabKey(target.entry), groups, sessions, cx)
-
-      return
-    }
-
     const entry = sessionTabEntryFrom(target.session)
 
     if (entry.topLevel) return
@@ -799,19 +652,13 @@ export const closeActiveTab = (
     return
   }
 
-  if (inVibest()) {
-    const projectKey = activeProjectKey(groups, sessions)
+  const projectKey = activeProjectKey(groups, sessions)
 
-    if (projectKey !== null) {
-      const list = projectTabList(tabs, projectKey)
+  if (projectKey !== null) {
+    const list = projectTabList(tabs, projectKey)
 
-      if (list.activeKey !== null) closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
-    }
-
-    return
+    if (list.activeKey !== null) closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
   }
-
-  if (!isProjectTab(activeFocus()?.tab)) run("tab.close")
 }
 
 const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {

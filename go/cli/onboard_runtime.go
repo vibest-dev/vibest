@@ -1,0 +1,239 @@
+package cli
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/update"
+)
+
+const (
+	noRuntimeHelp         = "no terminal runtime is installed. Install herdr-core with curl -fsSL https://releases.herdr.dev/core/install.sh | sh, or install Rex or Herdr, then run vibest again"
+	hcPollInterval        = 250 * time.Millisecond
+	hcReadyTimeout        = 15 * time.Second
+	installerFetchTimeout = 30 * time.Second
+)
+
+var (
+	hcBinaries   = []string{"hc", "herdr-core"}
+	runtimeOrder = []string{hcRuntime, "rex", "herdr"}
+)
+
+func runtimeLabel(kind string) string {
+	switch kind {
+	case hcRuntime:
+		return "Current terminal (herdr-core)"
+	case "rex":
+		return "Rex"
+	case "herdr":
+		return "Herdr"
+	}
+	return kind
+}
+
+func runtimeRank(kind string) int {
+	for i, entry := range runtimeOrder {
+		if entry == kind {
+			return i
+		}
+	}
+	return len(runtimeOrder)
+}
+
+func isExecutableFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+}
+
+func findHCIn(pathEnv, binDir string) string {
+	var dirs []string
+	for _, dir := range strings.Split(pathEnv, ":") {
+		if dir != "" {
+			dirs = append(dirs, dir)
+		}
+	}
+	for _, dir := range append(dirs, binDir) {
+		for _, binary := range hcBinaries {
+			if candidate := pathJoin(dir, binary); isExecutableFile(candidate) {
+				return candidate
+			}
+		}
+	}
+	return ""
+}
+
+func attachCommand(argv []string, hc string) []string {
+	out := append([]string(nil), argv...)
+	at := -1
+	if len(out) > 0 && out[0] == "env" {
+		for i := 1; i < len(out); i++ {
+			if !strings.Contains(out[i], "=") {
+				at = i
+				break
+			}
+		}
+	} else if len(out) > 0 {
+		at = 0
+	}
+	if at >= 0 && out[at] == hcRuntime && hc != "" {
+		out[at] = hc
+	}
+	return out
+}
+
+func runtimeDoctor(client *api.Client) ([]api.RuntimeDoctorPageDataItem, error) {
+	var rows api.RuntimeDoctorResponse
+	err := client.PostJSON(api.EndpointRuntimeDoctor.Path, api.RuntimeDoctorRequest{Harnesses: []string{}}, &rows)
+	return rows.Data, err
+}
+
+func availableRuntimes(client *api.Client, env OnboardEnv) ([]string, error) {
+	rows, err := runtimeDoctor(client)
+	if err != nil {
+		return nil, err
+	}
+	hc := findHCIn(env.PathEnv, env.BinDir)
+	var found []string
+	for _, row := range rows {
+		if row.Status == "online" || (row.Runtime == hcRuntime && row.Status == "offline" && hc != "") {
+			found = append(found, row.Runtime)
+		}
+	}
+	sort.SliceStable(found, func(i, j int) bool { return runtimeRank(found[i]) < runtimeRank(found[j]) })
+	return found, nil
+}
+
+func hcOnline(client *api.Client) (bool, error) {
+	rows, err := runtimeDoctor(client)
+	if err != nil {
+		return false, err
+	}
+	for _, row := range rows {
+		if row.Runtime == hcRuntime && row.Status == "online" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func exitCodeOf(err error) int {
+	if err == nil {
+		return 0
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.ExitCode()
+	}
+	return -1
+}
+
+func runShown(file string, args ...string) int {
+	command := exec.Command(file, args...)
+	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	return exitCodeOf(command.Run())
+}
+
+func ensureRuntime(client *api.Client, kind string, env OnboardEnv) error {
+	if kind != hcRuntime {
+		return nil
+	}
+	if online, err := hcOnline(client); err != nil || online {
+		return err
+	}
+	hc := findHCIn(env.PathEnv, env.BinDir)
+	if hc == "" {
+		return errors.New(launchFailed("herdr-core is not running and no hc was found to start it"))
+	}
+	if runShown(hc, "server", "start") != 0 {
+		return errors.New(launchFailed(hc + " server start failed"))
+	}
+	deadline := time.Now().Add(hcReadyTimeout)
+	for {
+		online, err := hcOnline(client)
+		if err != nil || online {
+			return err
+		}
+		now := time.Now()
+		if !now.Before(deadline) {
+			return errors.New(launchFailed("herdr-core did not answer after " + hc + " server start"))
+		}
+		time.Sleep(min(hcPollInterval, deadline.Sub(now)))
+	}
+}
+
+func installFailed(detail string) error {
+	return errors.New(launchFailed("installing herdr-core failed (" + detail + ")"))
+}
+
+func fetchInstallerScript(rawURL string) ([]byte, error) {
+	request, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil || request.URL.Host == "" || (request.URL.Scheme != "http" && request.URL.Scheme != "https") {
+		return nil, installFailed("builder error")
+	}
+	shown := request.URL.String()
+	response, err := update.BuildHTTPClient(installerFetchTimeout).Do(request)
+	if err != nil {
+		return nil, installFailed("error sending request for url (" + shown + ")")
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return nil, installFailed("HTTP " + strconv.Itoa(response.StatusCode))
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, installFailed("error decoding response body for url (" + shown + ")")
+	}
+	return body, nil
+}
+
+func runInstallerScript(script []byte, env OnboardEnv) int {
+	command := exec.Command("/bin/sh")
+	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	command.Env = append(os.Environ(), "HC_VERSION="+env.HCVersion, "HC_INSTALL_DIR="+env.BinDir, "HERDR_RELEASES_URL="+env.ReleasesURL)
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		return -1
+	}
+	if command.Start() != nil {
+		return -1
+	}
+	_, _ = stdin.Write(script)
+	if len(script) == 0 || script[len(script)-1] != '\n' {
+		_, _ = stdin.Write([]byte("\n"))
+	}
+	_ = stdin.Close()
+	return exitCodeOf(command.Wait())
+}
+
+func installHC(client *api.Client, ui Ui, env OnboardEnv) (string, error) {
+	prompt := "No terminal runtime was found. Install herdr-core (hc " + env.HCVersion + ") into " + env.BinDir + " so vibest can run in this terminal?"
+	if !ui.AskConfirm(prompt, false) {
+		return "", errors.New(launchFailed(noRuntimeHelp))
+	}
+	script, err := fetchInstallerScript(env.ReleasesURL + "/core/install.sh")
+	if err != nil {
+		return "", err
+	}
+	if code := runInstallerScript(script, env); code != 0 {
+		return "", errors.New(launchFailed("installing herdr-core failed (exit " + strconv.Itoa(code) + ")"))
+	}
+	if err := ensureRuntime(client, hcRuntime, env); err != nil {
+		return "", err
+	}
+	inPath := false
+	for _, entry := range strings.Split(env.PathEnv, ":") {
+		inPath = inPath || entry == env.BinDir
+	}
+	if !inPath {
+		ui.WriteStdout("Note: add " + env.BinDir + " to your PATH to run hc directly")
+	}
+	return hcRuntime, nil
+}

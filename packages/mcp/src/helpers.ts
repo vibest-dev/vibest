@@ -8,7 +8,53 @@ import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
 import type { McpClient } from "./client.ts"
 
 export const decodeConfigFile = Schema.decodeUnknownOption(McpSchema.ConfigFile)
-const decodeConfigJson = Schema.decodeUnknownOption(Schema.fromJsonString(McpSchema.ConfigFile))
+
+const PreviousServer = Schema.Struct({
+  cwd: Schema.optional(Schema.String),
+  timeout: Schema.optional(
+    Schema.Struct({
+      startup: Schema.optional(Schema.Number),
+      catalog: Schema.optional(Schema.Number),
+      execution: Schema.optional(Schema.Number),
+    }),
+  ),
+})
+
+const decodeCurrentFile = Schema.decodeUnknownOption(Schema.fromJsonString(McpSchema.ConfigFile))
+
+const decodePreviousFile = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ mcpServers: Schema.Record(Schema.String, PreviousServer) })),
+)
+
+const withPrevious = (
+  config: McpSchema.ServerConfig,
+  previous: typeof PreviousServer.Type | undefined,
+): McpSchema.ServerConfig => {
+  const { startup, catalog, execution } = previous?.timeout ?? {}
+
+  const timeout = {
+    ...(startup !== undefined && { startupMs: startup }),
+    ...(catalog !== undefined && { catalogMs: catalog }),
+    ...(execution !== undefined && { executionMs: execution }),
+    ...config.timeout,
+  }
+
+  const withTimeout = { ...config, ...(Object.keys(timeout).length > 0 && { timeout }) }
+
+  return withTimeout.type === "local" && previous?.cwd !== undefined
+    ? { directory: previous.cwd, ...withTimeout }
+    : withTimeout
+}
+
+const decodeConfigJson = (raw: string) =>
+  Option.map(decodeCurrentFile(raw), (file) => {
+    const previous = Option.getOrUndefined(decodePreviousFile(raw))?.mcpServers
+
+    return Object.fromEntries(
+      Object.entries(file.mcpServers).map(([name, config]) => [name, withPrevious(config, previous?.[name])]),
+    )
+  })
+
 export const decodeServerName = Schema.decodeUnknownOption(McpSchema.ServerName)
 
 export const readConfigFile = (
@@ -16,9 +62,7 @@ export const readConfigFile = (
   filePath: string,
 ): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
   fs.readFileString(filePath).pipe(
-    Effect.map((raw) =>
-      Option.match(decodeConfigJson(raw), { onNone: () => ({}), onSome: (file) => ({ ...file.mcpServers }) }),
-    ),
+    Effect.map((raw) => Option.match(decodeConfigJson(raw), { onNone: () => ({}), onSome: (servers) => servers })),
     Effect.orElseSucceed(() => ({})),
   )
 
@@ -31,21 +75,6 @@ export const writeGlobalConfig = (
   PrivateFile.writeAtomic(fs, path, configPath, JSON.stringify({ mcpServers: configured }, null, 2)).pipe(
     Effect.mapError((error) => new McpSchema.ConfigError({ message: error.message })),
   )
-
-export const loadConfiguredServers = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  configPath: string,
-  directory?: string,
-): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
-  Effect.gen(function* () {
-    const globalServers = yield* readConfigFile(fs, configPath)
-
-    if (!directory) return globalServers
-    const projectServers = yield* readConfigFile(fs, path.join(directory, ".mcp.json"))
-
-    return { ...globalServers, ...projectServers }
-  })
 
 export const parseServerName = (raw: string): Effect.Effect<McpSchema.ServerName, McpSchema.ConfigError> => {
   const decoded = decodeServerName(raw)

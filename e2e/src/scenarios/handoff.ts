@@ -43,7 +43,7 @@ const inboxOf = (w: World, id: string) =>
 const edgesOf = (w: World, id: string) =>
   rows<{ source: string; remote: string; target: string }>(
     w,
-    "SELECT from_session_id AS source, to_remote_id AS remote, to_session_id AS target FROM session_edge WHERE from_session_id = ? OR to_session_id = ? ORDER BY from_session_id, to_session_id",
+    "SELECT from_session_id AS source, to_machine_id AS remote, to_session_id AS target FROM session_edge WHERE from_session_id = ? OR to_session_id = ? ORDER BY from_session_id, to_session_id",
     id,
     id,
   )
@@ -71,7 +71,7 @@ const world = async (w: World, name: string, claudeUrl: string, piUrl: string) =
   await w.entry({ cwd: repo, session, processEnv: env })
 
   const run = async (task: string) =>
-    await runId(w, ["claude", "--session", session, "--", task], { cwd: repo, timeoutMs: 120_000 })
+    await runId(w, ["claude", "--runtime-session", session, "--", task], { cwd: repo, timeoutMs: 120_000 })
 
   const handoff = (id: string, ...flags: Array<string>) =>
     w.vibest(["handoff", id, ...flags], { cwd: repo, timeoutMs: 180_000 })
@@ -158,7 +158,7 @@ const checks: ReadonlyArray<Check> = [
         expect(openExecution(w, id)?.id === execution, "the open execution was not kept")
 
         release()
-        await until("Claude completed its execution", () => lastExecution(w, id)?.status === "completed", 120_000)
+        await until("Claude completed its execution", () => lastExecution(w, id)?.status === "succeeded", 120_000)
 
         const both = await Promise.all([s.handoff(id, "--harness", "pi"), s.handoff(id, "--harness", "pi")])
         const done = both.find((r) => r.code === 0)
@@ -197,7 +197,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "Pi answered the handoff input",
-          () => lastExecution(w, id)?.status === "completed" && openExecution(w, id) === undefined,
+          () => lastExecution(w, id)?.status === "succeeded" && openExecution(w, id) === undefined,
           120_000,
         )
         expect(
@@ -216,7 +216,7 @@ const checks: ReadonlyArray<Check> = [
             (
               row<{ reply: string | null }>(
                 w,
-                "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'completed' ORDER BY id DESC LIMIT 1",
+                "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'succeeded' ORDER BY id DESC LIMIT 1",
                 id,
               )?.reply ?? ""
             ).includes("s72-pi-after"),
@@ -293,7 +293,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM event WHERE aggregate_id = ? AND type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = (SELECT id FROM inbox WHERE recipient_session_id = ? AND content LIKE '%s73-pending%')",
+          "SELECT count(*) AS n FROM event WHERE aggregate_id = ? AND type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = (SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE '%s73-pending%')",
           id,
           id,
         )?.n

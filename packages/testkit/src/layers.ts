@@ -1,17 +1,17 @@
 import { equalToReplay } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { Projectors } from "@vibest/core/reactor"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Git } from "@vibest/core/worktree/git"
+import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { memorySqlite, services } from "./bun.ts"
-import { FakeGit } from "./fake-git.ts"
-import { FakeProcesses } from "./fake-processes.ts"
-import { FakeRuntime, type FakeRuntimeOptions } from "./fake-runtime.ts"
 
 export const platform = LayerNode.make({ name: "test/Platform", layer: services, deps: [] })
 
@@ -31,7 +31,7 @@ export const fakeGit = LayerNode.make({ name: "test/FakeGit", layer: FakeGit.lay
 export const fakeRuntime = (options: FakeRuntimeOptions = {}) =>
   LayerNode.make({ service: FakeRuntime, layer: FakeRuntime.layer(options), deps: [platform] })
 
-const hasLedger = (sql: SqlClient.SqlClient) =>
+const hasEventLog = (sql: SqlClient.SqlClient) =>
   sql`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'event'`.pipe(Effect.map((rows) => rows.length > 0))
 
 const replayChecked = Layer.effectDiscard(
@@ -39,7 +39,7 @@ const replayChecked = Layer.effectDiscard(
     const sql = yield* SqlClient.SqlClient
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
-        if (!(yield* hasLedger(sql))) return
+        if (!(yield* hasEventLog(sql))) return
 
         const difference = yield* equalToReplay(sql).pipe(
           Effect.provide(Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))),

@@ -13,7 +13,7 @@ Plan → the user agrees → implement → review until the reviewer approves �
 vibest run [<harness>] --issue <n> --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
 ```
 
-Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; `--issue <n>` puts each session of the pipeline on it. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>`. Tell the user the plan is being written and end your execution.
+Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; `--issue <n>` puts each session of the pipeline on it. Its session id (`sessionId`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>`. Tell the user the plan is being written and end your execution.
 
 ## 2. Agree
 
@@ -21,13 +21,13 @@ Show the plan in full, including open questions. Do not implement until the user
 
 ## 3. Implement
 
-Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/artifacts/pipeline-<topic>-plan.md` (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
+Save the agreed plan, verbatim, with your file tool as `artifacts/pipeline-<topic>-plan.md` in the project folder (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
 
 ```
 vibest run [<harness>] --issue <n> --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
 ```
 
-Its session id is `<implementer id>`. The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
+Its session id is `<implementer id>`. The absolute plan path is the project folder named in your session facts plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
 
 ## 4. Review
 

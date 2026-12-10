@@ -42,7 +42,13 @@ const singleIdentity = (key: string, p: VibestProject): string | null => {
 const labelOf = (key: string, p: VibestProject): string => {
   const single = singleIdentity(key, p)
 
-  return single ? lastSegment(single) : lastSegment(p.directory)
+  const folder = lastSegment(p.directory)
+
+  if (!single) return folder
+
+  const name = lastSegment(single)
+
+  return folder.toLowerCase() === name.toLowerCase() ? folder : name
 }
 
 const ownerAndName = (key: string, p: VibestProject): string => {

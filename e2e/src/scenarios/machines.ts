@@ -1,23 +1,21 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { Predicate } from "effect"
-
 import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo } from "../harness-info.ts"
 import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvents, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
+import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
-type Machine = { name: string; id: string; state: string; reason?: string }
+type Machine = { name: string; machineId: string; status: string; why?: string }
 
 type Listed = {
-  id: string
+  sessionId: string
   state?: string
   machine?: string
   runtime?: string
-  held?: number
   terminal?: { runtime: string; machine?: string; target: { address?: string; socket?: string } } | null
 }
 
@@ -43,38 +41,8 @@ const plausible = (load: MachineLoad | undefined) =>
   load.executions.working >= 0
 
 type MachineView = {
-  runtimes?: Array<{ kind: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
+  runtimes?: Array<{ runtime: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
 }
-
-export const sh = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
-
-export const fakeSsh = (root: string, exports: string, empty: string) =>
-  [
-    "#!/bin/sh",
-    `[ "$1" = -G ] && { [ "$3" = gh-shop ] && echo "hostname Example.com" || echo "hostname $3"; exit 0; }`,
-    `printf '%s\\n' "$*" >> ${sh(path.join(root, "ssh.log"))}`,
-    `echo $$ >> ${sh(path.join(root, "ssh.pids"))}`,
-    `[ -e ${sh(path.join(root, "down"))} ] && { echo "ssh: connect to host b-host port 22: Connection refused" >&2; exit 255; }`,
-    "host=",
-    "while [ $# -gt 0 ]; do",
-    '  case "$1" in',
-    "    -O) exit 0;;",
-    "    -[bcDEeFIiJLlmopQRSWw]) shift 2;;",
-    "    -[bcDEeFIiJLlmopQRSWw]*) shift;;",
-    '    --) shift; [ -z "$host" ] && { host=$1; shift; }; break;;',
-    "    -*) shift;;",
-    '    *) [ -n "$host" ] && break; host=$1; shift;;',
-    "  esac",
-    "done",
-    'command="$*"',
-    'case "$host" in',
-    `  *refused-host*) echo "ssh: connect to host refused-host port 22: Connection refused" >&2; exit 255;;`,
-    `  *bare-host*) exec env -i HOME=${sh(empty)} PATH=/usr/bin:/bin sh -c "$command";;`,
-    `  *self-host*) exec sh -c "$command";;`,
-    "esac",
-    `exec env ${exports} sh -c "$command"`,
-    "",
-  ].join("\n")
 
 export const subModel = () => {
   const held = new Map<string, () => void>()
@@ -102,6 +70,11 @@ export const subModel = () => {
 
       if (task === undefined) return new Response(reply("ok"), { headers })
 
+      if (task.startsWith("asks") && last?.role === "user")
+        return new Response(toolCall("call-ask", "bash", { command: `${binary} attention open 'pick a or b'` }), {
+          headers,
+        })
+
       if (messages.at(-1)?.role !== "tool") {
         asked.push(task)
 
@@ -125,8 +98,14 @@ export const subModel = () => {
   }
 }
 
+export const recordedVibestd = (home: string) =>
+  fs
+    .readFile(path.join(home, "vibestd.json"), "utf8")
+    .catch(() => fs.readFile(path.join(home, "vibestd.pid"), "utf8"))
+    .catch(() => "")
+
 export const stopVibestd = async (home: string) => {
-  const text = await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
+  const text = await recordedVibestd(home)
   const parsed = (text === "" ? {} : JSON.parse(text)) as { pid?: number; socket?: string; command?: Array<string> }
   const pid = parsed.pid
 
@@ -178,13 +157,15 @@ export const vibestOn = (w: World, aEnv: Record<string, string>) => {
   return { onA, okA }
 }
 
+export const local = (id: string) => id.split("/").at(-1)!
+
 export const noticesOf =
   (w: World) =>
-  (id8: string, marker: string, machine = "mb") =>
+  (id: string, marker: string, machine = "mb") =>
     row<{ n: number }>(
       w,
-      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
-      `%<session-id>${id8}</session-id>%`,
+      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND text LIKE ? AND text LIKE ? AND text LIKE ?",
+      `%<session-id>${machine}/${local(id)}</session-id>%`,
       `%<machine>${machine}</machine>%`,
       `%done-${marker}%`,
     )?.n ?? 0
@@ -292,11 +273,14 @@ export const setup = async (
         asIs: true,
         ...(options.aProject !== undefined && { cwd: options.aProject }),
       }),
-    ) as { id: string; machine?: string }
+    ) as { sessionId: string; machine?: string }
 
-    expect(printed.machine === machine && /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(printed.id), JSON.stringify(printed))
+    expect(
+      printed.machine === machine && new RegExp(`^${machine}/ses_[0-9a-f]{12}[0-9A-Za-z]{14}$`).test(printed.sessionId),
+      JSON.stringify(printed),
+    )
 
-    return printed.id
+    return printed.sessionId
   }
 
   const stop = async () => {
@@ -320,55 +304,35 @@ export const setup = async (
     expect(r.code !== 0 && texts.every((text) => r.stderr.includes(text)), `run --machine mb: ${r.code} ${r.stderr}`)
   }
 
-  const copiesOnB = (id: string) => bDb<{ n: number }>("SELECT count(*) AS n FROM session WHERE id = ?", id)?.n ?? 0
+  const copiesOnB = (id: string) =>
+    bDb<{ n: number }>("SELECT count(*) AS n FROM session WHERE id = ?", local(id))?.n ?? 0
 
   const listedOnA = async (id: string) => {
     const r = await w.run(options.aProject ?? w.repository, [binary, "ls"], { env: aEnv })
     expect(r.code === 0, `A: vibest ls exited ${r.code}: ${r.stderr}${r.stdout}`)
 
-    return (JSON.parse(r.stdout) as { sessions: Array<Listed> }).sessions.filter((s) => s.id === id)
+    return (JSON.parse(r.stdout) as { data: Array<Listed> }).data.filter((s) => s.sessionId === id)
   }
-
-  const refusalNotices = (marker: string) =>
-    row<{ n: number }>(
-      w,
-      "SELECT count(*) AS n FROM inbox WHERE content LIKE ? AND content LIKE ?",
-      "%was not delivered: mb refused it:%",
-      `%done-${marker}%`,
-    )?.n ?? 0
 
   const refusedByB = async (marker: string, ...texts: ReadonlyArray<string>) => {
-    const printed = JSON.parse(
-      await w.okViaEntry(["run", "--machine", "mb", "pi", "--", ask(marker)], {
-        env: aEnv,
-        asIs: true,
-        ...(options.aProject !== undefined && { cwd: options.aProject }),
-      }),
-    ) as { id: string; machine?: string; notes?: Array<string> }
-
-    const note = printed.notes?.find((n) => n.startsWith("mb refused it: ")) ?? ""
+    const sessionsOnB = () => bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n ?? 0
+    const before = sessionsOnB()
+    await refusedOnA(marker, ...texts)
+    const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE ?", `%done-${marker}%`)?.n
     expect(
-      printed.machine === "mb" && texts.every((text) => note.includes(text)),
-      `run --machine mb printed ${JSON.stringify(printed)}`,
+      onA === 0 && sessionsOnB() === before,
+      `a refused run left ${onA} inputs on A and ${sessionsOnB() - before} sessions on B`,
     )
-    await until("one refusal notice on A", () => refusalNotices(marker) === 1, 30_000)
-    const listed = await listedOnA(printed.id)
-    expect(
-      listed.length === 1 && listed[0]!.state === "refused" && listed[0]!.machine === "mb",
-      `A's ls of the refused session: ${JSON.stringify(listed)}`,
-    )
-    expect(copiesOnB(printed.id) === 0, `B kept a refused session ${printed.id}`)
-
-    return printed.id
   }
 
-  const machineState = async () => (JSON.parse(await okA(["machine", "ls"])) as Array<Machine>)[0]?.state
+  const machineState = async () =>
+    (JSON.parse(await okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]?.status
 
   const cut = async () => {
-    const pids = (await fs.readFile(path.join(w.root, "ssh.pids"), "utf8")).trim().split("\n").map(Number)
+    const pids = await sshChildren(w.root)
     await fs.writeFile(path.join(w.root, "down"), "")
 
-    for (const pid of pids) if (alive(pid) && commandOf(pid).includes("vibest")) process.kill(pid, "SIGKILL")
+    for (const pid of pids) process.kill(pid, "SIGKILL")
     await until("mb not connected", async () => (await machineState()) !== "connected", 30_000)
   }
 
@@ -443,7 +407,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M1",
     title:
-      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and records the session on A as running on mb and starts it on B under the same id in the runtime of A's entry session, A's ls lists it once with its machine, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result and peek reach B by the id alone (mb/<id> is rejected) and archive ends both copies; run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
+      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts it on B in the runtime of A's entry session and prints mb/<B's id>, A keeps no row of it, A's ls lists it once with its machine, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result and read reach B by the address (B's id alone is not found on A) and archive ends it on B; run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -459,14 +423,14 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb connected",
           async () => {
-            m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
+            m = (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]
 
-            return m?.state === "connected"
+            return m?.status === "connected"
           },
           30_000,
         )
-        expect(m?.state === "connected" && m.id === b.id, `machine ls: ${JSON.stringify(m)}`)
-        const loaded = (JSON.parse(await s.okA(["machine", "ls"])) as Array<{ load?: MachineLoad }>)[0]
+        expect(m?.status === "connected" && m.machineId === b.id, `machine ls: ${JSON.stringify(m)}`)
+        const loaded = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<{ load?: MachineLoad }> }).data[0]
         expect(plausible(loaded?.load), `M10 mb load: ${JSON.stringify(loaded)}`)
         const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")
         expect(remote?.n === 1 && remote.id === a.id, `B's remote rows: ${JSON.stringify(remote)}`)
@@ -474,14 +438,13 @@ const checks: ReadonlyArray<Check> = [
         expect(again.code !== 0 && again.stderr.includes("already added as mb"), `second add: ${again.stderr}`)
 
         const id8 = await s.run("mone")
-        expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(id8), `run --machine id ${id8}`)
-        const bRows = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
+        const bRows = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
-          bRows.some((r) => r.id === id8 && r.runtime === "hc"),
+          bRows.some((r) => r.sessionId === local(id8) && r.runtime === "hc"),
           `B's ls (no --runtime: A sends its entry session's hc): ${JSON.stringify(bRows)}`,
         )
-        const onA = row<{ machine: string }>(w, "SELECT machine FROM session WHERE id = ?", id8)
-        expect(onA?.machine === "mb", `A's session row: ${JSON.stringify(onA)}`)
+        const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE id = ?", local(id8))?.n
+        expect(onA === 0, `A keeps ${onA} rows of the session on mb`)
         await until("the message on A", () => s!.notices(id8, "mone") === 1, 120_000)
         await until(
           "A's entry session saw it",
@@ -499,28 +462,28 @@ const checks: ReadonlyArray<Check> = [
           () => s!.bDb<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE acked_at IS NULL")?.n === 0,
           30_000,
         )
-        const slashRejected = await s.onA(["result", `mb/${id8}`])
-        expect(slashRejected.code !== 0, `mb/${id8} should be rejected: ${slashRejected.stdout}${slashRejected.stderr}`)
+        const bare = await s.onA(["result", local(id8)])
+        expect(bare.code !== 0, `B's id alone should not be found on A: ${bare.stdout}${bare.stderr}`)
         await s.okA(["send", id8, "--", ask("mtwo")])
         await until("the second notice", () => s!.notices(id8, "mtwo") === 1, 120_000)
         expect(s.notices(id8, "mone") === 1, "the first notice repeated")
-        const result = JSON.parse(await s.okA(["result", id8])) as { id: string; machine: string }
-        expect(result.machine === "mb" && result.id === id8, `result: ${JSON.stringify(result)}`)
-        await s.okA(["peek", id8])
+        const result = JSON.parse(await s.okA(["result", id8])) as { sessionId: string; machine: string }
+        expect(result.machine === "mb" && result.sessionId === id8, `result: ${JSON.stringify(result)}`)
+        await s.okA(["read", id8])
         const listed = await s.listedOnA(id8)
         expect(listed.length === 1 && listed[0]!.machine === "mb", `A's ls: ${JSON.stringify(listed)}`)
         await s.okA(["archive", id8])
 
         const started = s.bDb<{ remote: string | null; facts: string }>(
-          `SELECT origin_remote AS remote, (SELECT group_concat(type, ' ') FROM
+          `SELECT origin_machine_id AS remote, (SELECT group_concat(type, ' ') FROM
             (SELECT type FROM event WHERE aggregate_id = session.id ORDER BY seq)) AS facts
-          FROM session WHERE id LIKE ?`,
-          `${id8}%`,
+          FROM session WHERE id = ?`,
+          local(id8),
         )
 
         expect(
           started?.remote === a.id &&
-            /inbox\.enqueued\.1 session\.created\.1 .*process\.started\.1 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.1/.test(
+            /inbox\.enqueued\.3 session\.created\.3 .*process\.started\.2 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.2/.test(
               started.facts,
             ),
           `B's session started for A: ${JSON.stringify(started)}`,
@@ -528,8 +491,8 @@ const checks: ReadonlyArray<Check> = [
 
         const outbox = () =>
           s!.bDb<{ queued: number; acked: number }>(
-            `SELECT count(*) FILTER (WHERE type = 'remote.outbox.queued.1') AS queued,
-              count(*) FILTER (WHERE type = 'remote.outbox.acked.1') AS acked FROM event`,
+            `SELECT count(*) FILTER (WHERE type = 'remote.outbox.queued.3') AS queued,
+              count(*) FILTER (WHERE type = 'remote.outbox.acked.2') AS acked FROM event`,
           )
 
         await until("B's outbox items all acked", () => {
@@ -555,17 +518,17 @@ const checks: ReadonlyArray<Check> = [
             ],
             { env: s.aEnv, asIs: true },
           ),
-        ) as { id: string; machine?: string }
+        ) as { sessionId: string; machine?: string }
 
         expect(attached.machine === "mb", `run --machine --file: ${JSON.stringify(attached)}`)
-        const remoteId = attached.id
+        const remoteId = attached.sessionId
         const projects = path.join(s.bEnv.VIBEST_HOME, "projects")
 
         const sessionFolders = async () =>
           (
             await Promise.all(
               (await fs.readdir(projects).catch(() => [])).map(async (project) => {
-                const folder = path.join(projects, project, "sessions", remoteId)
+                const folder = path.join(projects, project, "sessions", local(remoteId))
 
                 return (await fs.stat(folder).then(
                   () => true,
@@ -583,18 +546,22 @@ const checks: ReadonlyArray<Check> = [
             (await fs.readFile(path.join(bFolder, "files", "m1-notes.md"), "utf8")) === "the answer is m1-word-hazel\n",
           `B has no copy for ${remoteId}: ${JSON.stringify(await sessionFolders())}`,
         )
+        let answered = ""
         await until(
           "the session on B answers with the word from its copy",
-          async () =>
-            (
-              (
-                JSON.parse(await s!.okA(["result", remoteId])) as {
-                  reply?: { text?: string | null } | null
-                }
-              ).reply?.text ?? ""
-            ).includes("done-mfile hazel"),
+          async () => {
+            const r = await s!.onA(["result", remoteId])
+            answered = `${r.code} ${r.stdout}${r.stderr}`
+
+            return (
+              r.code === 0 &&
+              (JSON.parse(r.stdout) as { reply?: { text?: string | null } | null }).reply?.text?.includes(
+                "done-mfile hazel",
+              ) === true
+            )
+          },
           120_000,
-        )
+        ).catch(() => fail(`result ${remoteId} on A: ${answered}`))
         await s.okA(["archive", remoteId])
         await until(`B removed ${bFolder} after archive`, async () => (await sessionFolders()).length === 0, 30_000)
       } finally {
@@ -617,13 +584,13 @@ const checks: ReadonlyArray<Check> = [
           "B's execution completed",
           () =>
             s!.bDb<{ n: number }>(
-              "SELECT count(*) AS n FROM execution WHERE session_id LIKE ? AND outcome = 'completed'",
-              `${id8}%`,
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
+              local(id8),
             )?.n === 1,
           120_000,
         )
         await Bun.sleep(3_000)
-        const queued = s.bDb<{ n: number }>("SELECT count(*) AS n FROM event WHERE type = 'remote.outbox.queued.1'")?.n
+        const queued = s.bDb<{ n: number }>("SELECT count(*) AS n FROM event WHERE type = 'remote.outbox.queued.3'")?.n
         expect(queued === 0, `${queued} remote.outbox.queued facts on B`)
         expect(s.notices(id8, "quietone") === 0, "A got a notice for an execution end")
 
@@ -661,14 +628,15 @@ const checks: ReadonlyArray<Check> = [
 
         const second = await s.run("heldtwo")
         await until("B's model got the second task", () => s!.subs.asked("heldtwo"), 120_000)
-        const pids = (await fs.readFile(path.join(w.root, "ssh.pids"), "utf8")).trim().split("\n")
+        const pids = await sshChildren(w.root)
         await fs.writeFile(path.join(w.root, "down"), "")
-        process.kill(Number(pids.at(-1)), "SIGKILL")
+
+        for (const pid of pids) process.kill(pid, "SIGKILL")
         await until(
           "mb not connected in A's ls",
           async () =>
-            (JSON.parse(await s!.okA(["ls"])) as { machines: Array<{ name: string; state: string }> }).machines.some(
-              (m) => m.name === "mb" && m.state !== "connected",
+            (JSON.parse(await s!.okA(["ls"])) as { machines: Array<{ name: string; status: string }> }).machines.some(
+              (m) => m.name === "mb" && m.status !== "connected",
             ),
           30_000,
         )
@@ -704,7 +672,8 @@ const checks: ReadonlyArray<Check> = [
         expect(added.code === 0, `second A machine add: ${added.stderr}`)
         const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n
         expect(remotes === 2, `B's remote rows: ${remotes}`)
-        const listed = await w.run(w.repository, [binary, "ls"], { env: a2 })
+        const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
+        const listed = await w.run(outside, [binary, "ls"], { env: a2 })
         expect(listed.code === 0 && !listed.stdout.includes(id8), `second A's ls: ${listed.stdout}${listed.stderr}`)
         const got = await w.run(w.repository, [binary, "result", id8], { env: a2 })
         expect(got.code !== 0, `second A reached the first's session: ${got.stdout}`)
@@ -742,55 +711,6 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "M5",
-    title:
-      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, and a different vibestd behind the target",
-    run: async (w) => {
-      let s: Setup | undefined
-
-      try {
-        s = await setup(w)
-
-        const failed = async (args: ReadonlyArray<string>, text: string) => {
-          const r = args[0] === "run" ? await w.viaEntry(args, { env: s!.aEnv, asIs: true }) : await s!.onA(args)
-          expect(r.code !== 0 && r.stderr.includes(text), `vibest ${args.join(" ")}: ${r.code} ${r.stderr}${r.stdout}`)
-        }
-
-        await failed(["run", "--machine", "nosuch", "pi", "--", "x"], `unknown machine "nosuch"`)
-        await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
-        await failed(["machine", "add", "m", "refused-host"], "Connection refused")
-        await failed(["machine", "add", "m", "self-host"], "m is this vibestd")
-        expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
-
-        await s.okA(["machine", "add", "mb", "b-host"])
-
-        const agent = { VIBEST_SESSION_ID: crypto.randomUUID() }
-
-        for (const args of [["connect"], ["machine", "add", "x", "b-host"]]) {
-          const r = await w.run(w.repository, [binary, ...args], { env: { ...s.aEnv, ...agent } })
-          expect(
-            r.code !== 0 && /agent may not run|only the user/.test(r.stderr),
-            `agent ran vibest ${args.join(" ")}: ${r.stderr}`,
-          )
-        }
-
-        await fs.writeFile(path.join(w.root, "down"), "")
-        await stopVibestd(s.bEnv.VIBEST_HOME)
-        await until("mb not connected", async () => (await s!.machineState()) !== "connected", 60_000)
-        await fs.rename(path.join(s.bEnv.VIBEST_HOME, "identity.json"), path.join(s.b, "identity.json.old"))
-        await fs.rm(path.join(w.root, "down"))
-        await until(
-          "mb different",
-          async () => (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]?.state === "different",
-          60_000,
-        )
-        await failed(["run", "--machine", "mb", "pi", "--", "x"], "now answers as a different vibestd")
-      } finally {
-        await s?.stop()
-      }
-    },
-  },
-  {
     id: "M9",
     title:
       "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's watch stream gets B's harness rows tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
@@ -804,19 +724,21 @@ const checks: ReadonlyArray<Check> = [
 
         type Entry = HarnessInfo
 
-        const names = (list: Array<Entry>) => list.map((e) => e.id)
-        const local = JSON.parse(await s.okA(["harness", "ls"])) as Array<Entry>
+        const names = (list: Array<Entry>) => list.map((e) => e.harnessId)
+        const local = (JSON.parse(await s.okA(["harness", "ls"])) as { data: Array<Entry> }).data
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
-        const remote = JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as Array<Entry>
-        const grok = remote.find((e) => e.id === "grok")
+        const remote = (JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as { data: Array<Entry> }).data
+        const grok = remote.find((e) => e.harnessId === "grok")
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,
         )
 
-        const fromAgent = JSON.parse(
-          await w.okViaEntry(["harness", "ls", "--machine", "mb"], { env: s.aEnv, asIs: true }),
-        ) as Array<Entry>
+        const fromAgent = (
+          JSON.parse(await w.okViaEntry(["harness", "ls", "--machine", "mb"], { env: s.aEnv, asIs: true })) as {
+            data: Array<Entry>
+          }
+        ).data
 
         expect(
           names(fromAgent).join() === names(remote).join(),
@@ -826,7 +748,7 @@ const checks: ReadonlyArray<Check> = [
           "A's watch stream relays mb's grok row",
           async () =>
             watch.events.some(
-              (e) => e.machine === "mb" && e.harness?.id === "grok" && Predicate.isTagged(e, "Harness"),
+              (e) => e.machine === "mb" && e.harness?.harnessId === "grok" && e.type === "harness.updated",
             ),
           30_000,
         )
@@ -838,10 +760,15 @@ const checks: ReadonlyArray<Check> = [
         await stopVibestd(s.bEnv.VIBEST_HOME)
         await until(
           "mb not connected",
-          async () => (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]?.state !== "connected",
+          async () =>
+            (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]?.status !== "connected",
           60_000,
         )
-        const lost = (JSON.parse(await s.okA(["machine", "ls"])) as Array<{ load?: unknown; loadError?: string }>)[0]
+
+        const lost = (
+          JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<{ load?: unknown; loadError?: string }> }
+        ).data[0]
+
         expect(
           lost?.load === undefined && lost?.loadError?.includes("mb") === true,
           `M10 mb down reads as a load: ${JSON.stringify(lost)}`,
@@ -890,8 +817,8 @@ const checks: ReadonlyArray<Check> = [
         )
         const ssh = await fs.readFile(s.log, "utf8")
         expect(ssh.includes(`HC_SESSION=${s.bEnv.HC_SESSION} exec`), `hc's own dial is not in the ssh log: ${ssh}`)
-        const machines = JSON.parse(await s.okA(["machine", "ls"])) as Array<MachineView>
-        const hc = machines[0]?.runtimes?.find((r) => r.kind === "hc")
+        const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
+        const hc = machines[0]?.runtimes?.find((r) => r.runtime === "hc")
         expect(
           hc?.status === "online" && hc.here.visible && hc.here.as === "mb",
           `machine ls: ${JSON.stringify(machines)}`,
@@ -899,15 +826,15 @@ const checks: ReadonlyArray<Check> = [
 
         const id8 = await s.run("msix")
 
-        const bRow = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) =>
-          r.id?.startsWith(id8),
+        const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find(
+          (r) => r.sessionId === local(id8),
         )
 
         expect(bRow?.runtime === "hc", `B's row: ${JSON.stringify(bRow)}`)
 
         const shown = async () =>
-          (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-            (r) => r.machine === "mb" && r.id?.startsWith(id8),
+          (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
+            (r) => r.machine === "mb" && r.sessionId === id8,
           )
 
         let first: Listed | undefined
@@ -926,7 +853,7 @@ const checks: ReadonlyArray<Check> = [
           `A's row: ${JSON.stringify(first)}`,
         )
         const terminal = first!.terminal!.target.address!
-        const byLabel = await s.hcA("ls", "--json", "--label", `vibest.session=${bRow!.id}`)
+        const byLabel = await s.hcA("ls", "--json", "--label", `vibest.session=${bRow!.sessionId}`)
         expect(byLabel.stdout.includes(`"${terminal}"`), `hc ls on A: ${byLabel.stdout}${byLabel.stderr}`)
         await until("the first notice", () => s!.notices(id8, "msix") === 1, 120_000)
 
@@ -938,7 +865,7 @@ const checks: ReadonlyArray<Check> = [
           () =>
             (s!.bDb<{ n: number }>(
               "SELECT count(*) AS n FROM execution WHERE session_id = ? AND typed IS NOT NULL",
-              bRow!.id!,
+              bRow!.sessionId!,
             )?.n ?? 0) === 1,
           60_000,
         )

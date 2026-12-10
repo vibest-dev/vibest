@@ -17,7 +17,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S66",
     title:
-      "vibest stop on an idle subagent ends its harness process and closes its terminal, recorded as stopped by the session that ran it; vibest ls --all lists it as exited and stopped with its worktree kept; the next vibest send resumes the same conversation in a new terminal and is answered",
+      "vibest stop on an idle subagent ends its harness process and closes its terminal, recorded as stopped by the session that ran it; vibest ls --stopped lists it as exited and stopped with its worktree kept; the next vibest send resumes the same conversation in a new terminal and is answered",
     run: async (w) => {
       needs("pi", "herdr")
       const model = recordingModel(() => reply("done-s66\nstatus: completed"))
@@ -33,7 +33,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
       const completedCount = (id: string) =>
-        row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)
+        row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'", id)
           ?.n ?? 0
 
       try {
@@ -43,12 +43,12 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: repo, session, processEnv: { PI_CODING_AGENT_DIR: dir } })
         const entryId = entryIdOf(w)
 
-        const id = await runId(w, ["pi", "--session", session, "--", "Remember the word s66-word-larch."], {
+        const id = await runId(w, ["pi", "--runtime-session", session, "--", "Remember the word s66-word-larch."], {
           cwd: repo,
           timeoutMs: 90_000,
         })
 
-        await until("the first execution completed", () => lastExecution(w, id)?.status === "completed", 90_000)
+        await until("the first execution completed", () => lastExecution(w, id)?.status === "succeeded", 90_000)
         await until("Pi reported its conversation", () => processes(id).at(-1)?.conversation != null, 30_000)
         await until(
           "Pi saved the conversation",
@@ -58,12 +58,12 @@ const checks: ReadonlyArray<Check> = [
         const first = processes(id).at(-1)!
 
         const stopped = JSON.parse(await w.okViaEntry(["stop", id], { cwd: repo, timeoutMs: 60_000 })) as {
-          id: string
+          sessionId: string
           message: string
         }
 
         expect(
-          stopped.id === id && stopped.message.includes("stopped"),
+          stopped.sessionId === id && stopped.message.includes("stopped"),
           `vibest stop answered ${JSON.stringify(stopped)}`,
         )
 
@@ -71,28 +71,28 @@ const checks: ReadonlyArray<Check> = [
 
         const ended = rows<{ data: string }>(
           w,
-          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.1' ORDER BY seq",
+          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.2' ORDER BY seq",
           id,
-        ).map((r) => JSON.parse(r.data) as { reason: string; by?: { type?: string; session?: string } })
+        ).map((r) => JSON.parse(r.data) as { reason: string; actor?: { type?: string; sessionId?: string } })
 
         expect(
           ended.at(-1)?.reason === "stopped" &&
-            ended.at(-1)?.by?.type === "agent" &&
-            ended.at(-1)?.by?.session === entryId,
+            ended.at(-1)?.actor?.type === "session" &&
+            ended.at(-1)?.actor?.sessionId === entryId,
           `process.ended recorded ${JSON.stringify(ended.at(-1))}, not stopped by ${entryId}`,
         )
 
         await until("the harness process ended", () => first.pid === null || !alive(first.pid), 30_000)
 
         const listed = (
-          JSON.parse(await w.okViaEntry(["ls", "--all"], { cwd: repo })) as {
-            sessions: Array<{ id: string; exitedAt: number | null; state: string; worktree: string }>
+          JSON.parse(await w.okViaEntry(["ls", "--stopped"], { cwd: repo })) as {
+            data: Array<{ sessionId: string; exitedAt: number | null; state: string; worktree: string }>
           }
-        ).sessions.find((s) => s.id === id)
+        ).data.find((s) => s.sessionId === id)
 
         expect(
           listed?.exitedAt != null && listed.state === "stopped",
-          `vibest ls --all lists it as ${JSON.stringify(listed)}`,
+          `vibest ls --stopped lists it as ${JSON.stringify(listed)}`,
         )
         expect(await exists(listed!.worktree), `its worktree ${listed?.worktree} is gone`)
 

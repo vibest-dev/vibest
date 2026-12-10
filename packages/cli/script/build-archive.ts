@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { findTarget, PLATFORM_TARGETS } from "../src/platform-target.ts"
-import { buildBinaries, buildRustEntrypoint } from "./build.ts"
+import { buildBinaries, buildGoEntrypoint } from "./build.ts"
 
 const app = path.dirname(import.meta.dir)
 const [targetId, outdir = path.join(app, "dist/release")] = process.argv.slice(2)
@@ -24,9 +24,9 @@ try {
   if (exitCode !== 0) process.exit(exitCode)
   fs.chmodSync(cliPath, 0o755)
 
-  const rustCode = buildRustEntrypoint(binPath, target)
+  const goCode = buildGoEntrypoint(binPath, target)
 
-  if (rustCode !== 0) process.exit(rustCode)
+  if (goCode !== 0) process.exit(goCode)
   fs.mkdirSync(outdir, { recursive: true })
 
   const tar = Bun.spawnSync(

@@ -15,7 +15,7 @@ Vibestd's plugin list (`GET /api/plugin`) lists them in that order.
 Builtin plugins and harness integrations are written like a user plugin: `packages/plugin-harnesses`,
 `packages/runtime-herdr`, `packages/runtime-herdr-core`, `packages/runtime-rex` and `packages/harness-*/src` import only `@vibest/plugin`,
 `@vibest/schema`, `@vibest/protocol`, `@vibest/client` and the herdr SDKs (`@vibest/herdr-sdk`, `@vibest/herdr-core-sdk`), and `packages/plugin-builtins` never imports core, server or the
-CLI. `.oxlintrc.json` enforces it with the `vibest/package-imports` rule (`tools/oxlint/package-imports.mjs`; static, type-only and dynamic imports alike),
+CLI. `.oxlintrc.json` enforces it with the `vibest/package-imports` rule (`tools/oxlint/imports/package-imports.mjs`; static, type-only and dynamic imports alike),
 and `vibest/no-restricted-disable` reports a disable comment for that rule. What a builtin needs from the platform
 (child processes, files, HTTP) it provides itself from `@effect/platform-node-shared`.
 
@@ -59,7 +59,7 @@ running, so an old revision's finalizers can overlap the new setup.
 
 ## Machine hooks
 
-`ctx.machine.hook("connect" | "remove", callback, { runtime? })` subscribes to `machine.connect` and `machine.remove`
+`ctx.machine.hook("connect.after" | "remove.after", callback, { runtime? })` subscribes to `machine.connect.after` and `machine.remove.after`
 and returns a `Registration`; `{ runtime: id }` scopes the hook to one runtime (`Plugins.machine(hook, event,
 runtime?)`: with a runtime, the hooks scoped to it plus the unscoped ones run; without one, all of them). Unlike
 `agent.*`, every subscriber runs, one after another, even after one crashed or timed out; each is bounded by 30 s (hc's

@@ -37,7 +37,6 @@ export interface BuiltinToolsProvider {
   readonly execute: (input: {
     readonly tool: string
     readonly args: Schema.Json | undefined
-    readonly directory?: string | undefined
     readonly headers?: Readonly<Record<string, string>> | undefined
   }) => Effect.Effect<Schema.Json | undefined, { readonly message: string }>
 }
@@ -75,7 +74,6 @@ export interface Interface {
   ) => Effect.Effect<CodeModeSchema.ExecutionResult>
   readonly check: (code: string) => Result.Result<void, string>
   readonly declarations: (input?: {
-    readonly directory?: string | undefined
     readonly servers?: ReadonlyArray<string> | undefined
     readonly allowedExternalServers?: ReadonlyArray<string> | undefined
   }) => Effect.Effect<CodeModeSchema.DeclarationsResult>
@@ -122,10 +120,7 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<CodeModeSchema.ExecutionResult> {
       const { includeBuiltin, externalServers } = partitionServers(request.servers, options?.allowedExternalServers)
 
-      const mcpDispatcher = yield* createLazyMcpDispatcher(mcp, {
-        directory: request.directory,
-        servers: externalServers,
-      })
+      const mcpDispatcher = yield* createLazyMcpDispatcher(mcp, { servers: externalServers })
 
       const callTool: ToolDispatcher = (server, tool, args) => {
         if (builtinTools !== undefined && server === builtinTools.namespace) {
@@ -135,12 +130,7 @@ export const layer = Layer.effect(
             })
           }
 
-          return builtinTools.execute({
-            tool,
-            args,
-            directory: request.directory,
-            headers: options?.headers,
-          })
+          return builtinTools.execute({ tool, args, headers: options?.headers })
         }
 
         return mcpDispatcher(server, tool, args)
@@ -158,17 +148,13 @@ export const layer = Layer.effect(
 
     const declarations = Effect.fn("CodeMode.declarations")(function* (
       input: {
-        readonly directory?: string | undefined
         readonly servers?: ReadonlyArray<string> | undefined
         readonly allowedExternalServers?: ReadonlyArray<string> | undefined
       } = {},
     ): Effect.fn.Return<CodeModeSchema.DeclarationsResult> {
       const { includeBuiltin, externalServers } = partitionServers(input.servers, input.allowedExternalServers)
 
-      const mounted = yield* mountMcpTools(mcp, {
-        directory: input.directory,
-        servers: externalServers,
-      })
+      const mounted = yield* mountMcpTools(mcp, { servers: externalServers })
 
       const builtinList = includeBuiltin && builtinTools !== undefined ? builtinTools.list() : []
       const allTools = [...builtinList, ...mounted.tools]

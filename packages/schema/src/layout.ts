@@ -1,5 +1,18 @@
 import { Config, Context, Effect, Layer, Path } from "effect"
 
+import { ProjectFolder } from "./project-folder.ts"
+
+const SEGMENT = /^(?!\.\.?$)[^/\\\0]+$/
+
+export const inside = (path: Path.Path, root: string, ...segments: ReadonlyArray<string>) => {
+  const escaping = segments.find((segment) => !SEGMENT.test(segment))
+
+  if (escaping !== undefined)
+    throw new Error(`${JSON.stringify(escaping)} is not one path segment, so it cannot name a folder under ${root}`)
+
+  return path.join(root, ...segments)
+}
+
 export const UserUid = Context.Reference<number | undefined>("vibest/UserUid", {
   defaultValue: () => undefined,
 })
@@ -27,11 +40,19 @@ export class Layout extends Context.Service<
     readonly projects: string
     readonly config: string
     readonly plugins: string
+    readonly mcpConfig: string
+    readonly secrets: string
+    readonly secretKey: string
+    readonly harnesses: string
+    readonly cache: string
+    readonly toolOutput: string
+    readonly heap: string
     readonly scratchRoot: string
     readonly allocationWorktree: (repository: string, name: string) => string
     readonly project: (projectId: string) => string
     readonly artifacts: (projectId: string) => string
     readonly sessionFolder: (projectId: string, sessionId: string) => string
+    readonly codemodeFolder: (projectId: string, sessionId?: string) => string
     readonly scratchpadDir: (projectId: string) => string
   }
 >()("vibest/Layout") {
@@ -46,24 +67,37 @@ export class Layout extends Context.Service<
       )
 
       const resolvedScratch = scratchRoot ?? path.join(tmp, uid === undefined ? "vibest" : `vibest-${uid}`)
+      const worktrees = path.join(home, "worktrees")
+      const projects = path.join(home, ProjectFolder.projects)
 
       return Layout.of({
         home,
         database: path.join(home, "vibest.db"),
         socket: path.join(home, "vibest.sock"),
-        serverInfo: path.join(home, "vibestd.pid"),
+        serverInfo: path.join(home, "vibestd.json"),
         log: path.join(home, "vibestd.log"),
         identity: path.join(home, "identity.json"),
-        worktrees: path.join(home, "worktrees"),
-        projects: path.join(home, "projects"),
+        worktrees,
+        projects,
         config: path.join(home, "vibest.json"),
         plugins: path.join(home, "plugins"),
+        mcpConfig: path.join(home, "mcp.json"),
+        secrets: path.join(home, "secrets.enc"),
+        secretKey: path.join(home, "secrets.key"),
+        harnesses: path.join(home, "harnesses"),
+        cache: path.join(home, "cache"),
+        toolOutput: path.join(home, "tool-output"),
+        heap: path.join(home, "heap"),
         scratchRoot: resolvedScratch,
-        allocationWorktree: (repository, name) => path.join(home, "worktrees", repository, name),
-        project: (projectId) => path.join(home, "projects", projectId),
-        artifacts: (projectId) => path.join(home, "projects", projectId, "artifacts"),
-        sessionFolder: (projectId, sessionId) => path.join(home, "projects", projectId, "sessions", sessionId),
-        scratchpadDir: (projectId) => path.join(resolvedScratch, projectId, "scratchpad"),
+        allocationWorktree: (repository, name) => inside(path, worktrees, repository, name),
+        project: (projectId) => inside(path, projects, projectId),
+        artifacts: (projectId) => inside(path, projects, projectId, ProjectFolder.artifacts),
+        sessionFolder: (projectId, sessionId) => inside(path, projects, projectId, ProjectFolder.sessions, sessionId),
+        codemodeFolder: (projectId, sessionId) =>
+          sessionId === undefined
+            ? inside(path, projects, projectId, ProjectFolder.codemode)
+            : inside(path, projects, projectId, ProjectFolder.sessions, sessionId, ProjectFolder.codemode),
+        scratchpadDir: (projectId) => inside(path, resolvedScratch, projectId, "scratchpad"),
       })
     })
 

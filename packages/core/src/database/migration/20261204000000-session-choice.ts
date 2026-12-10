@@ -35,7 +35,7 @@ const rewritten = (event: EventRow, latest: ReadonlyMap<string, Choice>) => {
   return event.type === "process.ended.1" && data.reason === "move" ? { ...data, reason: "handoff" } : undefined
 }
 
-const rewriteLedger = (tx: SqlClient.SqlClient) =>
+const rewriteEvents = (tx: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     const events = yield* tx<EventRow>`SELECT position, aggregate_id AS aggregate, type, data FROM event
       WHERE type IN ('session.created.1', 'process.started.1', 'process.ended.1') ORDER BY position`
@@ -222,7 +222,7 @@ export const sessionChoiceMigration: Migration = {
         FROM process p WHERE p.session_id = session.id ORDER BY p.id DESC LIMIT 1)
         WHERE EXISTS (SELECT 1 FROM process p WHERE p.session_id = session.id)`
       yield* tx`UPDATE process SET end_reason = 'handoff' WHERE end_reason = 'move'`
-      yield* rewriteLedger(tx)
+      yield* rewriteEvents(tx)
       yield* recordEnqueuedAt(tx)
       yield* recordNotStarted(tx)
       yield* recordAway(tx)

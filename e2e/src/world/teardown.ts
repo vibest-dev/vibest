@@ -139,24 +139,28 @@ export const stopHcSocketsUnder = async (
   }
 }
 
-export const endHerdrSocket = async (sock: string, name: string) => {
-  if (!(await socketListening(sock))) return
-
+export const herdrServers = (sock: string, name: string) => {
   const pids = Bun.spawnSync(["lsof", "-t", sock], { stdout: "pipe", stderr: "ignore" })
     .stdout.toString()
     .split(/\s+/)
     .map(Number)
     .filter((pid) => Number.isInteger(pid) && pid > 1)
 
-  for (const pid of new Set(pids)) {
+  return [...new Set(pids)].filter((pid) => {
     const command = commandOf(pid)
 
-    if (command.includes("herdr") && command.includes(name)) endOwned(pid, name)
-  }
+    return command.includes("herdr") && command.includes(name)
+  })
+}
+
+export const endHerdrSocket = async (sock: string, name: string) => {
+  if (!(await socketListening(sock))) return
+
+  for (const pid of herdrServers(sock, name)) endOwned(pid, name)
 }
 
 export const stopRecordedServer = async (root: string) => {
-  for (const file of await pathsNamed(root, "vibestd.pid")) {
+  for (const file of [...(await pathsNamed(root, "vibestd.json")), ...(await pathsNamed(root, "vibestd.pid"))]) {
     const text = await fs.readFile(file, "utf8").catch(() => "")
     let pid: number | undefined
     let socket = ""

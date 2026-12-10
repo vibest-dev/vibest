@@ -1,17 +1,28 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { appHome, checking, exec, focused, machines, nextCommand, notify, openOverlay, run } from "herdr"
+import {
+  appHome,
+  checking,
+  exec,
+  focused,
+  hc,
+  machines,
+  nextCommand,
+  notify,
+  openOverlay,
+  pickFolder,
+  run,
+} from "herdr"
 
-import { consumeProjectArchiveAction } from "../../shared/context-menu.ts"
+import { consumeProjectArchiveAction, processContextAction } from "../../shared/context-menu.ts"
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
-import { isProjectTab } from "../../shared/project-space.ts"
-import { hydrateProjectTabs } from "../../shared/project-tabs-store.ts"
-import { publishSessionTerminals } from "../../shared/session-terminals.ts"
 import {
   closeActiveTab,
   followProjects,
+  newTop,
   openProject,
+  processNewAction,
   seeFinished,
   type Selected,
   selected,
@@ -19,22 +30,25 @@ import {
   showTabs,
   startRequest,
   switchRecentTab,
+  viewMode,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
+import { archiveFailure, archiveOffer } from "./archive-failure.ts"
+import {
+  type ConnectAttempts,
+  type HerdrMachineRow,
+  machineLinkRows,
+  machineLinks,
+  openAttempts,
+  refusedAttempt,
+  sshTarget,
+} from "./machine-links.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const HINT_MS = 2000
-const MARKS = "vibest.project-marks"
-const KINDS = "vibest.machine-kinds"
-
-const savedMarks = (): Record<string, MarkChoice> => {
-  const marks: Record<string, MarkChoice> = JSON.parse(localStorage.getItem(MARKS) ?? "{}")
-
-  return marks
-}
-
 const ICONS = "cache/vibest-icons"
 
 const COPY_FIRST =
@@ -47,6 +61,22 @@ const favicon = async (directory: string): Promise<string | null> => {
 
   return copied.stdout ? `${name}.${copied.stdout}` : null
 }
+
+interface HerdrMachineListing {
+  readonly machines?: readonly HerdrMachineRow[]
+}
+
+const connectToVibest = async (name: string): Promise<void> => {
+  const listed = await hc(["machine", "ls", "--json"])
+  const listing: HerdrMachineListing = listed.code === 0 ? JSON.parse(listed.stdout) : {}
+  const target = sshTarget(listing.machines ?? [], name)
+
+  if (target === null) throw new Error(`herdr has no ssh target for ${name}`)
+
+  await addMachine(name, target)
+}
+
+const herdrMachineNames = (): (string | null)[] => machines().map((m) => m.name)
 
 const localDirectory = (g: ProjectGroup): string | null =>
   g.members.find((m) => m.machine === LOCAL)?.project.directory ?? null
@@ -63,28 +93,81 @@ export default class Projects extends View implements ProjectsUi {
   probed: Set<string>
   seenSent: Set<string>
   pendingArchiveKey: string | null = null
+  addedProjectId: string | null = null
+  connectAttempts: ConnectAttempts = new Map()
+  copiedLogin: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
     this.hints = false
     this.ctrlAt = null
-    this.marks = savedMarks()
+    this.marks = { ...viewState.projectMarks.get() }
     this.favicons = new Map()
     this.probed = new Set()
     this.seenSent = new Set()
     this.pendingArchiveKey = null
+    this.addedProjectId = null
+    this.connectAttempts = new Map()
+    this.copiedLogin = null
     this.feed = new SharedVibestState()
     this.cx = cx
 
     if (checking()) return
 
-    hydrateProjectTabs()
-
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
+  }
 
-    publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
+  addProject(): void {
+    this.cx.spawn(async (task) => {
+      const directory = await pickFolder({ prompt: "Add project" })
+
+      if (directory === null) return
+
+      const projectId = await addProject(directory).catch((): null => null)
+
+      if (projectId === null) {
+        notify({ title: "Couldn't add the project", level: "error" })
+
+        return
+      }
+
+      this.addedProjectId = projectId
+      task.notify()
+    })
+  }
+
+  connectMachine(name: string, cx: Context): void {
+    this.connectAttempts = new Map([...this.connectAttempts, [name, "connecting"]])
+    cx.notify()
+    this.cx.spawn(async (task) => {
+      const refused = await connectToVibest(name).then(
+        (): null => null,
+        (err: Error) => refusedAttempt("tag" in err ? String(err.tag) : ""),
+      )
+
+      if (refused !== null) this.connectAttempts = new Map([...this.connectAttempts, [name, refused]])
+
+      task.notify()
+    })
+  }
+
+  copyLogin(command: string, cx: Context): void {
+    cx.write_to_clipboard(command)
+    this.copiedLogin = command
+    cx.notify()
+  }
+
+  startAdded(groups: readonly ProjectGroup[]): void {
+    const group = groups.find((g) => g.members.some((m) => m.project.id === this.addedProjectId))
+
+    if (!group) return
+
+    this.addedProjectId = null
+
+    if (group.tops.length === 0) newTop(group, false)
+    else openProject(group, this.cx)
   }
 
   archiveGroup(group: ProjectGroup, force = false): void {
@@ -97,7 +180,7 @@ export default class Projects extends View implements ProjectsUi {
 
         if (refused === null) continue
 
-        if (!force && refused instanceof VibestdError && refused.tag === "ProjectArchiveRefused") {
+        if (refused instanceof VibestdError && archiveOffer(force, refused) === "confirm") {
           this.pendingArchiveKey = group.key
           openOverlay({
             mod: "confirm",
@@ -106,12 +189,12 @@ export default class Projects extends View implements ProjectsUi {
             height: 185,
             props: {
               title: `Archive ${group.label}?`,
-              detail: `${refused.message} Archive its live sessions too?`,
+              detail: "It still has live sessions. Archive them too?",
               command: { name: "vibest-projects.confirm-archive" },
             },
           })
         } else {
-          notify({ title: "Could not archive project", body: refused.message, level: "error" })
+          notify({ title: archiveFailure(member.machine), level: "error" })
         }
 
         break
@@ -143,7 +226,9 @@ export default class Projects extends View implements ProjectsUi {
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
-      if (!isProjectTab(focused()?.tab)) run("pane.close")
+      const terminal = focused()?.terminal ?? null
+
+      if (viewMode() === "space" || !state.sessions.some((s) => s.terminal === terminal)) run("pane.close")
 
       return
     }
@@ -173,10 +258,7 @@ export default class Projects extends View implements ProjectsUi {
 
         if (kind === null) return
 
-        const kinds = { ...machineKinds(), [name]: kind }
-
-        publishKinds(kinds)
-        localStorage.setItem(KINDS, JSON.stringify(kinds))
+        publishKinds({ ...machineKinds(), [name]: kind })
       })
     }
   }
@@ -243,14 +325,25 @@ export default class Projects extends View implements ProjectsUi {
     const state = this.feed.state
     const groups = projectGroups(state)
 
-    this.selected = selected(groups)
+    const watching = state.note === "" && !checking()
+    const links = watching ? machineLinks(herdrMachineNames(), state.machines) : []
+
+    this.connectAttempts = openAttempts(this.connectAttempts, links)
+    this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
-      publishSessionTerminals(state.sessions)
       this.probeKinds(machines().flatMap((m) => (m.name === null ? [] : [m.name])))
       followProjects(groups, this.cx)
       this.findFavicons(groups)
       seeFinished(state.sessions, this.seenSent)
+
+      if (this.addedProjectId !== null) this.startAdded(groups)
+
+      const starting = startRequest()
+
+      if (starting !== null && state.note === "" && !groups.some((g) => g.key === starting.key)) showTabs()
+      processNewAction(this.cx)
+      processContextAction(groups, state.sessions, this.cx)
 
       const action = consumeProjectArchiveAction()
 
@@ -261,6 +354,10 @@ export default class Projects extends View implements ProjectsUi {
       }
     }
 
-    return new ProjectsView(themeColors(), this).render(groups, state.note)
+    return new ProjectsView(themeColors(), this).render(
+      groups,
+      machineLinkRows(links, this.connectAttempts),
+      state.note,
+    )
   }
 }

@@ -1,7 +1,7 @@
 import { Harness as PluginHarness, type Launch } from "@vibest/plugin/effect"
 import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/effect/launch"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { LaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
+import { SessionLaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"
 
 import { cliEnv, Harness } from "../harness.ts"
@@ -19,7 +19,7 @@ import {
   writeSystemPrompt,
   withTask,
 } from "../session/system-prompt.ts"
-import { Agents, unknownAgent } from "./registry.ts"
+import { Agents, agentNotFound } from "./registry.ts"
 
 export { launchLine, type Launch }
 
@@ -42,19 +42,19 @@ export const definitionLaunch = (definition: AgentDefinition, named: LaunchChoic
 
   const decider = `agent:${definition.id}`
 
-  const decidedBy = Object.fromEntries(
+  const decisions = Object.fromEntries(
     LAUNCH_FIELDS.flatMap((field) =>
       named[field] === undefined && definition[field] !== undefined ? [[field, decider]] : [],
     ),
   )
 
-  return { choice, decidedBy }
+  return { choice, decisions }
 }
 
 export const definitionIn = (agents: AgentsDomain, id: string) => {
   const found = agents.find(id)
 
-  return found === undefined ? Effect.fail(unknownAgent(id, agents)) : Effect.succeed(found)
+  return found === undefined ? Effect.fail(agentNotFound(id, agents)) : Effect.succeed(found)
 }
 
 export const definitionOf = (id: string) => Effect.flatMap(Agents.Service, (agents) => definitionIn(agents, id))
@@ -63,10 +63,7 @@ const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.catch((e) => (e instanceof SystemPromptDirUnsafe ? Effect.fail(e) : Effect.die(e))))
 
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
-  process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS: String(process) } }
-
-export const withExecution = (launch: Launch, execution: number | undefined): Launch =>
-  execution === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_EXECUTION: String(execution) } }
+  process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS_ID: String(process) } }
 
 export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input: {
   readonly harness: HarnessId
@@ -83,8 +80,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
       readonly harnessSessionId: string | null
       readonly projectId: string
       readonly process?: number | undefined
-      readonly execution?: number | undefined
-      readonly runtime?: string | undefined
       readonly firstInput?: string | undefined
     },
     E,
@@ -107,7 +102,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   yield* unsafeOnly(systemPromptRoot)
 
   const env = {
-    VIBEST_HARNESS: input.harness,
     VIBEST_HOME: layout.home,
     ...(yield* cliEnv(vibest, input.harness)),
   }
@@ -115,12 +109,11 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const text = input.systemPrompt === undefined ? yield* projectText(layout.project(input.projectId)) : undefined
 
   const mcpServers =
-    input.systemPrompt === undefined
-      ? yield* configuredMcpServers(layout.home, input.worktree ?? input.root, definition.mcpServers)
-      : []
+    input.systemPrompt === undefined ? yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers) : []
 
   const saved = yield* input.session
   const scratchpadDir = layout.scratchpadDir(saved.projectId)
+  const codemodeDir = layout.codemodeFolder(saved.projectId, saved.sessionId)
 
   const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
@@ -130,6 +123,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         checkout: true,
         projectDir: layout.project(saved.projectId),
         scratchpadDir,
+        codemodeDir,
         agents: (yield* Agents.Service).all,
         mcpServers,
         preferences: text?.preferences ?? "",
@@ -142,32 +136,28 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   yield* fs.makeDirectory(layout.artifacts(saved.projectId), { recursive: true }).pipe(Effect.ignore)
   yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
   yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
+  yield* fs.makeDirectory(codemodeDir, { recursive: true }).pipe(Effect.ignore)
 
   const commandEnv = {
     ...env,
     [KEY_ENV]: "",
     VIBEST_SESSION_ID: saved.sessionId,
-    VIBEST_PROJECT_ID: saved.projectId,
-    VIBEST_PROJECT_DIR: layout.project(saved.projectId),
-    VIBEST_SCRATCHPAD_DIR: scratchpadDir,
-    ...(saved.process !== undefined && { VIBEST_PROCESS: String(saved.process) }),
-    ...(saved.execution !== undefined && { VIBEST_EXECUTION: String(saved.execution) }),
-    ...(saved.runtime !== undefined && { VIBEST_RUNTIME: saved.runtime }),
+    ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
   }
 
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))
 
   const launchInput = {
-    worktree: input.worktree ?? input.root,
+    worktreeDir: input.worktree ?? input.root,
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
     systemPromptFile: promptPath,
     provider: input.provider,
     model: input.model,
-    sessionId: saved.harnessSessionId,
+    harnessSessionId: saved.harnessSessionId,
     resume: saved.harnessSessionId !== null,
     pluginDir,
-    vibest,
+    vibestArgv: vibest,
     env: commandEnv,
   }
 
@@ -184,6 +174,7 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
   h: Runtime,
   target: string | undefined,
   input: {
+    readonly projectId: string
     readonly root: string
     readonly cwd?: string | undefined
     readonly label: string
@@ -195,7 +186,8 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
 ) {
   return yield* h
     .open({
-      project: input.root,
+      projectId: input.projectId,
+      directory: input.root,
       cwd: input.cwd ?? input.root,
       launch: {
         argv: SHELL_HANDOFF,
@@ -206,5 +198,5 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
       ...(input.near !== undefined && { near: input.near }),
       ...(target !== undefined && { target }),
     })
-    .pipe(Effect.mapError((e) => new LaunchFailed({ message: e.message })))
+    .pipe(Effect.mapError((e) => new SessionLaunchFailed({ message: e.message })))
 })

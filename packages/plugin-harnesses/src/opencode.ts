@@ -1,5 +1,4 @@
-import type { Harness } from "@vibest/plugin/effect"
-import { Predicate } from "effect"
+import { Harness } from "@vibest/plugin/effect"
 
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 
@@ -19,7 +18,7 @@ const namedModel = (i: Harness.LaunchInput) =>
   i.model === null ? undefined : i.provider === null ? i.model : `${i.provider}/${i.model}`
 
 const pluginOptions = (i: Harness.LaunchInput) => ({
-  ...(i.sessionId !== null && { session: openCodeSession(i.sessionId) }),
+  ...(i.harnessSessionId !== null && { session: openCodeSession(i.harnessSessionId) }),
   ...(namedModel(i) !== undefined && { model: namedModel(i) }),
   ...(i.resume && { resume: true }),
 })
@@ -34,9 +33,9 @@ const config = (i: Harness.LaunchInput) => ({
 export const opencode: Harness.HarnessDefinition = {
   id: "opencode",
   binary: "opencode",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
-  interruptKeys: ["esc", "esc"],
+  interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--prompt"],
   ready: "integration",
@@ -45,32 +44,11 @@ export const opencode: Harness.HarnessDefinition = {
   launchArgs: (i) => [
     "--standalone",
     "--auto",
-    ...(i.sessionId === null ? [] : ["--session", openCodeSession(i.sessionId)]),
+    ...(i.harnessSessionId === null ? [] : ["--session", openCodeSession(i.harnessSessionId)]),
   ],
   launchEnv: (i) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify(config(i)) }),
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
-  userPrompt: (event) => {
-    if (event.type === "accepted") {
-      const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
-
-      if (ids.length > 0) return { ids }
-
-      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
-    }
-
-    if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
-
-    return { text: event.text }
-  },
-  executionEnd: (event) => {
-    if (event.type !== "execution_end") return undefined
-    const error = Predicate.isString(event.error) ? event.error : ""
-
-    return {
-      reply: Predicate.isString(event.text) ? event.text : "",
-      ...(event.interrupted === true ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
-    }
-  },
+  prompt: Harness.hookPrompt,
+  executionEnd: Harness.hookExecutionEnd,
   guardAnswer: (reason) => (reason ? { deny: reason } : {}),
 }

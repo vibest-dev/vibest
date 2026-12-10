@@ -1,29 +1,31 @@
 import { Schema } from "effect"
 
-export class SessionRefused extends Schema.TaggedError<SessionRefused>()(
+import { GuidedError } from "./error.ts"
+
+export class SessionRefused extends GuidedError<SessionRefused>()(
   "SessionRefused",
   {
     plugin: Schema.String,
     reason: Schema.String,
   },
-  { httpApiStatus: 403 },
-) {
-  override get message() {
-    return `refused by ${this.plugin}: ${this.reason}`
-  }
-}
+  403,
+  (e) => ({
+    message: `refused by ${e.plugin}: ${e.reason}`,
+    action: `Change the request as ${e.plugin}'s reason says; the plugin decides, so retrying unchanged is refused again.`,
+  }),
+) {}
 
-export class PluginsNotActive extends Schema.TaggedError<PluginsNotActive>()(
+export class PluginsNotActive extends GuidedError<PluginsNotActive>()(
   "PluginsNotActive",
   {
     plugins: Schema.Array(Schema.String),
   },
-  { httpApiStatus: 503 },
-) {
-  override get message() {
-    return this.plugins.length === 0 ? "plugins still loading" : `plugins still loading: ${this.plugins.join(", ")}`
-  }
-}
+  503,
+  (e) => ({
+    message: e.plugins.length === 0 ? "plugins still loading" : `plugins still loading: ${e.plugins.join(", ")}`,
+    action: "Retry in a few seconds; nothing was done.",
+  }),
+) {}
 
 export const Change = Schema.Struct({
   field: Schema.String,
@@ -36,7 +38,7 @@ export const TraceEntry = Schema.Struct({
   plugin: Schema.String,
   hook: Schema.String,
   outcome: Schema.Literals(["ok", "refused", "crashed", "timeout"]),
-  ms: Schema.Number,
+  durationMs: Schema.Number,
   changes: Schema.Array(Change),
   reason: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
@@ -45,14 +47,19 @@ export const TraceEntry = Schema.Struct({
 export type TraceEntry = typeof TraceEntry.Type
 
 export const Routing = Schema.Struct({
-  decidedBy: Schema.Record(Schema.String, Schema.String),
+  decisions: Schema.Record(Schema.String, Schema.String),
   trace: Schema.Array(TraceEntry),
 })
 
 export type Routing = typeof Routing.Type
 
+export const StoredRouting = Schema.Struct({
+  decisions: Routing.fields.decisions,
+  trace: Schema.Array(TraceEntry.pipe(Schema.encodeKeys({ durationMs: "ms" }))),
+}).pipe(Schema.encodeKeys({ decisions: "decidedBy" }))
+
 export const PluginInfo = Schema.Struct({
-  id: Schema.String,
+  pluginId: Schema.String,
   source: Schema.String,
   revision: Schema.String,
   loadedAt: Schema.Number,

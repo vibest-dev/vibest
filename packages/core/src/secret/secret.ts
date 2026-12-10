@@ -1,6 +1,6 @@
-import { InvalidRequestError } from "@vibest/schema/error"
-import type { Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
-import { type Entry, type Info, SecretNotFoundError } from "@vibest/schema/secret"
+import { InvalidRequest } from "@vibest/schema/error"
+import type { Credential as Schemas, ServiceUnavailable } from "@vibest/schema/provider"
+import { type Entry, type Info, SecretNotFound } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Path, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
@@ -20,19 +20,19 @@ export interface SetInput {
 }
 
 export interface Interface {
-  readonly list: Effect.Effect<ReadonlyArray<Info>, ServiceUnavailableError>
-  readonly reveal: (name: string) => Effect.Effect<string, SecretNotFoundError | ServiceUnavailableError>
-  readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailableError>
-  readonly remove: (name: string) => Effect.Effect<void, SecretNotFoundError | ServiceUnavailableError>
-  readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailableError>
+  readonly list: Effect.Effect<ReadonlyArray<Info>, ServiceUnavailable>
+  readonly reveal: (name: string) => Effect.Effect<string, SecretNotFound | ServiceUnavailable>
+  readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailable>
+  readonly remove: (name: string) => Effect.Effect<void, SecretNotFound | ServiceUnavailable>
+  readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailable>
   readonly redact: (text: string) => string
   readonly redactJson: (text: string) => string
-  readonly resolve: (text: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
-  readonly read: (file: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
+  readonly resolve: (text: string) => Effect.Effect<string, InvalidRequest | ServiceUnavailable>
+  readonly read: (file: string) => Effect.Effect<string, InvalidRequest | ServiceUnavailable>
   readonly write: (
     file: string,
     content: string,
-  ) => Effect.Effect<{ readonly restored: number }, InvalidRequestError | ServiceUnavailableError>
+  ) => Effect.Effect<{ readonly restored: number }, InvalidRequest | ServiceUnavailable>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Secret") {}
@@ -86,9 +86,9 @@ const redactStrings = (value: Schema.Json, redact: (text: string) => string): Sc
   return Array.isArray(value) ? redacted.map(([, item]) => item) : Object.fromEntries(redacted)
 }
 
-const invalid = (message: string) => new InvalidRequestError({ message })
+const invalid = (message: string) => new InvalidRequest({ message })
 
-const notFound = (name: string) => new SecretNotFoundError({ name, message: `Secret not found: ${name}` })
+const notFound = (name: string) => new SecretNotFound({ secret: name, message: `Secret not found: ${name}` })
 
 export const make = Effect.gen(function* () {
   const store = yield* SecretStore.Service

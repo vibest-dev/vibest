@@ -27,7 +27,7 @@ export const fakeVibestd = (
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://vibest")
 
-    if (req.method === "GET" && url.pathname === "/api/daemon/ping")
+    if (req.method === "GET" && url.pathname === "/api/server/ping")
       return replyJson(res, { protocol: PROTOCOL, version: VERSION, runtimes: [], capabilities })
 
     return route(req, res, url)

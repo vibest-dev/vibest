@@ -74,11 +74,11 @@ export const createWatchManager = ({
           return
         }
 
-        if (row.sessionId !== null) {
-          const scope = yield* resolveMcpScope(row.sessionId)
+        if (row.actorSessionId !== null) {
+          const scope = yield* resolveMcpScope(row.actorSessionId)
 
           if (Option.isSome(scope) && !scope.value.allowed.has(trigger.server)) {
-            yield* pauseWith(row, now, mcpDisallowedMessage(scope.value.agent, trigger.server), {
+            yield* pauseWith(row, now, mcpDisallowedMessage(scope.value, trigger.server), {
               lastRunAt: now,
             })
 
@@ -86,9 +86,7 @@ export const createWatchManager = ({
           }
         }
 
-        const resolved = yield* Effect.result(
-          AutomationEventStream.resolve(mcp, trigger, row.directory, eventPos.cursor),
-        )
+        const resolved = yield* Effect.result(AutomationEventStream.resolve(mcp, trigger, eventPos.cursor))
 
         if (Result.isFailure(resolved)) {
           if (Predicate.isTagged(resolved.failure, "AutomationEventStreamInvalid")) {
@@ -141,7 +139,7 @@ export const createWatchManager = ({
                   return true
                 }
 
-                if (currentEventPos?.id === message.eventId) return true
+                if (currentEventPos?.eventId === message.eventId) return true
 
                 yield* executeRow(current, at, { event: message })
                 const after = yield* store.getRow(id)
@@ -195,7 +193,7 @@ export const createWatchManager = ({
         const info = toInfo(row)
 
         if (info.trigger.type === "event") {
-          wanted.add(info.id)
+          wanted.add(info.automationId)
         }
       }
 

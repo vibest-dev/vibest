@@ -104,7 +104,7 @@ const usable = (
 
     if (client) return client
 
-    if (entry.status.status === "needs_auth") {
+    if (entry.status.type === "needs_auth") {
       return yield* new McpSchema.AuthError({
         server,
         message: entry.status.error,
@@ -112,7 +112,7 @@ const usable = (
       })
     }
 
-    const reason = entry.status.status === "failed" ? entry.status.error : "not connected"
+    const reason = entry.status.type === "failed" ? entry.status.error : "not connected"
 
     return yield* toolCallError(server, tool)({ message: `MCP server "${server}" failed to connect: ${reason}` })
   })
@@ -136,7 +136,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const callbacks = yield* FiberSet.makeRuntime<never, void, never>()
   const locks = KeyedMutex.makeUnsafe<string>()
   const reconcileLock = Semaphore.makeUnsafe(1)
-  const configPath = path.join(layout.home, "mcp.json")
+  const configPath = layout.mcpConfig
   const heldEntries = new Map<string, ServerEntry>()
   const lastStatus = new Map<string, McpSchema.Status>()
 
@@ -194,44 +194,40 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const resolveConfigured = Effect.fn("Mcp.resolveConfigured")(function* (
     rawServer: string,
-    directory?: string,
   ): Effect.fn.Return<
     { readonly name: McpSchema.ServerName; readonly config: McpSchema.ServerConfig; readonly directory: string },
-    McpSchema.NotFoundError
+    McpSchema.McpServerNotFound
   > {
-    const dir = directory ?? layout.home
-    const configured = yield* loadConfiguredServers(ctx, directory)
+    const configured = yield* loadConfiguredServers(ctx)
     const config = configured[rawServer]
 
     if (!config) {
-      return yield* new McpSchema.NotFoundError({ server: rawServer, message: `MCP server not found: ${rawServer}` })
+      return yield* new McpSchema.McpServerNotFound({
+        server: rawServer,
+        message: `MCP server not found: ${rawServer}`,
+      })
     }
 
     const decoded = decodeServerName(rawServer)
 
     if (Option.isNone(decoded)) {
-      return yield* new McpSchema.NotFoundError({
+      return yield* new McpSchema.McpServerNotFound({
         server: rawServer,
         message: `Invalid MCP server name: ${rawServer}`,
       })
     }
 
-    return { name: decoded.value, config, directory: dir }
+    return { name: decoded.value, config, directory: layout.home }
   })
 
   const acquireActiveEntry = (
     rawServer: string,
-    directory: string | undefined,
-  ): Effect.Effect<ServerEntry, McpSchema.NotFoundError, Scope.Scope> =>
+  ): Effect.Effect<ServerEntry, McpSchema.McpServerNotFound, Scope.Scope> =>
     Effect.gen(function* () {
-      const resolved = yield* resolveConfigured(rawServer, directory)
+      const resolved = yield* resolveConfigured(rawServer)
       const held = heldEntries.get(rawServer)
 
-      if (
-        held &&
-        JSON.stringify(held.config) === JSON.stringify(resolved.config) &&
-        held.directory === resolved.directory
-      ) {
+      if (held && JSON.stringify(held.config) === JSON.stringify(resolved.config)) {
         if (!held.config.disabled && !held.connection.client) {
           yield* transition(held.connection.start.pipe(locks.withLock(rawServer)))
         }
@@ -256,7 +252,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
               Effect.andThen(
                 Effect.sync(() => {
                   if (!heldEntries.has(rawServer) && !ephemeral.config.disabled) {
-                    lastStatus.set(rawServer, { status: "idle" })
+                    lastStatus.set(rawServer, { type: "idle" })
                   }
                 }),
               ),
@@ -267,17 +263,16 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const withActiveEntry = <A, E>(
     rawServer: string,
-    directory: string | undefined,
     run: (entry: ServerEntry) => Effect.Effect<A, E>,
-  ): Effect.Effect<A, E | McpSchema.NotFoundError> =>
-    Effect.scoped(acquireActiveEntry(rawServer, directory).pipe(Effect.flatMap(run)))
+  ): Effect.Effect<A, E | McpSchema.McpServerNotFound> =>
+    Effect.scoped(acquireActiveEntry(rawServer).pipe(Effect.flatMap(run)))
 
   const awaitStartup = Effect.fn("Mcp.awaitStartup")(function* () {
     const now = yield* Clock.currentTimeMillis
 
     yield* Effect.all(
       Array.from(heldEntries.values()).flatMap((entry) => {
-        if (entry.status.status !== "pending" || !entry.attempt) return []
+        if (entry.status.type !== "pending" || !entry.attempt) return []
         const remaining = entry.attempt.started + STARTUP_GRACE_MS - now
 
         return remaining > 0 ? [entry.attempt.settled.await.pipe(Effect.raceFirst(Effect.sleep(remaining)))] : []
@@ -286,12 +281,10 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     )
   })
 
-  const list = Effect.fn("Mcp.list")(function* (
-    directory?: string,
-  ): Effect.fn.Return<ReadonlyArray<McpSchema.ServerInfo>> {
+  const list = Effect.fn("Mcp.list")(function* (): Effect.fn.Return<ReadonlyArray<McpSchema.ServerInfo>> {
     yield* awaitStartup()
-    const dir = directory ?? layout.home
-    const configured = yield* loadConfiguredServers(ctx, directory)
+    const dir = layout.home
+    const configured = yield* loadConfiguredServers(ctx)
     const infos: Array<McpSchema.ServerInfo> = []
 
     for (const rawName of Object.keys(configured).toSorted()) {
@@ -326,7 +319,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
               heldEntries.delete(name)
             }
 
-            lastStatus.set(name, config.disabled ? { status: "disabled" } : { status: "idle" })
+            lastStatus.set(name, config.disabled ? { type: "disabled" } : { type: "idle" })
           }).pipe(locks.withLock(name)),
         )
       }),
@@ -337,13 +330,13 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const remove = Effect.fn("Mcp.remove")(function* (
     rawServer: string,
-  ): Effect.fn.Return<void, McpSchema.NotFoundError> {
+  ): Effect.fn.Return<void, McpSchema.McpServerNotFound> {
     yield* reconcileLock.withPermit(
       Effect.gen(function* () {
         const existing = yield* readConfigFile(fs, configPath)
 
         if (!(rawServer in existing)) {
-          return yield* new McpSchema.NotFoundError({
+          return yield* new McpSchema.McpServerNotFound({
             server: rawServer,
             message: `MCP server not found: ${rawServer}`,
           })
@@ -371,19 +364,14 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const connect = Effect.fn("Mcp.connect")(function* (
     rawServer: string,
-    directory?: string,
-  ): Effect.fn.Return<McpSchema.ServerInfo, McpSchema.NotFoundError> {
-    const resolved = yield* resolveConfigured(rawServer, directory)
+  ): Effect.fn.Return<McpSchema.ServerInfo, McpSchema.McpServerNotFound> {
+    const resolved = yield* resolveConfigured(rawServer)
 
     yield* transition(
       Effect.gen(function* () {
         let entry = heldEntries.get(rawServer)
 
-        if (
-          !entry ||
-          JSON.stringify(entry.config) !== JSON.stringify(resolved.config) ||
-          entry.directory !== resolved.directory
-        ) {
+        if (!entry || JSON.stringify(entry.config) !== JSON.stringify(resolved.config)) {
           if (entry) yield* entry.connection.stop
           entry = createServerEntry(ctx, resolved.name, resolved.config, resolved.directory)
           heldEntries.set(rawServer, entry)
@@ -404,7 +392,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const disconnect = Effect.fn("Mcp.disconnect")(function* (
     rawServer: string,
-  ): Effect.fn.Return<void, McpSchema.NotFoundError> {
+  ): Effect.fn.Return<void, McpSchema.McpServerNotFound> {
     const resolved = yield* resolveConfigured(rawServer)
 
     yield* transition(
@@ -416,7 +404,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
           heldEntries.delete(rawServer)
         }
 
-        const nextStatus: McpSchema.Status = resolved.config.disabled ? { status: "disabled" } : { status: "idle" }
+        const nextStatus: McpSchema.Status = resolved.config.disabled ? { type: "disabled" } : { type: "idle" }
         yield* emitStatus(ctx, resolved.name, nextStatus)
       }).pipe(locks.withLock(rawServer)),
     )
@@ -424,19 +412,17 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const tools = Effect.fn("Mcp.tools")(function* (
     rawServer?: string,
-    directory?: string,
-  ): Effect.fn.Return<ReadonlyArray<McpSchema.ToolInfo>, McpSchema.NotFoundError> {
+  ): Effect.fn.Return<ReadonlyArray<McpSchema.ToolInfo>, McpSchema.McpServerNotFound> {
     if (rawServer !== undefined) {
-      const resolved = yield* resolveConfigured(rawServer, directory)
+      const resolved = yield* resolveConfigured(rawServer)
       const cached = yield* cachedToolsFor(ctx, resolved.name, resolved.config, resolved.directory)
 
       if (cached.length > 0 || resolved.config.disabled) return cached
 
-      return yield* withActiveEntry(rawServer, directory, (entry) => Effect.succeed(serverTools(entry)))
+      return yield* withActiveEntry(rawServer, (entry) => Effect.succeed(serverTools(entry)))
     }
 
-    const dir = directory ?? layout.home
-    const configured = yield* loadConfiguredServers(ctx, directory)
+    const configured = yield* loadConfiguredServers(ctx)
     const all: Array<McpSchema.ToolInfo> = []
 
     for (const rawName of Object.keys(configured).toSorted()) {
@@ -444,7 +430,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
       const decoded = decodeServerName(rawName)
 
       if (!config || config.disabled || Option.isNone(decoded)) continue
-      const items = yield* cachedToolsFor(ctx, decoded.value, config, dir)
+      const items = yield* cachedToolsFor(ctx, decoded.value, config, layout.home)
       all.push(...items)
     }
 
@@ -453,10 +439,9 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const search = Effect.fn("Mcp.search")(function* (
     query: string,
-    directory?: string,
   ): Effect.fn.Return<ReadonlyArray<McpSchema.ToolInfo>> {
     const needle = query.trim().toLowerCase()
-    const all = yield* tools(undefined, directory).pipe(Effect.orElseSucceed(() => []))
+    const all = yield* tools().pipe(Effect.orElseSucceed(() => []))
 
     if (!needle) return all
 
@@ -471,13 +456,12 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const describe = Effect.fn("Mcp.describe")(function* (
     rawServer: string,
     toolName: string,
-    directory?: string,
-  ): Effect.fn.Return<McpSchema.ToolInfo, McpSchema.NotFoundError | McpSchema.ToolNotFoundError> {
-    const listItems = yield* tools(rawServer, directory)
+  ): Effect.fn.Return<McpSchema.ToolInfo, McpSchema.McpServerNotFound | McpSchema.McpToolNotFound> {
+    const listItems = yield* tools(rawServer)
     const found = listItems.find((item) => item.name === toolName)
 
     if (!found) {
-      return yield* new McpSchema.ToolNotFoundError({
+      return yield* new McpSchema.McpToolNotFound({
         server: rawServer,
         tool: toolName,
         message: `MCP tool "${toolName}" not found on server "${rawServer}"`,
@@ -491,9 +475,11 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     readonly server: string
     readonly tool: string
     readonly args?: Schema.JsonObject | undefined
-    readonly directory?: string | undefined
-  }): Effect.fn.Return<McpSchema.CallResult, McpSchema.NotFoundError | McpSchema.ToolCallError | McpSchema.AuthError> {
-    return yield* withActiveEntry(input.server, input.directory, (entry) =>
+  }): Effect.fn.Return<
+    McpSchema.CallResult,
+    McpSchema.McpServerNotFound | McpSchema.ToolCallError | McpSchema.AuthError
+  > {
+    return yield* withActiveEntry(input.server, (entry) =>
       usable(entry, input.server, input.tool).pipe(
         Effect.flatMap((client) =>
           entry.connection
@@ -506,9 +492,8 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const events = Effect.fn("Mcp.events")(function* (
     rawServer: string,
-    directory?: string,
-  ): Effect.fn.Return<ReadonlyArray<McpSchema.EventType>, McpSchema.NotFoundError | McpSchema.ToolCallError> {
-    return yield* withActiveEntry(rawServer, directory, (entry) =>
+  ): Effect.fn.Return<ReadonlyArray<McpSchema.EventType>, McpSchema.McpServerNotFound | McpSchema.ToolCallError> {
+    return yield* withActiveEntry(rawServer, (entry) =>
       Effect.gen(function* () {
         const client = yield* connected(entry, rawServer, "events/list")
 
@@ -525,11 +510,10 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     readonly arguments?: Schema.JsonObject | undefined
     readonly cursor?: string | null | undefined
     readonly maxAgeMs?: number | undefined
-    readonly directory?: string | undefined
-  }): Stream.Stream<McpSchema.EventMessage, McpSchema.NotFoundError | McpSchema.ToolCallError> =>
+  }): Stream.Stream<McpSchema.EventMessage, McpSchema.McpServerNotFound | McpSchema.ToolCallError> =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const entry = yield* acquireActiveEntry(input.server, input.directory)
+        const entry = yield* acquireActiveEntry(input.server)
 
         yield* enabled(entry, input.server, "events/stream")
         const client = yield* connected(entry, input.server, "events/stream")
@@ -556,9 +540,8 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const skills = Effect.fn("Mcp.skills")(function* (
     rawServer: string,
-    directory?: string,
-  ): Effect.fn.Return<ReadonlyArray<McpSchema.SkillEntry>, McpSchema.NotFoundError | McpSchema.ToolCallError> {
-    return yield* withActiveEntry(rawServer, directory, (entry) =>
+  ): Effect.fn.Return<ReadonlyArray<McpSchema.SkillEntry>, McpSchema.McpServerNotFound | McpSchema.ToolCallError> {
+    return yield* withActiveEntry(rawServer, (entry) =>
       Effect.gen(function* () {
         const client = yield* connected(entry, rawServer, "skills/list")
 
@@ -572,12 +555,11 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const read = Effect.fn("Mcp.read")(function* (input: {
     readonly server: string
     readonly uri: string
-    readonly directory?: string | undefined
   }): Effect.fn.Return<
     McpSchema.ReadResourceResult,
-    McpSchema.NotFoundError | McpSchema.ToolCallError | McpSchema.AuthError
+    McpSchema.McpServerNotFound | McpSchema.ToolCallError | McpSchema.AuthError
   > {
-    return yield* withActiveEntry(input.server, input.directory, (entry) =>
+    return yield* withActiveEntry(input.server, (entry) =>
       Effect.gen(function* () {
         const client = yield* usable(entry, input.server, "resources/read")
 

@@ -1,3 +1,4 @@
+import type { Actor } from "@vibest/schema/event"
 import type { AgentStatus } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
@@ -5,23 +6,25 @@ import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "e
 export * as SessionLive from "./live.ts"
 
 export interface Tracked {
-  readonly endedAt: Ref.Ref<number | undefined>
-  readonly blockedNotified: Ref.Ref<boolean>
+  readonly idleSeen: Ref.Ref<{ readonly execution: number; readonly at: number } | undefined>
+  readonly blockedNotified: Ref.Ref<number | undefined>
   readonly prompting: Ref.Ref<boolean>
   readonly typedByVibest: Ref.Ref<number | undefined>
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
+  readonly interruptedBy: Ref.Ref<{ readonly execution: number; readonly actor: Actor } | undefined>
 }
 
 const newTracked: Effect.Effect<Tracked> = Effect.all({
-  endedAt: Ref.make<number | undefined>(undefined),
-  blockedNotified: Ref.make(false),
+  idleSeen: Ref.make<{ readonly execution: number; readonly at: number } | undefined>(undefined),
+  blockedNotified: Ref.make<number | undefined>(undefined),
   prompting: Ref.make(false),
   typedByVibest: Ref.make<number | undefined>(undefined),
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
+  interruptedBy: Ref.make<{ readonly execution: number; readonly actor: Actor } | undefined>(undefined),
 })
 
 export const make = Effect.gen(function* () {
@@ -88,12 +91,11 @@ export const make = Effect.gen(function* () {
     }),
   )
 
-  const forgetProcess = Effect.fn("SessionLive.forgetProcess")(function* (id: string) {
-    statuses.delete(id)
-    const r = Option.getOrUndefined(HashMap.get(yield* SynchronizedRef.get(tracked), id))
-
-    if (r !== undefined) yield* Ref.set(r.endedAt, undefined)
-  })
+  const forgetProcess = Effect.fn("SessionLive.forgetProcess")((id: string) =>
+    Effect.sync(() => {
+      statuses.delete(id)
+    }),
+  )
 
   const ended = Effect.fn("SessionLive.ended")((id: string) =>
     Effect.sync(() => {
@@ -104,6 +106,17 @@ export const make = Effect.gen(function* () {
   const status = Effect.fn("SessionLive.status")((id: string): Effect.Effect<AgentStatus> =>
     Effect.sync(() => statuses.get(id) ?? "unknown"),
   )
+
+  const interrupter = (id: string, execution: number) =>
+    SynchronizedRef.get(tracked).pipe(
+      Effect.flatMap((map) =>
+        Option.match(HashMap.get(map, id), {
+          onNone: () => Effect.succeed(undefined),
+          onSome: (r) =>
+            Effect.map(Ref.get(r.interruptedBy), (found) => (found?.execution === execution ? found.actor : undefined)),
+        }),
+      ),
+    )
 
   const isPrompting = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
@@ -140,6 +153,7 @@ export const make = Effect.gen(function* () {
 
   return {
     track,
+    interrupter,
     isPrompting,
     stop,
     forget,

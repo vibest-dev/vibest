@@ -23,28 +23,28 @@ export const make = Effect.gen(function* () {
         last === null || last.endedAt === null
           ? null
           : {
-              execution: last.id,
+              executionId: last.id,
               outcome: last.outcome,
-              sent: yield* inboxStore.sentIn(row.id, last.id),
+              sentCount: yield* inboxStore.sentIn(row.id, last.id),
               endedAt: last.endedAt,
             }
 
       return {
-        id: row.id,
+        sessionId: row.id,
         projectId: row.projectId,
         agent: row.agent,
-        title: row.name,
-        parentId: row.parentId,
+        title: row.title,
+        parentSessionId: row.parentSessionId,
         to,
         status: row.status,
-        lastActive: row.lastActive,
+        lastActiveAt: row.lastActiveAt,
         waiting: row.openExecution !== null || (yield* inboxStore.waitingOn(row.id)),
         latest,
       }
     })
 
   const machineMap = () =>
-    remoteStore.machines.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.remoteId, row.name]))))
+    remoteStore.machines.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.machineId, row.name]))))
 
   return {
     list: () =>

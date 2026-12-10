@@ -29,20 +29,17 @@ import {
   KIND_LABELS,
   kindIcon,
   machineIcon,
-  restoreChosenKinds,
 } from "../../shared/machine-icons.ts"
-import { isVibestOnlySpace } from "../../shared/project-space.ts"
-import { readSessionTerminals } from "../../shared/session-terminals.ts"
-import { showTabs, startRequest } from "../../shared/session-ui.ts"
+import { isProjectSpace } from "../../shared/project-space.ts"
+import { showTabs, viewMode } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { viewState } from "../../shared/view-state.ts"
+
+const inSpaces = () => viewMode() === "space"
 
 // Project main conversations live in their own space; the Projects list shows them, not this one.
-const spaces = () => {
-  const livePanes = panes()
-  const sessionTerminals = readSessionTerminals()
-
-  return allSpaces().filter((s) => !isVibestOnlySpace(s, livePanes, sessionTerminals))
-}
+const spaces = () => allSpaces().filter((s) => !isProjectSpace(s.id))
 
 function find(node, id) {
   if (node?.id === id) return node
@@ -133,7 +130,6 @@ export default class Spaces extends View {
     this.activeAt = -1 // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = []
     this.pickingIcon = undefined // the machine whose icon picker is open (null: this computer)
-    restoreChosenKinds()
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}")
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting))
@@ -142,11 +138,7 @@ export default class Spaces extends View {
     } catch {
       this.reconnecting = {}
     }
-    try {
-      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"))
-    } catch {
-      this.folded = new Set()
-    }
+    this.folded = new Set(viewState.foldedMachines.get())
     this.refreshMachines(cx)
     cx.timer.every(15000, (cx) => this.refreshMachines(cx))
     // Refresh only when the refs could have changed (see `due`).
@@ -265,10 +257,10 @@ export default class Spaces extends View {
         if (machine.temporary) args.push("--temp")
         await ask(args)
         this.folded.delete(name)
-        localStorage.setItem("machines.folded", JSON.stringify([...this.folded]))
+        viewState.foldedMachines.set([...this.folded])
         delete this.reconnecting[name]
-      } catch (e) {
-        state.error = String(e.message ?? e)
+      } catch {
+        state.error = "Couldn't connect"
         state.busy = false
       }
       localStorage.setItem("machines.reconnecting", JSON.stringify(this.reconnecting))
@@ -470,7 +462,15 @@ export default class Spaces extends View {
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
       const icon = svg(machineIcon(m)).size(16).flex_none()
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(t.dim)
+      const badge = div()
+        .absolute()
+        .right(-3)
+        .bottom(-2)
+        .size(6)
+        .rounded_full()
+        .border_1()
+        .border_color(t.chrome)
+        .bg(t.dim)
       const bar = h_flex()
         .id(`machine-${m ?? "local"}`)
         .on_mouse_down("right", (_e, cx) => {
@@ -489,7 +489,7 @@ export default class Spaces extends View {
             .mt(4)
             .w(RAIL_CELL)
             .justify_center()
-            .rounded(8)
+            .rounded(RADIUS)
             .tooltip(
               login
                 ? `${m} needs a login: run ${login}. Click for Copy.`
@@ -506,7 +506,7 @@ export default class Spaces extends View {
             return
           }
           folded ? this.folded.delete(m) : this.folded.add(m)
-          localStorage.setItem("machines.folded", JSON.stringify([...this.folded]))
+          viewState.foldedMachines.set([...this.folded])
           cx.notify()
         })
         .when(machine?.keeps_running_after_logout === false, (el) =>
@@ -568,6 +568,7 @@ export default class Spaces extends View {
                       .tooltip(
                         repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.",
                       )
+                      .cursor_pointer()
                       .on_click((_e, cx) => {
                         cx.stop_propagation()
                         this.reconnect(machine, cx)
@@ -585,8 +586,9 @@ export default class Spaces extends View {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .rounded(8)
+                  .rounded(RADIUS)
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                  .cursor_pointer()
                   .on_click((_e, cx) => {
                     cx.stop_propagation()
                     showTabs()
@@ -620,10 +622,11 @@ export default class Spaces extends View {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(8)
+                .rounded(RADIUS)
                 .when(kind === (chosen ?? detectedKind(m)), (el) => el.bg(t.raised).text_color(t.foreground))
                 .hover((s) => s.bg(t.hover).text_color(t.foreground))
                 .tooltip(KIND_LABELS[kind])
+                .cursor_pointer()
                 .on_click((_e, cx) => {
                   chooseKind(m, kind)
                   cx.notify()
@@ -637,9 +640,10 @@ export default class Spaces extends View {
                 .id(`machine-icon-${m ?? "local"}-auto`)
                 .flex_none()
                 .px(4)
-                .rounded(4)
+                .rounded(RADIUS_SMALL)
                 .hover((s) => s.text_color(t.foreground))
                 .tooltip(`Detected: ${KIND_LABELS[detectedKind(m)]}`)
+                .cursor_pointer()
                 .on_click((_e, cx) => {
                   chooseKind(m, null)
                   cx.notify()
@@ -655,26 +659,27 @@ export default class Spaces extends View {
         .px(collapsed ? 0 : 8)
         .gap(8)
         .items_center()
-        .rounded(8)
+        .rounded(RADIUS)
         .text_size(SMALL())
         .text_color(t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .cursor_pointer()
         .on_click(() => (showTabs(), run("space.new", { machine: m ?? "" })))
         .when(collapsed, (el) =>
           el
             .w(RAIL_CELL)
-            .rounded(8)
+            .rounded(RADIUS)
             .justify_center()
             .tooltip(`New space on ${m ?? "this computer"}`)
             .child(
               h_flex()
                 .size(16)
-                .rounded(4)
+                .rounded(RADIUS_SMALL)
                 .border_1()
                 .border_color(t.dim)
                 .items_center()
                 .justify_center()
-                .child(svg("mods/workspace-chrome/plus.svg").size(12)),
+                .child(svg("mods/workspace-chrome/plus.svg").size(14)),
             ),
         )
         .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(16)).child("New space there"))
@@ -712,7 +717,7 @@ export default class Spaces extends View {
                         .flex_none()
                         .px(4)
                         .py(4)
-                        .rounded(4)
+                        .rounded(RADIUS_SMALL)
                         .text_size(SMALL())
                         .text_color(t.foreground)
                         .bg(t.raised)
@@ -765,7 +770,7 @@ export default class Spaces extends View {
   }
 
   row({ w, i, g, tree }, t) {
-    const on = w.active && !startRequest()
+    const on = w.active && inSpaces()
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex((s) => s.id === this.pressed)
     const colors = shared("space.colors") ?? {}
     const color = colors[w.id] ?? "ansi6"
@@ -777,9 +782,12 @@ export default class Spaces extends View {
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
-      .rounded(8)
+      .rounded(RADIUS)
+      .border(1)
+      .border_color(on ? t.border : CLEAR)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .cursor_pointer()
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) =>
         el.child(
@@ -827,19 +835,19 @@ export default class Spaces extends View {
           .when(!tree, (el) =>
             el.child(
               h_flex()
-                .size(16)
+                .size(20)
                 .flex_none()
-                .rounded(4)
+                .rounded(RADIUS_SMALL)
                 .bg(fill)
                 .items_center()
                 .justify_center()
-                .text_size(10.5)
+                .text_size(SMALL())
                 .font_bold()
                 .text_color("#ffffff")
                 .child([...w.name][0]?.toUpperCase() ?? "?"),
             ),
           )
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().font_medium().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
   }
@@ -851,15 +859,18 @@ export default class Spaces extends View {
         .relative()
         .w(RAIL_CELL)
         .h(32)
-        .rounded(8)
+        .rounded(RADIUS)
         .justify_center()
         .items_center()
-        .when(w.active && !startRequest(), (el) => el.bg(t.selected))
-        .when(!w.active || Boolean(startRequest()), (el) => el.hover((s) => s.bg(t.hover)))
+        .border(1)
+        .border_color(w.active && inSpaces() ? t.border : CLEAR)
+        .when(w.active && inSpaces(), (el) => el.bg(t.selected))
+        .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(t.hover)))
+        .cursor_pointer()
         .on_click(() => (showTabs(), run("space.select", { id: w.id })))
         .child(
           div()
-            .text_color(w.active && !startRequest() ? t.foreground : t.muted)
+            .text_color(w.active && inSpaces() ? t.foreground : t.muted)
             .child(String(i + 1)),
         )
         .child(div().absolute().right(4).text_color(tone(t, w.status)).child(glyph(w.status))),
@@ -913,8 +924,9 @@ export default class Spaces extends View {
               .flex()
               .items_center()
               .justify_center()
-              .rounded(8)
+              .rounded(RADIUS)
               .hover((s) => s.bg(t.hover).text_color(t.foreground))
+              .cursor_pointer()
               .on_click(() => (showTabs(), run("space.new")))
               .child(svg("mods/workspace-chrome/plus.svg").size(16)),
           ),
@@ -924,6 +936,7 @@ export default class Spaces extends View {
           .flex_1()
           .min_h(0)
           .px(collapsed ? 0 : 4)
+          .gap(4)
           .pb(16)
           .overflow_y_scrollbar()
           .track_scroll(this.scroll)

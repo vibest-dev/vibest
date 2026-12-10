@@ -6,9 +6,9 @@ it counts as working.
 
 ## D1. Status without a server
 
-`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says it
-is not running and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
-gives its pid and version as well.
+`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says
+`"status": "stopped"` and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
+says `"status": "running"` and gives its pid and version as well: the `server` object of `vibest status`.
 
 ## D2. Starting the server
 
@@ -36,20 +36,20 @@ A caller claiming an agent or a session that vibestd does not know is refused (a
 ## D7. Restart while agents work
 
 `vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
-results and sends still arrive after the restart; agents on an old integration can be restarted in place, and each
+results and sends still arrive after the restart; agents on an old integration can be restarted, each in a new terminal on the same conversation, and each
 shows idle once its harness reports ready again, whether or not its terminal reports a status. A vibestd
 operation that has not finished refuses the restart and names itself.
 
 ## D8. Update with work in flight
 
-`vibest update` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
-running and its reply arrives, and an agent on an old integration is restarted in place and continues its execution. The
+`vibest upgrade` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
+running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted and continues its execution. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 
 ## D9. Update from the registry
 
-`vibest update` from npm's registry finds a newer published release, asks before installing it, and after the
+`vibest upgrade` from npm's registry finds a newer published release, asks before installing it, and after the
 confirmation the running vibestd is replaced by the new version.
 
 ## D11. Stopping is bounded
@@ -62,14 +62,37 @@ than the deadline.
 
 ## D12. Log file
 
-vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way every hour. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
+vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way before the first lines it writes after each hour; no line vibestd writes is lost or cut by a trim. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
 
 ## D13. Stopping the server
 
 `vibest server stop` stops vibestd the way a restart does, without starting another: agents keep running in their
 terminals and queued messages stay for the next vibestd. It may refuse while vibestd's own work is still finishing, and
-names it. With no vibestd running it says so and exits 0. Only the user runs it.
+names it. With no vibestd running it says so and exits 0. Only the user runs it. A vibestd from before protocol 29, which does
+not answer `server.ping`, is stopped by SIGTERM to the pid it recorded in `vibestd.json`, once `ps` shows that pid runs
+vibest; `vibest server restart` and `vibest upgrade` replace it the same way.
 
 ## D14. Request counts
 
 `vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
+
+## D15. Memory does not grow with use
+
+vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
+messages and archived cycle after cycle, from the second cycle on its live objects and JavaScript heap stay level. Its
+footprint after a full collection and as read without one is measured and reported, not held to a fixed figure. The footprint is the memory vibestd itself dirtied: on macOS the physical
+footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
+Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
+calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.
+
+## D16. Heap snapshot
+
+`vibest server heap-dump [file]` has the running vibestd write its JavaScript heap snapshot in V8's format (Chrome
+DevTools opens it: Memory, Load) and prints the file's absolute path. Without a file it goes to
+`heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a real folder (not a symbolic link, which is refused) set to
+mode `0700` on every dump; a relative file is taken from the caller's directory. The file is owner-only (`0600`). A file
+that already exists is refused (`HeapSnapshotExists`, never overwritten), and a folder that is missing or cannot be
+written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothing of the snapshot goes to the log. The
+user or an agent runs it, on this machine only. The help says the file holds secrets, that nothing deletes the
+files, and not to run it while agents work: vibestd answers nothing while it writes (seconds, and over a gigabyte of
+extra memory), so tool calls are refused, a turn can be marked lost and a delivery can fail meanwhile.

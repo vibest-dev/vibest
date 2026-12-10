@@ -151,20 +151,32 @@ const archiveSteps: Array<Step> =
       ]
     : []
 
+const releases = path.join(dir, "releases")
+const version: string = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/package.json"), "utf8")).version
+
+if (curlLeg) {
+  fs.mkdirSync(path.join(releases, "latest", "download"), { recursive: true })
+  fs.writeFileSync(path.join(releases, "latest", "download", "version"), `${version}\n`)
+  fs.writeFileSync(`${releases}.atom`, `<link href="https://github.com/vibest-dev/vibest/releases/tag/v${version}"/>\n`)
+}
+
 const curlSteps: Array<Step> = curlLeg
   ? [
       ["SHA256SUMS", ["sh", "-c", "shasum -a 256 vibest-*.tar.gz > SHA256SUMS"], { cwd: release }],
       [
         "install.sh",
-        ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${path.join(root, "packages/cli/install.sh")}`],
-        {
-          env: {
-            ...process.env,
-            VIBEST_DOWNLOAD_URL: `file://${release}`,
-            VIBEST_INSTALL: path.join(curl, "share"),
-            VIBEST_BIN: path.join(curl, "bin"),
-          },
-        },
+        [
+          "sh",
+          "-c",
+          'curl -fsSL "$0" | sh -s -- "$@"',
+          `file://${path.join(root, "packages/cli/install.sh")}`,
+          "--from",
+          release,
+          "--root",
+          curl,
+          "--releases",
+          `file://${releases}`,
+        ],
       ],
     ]
   : []
@@ -182,25 +194,30 @@ await all([
   steps([...archiveSteps, ...curlSteps]),
   (async () => {
     if (has("pack") && !alreadyPacked) {
+      const cliDist = path.join(root, "packages/cli/dist")
+
+      for (const made of ["npm", "github"]) fs.rmSync(path.join(cliDist, made), { recursive: true, force: true })
+
       const cliPackArgs = [
-        "bun",
-        "script/pack.ts",
-        "--packs",
-        packs,
         ...(releasePack ? ["--all"] : ["--target", target]),
-        ...(packAlsoBuildsArchives ? ["--archives", release] : []),
+        ...(packAlsoBuildsArchives ? ["--archives", "dist/github"] : []),
         ...(excludeArchive ? ["--exclude-archive", excludeArchive] : []),
       ]
 
-      if (!(await run("pack @vibest/cli", cliPackArgs, { cwd: path.join(root, "packages/cli") }))) return false
+      const pack = (pkg: string, args: ReadonlyArray<string>) =>
+        run(`pack ${pkg}`, ["pnpm", "exec", "turbo", "run", "pack:npm", `--filter=${pkg}`, "--", ...args], {
+          env: gateEnv,
+        })
 
-      if (
-        releasePack &&
-        !(await run("pack @vibest/plugin", ["bun", "script/pack.ts", "--packs", packs], {
-          cwd: path.join(root, "packages/plugin"),
-        }))
-      )
-        return false
+      if (!(await pack("@vibest/cli", cliPackArgs))) return false
+      fs.cpSync(path.join(cliDist, "npm"), packs, { recursive: true })
+
+      if (packAlsoBuildsArchives) fs.cpSync(path.join(cliDist, "github"), release, { recursive: true })
+
+      if (releasePack) {
+        if (!(await pack("@vibest/plugin", []))) return false
+        fs.cpSync(path.join(root, "packages/plugin/dist/npm"), packs, { recursive: true })
+      }
     }
 
     if (!npmLeg) return true
@@ -261,5 +278,5 @@ if (failedLegs.length) {
 }
 
 console.log(
-  `\nverify: passed.${elsewhere ? ` Not run here, for another machine's verify to prove: ${elsewhere.split(",").join(" ")}.` : ""}`,
+  `\nverify: passed.${elsewhere ? ` Not run (left out with --elsewhere): ${elsewhere.split(",").join(" ")}.` : ""}`,
 )

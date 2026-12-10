@@ -274,10 +274,9 @@ export const compileSchemaValidator = (schema: Schema.JsonObject | undefined): V
 export const validateEventTrigger = Effect.fn("AutomationEventStream.validateEventTrigger")(function* (
   mcp: Mcp.Interface,
   trigger: Automation.EventTrigger,
-  directory: string,
 ): Effect.fn.Return<{ readonly payloadValidator: Validator }, StreamInvalid | Disconnected> {
   const eventTypes = yield* mcp
-    .events(trigger.server, directory)
+    .events(trigger.server)
     .pipe(Effect.mapError((error) => new Disconnected({ message: error.message })))
 
   const matched = eventTypes.find((entry) => entry.name === trigger.event)
@@ -306,17 +305,15 @@ export const validateEventTrigger = Effect.fn("AutomationEventStream.validateEve
 export const resolve = Effect.fn("AutomationEventStream.resolve")(function* (
   mcp: Mcp.Interface,
   trigger: Automation.EventTrigger,
-  directory: string,
   cursor?: string | null,
 ): Effect.fn.Return<Stream.Stream<StreamMessage, StreamInvalid | Disconnected>, StreamInvalid | Disconnected> {
-  const { payloadValidator } = yield* validateEventTrigger(mcp, trigger, directory)
+  const { payloadValidator } = yield* validateEventTrigger(mcp, trigger)
 
   const rawStream = mcp.eventStream({
     server: trigger.server,
     name: trigger.event,
     ...(trigger.args !== undefined && { arguments: trigger.args }),
     ...(cursor !== undefined && { cursor }),
-    directory,
   })
 
   return rawStream.pipe(

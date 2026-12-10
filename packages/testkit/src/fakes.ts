@@ -2,10 +2,24 @@ import net from "node:net"
 
 import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
+import { entryPending, projectOf, tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import {
+  AGY,
+  CLAUDE,
+  GROK,
+  HARNESSES,
+  PI,
+  harnessesLayer,
+  runtimesLayer,
+  subscriptionsLayer,
+} from "@vibest/core/fakes/harnesses"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
@@ -16,11 +30,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { commandOf, note } from "../../../tools/reap.ts"
 import { agentsLayer } from "./agents.ts"
-import { entryPending, projectOf, tempDirectory } from "./directory.ts"
-import { FakeGit } from "./fake-git.ts"
-import { FakeProcesses } from "./fake-processes.ts"
-import { FakeRuntime } from "./fake-runtime.ts"
-import { AGY, CLAUDE, GROK, HARNESSES, PI, harnessesLayer, runtimesLayer, subscriptionsLayer } from "./harnesses.ts"
 
 export const VERSION = "0.0.0-local"
 
@@ -153,13 +162,22 @@ const run = (
       concurrency: 3,
     })
 
-    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.pid`)
+    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.json`)
 
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)
 
 export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
-  run(cwd, env, vibestBin, args, stdin, false)
+  Effect.gen(function* () {
+    if (!(yield* (yield* FileSystem.FileSystem).exists(vibestBin).pipe(Effect.orDie)))
+      return yield* Effect.die(
+        new Error(
+          `${vibestBin} is not built: run the test through turbo (pnpm turbo run test --filter=@vibest/cli), which builds it first`,
+        ),
+      )
+
+    return yield* run(cwd, env, vibestBin, args, stdin, false)
+  })
 
 export const runVibestd = (cwd: string, env: Record<string, string>) =>
   run(cwd, env, process.execPath, [mainTs], "", true)
@@ -205,7 +223,7 @@ export {
   untilVirtual,
   writeEnd,
   yieldToIo,
-} from "./observe.ts"
+} from "@vibest/core/fakes/observe"
 
 export const pingOf = (socket: string) =>
   readPing(socket).pipe(
@@ -333,3 +351,15 @@ export const hostReplacements = [
 ]
 
 export const testLayer = (options: TestOptions = {}) => sessionFrom({ version: VERSION, ...options })
+
+export const writeCodeFile = Effect.fn("writeCodeFile")(function* (
+  projectId: string,
+  sessionId: string | undefined,
+  codeFile: string,
+  code: string,
+) {
+  const folder = (yield* Layout).codemodeFolder(projectId, sessionId)
+  const fs = yield* FileSystem.FileSystem
+  yield* fs.makeDirectory(folder, { recursive: true })
+  yield* fs.writeFileString(`${folder}/${codeFile}`, code)
+})

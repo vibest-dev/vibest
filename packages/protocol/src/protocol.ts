@@ -1,14 +1,28 @@
+import { encodeHeaderValue } from "@vibest/schema/header"
+import {
+  DIRECTORY_HEADER,
+  GENERATION_HEADER,
+  HARNESS_HEADER,
+  harnessHeaderValue,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+  sessionHeaderValue,
+  USER_AGENT_HEADER,
+  userAgentOf,
+  VIA_HEADER,
+  viaOf,
+} from "@vibest/schema/headers"
 import { Taken } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Schema } from "effect"
 
-export const MISMATCH_ACTION = "vibest update"
+export const MISMATCH_ACTION = "vibest upgrade"
 
 export type ProtocolMismatch = {
   readonly protocol: number
   readonly version: string
   readonly message: string
-  readonly action: string
 }
 
 export const protocolMismatch = (
@@ -23,40 +37,29 @@ export const protocolMismatch = (
     caller !== undefined && caller > server
       ? `vibestd is older (${version}); run ${MISMATCH_ACTION}`
       : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${MISMATCH_ACTION} to restart this agent on it`,
-  action: MISMATCH_ACTION,
 })
 
-export const PROTOCOL_HEADER = "vibest-protocol"
-export const TOKEN_HEADER = "vibest-token"
-export const CALLER_HEADER = "vibest-caller"
-export const SESSION_HEADER = "vibest-session-id"
-export const REPOSITORY_HEADER = "vibest-repository"
-export const PROJECT_HEADER = "vibest-project-id"
-export const HARNESS_SESSION_HEADER = "vibest-harness-session-id"
-export const HARNESS_HEADER = "vibest-harness"
-export const CWD_HEADER = "vibest-cwd"
-export const RUNTIME_HEADER = "vibest-runtime"
-export const PLUGIN_VERSION_HEADER = "vibest-plugin-version"
-export const PROCESS_HEADER = "vibest-process"
-export const REMOTE_HEADER = "vibest-remote"
-export const REMOTE_PROJECT_HEADER = "vibest-remote-project"
+export const GENERATION = 14
 
-export const REMOTE_BY_HEADER = "vibest-remote-by"
-export const REMOTE_BY_USER = "user"
+export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
+  identifier: "ProjectHeaders",
+})
 
-export const remoteHeaders = (remote: string, project?: string, by?: string) => ({
-  [PROTOCOL_HEADER]: String(PROTOCOL),
-  [CALLER_HEADER]: "remote",
-  [REMOTE_HEADER]: remote,
-  ...(project !== undefined && { [REMOTE_PROJECT_HEADER]: project }),
-  ...(by !== undefined && { [REMOTE_BY_HEADER]: by }),
+export type PeerCaller = {
+  readonly projectId?: string | undefined
+  readonly sessionId?: string | undefined
+}
+
+export const peerHeaders = (machineId: string, caller: PeerCaller = {}) => ({
+  [GENERATION_HEADER]: String(GENERATION),
+  [VIA_HEADER]: viaOf(machineId),
+  ...(caller.sessionId !== undefined && { [SESSION_HEADER]: caller.sessionId }),
+  ...(caller.projectId !== undefined && { [PROJECT_HEADER]: caller.projectId }),
 })
 
 export const TAKE_ROUTE = "/api/inbox/take"
 export const WAIT_ROUTE = "/api/inbox/wait"
-export const READY_ROUTE = "/api/hook/ready"
-
-const HOOK_KINDS = ["execution-end", "prompt", "guard"] as const
+const HOOK_KINDS = ["ready", "execution-end", "prompt", "guard"] as const
 
 export type HookKind = (typeof HOOK_KINDS)[number]
 
@@ -71,11 +74,9 @@ export type SessionIdentity = {
   readonly projectId?: string | undefined
   readonly harnessSessionId?: string | undefined
   readonly harness?: string | undefined
-  readonly cwd?: string | undefined
-  readonly runtime?: string | undefined
+  readonly directory?: string | undefined
   readonly pluginVersion?: string | undefined
   readonly process?: string | undefined
-  readonly repositoryRoot?: string | undefined
 }
 
 const presentHeaders = (headers: ReadonlyArray<readonly [string, string | undefined]>) =>
@@ -83,34 +84,25 @@ const presentHeaders = (headers: ReadonlyArray<readonly [string, string | undefi
 
 export const sessionHeaders = (who: SessionIdentity) => ({
   [PROTOCOL_HEADER]: String(PROTOCOL),
-  [CALLER_HEADER]: "session",
-  [SESSION_HEADER]: who.sessionId,
+  [SESSION_HEADER]: sessionHeaderValue(who.sessionId, who.process),
   ...presentHeaders([
     [PROJECT_HEADER, who.projectId],
-    [HARNESS_SESSION_HEADER, who.harnessSessionId],
-    [HARNESS_HEADER, who.harness],
-    [CWD_HEADER, who.cwd === undefined ? undefined : encodeURIComponent(who.cwd)],
-    [RUNTIME_HEADER, who.runtime],
-    [PLUGIN_VERSION_HEADER, who.pluginVersion],
-    [PROCESS_HEADER, who.process],
+    [HARNESS_HEADER, who.harness === undefined ? undefined : harnessHeaderValue(who.harness, who.harnessSessionId)],
+    [DIRECTORY_HEADER, who.directory === undefined ? undefined : encodeHeaderValue(who.directory)],
+    [USER_AGENT_HEADER, userAgentOf(who.harness, who.pluginVersion)],
   ]),
-  ...(who.repositoryRoot !== undefined && { [REPOSITORY_HEADER]: who.repositoryRoot }),
 })
 
 export const CAPABILITIES = {
   http: true,
   requests: true,
   watch: true,
-  remoteWatch: true,
   events: true,
   projects: true,
-  projectClone: true,
-  load: true,
-  agents: true,
-  worktrees: true,
   stop: true,
   mcp: true,
   codemode: true,
   automation: true,
   harnessSetup: true,
+  heapDump: true,
 } as const

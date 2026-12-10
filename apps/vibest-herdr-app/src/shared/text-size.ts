@@ -1,10 +1,11 @@
 import { settings } from "herdr"
 
-const HERDR_DEFAULT = 14
-const SMALL_RATIO = 11.5 / 13
+const HERDR_TERMINAL_SIZE = 14
 
-export const fontSize = (): number => Number(settings().font_size ?? HERDR_DEFAULT)
+export const terminalFont = (): string => String(settings().font ?? "")
 
-export const TEXT = (): number => fontSize()
+export const terminalFontSize = (): number => Number(settings().font_size ?? HERDR_TERMINAL_SIZE)
 
-export const SMALL = (): number => Math.round(fontSize() * SMALL_RATIO * 2) / 2
+export const TEXT = (): number => 14
+
+export const SMALL = (): number => 12

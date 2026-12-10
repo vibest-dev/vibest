@@ -3,7 +3,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { UserCaller } from "@vibest/protocol/middleware"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Effect, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -12,7 +12,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
     const sessionStore = yield* SessionStore.Service
     const bus = yield* Bus.Service
 
-    return handlers.handle("event.subscribe", ({ query: { session, after, follow } }) =>
+    return handlers.handle("event.subscribe", ({ query: { sessionId: session, after, follow } }) =>
       Effect.gen(function* () {
         yield* UserCaller
 
@@ -29,15 +29,15 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
                 .resolveSession(session)
                 .pipe(
                   Effect.catchTag("AmbiguousSession", (e) =>
-                    Effect.fail(new NoSuchSession({ id: session, message: e.message })),
+                    Effect.fail(new SessionNotFound({ sessionId: session, message: e.message })),
                   ),
                 )
 
         return bus.log({ aggregate: id, after, follow: follow === true }).pipe(
           Stream.map(({ id, type, created, durable, data }) => ({
-            id,
+            eventId: id,
             type,
-            created,
+            createdAt: created,
             durable,
             data,
           })),

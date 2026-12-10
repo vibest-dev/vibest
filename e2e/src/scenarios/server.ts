@@ -5,9 +5,18 @@ import path from "node:path"
 import { Predicate } from "effect"
 
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
+import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { alive, compiledCli, expect, until, type World } from "../world.ts"
+import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
+import { alive, compiledCli, expect, needs, until, type World } from "../world.ts"
+
+type HeapSnapshot = {
+  readonly snapshot?: { readonly meta?: object; readonly node_count?: number; readonly edge_count?: number }
+  readonly nodes?: ReadonlyArray<number>
+  readonly edges?: ReadonlyArray<number>
+  readonly strings?: ReadonlyArray<string>
+}
 
 type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
 
@@ -92,14 +101,12 @@ const checks: ReadonlyArray<Check> = [
       {
         const stopped = await running(w)
         expect(
-          stopped.status === "not running" &&
-            stopped.socket.endsWith("vibest.sock") &&
-            stopped.log.endsWith("vibestd.log"),
+          stopped.status === "stopped" && stopped.socket.endsWith("vibest.sock") && stopped.log.endsWith("vibestd.log"),
           `server status before any start: ${JSON.stringify(stopped)}`,
         )
         const overall = await w.json<{ server: { status: string } }>(["status"])
-        expect(overall.server.status === "not running", `status before any start: ${JSON.stringify(overall)}`)
-        expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
+        expect(overall.server.status === "stopped", `status before any start: ${JSON.stringify(overall)}`)
+        expect((await w.serverPid()) === undefined, "a vibestd.json appeared")
       }
 
       {
@@ -112,7 +119,7 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["server", "start"])
         const second = await running(w)
         expect(second.pid === first.pid, `pid changed: ${first.pid} → ${second.pid}`)
-        expect((await w.serverPid()) === first.pid, "vibestd.pid does not name the running vibestd")
+        expect((await w.serverPid()) === first.pid, "vibestd.json does not name the running vibestd")
       }
 
       {
@@ -154,24 +161,22 @@ const checks: ReadonlyArray<Check> = [
       {
         const pid = await startWithHungPlugin(w)
 
-        const info = JSON.parse(await fs.readFile(path.join(w.vibestHome, "vibestd.pid"), "utf8")) as {
+        const info = JSON.parse(await fs.readFile(path.join(w.vibestHome, "vibestd.json"), "utf8")) as {
           instance: string
         }
 
         await exitsAtDeadline(w, pid, async () => {
           const reply = await raw(w, {
             method: "POST",
-            path: "/api/daemon/stop",
+            path: "/api/server/stop",
             headers: {
               "content-type": "application/json",
-              "vibest-protocol": String(PROTOCOL),
-              "vibest-caller": "cli",
-              "vibest-repository": w.repository,
+              [PROTOCOL_HEADER]: String(PROTOCOL),
             },
             body: JSON.stringify({ instance: info.instance }),
           })
 
-          expect(reply.status === 200, `daemon.stop was refused: ${JSON.stringify(reply)}`)
+          expect(reply.status === 200, `server.stop was refused: ${JSON.stringify(reply)}`)
         })
       }
 
@@ -191,7 +196,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D13",
     title:
-      "D13 server stop stops vibestd and leaves vibestd.pid naming no live vibestd; a second server stop says vibestd is not running and exits 0",
+      "D13 server stop stops vibestd and leaves vibestd.json naming no live vibestd; a second server stop says vibestd is not running and exits 0",
     run: async (w) => {
       await w.ok(["server", "start"])
       const pid = (await running(w)).pid!
@@ -201,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
         `server stop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`,
       )
       await until("the stopped vibestd exited", () => !alive(pid), 20_000)
-      expect((await running(w)).status === "not running", "server status still says running")
+      expect((await running(w)).status === "stopped", "server status still says running")
       const again = await w.vibest(["server", "stop"])
       expect(
         again.code === 0 && again.stdout.includes("not running"),
@@ -215,7 +220,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.ok(["server", "start"])
 
-      for (const headers of [undefined, { "vibest-protocol": "0" }]) {
+      for (const headers of [undefined, { [PROTOCOL_HEADER]: "0" }]) {
         const reply = await raw(w, {
           method: "GET",
           path: "/api/session",
@@ -235,7 +240,7 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       const r = await w.vibest(["ls"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
       expect(r.code !== 0, `ls as an unknown session exited 0: ${r.stdout}`)
-      expect(/InvalidCaller|Forbidden|NoSuchSession/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
+      expect(/InvalidCaller|Forbidden|SessionNotFound/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
     },
   },
   {
@@ -256,9 +261,15 @@ const checks: ReadonlyArray<Check> = [
       await fs.writeFile(log, `HEAD-LOG-TRIM-MARKER\n${line.repeat(lines)}TAIL-LOG-TRIM-MARKER\n`)
       expect((await fs.stat(log)).size > LOG_MAX_BYTES, "the planted log is not over the trim point")
       await w.ok(["server", "start"])
-      await until("vibestd wrote after the trim", async () =>
-        (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
-      )
+      await until("vibestd wrote after the trim", async () => {
+        const text = await fs.readFile(log, "utf8").catch(() => "")
+
+        return (
+          text.includes("level=") &&
+          !text.includes("HEAD-LOG-TRIM-MARKER") &&
+          Buffer.byteLength(text) <= LOG_KEEP_BYTES + 256 * 1024
+        )
+      })
       const after = await fs.readFile(log, "utf8")
       expect(!after.includes("HEAD-LOG-TRIM-MARKER"), "the head of the large log survived the start")
       expect(after.includes("TAIL-LOG-TRIM-MARKER"), "the tail of the large log was dropped")
@@ -272,7 +283,7 @@ const checks: ReadonlyArray<Check> = [
       )
       const tailAt = after.indexOf("TAIL-LOG-TRIM-MARKER")
       expect(after.indexOf("level=", tailAt) > tailAt, "vibestd wrote nothing after the kept tail")
-      await w.ok(["ls"])
+      await w.ok(["status"])
       await w.stopServer()
       const segment = (await logOf(w)).slice((await logOf(w)).indexOf("TAIL-LOG-TRIM-MARKER"))
       expect(!/http\.url=\S+ http\.status=2/.test(segment), "vibestd logged a request it answered")
@@ -283,10 +294,131 @@ const checks: ReadonlyArray<Check> = [
     title: "D14 vibest doctor shows the requests vibestd answered since it started, with method, route and status",
     run: async (w) => {
       await w.ok(["server", "start"])
-      await w.ok(["ls"])
+      await w.ok(["status"])
       const doctor = await w.vibest(["doctor"])
       const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
-      expect(/\d+ {2}GET \/api\/daemon\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
+      expect(/\d+ {2}GET \/api\/server\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
+    },
+  },
+  {
+    id: "D15",
+    title:
+      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
+    run: async (w, evidence) => {
+      needs("pi", "hc")
+      const binary = path.join(w.root, "vibestd-probed")
+      await buildProbed(binary)
+      const meter = await Meter.create(w, binary)
+      const work = await workload(w, meter)
+
+      try {
+        await settle(w, work.repo)
+        await meter.sample("entry session")
+        const ends: Array<Sample> = []
+
+        for (let c = 1; c <= 5; c++) {
+          const ids = await work.start(3)
+          await settle(w, work.repo)
+          await work.send(ids, 2)
+          await work.archive(ids)
+          await settle(w, work.repo)
+          ends.push(await meter.sample(`cycle ${c}`))
+        }
+
+        await fs.writeFile(path.join(evidence, "D15-memory.json"), JSON.stringify(meter.samples, null, 1))
+        const steady = ends.slice(1)
+        const objects = growth(steady.map((s) => s.objects))
+        const heap = growth(steady.map((s) => s.heap))
+
+        const shown = meter.samples.map(
+          (s) =>
+            `${s.label}: ${mb(s.footprint)} MB (${mb(s.natural)} MB before collection), heap ${mb(s.heap)} MB, ${s.objects} objects`,
+        )
+
+        expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
+        expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
+      } finally {
+        await work.stop()
+      }
+    },
+  },
+  {
+    id: "D16",
+    title:
+      "D16 server heap-dump writes a valid owner-only V8 heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller and refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable)",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
+
+      const snapshotAt = async (file: string) => {
+        expect((await mode(file)) === 0o600, `${file} has mode ${(await mode(file)).toString(8)}`)
+        const parsed = JSON.parse(await fs.readFile(file, "utf8")) as HeapSnapshot
+        expect(
+          Predicate.isObject(parsed.snapshot?.meta) &&
+            Predicate.isNumber(parsed.snapshot.node_count) &&
+            parsed.snapshot.node_count > 0 &&
+            Array.isArray(parsed.nodes) &&
+            Array.isArray(parsed.edges) &&
+            Array.isArray(parsed.strings),
+          `${file} is not a heap snapshot: ${Object.keys(parsed).join(", ")}`,
+        )
+      }
+
+      {
+        const written = (await w.ok(["server", "heap-dump"])).trim()
+        const heap = path.join(w.vibestHome, "heap")
+        expect(
+          path.dirname(written) === heap && /^vibestd-.+\.heapsnapshot$/.test(path.basename(written)),
+          `default snapshot path: ${written}`,
+        )
+        expect((await mode(heap)) === 0o700, `heap folder has mode ${(await mode(heap)).toString(8)}`)
+        await snapshotAt(written)
+      }
+
+      {
+        const heap = path.join(w.vibestHome, "heap")
+        await fs.chmod(heap, 0o755)
+        await snapshotAt((await w.ok(["server", "heap-dump"])).trim())
+        expect((await mode(heap)) === 0o700, `a widened heap folder stays at ${(await mode(heap)).toString(8)}`)
+        await fs.rm(heap, { recursive: true })
+        const elsewhere = path.join(w.root, "heap-elsewhere")
+        await fs.mkdir(elsewhere)
+        await fs.symlink(elsewhere, heap)
+        const linked = await w.vibest(["server", "heap-dump"])
+        expect(
+          linked.code !== 0 &&
+            linked.stderr.includes("HeapSnapshotUnwritable") &&
+            linked.stderr.includes("symbolic link"),
+          `heap-dump into a symlinked heap folder: ${linked.code} ${linked.stdout}${linked.stderr}`,
+        )
+        expect((await fs.readdir(elsewhere)).length === 0, "a snapshot was written through the symlink")
+        await fs.rm(heap)
+        const missing = await w.vibest(["server", "heap-dump", path.join(w.root, "no-such-folder", "x.heapsnapshot")])
+        expect(
+          missing.code !== 0 &&
+            missing.stderr.includes("HeapSnapshotUnwritable") &&
+            missing.stderr.includes("no-such-folder"),
+          `heap-dump into a missing folder: ${missing.code} ${missing.stdout}${missing.stderr}`,
+        )
+      }
+
+      {
+        const wanted = path.join(w.repository, "here.heapsnapshot")
+        const written = (await w.ok(["server", "heap-dump", "here.heapsnapshot"])).trim()
+        await snapshotAt(wanted)
+        expect(
+          path.isAbsolute(written) && (await fs.realpath(written)) === (await fs.realpath(wanted)),
+          `relative snapshot written to ${written}, not ${wanted}`,
+        )
+        const before = await fs.readFile(wanted)
+        const again = await w.vibest(["server", "heap-dump", "here.heapsnapshot"])
+        expect(
+          again.code !== 0 && again.stderr.includes("HeapSnapshotExists") && again.stderr.includes("already exists"),
+          `second heap-dump to the same file: ${again.code} ${again.stdout}${again.stderr}`,
+        )
+        expect((await fs.readFile(wanted)).equals(before), "the existing snapshot was overwritten")
+        await fs.rm(wanted)
+      }
     },
   },
 ]

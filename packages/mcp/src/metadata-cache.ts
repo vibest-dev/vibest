@@ -72,7 +72,7 @@ export const isPersistable = (
 
   if (options?.ttlMs === 0) return false
 
-  if (config.type === "local" && config.cwd === undefined) return false
+  if (config.type === "local" && config.directory === undefined) return false
 
   return true
 }

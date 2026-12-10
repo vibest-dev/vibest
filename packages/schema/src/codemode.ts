@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
+
 export { decodeJsonOption, deepEqualJson, isJsonObject } from "./json.ts"
 
 export * as CodeMode from "./codemode.ts"
@@ -36,14 +38,14 @@ export const ToolCallRecord = Schema.Struct({
 export type ToolCallRecord = typeof ToolCallRecord.Type
 
 export const ErrorKind = Schema.Literals([
-  "ParseError",
-  "ScriptError",
-  "Timeout",
-  "MemoryLimit",
-  "Aborted",
-  "ToolLimit",
-  "ToolDenied",
-  "SandboxError",
+  "parse_error",
+  "script_error",
+  "timeout",
+  "memory_limit",
+  "aborted",
+  "tool_limit",
+  "tool_denied",
+  "sandbox_error",
 ]).annotate({ identifier: "CodeModeErrorKind" })
 
 export type ErrorKind = typeof ErrorKind.Type
@@ -93,9 +95,24 @@ export const ExecutionResult = Schema.Union([ExecutionSuccess, ExecutionFailure]
 
 export type ExecutionResult = typeof ExecutionResult.Type
 
+export const CodeFile = Schema.NonEmptyString.check(Schema.isPattern(/^(?!\.\.?$)[^/\\\0]+$/)).annotate({
+  identifier: "CodeFile",
+  description:
+    "The name of a file in the codemode folder of the calling session (of the project when the user calls), never a path",
+})
+
+export class CodeFileNotFound extends GuidedError<CodeFileNotFound>()(
+  "CodeFileNotFound",
+  { codeFile: Schema.String, directory: Schema.String },
+  404,
+  (e) => ({
+    message: `No code file ${e.codeFile} in the codemode folder ${e.directory}`,
+    action: `Write the code to ${e.directory}/${e.codeFile}, or give the name of a file in that folder; nothing was done.`,
+  }),
+) {}
+
 export const ExecuteRequest = Schema.Struct({
   code: Schema.String,
-  directory: Schema.optional(Schema.String),
   servers: Schema.optional(Schema.Array(Schema.String)),
   bindings: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   state: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
@@ -103,6 +120,14 @@ export const ExecuteRequest = Schema.Struct({
 }).annotate({ identifier: "CodeModeExecuteRequest" })
 
 export type ExecuteRequest = typeof ExecuteRequest.Type
+
+export const ExecuteBody = Schema.Struct({
+  ...ExecuteRequest.fields,
+  code: Schema.optional(Schema.String).annotate({ description: "The JavaScript source; give it or codeFile" }),
+  codeFile: Schema.optional(CodeFile),
+}).annotate({ identifier: "CodeModeExecuteBody" })
+
+export type ExecuteBody = typeof ExecuteBody.Type
 
 export const DeclarationsResult = Schema.Struct({
   declarations: Schema.String,
@@ -113,10 +138,11 @@ export const DeclarationsResult = Schema.Struct({
 
 export type DeclarationsResult = typeof DeclarationsResult.Type
 
-export class UnavailableError extends Schema.TaggedError<UnavailableError>()(
-  "CodeModeUnavailableError",
+export class Unavailable extends GuidedError<Unavailable>()(
+  "CodeModeUnavailable",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 503 },
+  503,
+  () => ({ action: "Retry once CodeMode is ready (`vibest doctor` shows why it is not); nothing ran." }),
 ) {}

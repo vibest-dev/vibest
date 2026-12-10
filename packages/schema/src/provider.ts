@@ -1,6 +1,8 @@
 import { Credential } from "@opencode/schema/credential"
 import { Schema, Struct } from "effect"
 
+import { GuidedError } from "./error.ts"
+
 export { ConfigProvider } from "@opencode/schema/config/provider"
 
 export { Connection } from "@opencode/schema/connection"
@@ -21,40 +23,49 @@ export { Model } from "@opencode/schema/model"
 
 export { Money } from "@opencode/schema/money"
 
-export class IntegrationNotFoundError extends Schema.TaggedError<IntegrationNotFoundError>()(
-  "IntegrationNotFoundError",
-  { integrationID: Schema.String, message: Schema.String },
-  { httpApiStatus: 404 },
+export class IntegrationNotFound extends GuidedError<IntegrationNotFound>()(
+  "IntegrationNotFound",
+  { integrationId: Schema.String, message: Schema.String },
+  404,
+  () => ({ action: "Run `vibest auth ls` and use a listed integration." }),
 ) {}
 
-export class IntegrationAttemptNotFoundError extends Schema.TaggedError<IntegrationAttemptNotFoundError>()(
-  "IntegrationAttemptNotFoundError",
-  { integrationID: Schema.String, attemptID: Schema.String, message: Schema.String },
-  { httpApiStatus: 404 },
+export class IntegrationAttemptNotFound extends GuidedError<IntegrationAttemptNotFound>()(
+  "IntegrationAttemptNotFound",
+  { integrationId: Schema.String, attemptId: Schema.String, message: Schema.String },
+  404,
+  (e) => ({
+    action: `The sign-in attempt ended or never existed; start it again with \`vibest auth login ${e.integrationId}\`.`,
+    actionBy: "user",
+  }),
 ) {}
 
-export class IntegrationMethodNotFoundError extends Schema.TaggedError<IntegrationMethodNotFoundError>()(
-  "IntegrationMethodNotFoundError",
-  { integrationID: Schema.String, methodID: Schema.String, message: Schema.String },
-  { httpApiStatus: 404 },
+export class IntegrationMethodNotFound extends GuidedError<IntegrationMethodNotFound>()(
+  "IntegrationMethodNotFound",
+  { integrationId: Schema.String, methodId: Schema.String, message: Schema.String },
+  404,
+  () => ({ action: "Run `vibest auth ls` and choose a sign-in method the integration offers.", actionBy: "user" }),
 ) {}
 
-export class ServiceUnavailableError extends Schema.TaggedError<ServiceUnavailableError>()(
-  "ServiceUnavailableError",
+export class ServiceUnavailable extends GuidedError<ServiceUnavailable>()(
+  "ServiceUnavailable",
   { message: Schema.String, service: Schema.optional(Schema.String) },
-  { httpApiStatus: 503 },
+  503,
+  () => ({ action: "Retry once the service answers; nothing was done." }),
 ) {}
 
-export class ModelNotFoundError extends Schema.TaggedError<ModelNotFoundError>()(
-  "ModelNotFoundError",
-  { providerID: Schema.String, modelID: Schema.String, message: Schema.String },
-  { httpApiStatus: 404 },
+export class ModelNotFound extends GuidedError<ModelNotFound>()(
+  "ModelNotFound",
+  { providerId: Schema.String, modelId: Schema.String, message: Schema.String },
+  404,
+  () => ({ action: "Run `vibest harness models <harness>` and use a listed model id." }),
 ) {}
 
-export class UnsupportedModelError extends Schema.TaggedError<UnsupportedModelError>()(
-  "UnsupportedModelError",
-  { providerID: Schema.String, modelID: Schema.String, capability: Schema.String, message: Schema.String },
-  { httpApiStatus: 422 },
+export class ModelUnsupported extends GuidedError<ModelUnsupported>()(
+  "ModelUnsupported",
+  { providerId: Schema.String, modelId: Schema.String, capability: Schema.String, message: Schema.String },
+  422,
+  (e) => ({ action: `Choose a model that supports ${e.capability} (\`vibest harness models <harness>\`).` }),
 ) {}
 
 export const ProviderFailure = Schema.Literals([
@@ -66,14 +77,38 @@ export const ProviderFailure = Schema.Literals([
   "provider",
 ])
 
-export class ProviderRequestError extends Schema.TaggedError<ProviderRequestError>()(
-  "ProviderRequestError",
+export class ProviderRequestFailed extends GuidedError<ProviderRequestFailed>()(
+  "ProviderRequestFailed",
   {
-    providerID: Schema.String,
+    providerId: Schema.String,
     reason: ProviderFailure,
     message: Schema.String,
     status: Schema.optional(Schema.Int),
     retryAfterMs: Schema.optional(Schema.Int),
   },
-  { httpApiStatus: 502 },
+  502,
+  (e) => {
+    switch (e.reason) {
+      case "authentication":
+        return {
+          action: `Ask the user to sign in to ${e.providerId} again (\`vibest auth login ${e.providerId}\`).`,
+          actionBy: "user",
+        }
+      case "rate_limit":
+        return {
+          action:
+            e.retryAfterMs === undefined
+              ? "Wait a minute, then retry."
+              : `Wait ${Math.ceil(e.retryAfterMs / 1000)} s, then retry.`,
+        }
+      case "content_filter":
+        return { action: "Change the content the provider refused, then retry." }
+      case "invalid_request":
+        return { action: "Fix the request as the message says, then retry." }
+      case "overloaded":
+        return { action: "The provider is overloaded; retry in a minute." }
+      case "provider":
+        return { action: "The provider failed; retry later." }
+    }
+  },
 ) {}

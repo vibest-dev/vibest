@@ -1,10 +1,11 @@
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import type { Theme } from "./theme-colors.ts"
+import { RADIUS } from "./tokens.ts"
 
 export const BUTTON = 24
 export const ICON = 16
-export const SMALL_ICON = 12
+export const SMALL_ICON = 14
 
 export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
 
@@ -22,7 +23,7 @@ export const iconButton = (
     .flex()
     .items_center()
     .justify_center()
-    .rounded(8)
+    .rounded(RADIUS)
     .when(on, (el) => el.bg(t.selected))
     .text_color(on ? t.foreground : t.muted)
     .hover((s) => s.bg(t.hover).text_color(t.foreground))

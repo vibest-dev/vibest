@@ -31,7 +31,7 @@ A plugin can pick the harness for `vibest run`. The builtin plugin `vibest.harne
 chosen (no `--harness`, nothing to inherit) and Claude is available; with `"-vibest.harness-default"` in `plugins` and no
 plugin of one's own, such a run fails saying there is no harness to inherit. With a plugin that picks Pi, the same run starts a Pi session, `vibest ls`
 names the plugin as the one that decided the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
-run` itself prints only `{"id":"<session id>"}`), and the result arrives.
+run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
 
 ## G6. A plugin changes a builtin harness
 
@@ -66,7 +66,7 @@ not loaded, and the plugin is not listed.
 A plugin whose transform throws is disabled and listed as failed with the error. A reload caused by another plugin
 does not set it up again; editing the plugin itself does.
 
-## G12. A plugin observes the ledger's facts
+## G12. A plugin observes the event log's facts
 
 A plugin that subscribes with `ctx.event.subscribe` to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
 `session.execution.succeeded` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that

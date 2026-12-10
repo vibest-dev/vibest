@@ -1,6 +1,7 @@
 import {
-  Config,
+  Clock,
   Context,
+  Duration,
   Effect,
   FileSystem,
   Formatter,
@@ -12,7 +13,6 @@ import {
   Queue,
   Random,
   References,
-  Schedule,
   Stream,
 } from "effect"
 
@@ -24,7 +24,7 @@ export * as Logging from "./logging.ts"
 
 export const LOG_MAX_BYTES = 10 * 1024 * 1024
 export const LOG_KEEP_BYTES = 5 * 1024 * 1024
-export const LOG_TRIM_INTERVAL = "1 hour"
+export const LOG_TRIM_INTERVAL = Duration.hours(1)
 export const LOG_TRIM_LOCK_STALE_MS = 5 * 60 * 1000
 const LOG_TRIM_CHUNK = 64 * 1024
 
@@ -97,24 +97,29 @@ export const fileLogger = (target: string, run: string) =>
     const write = (batch: ReadonlyArray<string>) =>
       batch.length === 0 ? Effect.void : file.writeAll(encoder.encode(batch.join("\n") + "\n")).pipe(Effect.ignore)
 
+    const interval = Duration.toMillis(LOG_TRIM_INTERVAL)
+
+    const writeFrom = (due: number): Effect.Effect<never, never, FileSystem.FileSystem> =>
+      Effect.gen(function* () {
+        const batch = yield* Queue.takeAll(lines)
+        const now = yield* Clock.currentTimeMillis
+        const trimming = now >= due
+
+        yield* Effect.uninterruptible(
+          (trimming ? trim(target).pipe(Effect.ignore) : Effect.void).pipe(Effect.andThen(write(batch))),
+        )
+
+        return trimming ? now + interval : due
+      }).pipe(Effect.flatMap(writeFrom))
+
     yield* Effect.addFinalizer(() => Queue.clear(lines).pipe(Effect.flatMap(write), Effect.ignore))
-    yield* Queue.takeAll(lines).pipe(
-      Effect.flatMap((batch) => Effect.uninterruptible(write(batch))),
-      Effect.forever,
-      Effect.forkScoped,
-    )
+    yield* writeFrom(yield* Clock.currentTimeMillis).pipe(Effect.forkScoped)
 
     const format = formatter(run)
 
     const logger = Logger.make((options) => {
       Queue.offerUnsafe(lines, format.log(options))
     })
-
-    yield* trim(target).pipe(
-      Effect.ignore,
-      Effect.repeat(Schedule.spaced(LOG_TRIM_INTERVAL)),
-      Effect.forkScoped({ startImmediately: true }),
-    )
 
     return logger
   })
@@ -183,31 +188,12 @@ const lineStart = (handle: FileSystem.File, from: number) =>
     }
   })
 
-const levels = { DEBUG: "Debug", INFO: "Info", WARN: "Warn", ERROR: "Error" } as const
-
-const levelNamed = new Map(Object.entries(levels))
-
-const minimumLogLevel = Layer.effect(
-  References.MinimumLogLevel,
-  Config.option(Config.String("VIBEST_LOG_LEVEL")).pipe(
-    Effect.map((value) => levelNamed.get(Option.getOrElse(value, () => "").toUpperCase()) ?? levels.INFO),
-    Effect.orElseSucceed(() => levels.INFO),
-  ),
-)
-
-const printsLogs = Config.String("VIBEST_PRINT_LOGS").pipe(
-  Config.withDefault(""),
-  Effect.map((value) => value === "1"),
-  Effect.orElseSucceed(() => false),
-)
-
 export const layer = (target: string) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const run = (yield* Random.nextIntBetween(0, 0xffffffff)).toString(16).padStart(8, "0")
-      const stderrLogger = (yield* printsLogs) ? [Logger.withConsoleError(formatter(run))] : []
-      const loggers = Logger.layer([fileLogger(target, run), ...stderrLogger], { mergeWithExisting: false })
+      const loggers = Logger.layer([fileLogger(target, run)], { mergeWithExisting: false })
 
-      return Layer.mergeAll(loggers.pipe(Layer.orDie), minimumLogLevel)
+      return Layer.mergeAll(loggers.pipe(Layer.orDie), Layer.succeed(References.MinimumLogLevel, "Info"))
     }),
   )

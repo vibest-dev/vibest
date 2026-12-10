@@ -1,17 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
 import { nextBatch } from "@vibest/core/runtime/batch"
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { InboxRow } from "@vibest/schema/session"
 
-const row = (id: number, sender: Sender): InboxRow => ({
+const row = (id: number, sender: Actor): InboxRow => ({
   id,
   sender,
   recipient: null,
-  message: String(id),
+  text: String(id),
   status: "pending",
+  delivery: "queue",
 })
 
-const agent = (session: string): Sender => ({ type: "agent", session })
+const agent = (session: string): Actor => ({ type: "session", sessionId: session })
 
 describe("nextBatch", () => {
   it("takes every non-user message up to the first user message, whoever sent them", () => {
@@ -41,7 +42,7 @@ describe("nextBatch", () => {
 
   it("takes a steered message alone", () => {
     const pending = [
-      { ...row(3, { type: "user" }), steer: true as const },
+      { ...row(3, { type: "user" }), delivery: "steer" as const },
       row(1, { type: "user" }),
       row(2, { type: "user" }),
     ]
@@ -55,7 +56,7 @@ describe("nextBatch", () => {
   it("ends a batch before a steered message, so a handoff notice taken first never carries it", () => {
     const pending = [
       row(1, { type: "vibest" }),
-      { ...row(3, { type: "vibest" }), steer: true as const },
+      { ...row(3, { type: "vibest" }), delivery: "steer" as const },
       row(2, agent("ses_a")),
     ]
 

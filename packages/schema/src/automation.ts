@@ -1,12 +1,15 @@
 import { Duration, Option, Schema } from "effect"
 
-import { SessionId } from "./id.ts"
+import { CodeMode } from "./codemode.ts"
+import { GuidedError } from "./error.ts"
+import { SessionActor, UserActor } from "./event.ts"
+import { generatedId, SessionReference } from "./id.ts"
 
 export * as Automation from "./automation.ts"
 
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-export const ID = Schema.String.check(Schema.isStartingWith("aut_")).pipe(
+export const ID = Schema.String.check(Schema.isPattern(generatedId("aut"))).pipe(
   Schema.brand("Automation.ID"),
   Schema.annotate({ identifier: "AutomationId" }),
 )
@@ -45,7 +48,7 @@ export const DurationString = Schema.String.annotate({
 })
 
 const zone = {
-  tz: optional(Schema.String).annotate({
+  timeZone: optional(Schema.String).annotate({
     description: "IANA time zone. Defaults to the server local time zone.",
   }),
 }
@@ -53,7 +56,8 @@ const zone = {
 export const AtTrigger = Schema.Struct({
   type: Schema.tag("at"),
   at: Schema.String.annotate({
-    description: 'An instant with an offset, a wall-clock time in tz such as "2026-10-27T09:00", or "in 10 minutes".',
+    description:
+      'An instant with an offset, a wall-clock time in timeZone such as "2026-10-27T09:00", or "in 10 minutes".',
   }),
   ...zone,
 }).annotate({ identifier: "AutomationTriggerAt" })
@@ -92,37 +96,45 @@ export const Trigger = Schema.Union([AtTrigger, EveryTrigger, CronTrigger, Event
 
 export type Trigger = typeof Trigger.Type
 
-export const SessionTarget = Schema.Struct({
-  sessionId: SessionId,
-}).annotate({ identifier: "AutomationTargetSession" })
-
-export type SessionTarget = typeof SessionTarget.Type
-
-export const AgentTarget = Schema.Struct({
-  agent: Schema.NonEmptyString,
-}).annotate({ identifier: "AutomationTargetAgent" })
-
-export type AgentTarget = typeof AgentTarget.Type
-
-export const Target = Schema.Union([SessionTarget, AgentTarget]).annotate({
-  identifier: "AutomationTarget",
+export const SendTarget = Schema.Struct({
+  type: Schema.tag("send"),
+  sessionId: SessionReference,
+}).annotate({
+  identifier: "AutomationTargetSend",
+  description: "Each run sends to this session of the automation's project, as vibest send does",
 })
+
+export type SendTarget = typeof SendTarget.Type
+
+export const RunTarget = Schema.Struct({
+  type: Schema.tag("run"),
+  agent: Schema.NonEmptyString,
+}).annotate({
+  identifier: "AutomationTargetRun",
+  description:
+    "Each run starts a new session of this agent, as a child of the session that created the automation, as vibest run --agent does",
+})
+
+export type RunTarget = typeof RunTarget.Type
+
+export const Target = Schema.Union([SendTarget, RunTarget]).pipe(
+  Schema.toTaggedUnion("type"),
+  Schema.annotate({ identifier: "AutomationTarget" }),
+)
 
 export type Target = typeof Target.Type
 
 export const PromptAction = Schema.Struct({
   type: Schema.tag("prompt"),
   prompt: Schema.NonEmptyString,
-  to: optional(Target),
 }).annotate({ identifier: "AutomationActionPrompt" })
 
 export type PromptAction = typeof PromptAction.Type
 
 export const CodeAction = Schema.Struct({
   type: Schema.tag("code"),
-  code: Schema.NonEmptyString,
-  args: optional(Schema.Json),
-  to: optional(Target),
+  codeFile: CodeMode.CodeFile,
+  codeArgs: optional(Schema.Json),
 }).annotate({ identifier: "AutomationActionCode" })
 
 export type CodeAction = typeof CodeAction.Type
@@ -134,12 +146,37 @@ export const Action = Schema.Union([PromptAction, CodeAction]).pipe(
 
 export type Action = typeof Action.Type
 
+export const StoredCodeAction = Schema.Struct({
+  type: Schema.tag("code"),
+  codeFile: optional(CodeMode.CodeFile),
+  code: Schema.NonEmptyString.annotate({ description: "The source text read from codeFile when it was saved" }),
+  codeArgs: optional(Schema.Json),
+}).annotate({ identifier: "AutomationStoredActionCode" })
+
+export type StoredCodeAction = typeof StoredCodeAction.Type
+
+export const StoredAction = Schema.Union([PromptAction, StoredCodeAction]).pipe(
+  Schema.toTaggedUnion("type"),
+  Schema.annotate({ identifier: "AutomationStoredAction" }),
+)
+
+export type StoredAction = typeof StoredAction.Type
+
 export const CodeSend = Schema.Struct({
   prompt: Schema.String.check(Schema.isPattern(/\S/)),
-  to: optional(Target),
+  target: optional(Target),
 }).annotate({ identifier: "AutomationCodeSend" })
 
 export type CodeSend = typeof CodeSend.Type
+
+export const Actor = Schema.Union([SessionActor, UserActor]).annotate({
+  identifier: "AutomationActor",
+  description: "Who created the automation",
+})
+
+export type Actor = typeof Actor.Type
+
+export const actorSessionId = (actor: Actor) => (actor.type === "session" ? actor.sessionId : undefined)
 
 export const CodeResult = Schema.Struct({
   state: optional(Schema.Json),
@@ -167,20 +204,20 @@ export type Outcome = typeof Outcome.Type
 
 export const EventPosition = Schema.Struct({
   cursor: optional(Schema.NullOr(Schema.String)),
-  id: optional(Schema.String),
+  eventId: optional(Schema.String),
 }).annotate({ identifier: "AutomationEventPosition" })
 
 export type EventPosition = typeof EventPosition.Type
 
 export const Info = Schema.Struct({
-  id: ID,
+  automationId: ID,
   name: Schema.NonEmptyString,
   projectId: Schema.String,
-  sessionId: optional(SessionId),
-  directory: Schema.String,
+  actor: Actor,
   trigger: Trigger,
-  tz: Schema.String,
-  action: Action,
+  timeZone: Schema.String,
+  action: StoredAction,
+  target: optional(Target),
   expiresAt: optional(Schema.Number),
   status: Status,
   nextDueAt: optional(Schema.Number),
@@ -202,10 +239,8 @@ export const CreateInput = Schema.Struct({
   name: Schema.NonEmptyString,
   trigger: Trigger,
   action: Action,
-  directory: optional(Schema.String),
-  projectId: optional(Schema.String),
-  sessionId: optional(SessionId),
-  expires: optional(Schema.String),
+  target: optional(Target),
+  expiresAt: optional(Schema.String),
 }).annotate({ identifier: "AutomationCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type
@@ -219,26 +254,29 @@ export type ScheduleTrigger = typeof ScheduleTrigger.Type
 
 export const UpdateInput = Schema.Struct({
   trigger: optional(ScheduleTrigger),
-  code: optional(Schema.NonEmptyString),
+  codeFile: optional(CodeMode.CodeFile),
+  codeArgs: optional(Schema.Json),
   prompt: optional(Schema.NonEmptyString),
-  to: optional(Target),
+  target: optional(Target),
 }).annotate({ identifier: "AutomationUpdateInput" })
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "AutomationNotFoundError",
+export class AutomationNotFound extends GuidedError<AutomationNotFound>()(
+  "AutomationNotFound",
   {
     automationId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  () => ({ action: "Run `vibest automation ls` and use a listed id." }),
 ) {}
 
-export class InvalidError extends Schema.TaggedError<InvalidError>()(
-  "AutomationInvalidError",
+export class InvalidError extends GuidedError<InvalidError>()(
+  "InvalidAutomation",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 400 },
+  400,
+  () => ({ action: "Fix the automation as the message says and retry; nothing was saved." }),
 ) {}

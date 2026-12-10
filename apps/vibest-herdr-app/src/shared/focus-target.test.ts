@@ -1,9 +1,8 @@
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { type FocusInfo, resolveActiveFocus, resolveFocusedProjectTarget } from "./focus-target.ts"
+import { type FocusInfo, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
 import type { ProjectGroup } from "./project-groups.ts"
-import { EMPTY_PROJECT_TABS } from "./project-tabs.ts"
 import type { VibestSession } from "./vibest-model.ts"
 
 const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
@@ -57,7 +56,7 @@ const makeFocus = (overrides: Partial<FocusInfo> = {}): FocusInfo => ({
   ...overrides,
 })
 
-describe("resolveActiveFocus and resolveFocusedProjectTarget", () => {
+describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
   it("ignores focused().agent when a newly created space is focused", () => {
     const session = makeSession()
     const group = makeGroup(session)
@@ -67,7 +66,7 @@ describe("resolveActiveFocus and resolveFocusedProjectTarget", () => {
     const live = resolveActiveFocus(rawFocus, allSpaces)
 
     expect(live?.space).toBe("sp-new")
-    expect(resolveFocusedProjectTarget(EMPTY_PROJECT_TABS, [group], [session], panes, live)).toBeNull()
+    expect(resolveFocusedVibestSession([group], [session], panes, live)).toBeNull()
   })
 
   it("ignores stale focus from the previous space when a new space is active", () => {
@@ -87,7 +86,7 @@ describe("resolveActiveFocus and resolveFocusedProjectTarget", () => {
     const live = resolveActiveFocus(rawFocus, allSpaces)
 
     expect(live).toBeNull()
-    expect(resolveFocusedProjectTarget(EMPTY_PROJECT_TABS, [group], [session], panes, live)).toBeNull()
+    expect(resolveFocusedVibestSession([group], [session], panes, live)).toBeNull()
   })
 
   it("matches the focused project session when the project space is active", () => {
@@ -105,9 +104,8 @@ describe("resolveActiveFocus and resolveFocusedProjectTarget", () => {
     })
 
     const live = resolveActiveFocus(rawFocus, allSpaces)
-    const target = resolveFocusedProjectTarget(EMPTY_PROJECT_TABS, [group], [session], panes, live)
+    const target = resolveFocusedVibestSession([group], [session], panes, live)
 
-    expect(target?.kind).toBe("session")
-    expect(target?.kind === "session" ? target.group.key : null).toBe("proj-abaopro")
+    expect(target?.group.key).toBe("proj-abaopro")
   })
 })

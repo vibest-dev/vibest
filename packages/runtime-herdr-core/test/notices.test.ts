@@ -24,6 +24,7 @@ import { hcTerminal, LABEL, TYPED_LAUNCH_MS, make } from "../src/terminal-runtim
 
 const shell = { argv: ["/bin/zsh"], cwd: "/tmp", name: "zsh", pid: 100 }
 const sleeping = { argv: ["sleep", "5"], cwd: "/tmp", name: "sleep", pid: 101 }
+const execing = { argv: [] as Array<string>, cwd: "/tmp", name: "sh", pid: 101 }
 
 type Foreground = typeof shell
 
@@ -65,6 +66,9 @@ const foregroundEvent = (seq: number, foreground: Foreground) =>
     method: "event",
     params: { data: foreground, seq, terminal: "t1", type: "foreground" },
   })
+
+const turnEvent = (seq: number) =>
+  JSON.stringify({ jsonrpc: "2.0", method: "event", params: { data: {}, seq, terminal: "t1", type: "turn" } })
 
 const MISSED = JSON.stringify({ jsonrpc: "2.0", method: "missed", params: {} })
 
@@ -211,6 +215,20 @@ describe("runtime-herdr-core against a fake core", () => {
       assert.isFalse((yield* core.runtime.process(core.terminal)).running)
       assert.isFalse((yield* restarted.process(core.terminal)).running)
       yield* Ref.set(core.foreground, sleeping)
+      assert.isTrue((yield* core.runtime.process(core.terminal)).running)
+    }),
+  )
+
+  live(
+    "a job caught inside an exec reads as a bare sh of its own pid: the terminal still runs and no exit is published",
+    Effect.gen(function* () {
+      const core = yield* fakeCore
+      yield* Ref.set(core.foreground, sleeping)
+      const sub = yield* core.follow
+      yield* Ref.set(core.foreground, execing)
+      yield* sub.push(foregroundEvent(1, execing))
+      yield* sub.push(turnEvent(2))
+      assert.deepStrictEqual(yield* core.next, { type: "seen", terminal: core.terminal })
       assert.isTrue((yield* core.runtime.process(core.terminal)).running)
     }),
   )

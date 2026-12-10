@@ -2,7 +2,6 @@ import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
   Clock,
-  Config,
   Context,
   Duration,
   Effect,
@@ -25,8 +24,9 @@ import { DecisionPackages } from "./decision-packages.ts"
 export * as ModelsDev from "./models-dev.ts"
 
 export const DEFAULT_SOURCE = "https://models.opencode.ai"
-export const SOURCE_ENV = "VIBEST_MODELS_URL"
 export const CACHE_FILE = "models-dev.json"
+export const Source = Context.Reference<string>("vibest/ModelsDev/Source", { defaultValue: () => DEFAULT_SOURCE })
+
 export const TTL = Duration.minutes(5)
 export const RETRY_AFTER = Duration.seconds(30)
 
@@ -144,7 +144,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const layout = yield* Layout
   const app = yield* App.Service
-  const source = yield* Config.String(SOURCE_ENV).pipe(Config.withDefault(DEFAULT_SOURCE), Effect.orDie)
+  const source = yield* Source
 
   const http = (yield* HttpClient.HttpClient).pipe(
     HttpClient.retryTransient({
@@ -154,7 +154,7 @@ export const make = Effect.gen(function* () {
     }),
   )
 
-  const file = path.join(layout.home, "cache", CACHE_FILE)
+  const file = path.join(layout.cache, CACHE_FILE)
   const lock = Semaphore.makeUnsafe(1)
   const retryAt = yield* Ref.make(0)
 

@@ -18,7 +18,7 @@ describe("vibest mcp add positional command arguments", () => {
           const added: Array<{ server: string; payload: unknown }> = []
 
           yield* fakeVibestd(home, {}, async (req, res, url) => {
-            const match = /^\/api\/mcp\/([^/]+)$/.exec(url.pathname)
+            const match = /^\/api\/mcp\/server\/([^/]+)$/.exec(url.pathname)
 
             if (req.method === "PUT" && match !== null) {
               const name = decodeURIComponent(match[1]!)
@@ -29,7 +29,7 @@ describe("vibest mcp add positional command arguments", () => {
                 name,
                 type: "local",
                 exposure: "skill",
-                status: { status: "idle" },
+                status: { type: "idle" },
                 toolCount: 0,
                 command: [...(payload.command ?? [])],
               })
@@ -93,7 +93,11 @@ describe("vibest mcp add positional command arguments", () => {
           const home = yield* tempDirectory("vibest-automation-cli-")
 
           yield* fakeVibestd(home, { automation: true }, (req, res, url) => {
-            if (req.method === "GET" && url.pathname === "/api/automation") return replyJson(res, [])
+            if (req.method === "GET" && url.pathname === "/api/project/location")
+              return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
+
+            if (req.method === "GET" && url.pathname === "/api/automation")
+              return replyJson(res, { data: [], cursor: {} })
 
             return replyJson(res, { error: "NotFound" }, 404)
           })
@@ -101,7 +105,7 @@ describe("vibest mcp add positional command arguments", () => {
           const env = { HOME: home, VIBEST_HOME: home }
           const listed = yield* vibest(home, env, ["automation", "ls"])
           assert.strictEqual(listed.code, 0, listed.stderr)
-          assert.strictEqual(listed.stdout.trim(), "[]")
+          assert.strictEqual(listed.stdout.trim(), '{"data":[],"cursor":{}}')
 
           const oldAuto = yield* vibest(home, env, ["auto", "ls"])
           assert.notStrictEqual(oldAuto.code, 0)

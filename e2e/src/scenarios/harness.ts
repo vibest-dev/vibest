@@ -7,7 +7,8 @@ import { expect, type World } from "../world.ts"
 
 const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
-const listed = (w: World) => w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+const listed = (w: World) =>
+  w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 }).then((l) => l.data)
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -17,7 +18,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const all = await listed(w)
       expect(
-        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.id === h)),
+        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.harnessId === h)),
         `entries: ${JSON.stringify(all)}`,
       )
       await w.stopServer()
@@ -34,10 +35,12 @@ const checks: ReadonlyArray<Check> = [
           ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
-        const missing = await w.json<Array<HarnessInfo>>(["harness", "ls"], { env, timeoutMs: 120_000 })
+
+        const missing = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { env, timeoutMs: 120_000 }))
+          .data
 
         for (const id of ["agy", "grok", "opencode"]) {
-          const entry = missing.find((e) => e.id === id)
+          const entry = missing.find((e) => e.harnessId === id)
           expect(
             entry?.status.type === "missing" && !!whyNot(entry)?.includes("not on PATH"),
             `${id}: ${JSON.stringify(entry)}`,
@@ -56,29 +59,32 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const all = await listed(w)
       expect(
-        HARNESSES.every((h) => all.some((e) => e.id === h)) && all.length === HARNESSES.length,
+        HARNESSES.every((h) => all.some((e) => e.harnessId === h)) && all.length === HARNESSES.length,
         `entries: ${JSON.stringify(all)}`,
       )
 
       for (const e of all) {
         const onPath = Bun.which(e.binary) !== null
-        expect(!usable(e) || onPath, `${e.id}: available but not on PATH`)
+        expect(!usable(e) || onPath, `${e.harnessId}: available but not on PATH`)
 
         if (!onPath)
           expect(
             e.status.type === "missing" && !!whyNot(e)?.includes("not on PATH"),
-            `${e.id}: missing without saying why`,
+            `${e.harnessId}: missing without saying why`,
           )
       }
 
-      const installed = all.filter(usable).map((e) => e.id)
+      const installed = all.filter(usable).map((e) => e.harnessId)
       expect(installed.length > 0, "H2: no harness CLI on PATH")
 
       for (const h of installed) {
-        const r = await w.json<Array<HarnessModel>>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
-        const info = (await listed(w)).find((e) => e.id === h)
+        const r = (
+          await w.json<{ data: Array<HarnessModel> }>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
+        ).data
+
+        const info = (await listed(w)).find((e) => e.harnessId === h)
         expect(
-          r.length > 0 && r.every((m) => m.id !== "" && !("harness" in m)),
+          r.length > 0 && r.every((m) => m.modelId !== "" && !("harness" in m)),
           `${h}: ${JSON.stringify(r).slice(0, 300)}`,
         )
         expect(
@@ -90,7 +96,7 @@ const checks: ReadonlyArray<Check> = [
       const setup = await w.vibest(["harness", "setup", "pi"])
       expect(
         setup.code === 0 && !setup.stderr.includes("HarnessNotFound"),
-        `harness setup pi reaches /api/harness/setup, not /api/harness/{harnessID}: ${setup.code} ${setup.stderr}`,
+        `harness setup pi reaches /api/harness/pi/setup: ${setup.code} ${setup.stderr}`,
       )
 
       const out = await w.ok(["doctor"], { timeoutMs: 120_000 })

@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { decisionCall, decisionServer, localProvider, writeConfig, saveKey } from "../fixtures/decision-provider.ts"
 import { echoMcpServer } from "../fixtures/echo-mcp.ts"
 import { expect } from "../world.ts"
-import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
 const outputFile = (out: string) => /"outputFile":\s*"([^"]+)"/.exec(out)?.[1]
 
@@ -24,10 +24,14 @@ const checks: ReadonlyArray<Check> = [
         await w.entry()
 
         const repository = await fs.realpath(w.repository)
-        const projects = JSON.parse(await w.ok(["project", "ls"])) as ReadonlyArray<{ id: string; directory: string }>
+
+        const projects = (
+          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ projectId: string; directory: string }> }
+        ).data
+
         const project = projects.find((p) => p.directory === repository || p.directory === w.repository)
         expect(project !== undefined, `the project of ${w.repository}: ${JSON.stringify(projects)}`)
-        const scratchpad = `/${project!.id}/scratchpad`
+        const scratchpad = `/${project!.projectId}/scratchpad`
 
         for (const args of [
           ["mcp", "call", "echo", "big", "{}"],
@@ -60,7 +64,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, UNREACHABLE)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
 
         const off = await w.vibest(["mcp", "exec", `return await ${decisionCall}`])
@@ -70,12 +74,12 @@ const checks: ReadonlyArray<Check> = [
         )
         await writeConfig(w, {
           providers: localProvider(decisions.url),
-          codemode: { vibest: ["project.info", "experimental.generate.decisions"] },
+          codemode: { vibest: ["project.current", "experimental.generate.decisions"] },
         })
 
         await w.stopServer()
-        await start(w, UNREACHABLE)
-        const on = await w.ok(["mcp", "exec", `const r = await ${decisionCall}; return r.data.answers[0].probability`])
+        await w.ok(["server", "start"])
+        const on = await w.ok(["mcp", "exec", `const r = await ${decisionCall}; return r.answers[0].probability`])
         expect(on.includes("0.875"), `experimental_generate_decisions with opt-in: ${on}`)
       } finally {
         decisions.stop()
@@ -86,7 +90,7 @@ const checks: ReadonlyArray<Check> = [
     id: "CM8",
     title: "vibest doctor reports a codemode.vibest key CodeMode does not offer, with the valid keys",
     run: async (w) => {
-      await writeConfig(w, { codemode: { vibest: ["project.info", "generate.decisions"] } })
+      await writeConfig(w, { codemode: { vibest: ["project.current", "generate.decisions"] } })
       await w.ok(["server", "start"])
       const report = await w.ok(["doctor"])
 

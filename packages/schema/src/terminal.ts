@@ -36,7 +36,7 @@ export const Terminal = Schema.Struct({
 export type Terminal = typeof Terminal.Type
 
 export const SessionRef = Schema.Struct({
-  id: Schema.NonEmptyString,
+  sessionId: Schema.NonEmptyString,
   machine: Schema.optional(MachineName),
 })
 

@@ -1,0 +1,17 @@
+package sock
+
+const Protocol = "44"
+
+const HeaderProtocol = "vibest-protocol"
+const HeaderGeneration = "vibest-generation"
+const HeaderSessionId = "vibest-session-id"
+const HeaderProjectId = "vibest-project-id"
+const HeaderHarness = "vibest-harness"
+const HeaderApp = "vibest-app"
+const HeaderDirectory = "vibest-directory"
+const HeaderMachine = "vibest-machine"
+const HeaderAuthorization = "authorization"
+const HeaderUserAgent = "user-agent"
+const HeaderVia = "via"
+
+var CallerEnvKeys = []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "REX_BLOCK"}

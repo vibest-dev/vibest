@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "e2e": "bun e2e/src/main.ts",
+    "replay": "turbo run replay --",
+    "replay:record": "bun replay/src/main.ts --record",
     "eval": "bun tools/eval/src/main.ts",
     "verify": "bun tools/verify/src/verify.ts",
     "build": "turbo run build",
@@ -14,10 +16,6 @@
     "typecheck": "turbo run typecheck lint lint:root",
     "test": "turbo run test test:oxlint",
     "test:oxlint": "bun ./node_modules/vitest/vitest.mjs run tools/oxlint",
-    "rust:fmt": "cargo fmt --all -- --check",
-    "rust:lint": "cargo clippy --workspace --all-targets --all-features -- -D warnings",
-    "rust:test": "cargo test --workspace",
-    "rust:build": "cargo build --workspace --release",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "devDependencies": {

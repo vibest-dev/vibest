@@ -1,6 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import {
+  HARNESS_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+} from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { answerFolderTrust, typeAndEnter } from "../drivers/claude.ts"
@@ -122,11 +128,15 @@ const usageLimited = async (
     const env = { PI_CODING_AGENT_DIR: agentDir }
     await w.entry({ cwd: repo, session, processEnv: env })
 
-    const id = await runId(w, ["pi", "--provider", "first", "--model", "m", "--session", session, ask("limit")], {
-      cwd: repo,
-      env,
-      timeoutMs: 120_000,
-    })
+    const id = await runId(
+      w,
+      ["pi", "--provider", "first", "--model", "m", "--runtime-session", session, ask("limit")],
+      {
+        cwd: repo,
+        env,
+        timeoutMs: 120_000,
+      },
+    )
 
     const read = <A>(sql: string) => rows<A>(w, sql, id)
 
@@ -152,7 +162,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest update: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent in its pane and then it in its pane on the same session and conversation, its inbox continues the execution, and messages still arrive",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts its Pi subagent and then it, each in a new pane, on the same session and conversation, its inbox continues the execution, and messages still arrive",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -196,14 +206,16 @@ const checks: ReadonlyArray<Check> = [
           session,
           cwd: repo,
           env: { PI_CODING_AGENT_DIR: agentDir },
-          processEnv: env,
+          processEnv: { ...env, PI_CODING_AGENT_DIR: agentDir },
           bin: wrapper,
           timeoutMs: 60_000,
         })
 
         const zero = (
-          JSON.parse(await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("zero")])) as { id: string }
-        ).id
+          JSON.parse(await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("zero")])) as {
+            sessionId: string
+          }
+        ).sessionId
 
         await reached("the entry session's execution on the first message", result("done-zero"))
         await until("the subagent reports the old integration", () => {
@@ -228,21 +240,21 @@ const checks: ReadonlyArray<Check> = [
         const address = async () =>
           (
             await w
-              .json<{ sessions: Array<{ id: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
-              .then((l) => l.sessions)
-          ).find((e) => e.id === before.id)?.terminal
+              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
+              .then((l) => l.data)
+          ).find((e) => e.sessionId === before.id)?.terminal
 
         const addressBefore = await address()
-        await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("slow")])
+        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
         await until("the entry session's held execution", () => model.held() > 0, 120_000)
 
         await point(binary)
 
         const update = async (answer: string) => {
-          const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "update"]
+          const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "upgrade"]
           const r = await w.run(repo, pty, { env, stdin: `${answer}\n`, timeoutMs: 180_000 })
           const out = r.stdout.replace(/\r/g, "")
-          expect(r.code === 0, `vibest update (${answer}) exited ${r.code}: ${out}${r.stderr}`)
+          expect(r.code === 0, `vibest upgrade (${answer}) exited ${r.code}: ${out}${r.stderr}`)
 
           return out
         }
@@ -263,9 +275,8 @@ const checks: ReadonlyArray<Check> = [
           unix: path.join(w.vibestHome, "vibest.sock"),
           method: "POST",
           headers: {
-            "vibest-protocol": "2",
-            "vibest-caller": "session",
-            "vibest-session-id": before.id,
+            [PROTOCOL_HEADER]: "2",
+            [SESSION_HEADER]: before.id,
             "content-type": "application/json",
           },
           body: "{}",
@@ -273,7 +284,9 @@ const checks: ReadonlyArray<Check> = [
 
         const answer = (await refused.json()) as { message?: string; action?: string }
         expect(
-          refused.status === 409 && answer.action === "vibest update" && /vibest update/.test(answer.message ?? ""),
+          refused.status === 409 &&
+            (answer.action ?? "").includes("`vibest upgrade`") &&
+            /vibest upgrade/.test(answer.message ?? ""),
           `an old protocol's call got ${refused.status} ${JSON.stringify(answer)}`,
         )
 
@@ -297,7 +310,7 @@ const checks: ReadonlyArray<Check> = [
           subRow(zero)?.harness_session_id === subBefore.harness_session_id,
           `the subagent's conversation changed: ${subBefore.harness_session_id} -> ${subRow(zero)?.harness_session_id}`,
         )
-        expect(paneOf(w, zero) === subPane, `the subagent's pane changed: ${subPane} -> ${paneOf(w, zero)}`)
+        expect(paneOf(w, zero) !== subPane, `the restarted subagent is still in its old pane ${subPane}`)
         let after = undefined as ReturnType<typeof entryId>
         await until(
           "the entry session restarted on this integration",
@@ -317,19 +330,19 @@ const checks: ReadonlyArray<Check> = [
         expect(!alive(before.pid!), `the old harness ${before.pid} still runs`)
         await until("the restarted entry session reports this integration", () => entryId()?.version !== old, 30_000)
         expect(
-          JSON.stringify(await address()) === JSON.stringify(addressBefore),
-          `the entry session's terminal changed: ${JSON.stringify(addressBefore)} -> ${JSON.stringify(await address())}`,
+          JSON.stringify(await address()) !== JSON.stringify(addressBefore),
+          `the restarted entry session is still in its old terminal ${JSON.stringify(addressBefore)}`,
         )
         await reached(
           "the continue notice of the interrupted execution, with the earlier executions",
           (m) =>
-            /^user: .*"text":"(<vibest-message>\\n<message>\\n)?vibest update is done and restarted this agent; do not run it again, continue the interrupted work\./.test(
+            /^user: .*"text":"(<vibest-message>\\n<message>\\n)?vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work\./.test(
               m.at(-1)!,
             ) &&
             m.some((x) => x.includes("done-zero")) &&
             m.some((x) => x.includes("done-slow")),
         )
-        await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("after")])
+        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
         await reached("the entry session's execution on a message after the update", result("done-after"))
 
         for (const id of [before.id, zero]) {
@@ -356,7 +369,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent in place, in the same pane on the same conversation, as a new process; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -386,9 +399,17 @@ const checks: ReadonlyArray<Check> = [
 
         const id = (
           JSON.parse(
-            await viaEntry(["run", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`, ask("one")]),
-          ) as { id: string }
-        ).id
+            await viaEntry([
+              "run",
+              "pi",
+              "--runtime-session",
+              session,
+              "--env",
+              `PI_CODING_AGENT_DIR=${agentDir}`,
+              ask("one"),
+            ]),
+          ) as { sessionId: string }
+        ).sessionId
 
         await until(
           "the subagent reports the old integration and its conversation",
@@ -434,7 +455,7 @@ const checks: ReadonlyArray<Check> = [
           sessionRow(id)?.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${sessionRow(id)?.harness_session_id}`,
         )
-        expect(paneOf(w, id) === pane, `the subagent's pane changed: ${pane} -> ${paneOf(w, id)}`)
+        expect(paneOf(w, id) !== pane, `the restarted subagent is still in its old pane ${pane}`)
         expect(processOf() !== oldProcess, `the restarted subagent is still process ${oldProcess}`)
         const LATE = "a late reply from the harness the restart replaced"
 
@@ -451,19 +472,17 @@ const checks: ReadonlyArray<Check> = [
           "-X",
           "POST",
           "-H",
-          `vibest-protocol: ${PROTOCOL}`,
+          `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          `vibest-session-id: ${id}`,
+          `${SESSION_HEADER}: ${id};process=${oldProcess}`,
           "-H",
-          `vibest-project-id: ${projectId}`,
+          `${PROJECT_HEADER}: ${projectId}`,
           "-H",
-          "vibest-harness: pi",
-          "-H",
-          `vibest-process: ${oldProcess}`,
+          `${HARNESS_HEADER}: pi`,
           "-H",
           "content-type: text/plain",
           "--data-binary",
-          JSON.stringify({ type: "agent_settled", text: LATE, error: "", aborted: false }),
+          JSON.stringify({ type: "execution.end", reply: LATE }),
           "http://vibest/api/hook/pi/execution-end",
         ])
 
@@ -486,7 +505,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest restarts an old Claude subagent in place during its first execution: it resumes the same conversation in the same pane and completes the execution",
+      "vibest server restart onto another vibest restarts an old Claude subagent during its first execution: it resumes the same conversation in a new pane and completes the execution",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const TASK = "first-execution-of-u6-claude"
@@ -524,9 +543,10 @@ const checks: ReadonlyArray<Check> = [
         const sessionRow = (id: string) =>
           row<Row>(w, `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE s.id = ?`, id)
 
+        const claudeVars = await claudeEnv(w, "crestart", model.url)
         await w.stopServer()
         await ok(["server", "start"])
-        await w.entry({ cwd: repo, session, processEnv: env })
+        await w.entry({ cwd: repo, session, processEnv: { ...env, ...claudeVars } })
 
         const id = (
           JSON.parse(
@@ -534,16 +554,16 @@ const checks: ReadonlyArray<Check> = [
               ensureRuntime([
                 "run",
                 "claude",
-                "--session",
+                "--runtime-session",
                 session,
-                ...envArgs(await claudeEnv(w, "crestart", model.url)),
+                ...envArgs(claudeVars),
                 "--",
                 `Work on ${TASK}.`,
               ]),
               { cwd: repo, env, bin: wrapper },
             ),
-          ) as { id: string }
-        ).id
+          ) as { sessionId: string }
+        ).sessionId
 
         const accepted = () =>
           rows<{ n: number }>(
@@ -580,7 +600,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "the restarted Claude subagent completes its first execution",
-          () => outcomes().some((e) => e.outcome === "completed" && (e.reply ?? "").includes(DONE)),
+          () => outcomes().some((e) => e.outcome === "succeeded" && (e.reply ?? "").includes(DONE)),
           120_000,
         ).catch(async (e: Error) => {
           const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
@@ -598,7 +618,7 @@ const checks: ReadonlyArray<Check> = [
           after?.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${after?.harness_session_id}`,
         )
-        expect(paneOf(w, id) === pane, `the subagent's pane changed: ${pane} -> ${paneOf(w, id)}`)
+        expect(paneOf(w, id) !== pane, `the restarted subagent is still in its old pane ${pane}`)
         expect(
           model.requests.some((q) => {
             const said = q.messages.map(text)
@@ -617,12 +637,12 @@ const checks: ReadonlyArray<Check> = [
     id: "U4",
     covers: ["D8"],
     title:
-      "vibest update run by a Claude entry session (fake model) is refused: the tool result says it is for the user, the session keeps running on the same process and conversation, and nothing is installed or restarted",
+      "vibest upgrade run by a Claude entry session (fake model) is refused: the tool result says it is for the user, the session keeps running on the same process and conversation, and nothing is installed or restarted",
     run: async (w) => {
       needs("herdr", "claude")
       const session = `${w.herdrSession}-cupdate`
       const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-      const UPDATE = "Run vibest update --yes now."
+      const UPDATE = "Run vibest upgrade --yes now."
       let updates = 0
 
       const model = fakeAnthropic((r) => {
@@ -631,7 +651,7 @@ const checks: ReadonlyArray<Check> = [
         if (last.includes(UPDATE)) {
           if (r.tools.length > 0) updates++
 
-          return { tool: "Bash", input: { command: "vibest update --yes" } }
+          return { tool: "Bash", input: { command: "vibest upgrade --yes" } }
         }
 
         return last.includes('"tool_result"') ? "UPDATED" : "ok"
@@ -718,7 +738,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the entry session replies", async () => /[⏺●] UPDATED/.test(await screen()), 120_000).catch(
           failWith,
         )
-        expect(updates === 1, `vibest update was asked for ${updates} times`)
+        expect(updates === 1, `vibest upgrade was asked for ${updates} times`)
         expect(entryId()?.pid === before.pid && alive(before.pid!), "the entry session's harness was restarted")
         expect(entryId()?.conversation === before.conversation, "the conversation changed")
         expect(entryId()?.version === install.old, `the integration changed to ${entryId()?.version}`)
@@ -740,7 +760,7 @@ const checks: ReadonlyArray<Check> = [
           const notices = () =>
             rows<{ content: string }>(
               w,
-              `SELECT content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' ORDER BY id`,
+              `SELECT text AS content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' ORDER BY id`,
               id,
             ).map((r) => r.content)
 

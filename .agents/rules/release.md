@@ -3,7 +3,7 @@
 1. **Trunk-based: `main` never carries a release version.** Every workspace package.json on `main` holds the development
    version `0.0.2-dev`; there is no version bump commit or pull request, and the tag `v<version>` is the only record of a
    release. `0.0.2-dev` sorts after every `0.0.2-beta.N` and `0.0.1` release, so a build from `main` is never
-   offered an update to an older beta and `vibest update` installs nothing on it; E2E's older versions (digits zeroed:
+   offered an update to an older beta and `vibest upgrade` installs nothing on it; E2E's older versions (digits zeroed:
    `0.0.0-dev`, and `0.0.0-old`) sort before it. Builds from different commits of `main` share it: like any two builds
    of one version, they do not tell each other apart. When the release line moves past it (a `0.0.3` beta, or the
    stable `0.0.2` itself), raise it on `main` in an ordinary pull request (`0.0.3-dev`); that is not a release.
@@ -31,7 +31,7 @@
    regular GitHub Release marked Latest; a beta is published under npm's `beta` (never moving `latest`) and is a GitHub
    prerelease. `install.sh` installs the newest stable (Latest)
    and fails, naming `--beta`, when there is none; `install.sh --beta` installs the newest release of either channel,
-   read from the release list (`releases.atom`). `vibest update` follows the channel of the installed version: a stable
+   read from the release list (`releases.atom`). `vibest upgrade` follows the channel of the installed version: a stable
    updates to the newest stable only, a beta (and a build from `main`, `0.0.2-dev`) to the newest release of either
    channel, so a beta user moves to a stable once it is newer. An npm install
    reads the same from `@vibest/cli`'s dist-tags (`latest` for stable, the newer of `latest` and `beta` for either
@@ -49,7 +49,7 @@
    would also rewrite the unreleased `tools/bench` and `e2e`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
-   a suite of the matrix. A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
+   a suite of the matrix (ci.yml runs the same suites on each trusted same-repository pull request, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
 
 ## Owner checklist
 

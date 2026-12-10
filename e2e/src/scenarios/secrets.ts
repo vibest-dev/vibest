@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { decisionServer, FAKE_KEY, localProvider, saveKey, writeConfig } from "../fixtures/decision-provider.ts"
 import { echoMcpServer } from "../fixtures/echo-mcp.ts"
 import { binary, expect, type World } from "../world.ts"
-import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start, writeConfig } from "./providers.ts"
 
 const VALUE = "vbe-secret-value-0123456789"
 
@@ -14,7 +14,7 @@ const holdsQuoted = (text: string) =>
   [QUOTED, JSON.stringify(QUOTED).slice(1, -1), 'quoted\\\\"-secret'].some((form) => text.includes(form))
 
 const refusal = (command: string, run: string) =>
-  `Forbidden: ${command} is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  ${run}`
+  `Forbidden: ${command} is for the user, and agents never handle secret values\nNext (the user): Ask the user to run \`${run}\` in a terminal of their own.`
 
 const writeEchoMcp = (w: World, url: string) =>
   fs.writeFile(
@@ -38,11 +38,10 @@ const checks: ReadonlyArray<Check> = [
     title: "key logins and vibest secret set land in one encrypted secrets.enc; no other credential file exists",
     run: async (w) => {
       const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, catalog.url)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
         await w.ok(["secret", "set", "stripe-key", "--description", "Stripe test key"], { stdin: `${VALUE}\n` })
 
@@ -58,7 +57,6 @@ const checks: ReadonlyArray<Check> = [
 
         expect(others.join(",") === "secrets.enc", `credential files in the vibest home: ${others.join(", ")}`)
       } finally {
-        catalog.stop()
         decisions.stop()
       }
     },
@@ -69,11 +67,10 @@ const checks: ReadonlyArray<Check> = [
       "the user stores and reveals secrets and integration keys, also piped; an agent session is refused every sensitive command and lists names without values",
     run: async (w) => {
       const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, catalog.url)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
 
         const typed = await w.tty(["secret", "set", "stripe-key"], `${VALUE}\n`)
@@ -87,12 +84,17 @@ const checks: ReadonlyArray<Check> = [
         const key = await w.ok(["secret", "get", "auth/local", "--reveal"])
         expect(key.trim() === FAKE_KEY, `auth/local reveal: ${key}`)
 
-        const listed = await w.ok(["secret", "list"])
+        const listed = await w.ok(["secret", "ls"])
+        const rows = (JSON.parse(listed) as { data: Array<{ name: string; description?: string | null }> }).data
 
-        expect(/^stripe-key\s*$/m.test(listed) && /^auth\/local\s+Local judge$/m.test(listed), `secret list: ${listed}`)
+        expect(
+          rows.some((s) => s.name === "stripe-key" && !s.description) &&
+            rows.some((s) => s.name === "auth/local" && s.description === "Local judge"),
+          `secret ls: ${listed}`,
+        )
 
         const has = await w.vibest(["secret", "has", "stripe-key", "missing-one"])
-        expect(has.code !== 0 && has.stdout.includes("missing-one false"), `secret has: ${has.stdout}`)
+        expect(has.code !== 0 && has.stdout.includes('"missing-one":false'), `secret has: ${has.stdout}`)
 
         await w.entry()
 
@@ -102,9 +104,9 @@ const checks: ReadonlyArray<Check> = [
             ["secret", "get", "stripe-key", "--reveal"],
             refusal("vibest secret get --reveal", "vibest secret get stripe-key --reveal"),
           ],
-          [["secret", "rm", "stripe-key"], refusal("vibest secret rm", "vibest secret rm stripe-key")],
+          [["secret", "remove", "stripe-key"], refusal("vibest secret remove", "vibest secret remove stripe-key")],
           [["auth", "login", "local"], refusal("vibest auth login", "vibest auth login local")],
-          [["auth", "logout", "local"], refusal("vibest auth logout", "vibest auth logout local")],
+          [["auth", "remove", "local"], refusal("vibest auth remove", "vibest auth remove local")],
         ] as const
 
         for (const [args, text] of asAgent) {
@@ -112,17 +114,17 @@ const checks: ReadonlyArray<Check> = [
           expect(r.code !== 0 && r.stdout.includes(text), `vibest ${args.join(" ")} from an agent: ${r.stdout}`)
         }
 
-        const agentList = await w.viaEntry(["secret", "list", "--format", "json"])
+        const agentList = await w.viaEntry(["secret", "ls"])
         const agentHas = await w.viaEntry(["secret", "has", "stripe-key", "auth/local"])
-        const agentAuth = await w.viaEntry(["auth", "list"])
+        const agentAuth = await w.viaEntry(["auth", "ls"])
         const agentGet = await w.viaEntry(["secret", "get", "stripe-key"])
 
         expect(
           agentList.code === 0 && agentList.stdout.includes('"stripe-key"') && agentHas.code === 0,
-          `secret list and has from an agent: ${agentList.stdout} ${agentHas.stdout}`,
+          `secret ls and has from an agent: ${agentList.stdout} ${agentHas.stdout}`,
         )
 
-        expect(agentAuth.code === 0 && agentGet.code === 0, `auth list and get from an agent: ${agentAuth.stdout}`)
+        expect(agentAuth.code === 0 && agentGet.code === 0, `auth ls and get from an agent: ${agentAuth.stdout}`)
 
         for (const shown of [agentList, agentHas, agentAuth, agentGet])
           expect(
@@ -130,7 +132,6 @@ const checks: ReadonlyArray<Check> = [
             `an agent saw a value: ${shown.stdout}`,
           )
       } finally {
-        catalog.stop()
         decisions.stop()
       }
     },
@@ -141,11 +142,10 @@ const checks: ReadonlyArray<Check> = [
       "an agent writes a file through placeholders: the file holds the values, secret read shows placeholders, the agent sees no value, a missing name asks the user",
     run: async (w) => {
       const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
 
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
-        await start(w, catalog.url)
+        await w.ok(["server", "start"])
         await saveKey(w, "local")
         await w.ok(["secret", "set", "stripe-key"], { stdin: `${VALUE}\n` })
         await w.entry()
@@ -187,7 +187,6 @@ const checks: ReadonlyArray<Check> = [
             `the agent saw a value: ${seen.stdout}`,
           )
       } finally {
-        catalog.stop()
         decisions.stop()
       }
     },
@@ -301,9 +300,9 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
 
       for (const args of [
-        ["secret", "list"],
+        ["secret", "ls"],
         ["secret", "has", "deploy-token"],
-        ["auth", "list"],
+        ["auth", "ls"],
       ]) {
         const refused = await w.vibest(args)
         const said = refused.stderr + refused.stdout
@@ -352,7 +351,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
       await w.entry({ processEnv: { VIBEST_SECRETS_KEY: key } })
       await w.ok(["secret", "set", "sealed-with-env"], { stdin: `${VALUE}\n` })
-      await w.ok(["mcp", "ls", "env"])
+      await w.ok(["mcp", "get", "env"])
 
       const sessionSeen = path.join(w.root, "session-key.txt")
       const probe = path.join(w.root, "vibest-probe")
@@ -362,7 +361,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
         `#!/bin/sh\n[ -n "$VIBEST_SESSION_ID" ] && printenv VIBEST_SECRETS_KEY > '${sessionSeen}'\nexec '${binary}' "$@"\n`,
         { mode: 0o755 },
       )
-      await w.okViaEntry(["secret", "list"], { bin: probe })
+      await w.okViaEntry(["secret", "ls"], { bin: probe })
       const sessionEnv = await fs.readFile(sessionSeen, "utf8")
       const stdioEnv = await fs.readFile(seen, "utf8")
 

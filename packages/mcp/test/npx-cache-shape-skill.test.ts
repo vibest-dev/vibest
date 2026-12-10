@@ -240,8 +240,8 @@ describe("ToolOutput unified exit guard", () => {
 
   it("saves binary media blocks to 0o600 files and cleans up spill_* files older than 7 days, in project scratchpads too", async () => {
     await withTempDirAsync("vibest-mcp-unit-", async (root) => {
-      const toolOutputDir = path.join(root, ToolOutput.DIRECTORY)
-      const projectDir = path.join(root, "scratch", "prj_idle", "scratchpad")
+      const toolOutputDir = path.join(root, "tool-output")
+      const projectDir = path.join(root, "scratch", "prj_000000000000IdleProject000", "scratchpad")
       fs.mkdirSync(toolOutputDir, { recursive: true, mode: 0o700 })
       fs.mkdirSync(projectDir, { recursive: true, mode: 0o700 })
       const projectOld = path.join(projectDir, "spill_18000000000_old00000_expired.txt")

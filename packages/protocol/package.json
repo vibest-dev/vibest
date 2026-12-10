@@ -2,7 +2,7 @@
   "name": "@vibest/protocol",
   "version": "0.0.2-dev",
   "private": true,
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     "./script/*": "./script/*.ts",
@@ -12,7 +12,6 @@
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.script.json && tsrs --noEmit --fast -p test/tsconfig.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/protocol",
     "contract": "bun script/contract.ts",
-    "gen:rust": "bun script/gen-rust.ts",
     "lint": "cd ../.. && oxlint packages/protocol"
   },
   "dependencies": {

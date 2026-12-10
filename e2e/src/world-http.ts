@@ -3,6 +3,8 @@ import path from "node:path"
 
 import type { Schema } from "effect"
 
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
+
 const unixHttp = (
   socketPath: string,
   method: string,
@@ -83,10 +85,20 @@ const firstSseEvent = (socketPath: string, urlPath: string, headers: Readonly<Re
   })
 
 const vibestdProtocol = async (socketPath: string) => {
-  const ping = await unixHttp(socketPath, "GET", "/api/daemon/ping", {})
+  const ping = await unixHttp(socketPath, "GET", "/api/server/ping", {})
   const parsed = JSON.parse(ping.body) as { protocol?: number }
 
   return String(parsed.protocol)
+}
+
+const cliHeadersAt = async (socketPath: string, repo: string) => {
+  const protocol = await vibestdProtocol(socketPath)
+  const base = { [PROTOCOL_HEADER]: protocol }
+  const located = await unixHttp(socketPath, "GET", `/api/project/location?directory=${encodeURIComponent(repo)}`, base)
+
+  const parsed = JSON.parse(located.body) as { projectId: string }
+
+  return located.status === 200 ? { ...base, [PROJECT_HEADER]: parsed.projectId } : base
 }
 
 export const vibestd = async (
@@ -97,48 +109,61 @@ export const vibestd = async (
   body?: Schema.Json,
 ) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
-
-  const headers = {
-    "vibest-protocol": protocol,
-    "vibest-caller": "cli",
-    "vibest-repository": repo,
-  }
 
   const reply = await unixHttp(
     socketPath,
     method,
     urlPath,
-    headers,
+    await cliHeadersAt(socketPath, repo),
     body === undefined ? undefined : JSON.stringify(body),
   )
 
   const parsed = reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown)
 
-  return reply.status >= 400 ? { error: parsed } : { result: parsed }
+  return reply.status >= 400 ? { status: reply.status, error: parsed } : { status: reply.status, result: parsed }
+}
+
+export const vibestdAs = async (
+  w: { readonly vibestHome: string },
+  headers: Readonly<Record<string, string>>,
+  method: string,
+  urlPath: string,
+  body?: Schema.Json,
+) => {
+  const socketPath = path.join(w.vibestHome, "vibest.sock")
+  const sent = { [PROTOCOL_HEADER]: await vibestdProtocol(socketPath), ...headers }
+  const reply = await unixHttp(socketPath, method, urlPath, sent, body === undefined ? undefined : JSON.stringify(body))
+
+  return { status: reply.status, body: reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown) }
+}
+
+export const vibestdFirstEventAs = async (
+  w: { readonly vibestHome: string },
+  headers: Readonly<Record<string, string>>,
+  urlPath: string,
+) => {
+  const socketPath = path.join(w.vibestHome, "vibest.sock")
+
+  return (
+    await firstSseEvent(socketPath, urlPath, { [PROTOCOL_HEADER]: await vibestdProtocol(socketPath), ...headers })
+  ).data
 }
 
 export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
-
-  const reply = await firstSseEvent(socketPath, "/api/watch", {
-    "vibest-protocol": protocol,
-    "vibest-caller": "cli",
-    "vibest-repository": repo,
-  })
+  const reply = await firstSseEvent(socketPath, "/api/watch", await cliHeadersAt(socketPath, repo))
 
   return reply.data
 }
 
 export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const protocol = await vibestdProtocol(socketPath)
+  const headers = await cliHeadersAt(socketPath, repo)
 
   const events: Array<{
-    readonly _tag: string
+    readonly type: string
     readonly machine?: string
-    readonly harness?: { readonly id: string }
+    readonly harness?: { readonly harnessId: string }
   }> = []
 
   const req = http.request(
@@ -146,7 +171,7 @@ export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, rep
       socketPath,
       method: "GET",
       path: "/api/watch",
-      headers: { "vibest-protocol": protocol, "vibest-caller": "cli", "vibest-repository": repo },
+      headers,
     },
     (res) => {
       let buf = ""

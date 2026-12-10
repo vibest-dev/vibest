@@ -1,0 +1,223 @@
+import { App } from "@vibest/core/app"
+import { VibestApi } from "@vibest/protocol/api"
+import { Forbidden, ProtocolRejected, ServerStopping, Unauthorized } from "@vibest/protocol/errors"
+import {
+  Caller,
+  CallerMiddleware,
+  type CallerIdentity,
+  ProtocolMiddleware,
+  StableCallerMiddleware,
+} from "@vibest/protocol/middleware"
+import { protocolMismatch } from "@vibest/protocol/protocol"
+import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Context, Data, Effect, Layer, Option, Schema } from "effect"
+import { Hex } from "effect/encoding"
+import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpApiBuilder } from "effect/http-api"
+import type { ServeError } from "effect/http/HttpServerError"
+import * as NetAddress from "effect/net/NetAddress"
+
+import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
+import * as Listing from "./listing.ts"
+import { Forward } from "./machine/forward.ts"
+import { RemoteWatch } from "./machine/remote-watch.ts"
+import { frameworkResponseLayer } from "./middleware/framework-response.ts"
+import { schemaErrorLayer } from "./middleware/schema-error.ts"
+import { Requests } from "./requests.ts"
+import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
+import { WatchFeed } from "./watch-feed.ts"
+
+const TCP_KEPT = HEADERS.filter((header) => header.tcp && header.name !== AUTHORIZATION_HEADER).map(
+  (header) => header.name,
+)
+
+export const Endpoint = Schema.Struct({
+  url: Schema.String,
+  port: Schema.Number,
+  token: Schema.String,
+  protocol: Schema.Number,
+})
+
+export type Endpoint = typeof Endpoint.Type
+
+export class Service extends Context.Service<Service, Endpoint>()("vibest/TcpListener") {}
+
+const Callers = Data.taggedEnum<CallerIdentity>()
+
+declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }
+
+const textEncoder = new TextEncoder()
+
+const randomHex = (byteLength: number): string => Hex.encode(crypto.getRandomValues(new Uint8Array(byteLength)))
+
+const tokenMatches = (expected: Uint8Array, candidate: string | undefined): boolean => {
+  if (candidate === undefined) return false
+  const actual = textEncoder.encode(candidate)
+
+  if (actual.length !== expected.length) return false
+  let diff = 0
+
+  for (let i = 0; i < expected.length; i++) {
+    diff |= (expected[i] ?? 0) ^ (actual[i] ?? 0)
+  }
+
+  return diff === 0
+}
+
+export const ProtocolMiddlewareLive = Layer.effect(
+  ProtocolMiddleware,
+  Effect.gen(function* () {
+    const { version } = yield* App.Service
+
+    return ProtocolMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const sent = Option.getOrUndefined(Headers.get(request.headers, PROTOCOL_HEADER))
+
+        if (sent === String(PROTOCOL)) return yield* effect
+
+        return yield* new ProtocolRejected({
+          ...protocolMismatch(sent === undefined ? undefined : Number(sent), PROTOCOL, version, undefined),
+          method: endpoint.identifier,
+          callerProtocol: sent ?? null,
+        })
+      }),
+    )
+  }),
+)
+
+const tcpCaller = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+    Effect.provideService(effect, Caller, Callers.Tcp(userProject(reader(request.headers)))),
+  )
+
+export const CallerMiddlewareLive = Layer.mergeAll(
+  Layer.succeed(CallerMiddleware, CallerMiddleware.of(tcpCaller)),
+  Layer.succeed(StableCallerMiddleware, StableCallerMiddleware.of(tcpCaller)),
+)
+
+export class ListenerLayer extends Context.Service<ListenerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
+  "vibest/ListenerLayer",
+) {}
+
+export const listenerLayer = LayerNode.unbound(ListenerLayer)
+
+const listener = Layer.unwrap(
+  Effect.gen(function* () {
+    const listen = yield* ListenerLayer
+    const token = randomHex(32)
+    const expectedToken = textEncoder.encode(token)
+    let closing = false
+
+    const authLayer = HttpRouter.middleware(
+      (effect) =>
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest
+
+          if (closing)
+            return HttpServerResponse.jsonUnsafe(new ServerStopping({ method: `${request.method} ${request.url}` }), {
+              status: 503,
+            })
+
+          if (Option.isSome(Headers.get(request.headers, "origin")))
+            return HttpServerResponse.jsonUnsafe(
+              new Forbidden({
+                method: `${request.method} ${request.url}`,
+                message: "a request from a browser page (it sent Origin) is refused",
+              }),
+              { status: 403 },
+            )
+
+          const provided = bearerToken(Option.getOrUndefined(Headers.get(request.headers, AUTHORIZATION_HEADER)))
+
+          if (!tokenMatches(expectedToken, provided))
+            return HttpServerResponse.jsonUnsafe(new Unauthorized({ message: "invalid bearer token" }), {
+              status: 401,
+              headers: { "www-authenticate": "Bearer" },
+            })
+
+          const kept: Array<readonly [string, string]> = []
+
+          for (const name of [...TCP_KEPT, "content-type", "accept"]) {
+            const val = Option.getOrUndefined(Headers.get(request.headers, name))
+
+            if (val !== undefined) kept.push([name, val])
+          }
+
+          return yield* effect.pipe(
+            Effect.provideService(
+              HttpServerRequest.HttpServerRequest,
+              request.modify({ headers: Headers.fromInput(kept) }),
+            ),
+          )
+        }),
+      { global: true },
+    )
+
+    const apiRoutes = HttpApiBuilder.layer(VibestApi).pipe(
+      Layer.provide(handlersCore),
+      Layer.provide(CallerGuardsLive),
+      Layer.provide(CallerMiddlewareLive),
+      Layer.provide(ProtocolMiddlewareLive),
+      Layer.provide(AdmissionLive),
+      Layer.provide(DefectLive),
+      Layer.provide(RemoteCallsLive),
+      Layer.provide(schemaErrorLayer),
+      Layer.merge(authLayer),
+      Layer.merge(frameworkResponseLayer),
+      Layer.merge(Forward.tcpLayer),
+    )
+
+    const endpoint = Layer.effect(
+      Service,
+      Effect.gen(function* () {
+        const server = yield* HttpServer.HttpServer
+
+        if (!NetAddress.isInetAddress(server.address) || server.address.address.toString() !== "127.0.0.1") {
+          return yield* Effect.die(new Error("the TCP listener must bind 127.0.0.1"))
+        }
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            closing = true
+          }),
+        )
+
+        const port = server.address.port
+
+        return {
+          url: `http://127.0.0.1:${port}`,
+          port,
+          token,
+          protocol: PROTOCOL,
+        }
+      }),
+    )
+
+    const serve = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const memoMap = yield* Layer.makeMemoMap
+        const app = yield* HttpRouter.toHttpEffect(apiRoutes).pipe(Effect.provideService(Layer.CurrentMemoMap, memoMap))
+        yield* HttpServer.serveEffect(errorResponseLogger(Requests.counted(app)))
+      }),
+    )
+
+    return endpoint.pipe(
+      Layer.provideMerge(serve),
+      Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
+      Layer.provide(listen),
+    )
+  }),
+)
+
+export const layer = listener.pipe(
+  Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),
+)
+
+export const node = LayerNode.make({
+  service: Service,
+  layer: listener,
+  deps: [...handlerDeps, listenerLayer],
+})

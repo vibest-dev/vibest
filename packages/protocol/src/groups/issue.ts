@@ -1,31 +1,39 @@
 import { Issue } from "@vibest/schema/issue"
-import { NotInRepository } from "@vibest/schema/session"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { ProjectHeaders } from "../protocol.ts"
 import { SessionInfo } from "../schemas.ts"
 
-const refParam = { ref: Schema.String }
+const refParam = {
+  issueId: Schema.String.annotate({
+    description:
+      "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
+  }),
+}
 
 export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(SessionInfo) }).annotate({
   identifier: "IssueDetail",
 })
 
 const ISSUE_REF = {
-  name: "issue",
-  help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
+  name: "id",
+  help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
 }
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
 
 const endpoints = HttpApiGroup.make("server.issue").add(
   HttpApiEndpoint.post("issue.create", "/api/issue", {
+    headers: ProjectHeaders,
     payload: Issue.CreateInput,
     success: Issue.Info,
-    error: [Forbidden, NotInRepository, Issue.InvalidIssue],
+    error: [Forbidden, ProjectNotFound, Issue.InvalidIssue],
   }).pipe(
     described("Create an issue in the project", "agent", {
       cli: {
@@ -45,20 +53,21 @@ const endpoints = HttpApiGroup.make("server.issue").add(
       },
     }),
   ),
-  HttpApiEndpoint.patch("issue.update", "/api/issue/:ref", {
+  HttpApiEndpoint.patch("issue.update", "/api/issue/:issueId", {
     params: refParam,
+    headers: ProjectHeaders,
     payload: Issue.UpdateInput,
     success: Issue.Info,
-    error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Update an issue", "agent", {
       cli: {
         command: "issue update",
         output: "object",
         about: "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
-        args: ["ref"],
+        args: ["issueId"],
         fields: {
-          ref: { ...ISSUE_REF, nonEmpty: false },
+          issueId: { ...ISSUE_REF, nonEmpty: false },
           title: "Its new title",
           status: "Its new status",
           addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
@@ -70,34 +79,37 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     }),
   ),
   HttpApiEndpoint.get("issue.list", "/api/issue", {
-    query: { status: Schema.optional(Issue.Status), directory: Schema.optional(Schema.String) },
-    success: Schema.Array(Issue.Info),
-    error: [Forbidden, NotInRepository],
+    headers: ProjectHeaders,
+    query: {
+      status: Schema.optional(Issue.Status),
+      ...PageQuery,
+    },
+    success: Page("IssuePage", Issue.Info),
+    error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
-    described("List the project's issues", "agent", {
+    described("List issues", "agent", {
       cli: {
         command: "issue ls",
-        output: "array",
-        about: "This project's issues, by number",
-        fields: { status: "Only issues with this status" },
-        hide: ["directory"],
+        output: "page",
+        about:
+          "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+        fields: { status: "Only issues with this status", ...PAGE_FIELDS },
       },
     }),
   ),
-  HttpApiEndpoint.get("issue.get", "/api/issue/:ref", {
+  HttpApiEndpoint.get("issue.get", "/api/issue/:issueId", {
     params: refParam,
-    query: { directory: Schema.optional(Schema.String) },
+    headers: ProjectHeaders,
     success: IssueDetail,
-    error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
+    error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
       cli: {
         command: "issue get",
         output: "sessions",
         about: "One issue, with its sessions listed as vibest ls --issue lists them",
-        args: ["ref"],
-        fields: { ref: { ...ISSUE_REF, nonEmpty: false } },
-        hide: ["directory"],
+        args: ["issueId"],
+        fields: { issueId: { ...ISSUE_REF, nonEmpty: false } },
       },
     }),
   ),
@@ -108,4 +120,9 @@ export type IssueEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const IssueGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "issue" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "issue",
+      description: "Project issues: create, list, get, update status, sessions and artifacts",
+    }),
+  )

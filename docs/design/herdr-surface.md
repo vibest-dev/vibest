@@ -19,7 +19,7 @@ default server, the empty `plugins/config/vibest` directory removed, no plugin c
 | Question                                                                             | Answer                                                                                                                                                                                                                                           | Evidence                                                                                                                   |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | Open a subagent as a tab in an existing workspace, cwd in a vibest-made git worktree | Yes: `tab.create { workspace_id, cwd, label, env, focus }`                                                                                                                                                                                       | Verified: tab `w1:t2` in workspace `w1` (cwd = main checkout), cwd = linked worktree, `pwd -P` in the pane is the worktree |
-| Environment for the agent                                                            | `env` on `tab.create` reaches the root pane's shell                                                                                                                                                                                              | Verified: `VIBEST_AGENT_ID`, `VIBEST_RUN_ID` echoed in the pane                                                            |
+| Environment for the agent                                                            | `env` on `tab.create` reaches the root pane's shell                                                                                                                                                                                              | Verified: `VIBEST_SESSION_ID` echoed in the pane                                                                           |
 | Environment after a herdr server restart                                             | **Lost.** Restored panes start a new shell without the creation `env`                                                                                                                                                                            | Verified: `ENV=[]` after stop and start                                                                                    |
 | Pane ids after a server restart                                                      | Kept (`w1:p2`, `w1:p4`)                                                                                                                                                                                                                          | Verified                                                                                                                   |
 | Pane ids past `p9`                                                                   | Carry uppercase, which an agent name must not: agents are named after the vibest session (`s-<id>`), not the pane                                                                                                                                | Verified (runtime-herdr test)                                                                                              |
@@ -105,7 +105,7 @@ Environment, verified with the fake `vibest`: `HERDR_PLUGIN_ACTION_ID` (actions)
 Source fields also include `worktree` (repository key, root, checkout path, linked flag), `focused_pane_agent`,
 `selected_text`, `clicked_url`, `link_handler_id`. Documented: `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`,
 `HERDR_ENV=1`, `HERDR_PLUGIN_ID`, `HERDR_PLUGIN_ROOT`, `HERDR_PLUGIN_CONFIG_DIR`, `HERDR_PLUGIN_STATE_DIR`.
-Commands otherwise inherit the herdr **server's** environment (verified: `VIBEST_BIN` set on the server reached
+Commands otherwise inherit the herdr **server's** environment (verified: `VIBEST_BIN_DIR` set on the server reached
 the plugin), so `vibest` must be on the server's `PATH`.
 
 Startup hooks: verified, `[[startup]]` ran once when the isolated server started, with the full context. Run
@@ -194,7 +194,7 @@ need its own cleanup. Because env is lost on restart, the agent's identity must 
 **Machines.** Use herdr saved machines as the **runtime** transport (`MachineTransport` for the Runtime port:
 one `remote-api-bridge` SSH process per request and per subscription, the same JSON as the local socket), and
 decide separately the **vibest-side** transport for hooks and Workspace types. Smallest option: install `vibest`
-on the remote host and give it `VIBEST_SERVER` over an SSH reverse-forwarded socket, so hooks and `vibest send`
+on the remote host and give it vibestd's socket over an SSH reverse-forwarded socket, so hooks and `vibest send`
 work unchanged, and run Workspace type steps as SSH commands. A machine agent is only needed if that proves too
 fragile.
 
@@ -218,7 +218,7 @@ fragile.
 - **Agent names.** A vibest session's agent is `s-` and the first 30 hex digits of its id (herdr allows
   `[a-z][a-z0-9_-]{0,31}`), so `herdr agent list` shows which session runs where; any other agent `open` starts is
   `vbt-` and random hex. Never the pane id: it is reused and carries uppercase (`w1:pC`). herdr's `done` is `idle`.
-- **open.** An agent another machine started (`remote`, from `remote.sessionSync`) opens in herdr's default session `default`
+- **open.** An agent another machine started (`remote`, from `remote.run`) opens in herdr's default session `default`
   (`DEFAULT_SESSION_NAME`, also what `herdr machine add` uses without `--remote-session`), never beside a pane, so the
   machine that started it can save that session as a herdr machine. Otherwise the session is `near`'s, else the
   caller's location, else `HERDR_SOCKET_PATH`, else `vibest`. A missing session is started with `herdr server

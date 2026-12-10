@@ -1,4 +1,5 @@
 import { Identifier } from "@vibest/schema/identifier"
+import { type PageRequest, pageOf } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -99,6 +100,20 @@ export const make = Effect.gen(function* () {
         ORDER BY rowid`.pipe(Effect.orDie),
     ),
 
+    pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
+      sql<{
+        projectId: string
+        directory: string
+        archivedAt: number | null
+      }>`SELECT id AS project_id, directory, archived_at
+        FROM project WHERE directory IS NOT NULL ${includeArchived ? sql`` : sql`AND archived_at IS NULL`}
+        ${page.after === undefined ? sql`` : sql`AND id > ${page.after[0]!}`}
+        ORDER BY id LIMIT ${page.limit + 1}`.pipe(
+        Effect.orDie,
+        Effect.map((rows) => pageOf(rows, page.limit, (row) => [row.projectId])),
+      ),
+    ),
+
     setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>
       tx(
         archived
@@ -115,7 +130,11 @@ export const make = Effect.gen(function* () {
     ),
 
     watchProjects: Effect.fn("ProjectStore.watchProjects")((id?: string) =>
-      sql<{ id: string; directory: string | null; openAttentionCount: number }>`SELECT id, directory,
+      sql<{
+        projectId: string
+        directory: string | null
+        openAttentionCount: number
+      }>`SELECT id AS project_id, directory,
           (SELECT count(*) FROM attention a WHERE a.project_id = project.id AND a.resolved_at IS NULL)
             AS open_attention_count
           FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
@@ -130,7 +149,7 @@ export const make = Effect.gen(function* () {
     ),
 
     projectRemote: Effect.fn("ProjectStore.projectRemote")((projectId: string) =>
-      sql<{ path: string; remote: string | null }>`SELECT path, remote_url AS remote FROM project_repository
+      sql<{ path: string; url: string | null }>`SELECT path, url FROM project_repository
         WHERE project_id = ${projectId} ORDER BY rowid`.pipe(Effect.orDie),
     ),
   }

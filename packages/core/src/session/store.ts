@@ -1,9 +1,10 @@
-import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
-import { entryLabel, SessionPrefix } from "@vibest/schema/id"
+import { type ProcessEndReason, type Actor } from "@vibest/schema/event"
+import { entryLabel } from "@vibest/schema/id"
+import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { AmbiguousSession, type ExecutionState, NoSuchSession, type HarnessId } from "@vibest/schema/session"
-import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
+import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
@@ -11,6 +12,7 @@ import { Clock, Context, Effect, Layer, Predicate } from "effect"
 import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { pageAfter } from "../database/page.ts"
 import {
   failureOf,
   limitFailure,
@@ -36,7 +38,7 @@ import {
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
-import { ofRemote, remoteName, senderOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
+import { ofRemote, remoteName, sessionActorOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
@@ -70,6 +72,7 @@ export type SessionFilter = {
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
+  readonly page?: PageRequest
 }
 
 export const make = Effect.gen(function* () {
@@ -122,8 +125,8 @@ export const make = Effect.gen(function* () {
       }
     })
 
-  const startable = sql`s.machine = '' AND s.ended_at IS NULL
-    AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL
+  const startable = sql`s.ended_at IS NULL
+    AND (s.parent_session_id IS NOT NULL OR s.origin_machine_id IS NOT NULL
       OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
 
@@ -151,7 +154,6 @@ export const make = Effect.gen(function* () {
           request,
           origin,
           links,
-          away,
         }: {
           readonly cwd?: string
           readonly task?: string
@@ -159,9 +161,6 @@ export const make = Effect.gen(function* () {
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: RunLinks | undefined
-          readonly away?:
-            | { readonly machine: string; readonly remote: string; readonly start: SessionStart }
-            | undefined
         } = {},
       ): Effect.Effect<true | RunBefore | "parent-ended"> =>
         tx(
@@ -185,18 +184,15 @@ export const make = Effect.gen(function* () {
                     recipient: row.id,
                     sender:
                       parentSessionId !== undefined
-                        ? {
-                            type: "agent",
-                            ...((yield* senderOf(sql, parentSessionId)) ?? { session: parentSessionId }),
-                          }
-                        : origin?.reportTo !== undefined
+                        ? yield* sessionActorOf(sql, parentSessionId)
+                        : origin?.sessionId !== undefined
                           ? {
-                              type: "agent",
-                              session: origin.reportTo,
-                              machine: (yield* remoteName(sql, origin.remote)) ?? origin.remote,
+                              type: "session",
+                              sessionId: origin.sessionId,
+                              machine: (yield* remoteName(sql, origin.machineId)) ?? origin.machineId,
                             }
                           : { type: "user" },
-                    content: task,
+                    text: task,
                     request,
                     at: row.createdAt,
                   })
@@ -206,16 +202,16 @@ export const make = Effect.gen(function* () {
               SessionEvent.Created,
               {
                 sessionId: row.id,
-                project,
+                projectId: project,
                 agent: row.agent,
-                name: row.name,
+                title: row.name,
                 directory: cwd,
-                ...(parentSessionId !== undefined && { parent: parentSessionId }),
+                ...(parentSessionId !== undefined && { parentSessionId }),
                 ...(origin !== undefined && {
                   origin: {
-                    remote: origin.remote,
-                    project: origin.project,
-                    ...(origin.reportTo !== undefined && { session: origin.reportTo }),
+                    machineId: origin.machineId,
+                    projectId: origin.projectId,
+                    ...(origin.sessionId !== undefined && { sessionId: origin.sessionId }),
                   },
                 }),
                 ...(message !== undefined && { messageId: message }),
@@ -223,9 +219,7 @@ export const make = Effect.gen(function* () {
                 ...(row.provider && { provider: row.provider }),
                 ...(row.model && { model: row.model }),
                 runtime: row.runtime,
-                machine: away?.machine ?? "",
                 ...(row.routing !== undefined && { routing: row.routing }),
-                ...(away !== undefined && { start: away.start }),
               },
               { at: row.createdAt },
             )
@@ -241,24 +235,24 @@ export const make = Effect.gen(function* () {
 
               return publish(
                 SessionEvent.Linked,
-                { sessionId: from, to, ...(remoteId !== undefined && { remote: remoteId }) },
+                { sessionId: from, toSessionId: to, ...(remoteId !== undefined && { toMachineId: remoteId }) },
                 { at: row.createdAt },
               ).pipe(Effect.asVoid)
             }
 
             if (parentSessionId !== undefined) {
-              yield* link(parentSessionId, row.id, away?.remote)
+              yield* link(parentSessionId, row.id)
               yield* link(row.id, parentSessionId)
             }
 
-            if (origin?.reportTo !== undefined) yield* link(row.id, origin.reportTo, origin.remote)
+            if (origin?.sessionId !== undefined) yield* link(row.id, origin.sessionId, origin.machineId)
 
-            for (const fromId of links?.from ?? []) yield* link(fromId, row.id, away?.remote)
+            for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
 
             for (const toId of links?.to ?? []) yield* link(row.id, toId)
 
             for (const targetId of links?.with ?? []) {
-              yield* link(targetId, row.id, away?.remote)
+              yield* link(targetId, row.id)
               yield* link(row.id, targetId)
             }
 
@@ -301,32 +295,6 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
-      Effect.gen(function* () {
-        if (!SessionPrefix.test(input))
-          return yield* new NoSuchSession({
-            id: input,
-            message:
-              input === "ses" || input === "ses_"
-                ? `${input}: a session id (ses_…) or a unique prefix of one`
-                : `no session ${input}`,
-          })
-
-        const rows = yield* sql<{
-          id: string
-        }>`SELECT s.id FROM session s WHERE s.id >= ${input} AND s.id < ${`${input}~`}
-          ${scope === undefined ? sql`` : sql`AND ${ofRemote(sql, sql`s.id`, scope)}`} ORDER BY s.id LIMIT 11`.pipe(
-          Effect.orDie,
-        )
-
-        if (rows.length === 0) return yield* new NoSuchSession({ id: input, message: `no session ${input}` })
-
-        if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
-
-        return rows[0]!.id
-      }),
-    ),
-
     newSessionId: unusedId.pipe(Effect.orDie),
 
     getSession: Effect.fn("SessionStore.getSession")(findSession, Effect.orDie),
@@ -338,12 +306,15 @@ export const make = Effect.gen(function* () {
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
+          ...pageAfter(sql, filter.page, "s.created_at", "s.id"),
         ],
         filter.stopped || filter.unarchived
           ? undefined
           : sql`((${running} AND (p_id IS NOT NULL OR ended_at IS NULL)) OR ${
               (filter.waiting ?? []).length === 0 ? sql`0` : sql.in("id", filter.waiting!)
             })`,
+        undefined,
+        filter.page,
       ).pipe(Effect.orDie),
     ),
 
@@ -406,7 +377,7 @@ export const make = Effect.gen(function* () {
                   ? yield* queueInbox(sql, publish, {
                       recipient: targetId,
                       sender: { type: "user" },
-                      content: start.firstInput,
+                      text: start.firstInput,
                       at,
                     })
                   : undefined
@@ -416,16 +387,15 @@ export const make = Effect.gen(function* () {
                   SessionEvent.Created,
                   {
                     sessionId: targetId,
-                    project,
+                    projectId: project,
                     agent: start.agent,
-                    name: entryLabel(start.projectDirectory ?? ""),
+                    title: entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
                     ...(message !== undefined && { messageId: message }),
                     harness,
                     ...(start.provider && { provider: start.provider }),
                     ...(start.model && { model: start.model }),
                     runtime: location.runtime,
-                    machine: "",
                     ...(start.routing && { routing: start.routing }),
                   },
                   { at },
@@ -481,7 +451,7 @@ export const make = Effect.gen(function* () {
                   const queued = yield* queueInbox(sql, publish, {
                     recipient: targetId,
                     sender: { type: "user" },
-                    content: start.firstInput,
+                    text: start.firstInput,
                     at,
                   })
 
@@ -632,8 +602,8 @@ export const make = Effect.gen(function* () {
       tx(endProcess(id, reason, undefined, process)).pipe(Effect.orDie),
     ),
 
-    stopProcess: Effect.fn("SessionStore.stopProcess")((id: string, by: Sender) =>
-      tx(endProcess(id, "stopped", undefined, undefined, by)).pipe(Effect.orDie),
+    stopProcess: Effect.fn("SessionStore.stopProcess")((id: string, actor: Actor) =>
+      tx(endProcess(id, "stopped", undefined, undefined, actor)).pipe(Effect.orDie),
     ),
 
     detachSession: Effect.fn("SessionStore.detachSession")(
@@ -653,11 +623,9 @@ export const make = Effect.gen(function* () {
       }),
     ),
 
-    lastSessionAt: Effect.fn("SessionStore.lastSessionAt")(session.lastSessionAt, Effect.orDie),
-
-    lastTerminal: Effect.fn("SessionStore.lastTerminal")(session.lastTerminal, Effect.orDie),
-
     lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")(session.lastProjectTerminal, Effect.orDie),
+
+    leftTerminal: Effect.fn("SessionStore.leftTerminal")(session.leftTerminal, Effect.orDie),
 
     processesAt: Effect.fn("SessionStore.processesAt")(session.processesAt, Effect.orDie),
 
@@ -670,7 +638,7 @@ export const make = Effect.gen(function* () {
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
 
-    archive: Effect.fn("SessionStore.archive")((id: string) =>
+    archive: Effect.fn("SessionStore.archive")((id: string, actor?: Actor) =>
       tx(
         Effect.gen(function* () {
           const execution = yield* openExecution(sql, id)
@@ -681,7 +649,7 @@ export const make = Effect.gen(function* () {
               execution,
               (yield* startedAt(sql, id, execution)) === null ? "not_started" : "lost",
             )
-          yield* session.archive(id)
+          yield* session.archive(id, actor)
         }),
       ).pipe(Effect.orDie),
     ),
@@ -734,9 +702,19 @@ export const make = Effect.gen(function* () {
       }).pipe(Effect.orDie),
     ),
 
+    launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>
+      sql<{ id: number }>`SELECT e.id FROM execution e
+        WHERE e.session_id = ${id} AND e.owner = 1 AND e.started_at IS NULL AND e.typed IS NULL
+          AND e.process_id = ${process}
+          AND NOT EXISTS (SELECT 1 FROM execution x WHERE x.session_id = ${id} AND x.process_id = ${process} AND x.id < e.id)`.pipe(
+        Effect.map((rows) => rows[0]?.id),
+        Effect.orDie,
+      ),
+    ),
+
     executionWasAccepted: Effect.fn("SessionStore.executionWasAccepted")((id: string, execution: number) =>
       sql<{ ok: number }>`SELECT 1 AS ok FROM execution
-        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'completed')`.pipe(
+        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'succeeded')`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
@@ -789,7 +767,7 @@ export const make = Effect.gen(function* () {
           yield* finishExecution(id, execution, { outcome: "not_started" })
           yield* dropUnsent(sql, bus, id, "the session did not start")
 
-          if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice })
+          if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice })
 
           return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
         }),
@@ -818,10 +796,10 @@ export const make = Effect.gen(function* () {
 
             if (!closed) return false
 
-            if (status === "completed") yield* confirm(sql, bus, id, execution)
+            if (status === "succeeded") yield* confirm(sql, bus, id, execution)
 
             if (options.notice !== undefined && !(yield* isRoot(id)))
-              yield* insertInboxRow(sql, publish, { sessionId: id, message: options.notice })
+              yield* insertInboxRow(sql, publish, { sessionId: id, text: options.notice })
 
             return true
           }),
@@ -838,11 +816,15 @@ export const make = Effect.gen(function* () {
           const execution = yield* allocateExecution(sql, publish, id, at)
 
           for (const messageId of claimed)
-            yield* publish(SessionEvent.InboxDelivering, { sessionId: id, messageId, execution }, { at })
+            yield* publish(
+              SessionEvent.InboxDeliveryStarted,
+              { sessionId: id, messageId, executionId: execution },
+              { at },
+            )
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 
-          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, message })
+          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, text: message })
 
           return true
         }),
@@ -871,12 +853,12 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) {
-              yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
-              yield* allocateExecution(sql, publish, id, at, typed)
-            } else yield* noteInput(id, open, typed)
+            if (open !== undefined) yield* noteInput(id, open, typed)
+            else yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
 
-            yield* setStatus(id, "working")
+            const execution = open ?? (yield* allocateExecution(sql, publish, id, at, typed))
+
+            return yield* Effect.as(setStatus(id, "working"), execution)
           }),
         ).pipe(Effect.orDie),
     ),
@@ -934,7 +916,7 @@ export const make = Effect.gen(function* () {
           }
 
           if (recorded.wrote)
-            yield* end.status === "completed" && !(yield* sessionLive.isPrompting(id))
+            yield* end.status === "succeeded" && !(yield* sessionLive.isPrompting(id))
               ? confirm(sql, bus, id, recorded.id)
               : confirmTask(sql, bus, id, recorded.id)
 
@@ -948,7 +930,7 @@ export const make = Effect.gen(function* () {
               publish,
               {
                 sessionId: id,
-                message:
+                text:
                   failure?.kind === "limit"
                     ? `${yield* session.labelOf(id)} (${end.harness}) hit a usage limit: ${limitText(failure, end)}`
                     : `${yield* session.labelOf(id)} ended its execution with an error: ${end.failure}`,
@@ -969,9 +951,9 @@ export const make = Effect.gen(function* () {
             const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, stamp))
             const wrote = yield* finishExecution(id, execution, end, stamp)
 
-            if (wrote && end.outcome === "completed") yield* confirm(sql, bus, id, execution)
+            if (wrote && end.outcome === "succeeded") yield* confirm(sql, bus, id, execution)
 
-            if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice }, stamp)
+            if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice }, stamp)
           }),
         ).pipe(Effect.orDie),
     ),

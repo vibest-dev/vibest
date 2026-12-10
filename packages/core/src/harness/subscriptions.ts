@@ -29,14 +29,14 @@ const isLimit = (limit: SubscriptionLimit) =>
   Predicate.isNumber(limit.percent) &&
   Number.isFinite(limit.percent) &&
   (limit.status === "available" || limit.status === "limited") &&
-  (limit.resetTime === null || (Predicate.isNumber(limit.resetTime) && Number.isFinite(limit.resetTime)))
+  (limit.resetAt === null || (Predicate.isNumber(limit.resetAt) && Number.isFinite(limit.resetAt)))
 
 const homeDir = Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
 
 const keep = (prev: Row | undefined, now: number, error: string, harness: HarnessId, provider: string): Row =>
   prev
     ? { ...prev, error }
-    : { harness, provider, machine: MACHINE, account: { kind: "none" }, limits: [], updatedAt: now, error }
+    : { harness, provider, machine: MACHINE, account: { type: "none" }, limits: [], updatedAt: now, error }
 
 const wrote = (
   prev: Row | undefined,
@@ -59,7 +59,7 @@ export const limitSeen = (rows: ReadonlyArray<Row>, harness: string, provider: s
     (limit) => isLimited({ limits: [limit] }, now),
   )
 
-  const resets = exhausted.map((limit) => limit.resetTime).filter(representable)
+  const resets = exhausted.map((limit) => limit.resetAt).filter(representable)
 
   return {
     windows: exhausted.map((limit) => limit.window),
@@ -108,7 +108,7 @@ export const make = Effect.gen(function* () {
       harness,
       provider,
       machine: MACHINE,
-      account: prev?.account ?? { kind: "none" },
+      account: prev?.account ?? { type: "none" },
       limits: input.limits,
       updatedAt: now,
     }))

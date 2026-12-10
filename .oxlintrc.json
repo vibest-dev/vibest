@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "jsPlugins": [
-    "./tools/oxlint/node-import-style.mjs",
+    "./tools/oxlint/index.mjs",
     {
       "name": "anti-slop",
       "specifier": "./tools/oxlint/anti-slop/index.ts"
@@ -28,6 +28,13 @@
     "vibest/no-src-tests": "error",
     "vibest/package-imports": "error",
     "vibest/core-no-node": "error",
+    "vibest/id-suffix": "error",
+    "vibest/not-found-tag": "error",
+    "vibest/error-tag": "error",
+    "vibest/path-verb": "error",
+    "vibest/header-name": "error",
+    "vibest/actor-name": "error",
+    "vibest/actor-of": "error",
     "eslint/no-unused-vars": "error",
     "eslint/no-unused-expressions": [
       "error",
@@ -142,7 +149,7 @@
                   "!../schema.sql.ts",
                   "!./*.ts"
                 ],
-                "message": "A ledger migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
+                "message": "A migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
               }
             ]
           }
@@ -153,6 +160,7 @@
       "files": [
         "packages/util/src/layer-node-erased.ts",
         "packages/schema/src/event-fact.ts",
+        "packages/schema/src/guided-error.ts",
         "packages/herdr-sdk/src/herdr-result.ts"
       ],
       "rules": {
@@ -167,7 +175,7 @@
       }
     },
     {
-      "files": ["**/test/**", "**/*.test.ts", "packages/testkit/src/**", "e2e/**"],
+      "files": ["**/test/**", "**/*.test.ts", "packages/testkit/src/**", "packages/*/fakes/**", "e2e/**", "replay/**"],
       "rules": {
         "typescript/consistent-type-assertions": "off"
       }
@@ -178,7 +186,6 @@
     "apps/vibest-herdr-app/src/mods/vibest-spaces/spaces.js",
     "dist",
     "node_modules",
-    "target",
     ".cache",
     "packages/herdr-sdk/src/generated",
     "packages/herdr-core-sdk/src/generated",

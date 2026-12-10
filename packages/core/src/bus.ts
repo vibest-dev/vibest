@@ -11,6 +11,7 @@ import {
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
 import { McpEvent } from "@vibest/schema/mcp-event"
+import { AgentStatus } from "@vibest/schema/session"
 import { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -24,6 +25,7 @@ import {
   Predicate,
   PubSub,
   Queue,
+  Ref,
   Schema,
   type Scope,
   Stream,
@@ -37,8 +39,6 @@ export * as Bus from "./bus.ts"
 
 const deliveredEvents = Metric.frequency("vibest_bus_events", { description: "Delivered Bus events" })
 
-const AgentStateSchema = Schema.Literals(["idle", "working", "blocked", "unknown"])
-
 export const BoundProcessSchema = Schema.Struct({
   sessionId: Schema.String,
   process: Schema.Number,
@@ -51,7 +51,7 @@ export const TerminalState = Event.ephemeral({
   schema: {
     runtime: Schema.String,
     terminal: TerminalTarget,
-    state: AgentStateSchema,
+    state: AgentStatus,
     processes: Schema.Array(BoundProcessSchema),
   },
 })
@@ -252,6 +252,22 @@ const make = Effect.gen(function* () {
   const projectors = new Map<string, (event: DurableEvent) => ReturnType<Projector<Definition>>>()
   const ids = Identifier.make()
   const eventId = (at: number) => `evt_${ids.ascending(at)}`
+  const lastStamp = yield* Ref.make(Option.none<number>())
+
+  const durableNow = Effect.gen(function* () {
+    const last = yield* Option.match(yield* Ref.get(lastStamp), {
+      onSome: Effect.succeed,
+      onNone: () =>
+        sql<{ created: number | null }>`SELECT max(created) AS created FROM event`.pipe(
+          Effect.map(([latest]) => latest?.created ?? Number.NEGATIVE_INFINITY),
+        ),
+    })
+
+    const stamp = Math.max(yield* Clock.currentTimeMillis, last + 1)
+    yield* Ref.set(lastStamp, Option.some(stamp))
+
+    return stamp
+  })
 
   const project = Effect.fn("Bus.project")(<D extends Definition>(definition: D, projector: Projector<D>) =>
     Effect.sync(
@@ -433,7 +449,7 @@ const make = Effect.gen(function* () {
         if (buffer === undefined || buffer.closed || (yield* Effect.fiberId) !== buffer.fiberId)
           return yield* Effect.die(new Error("publish not from the transaction fiber"))
         const aggregateId = yield* aggregateIdOf(definition, data)
-        const created = options?.at ?? (yield* Clock.currentTimeMillis)
+        const created = options?.at ?? (yield* durableNow.pipe(Effect.orDie))
         const encoded = yield* encodeJson(definition, data).pipe(Effect.orDie)
         const versioned = Event.versionedType(definition.type, definition.durable.version)
         const event = yield* writeDurable(aggregateId, created, versioned, encoded).pipe(Effect.orDie)

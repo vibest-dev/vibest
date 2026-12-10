@@ -7,7 +7,7 @@ export interface HandoffRecord {
   readonly id: string
   readonly agent: string
   readonly from: string
-  readonly by: string
+  readonly actor: string
   readonly interrupted: boolean
   readonly resumed: boolean
   readonly task: string | undefined
@@ -31,9 +31,9 @@ const when = (at: number) => new Date(at).toISOString()
 const line = (entry: RecordEntry) => {
   switch (entry.kind) {
     case "received":
-      return `[${when(entry.at)}] received from ${entry.from}:\n${unwrapped(entry.content)}`
+      return `[${when(entry.at)}] received from ${entry.from}:\n${unwrapped(entry.text)}`
     case "sent":
-      return `[${when(entry.at)}] sent to session ${entry.to}:\n${unwrapped(entry.content)}`
+      return `[${when(entry.at)}] sent to session ${entry.to}:\n${unwrapped(entry.text)}`
     case "execution":
       return [
         `[${when(entry.at)}] execution ${entry.id} ended ${entry.outcome}`,
@@ -46,8 +46,8 @@ const line = (entry: RecordEntry) => {
 export const handoffInput = (record: HandoffRecord, limit = HANDOFF_INPUT_LIMIT) => {
   const head = [
     record.resumed
-      ? `This vibest session (${record.id}, agent ${record.agent}) is handed back to you from ${record.from} by ${record.by}; you resume your own conversation. What happened since you left it, from vibest's records, follows in time order.`
-      : `This vibest session (${record.id}, agent ${record.agent}) is handed over to you from ${record.from} by ${record.by}. You continue it: the same session id, worktree, issues and links. Its record from vibest follows: the first task, the issues it is on, and every message it received and sent and every execution's reply or failure, in time order. The previous harness's own history (its tool calls and their results, files it read, its reasoning and todos) did not come along.`,
+      ? `This vibest session (${record.id}, agent ${record.agent}) is handed back to you from ${record.from} by ${record.actor}; you resume your own conversation. What happened since you left it, from vibest's records, follows in time order.`
+      : `This vibest session (${record.id}, agent ${record.agent}) is handed over to you from ${record.from} by ${record.actor}. You continue it: the same session id, worktree, issues and links. Its record from vibest follows: the first task, the issues it is on, and every message it received and sent and every execution's reply or failure, in time order. The previous harness's own history (its tool calls and their results, files it read, its reasoning and todos) did not come along.`,
     ...(record.interrupted ? [`Its execution in progress was interrupted by the handoff.`] : []),
     `The worktree holds the changes ${record.from} left: run git status and git diff before you continue.`,
   ].join(" ")

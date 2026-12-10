@@ -10,6 +10,13 @@ const script = path.join(import.meta.dirname, "..", "install.sh")
 
 const target = `${process.platform}-${process.arch}`
 
+const VIBESTD_STARTS = "#!/bin/sh\necho 'vibestd takes no arguments; start it with vibest server start' >&2\nexit 2\n"
+
+const writeVibestd = (pkg: string, script = VIBESTD_STARTS) => {
+  fs.mkdirSync(path.join(pkg, "libexec"), { recursive: true })
+  fs.writeFileSync(path.join(pkg, "libexec", "vibestd"), script, { mode: 0o755 })
+}
+
 const publishSums = (release: string) =>
   fs.writeFileSync(
     path.join(release, "SHA256SUMS"),
@@ -26,14 +33,17 @@ const publishSums = (release: string) =>
       .join(""),
   )
 
-it("install.sh keeps the new version, the one before it, and a version directory a running process uses", () => {
+const installWithOldVersions = (ps: "real" | "failing" | "arguments only") => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
-  const share = path.join(root, "share")
+  fs.mkdirSync(path.join(root, "real"))
+  fs.symlinkSync(path.join(root, "real"), path.join(root, "linked"))
+  const share = path.join(root, "linked", "share", "vibest")
   const releaseArchiveReporting999 = path.join(root, "pkg")
   fs.mkdirSync(path.join(releaseArchiveReporting999, "bin"), { recursive: true })
   fs.writeFileSync(path.join(releaseArchiveReporting999, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", {
     mode: 0o755,
   })
+  writeVibestd(releaseArchiveReporting999)
   const release = path.join(root, "release")
   fs.mkdirSync(release)
   childProcess.spawnSync("tar", [
@@ -42,38 +52,68 @@ it("install.sh keeps the new version, the one before it, and a version directory
     "-C",
     releaseArchiveReporting999,
     "bin",
+    "libexec",
   ])
   publishSums(release)
 
-  for (const v of ["1.0.0", "2.0.0", "3.0.0"]) fs.mkdirSync(path.join(share, "versions", v, "bin"), { recursive: true })
+  const versions = path.join(share, "versions")
+  const live = `.download.${process.pid}-a1`
+
+  for (const v of ["0.9.0", "1.0.0", "2.0.0", "3.0.0", live, ".download.999999999-a1", ".download.Ab3xYz"])
+    fs.mkdirSync(path.join(versions, v, "bin"), { recursive: true })
   fs.writeFileSync(path.join(share, "current"), "3.0.0\n")
+  const fakePs = path.join(root, "fake-ps")
+  fs.mkdirSync(fakePs)
+  fs.writeFileSync(
+    path.join(fakePs, "ps"),
+    ps === "failing" ? "#!/bin/sh\nexit 1\n" : '#!/bin/sh\necho "    1 /sbin/init"\necho "  $$ ps $*"\n',
+    { mode: 0o755 },
+  )
 
   const pluginDirUser = childProcess.spawn(
     "sh",
-    ["-c", "sleep 30; :", path.join(share, "versions", "1.0.0", "harnesses", "claude")],
-    {
-      stdio: "ignore",
-    },
+    ["-c", "sleep 30; :", path.join(versions, "1.0.0", "harnesses", "claude")],
+    { stdio: "ignore" },
   )
 
+  const agentBin = path.join(fs.realpathSync(versions), "0.9.0", "bin")
+
+  const agent = childProcess.spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    stdio: "ignore",
+    env: { ...process.env, VIBEST_CLI_PATH: path.join(agentBin, "vibest"), PATH: `${agentBin}:${process.env.PATH}` },
+  })
+
   try {
-    const out = childProcess.spawnSync("sh", [script], {
-      env: {
-        ...process.env,
-        VIBEST_DOWNLOAD_URL: `file://${release}`,
-        VIBEST_INSTALL: share,
-        VIBEST_BIN: path.join(root, "bin"),
-      },
+    const out = childProcess.spawnSync("sh", [script, "--from", release, "--root", path.join(root, "linked")], {
+      env: { ...process.env, PATH: ps === "real" ? process.env.PATH : `${fakePs}:${process.env.PATH}` },
       encoding: "utf8",
     })
 
     assert.strictEqual(out.status, 0, out.stderr)
-    assert.deepStrictEqual(fs.readdirSync(path.join(share, "versions")).sort(), ["1.0.0", "3.0.0", "9.9.9"])
+
+    return { left: fs.readdirSync(versions).sort(), live }
   } finally {
     pluginDirUser.kill()
+    agent.kill()
     fs.rmSync(root, { recursive: true, force: true })
   }
+}
+
+it("install.sh, installing through a symlinked path, keeps the new version, the one before it, any version a running process uses in its arguments or its environment (by its canonical path), and download folders it cannot attribute to a dead process", () => {
+  const { left, live } = installWithOldVersions("real")
+
+  assert.deepStrictEqual(left, [".download.Ab3xYz", live, "0.9.0", "1.0.0", "3.0.0", "9.9.9"].sort())
 })
+
+for (const ps of ["failing", "arguments only"] as const)
+  it(`install.sh removes nothing when ps is ${ps} and so cannot show what the running processes hold`, () => {
+    const { left, live } = installWithOldVersions(ps)
+
+    assert.deepStrictEqual(
+      left,
+      [".download.999999999-a1", ".download.Ab3xYz", live, "0.9.0", "1.0.0", "2.0.0", "3.0.0", "9.9.9"].sort(),
+    )
+  })
 
 const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>) => {
   const releases = path.join(root, "releases")
@@ -88,31 +128,25 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
     const pkg = path.join(root, "pkg", v)
     fs.mkdirSync(path.join(pkg, "bin"), { recursive: true })
     fs.writeFileSync(path.join(pkg, "bin", "vibest"), `#!/bin/sh\necho 'vibest v${v}'\n`, { mode: 0o755 })
+    writeVibestd(pkg)
     const download = path.join(releases, "download", `v${v}`)
     fs.mkdirSync(download, { recursive: true })
-    childProcess.spawnSync("tar", ["-czf", path.join(download, `vibest-${target}.tar.gz`), "-C", pkg, "bin"])
+    childProcess.spawnSync("tar", ["-czf", path.join(download, `vibest-${target}.tar.gz`), "-C", pkg, "bin", "libexec"])
     publishSums(download)
   }
 
   return (args: ReadonlyArray<string>) => {
-    const share = path.join(root, `share${args.join("")}`)
+    const at = path.join(root, `install${args.join("")}`)
+    const share = path.join(at, "share", "vibest")
 
-    const out = childProcess.spawnSync("sh", [script, ...args], {
-      env: {
-        ...process.env,
-        VIBEST_DOWNLOAD_URL: "",
-        VIBEST_RELEASES_URL: `file://${releases}`,
-        VIBEST_INSTALL: share,
-        VIBEST_BIN: path.join(root, "bin"),
-      },
+    const out = childProcess.spawnSync("sh", [script, ...args, "--releases", `file://${releases}`, "--root", at], {
       encoding: "utf8",
     })
 
-    const current = fs.existsSync(path.join(share, "current"))
-      ? fs.readFileSync(path.join(share, "current"), "utf8").trim()
-      : undefined
+    const read = (name: string) =>
+      fs.existsSync(path.join(share, name)) ? fs.readFileSync(path.join(share, name), "utf8").trim() : undefined
 
-    return { status: out.status, stderr: out.stderr, current }
+    return { status: out.status, stderr: out.stderr, current: read("current"), releases: read("releases") }
   }
 }
 
@@ -121,7 +155,7 @@ it("install.sh installs the newest stable release, and with --beta the newest re
 
   try {
     const install = releasesOn(root, "0.2.0", ["0.3.0-beta.1", "0.2.0", "0.2.0-beta.9", "0.1.0", "0.3.0-beta.10"])
-    assert.deepInclude(install([]), { status: 0, current: "0.2.0" })
+    assert.deepInclude(install([]), { status: 0, current: "0.2.0", releases: `file://${path.join(root, "releases")}` })
     assert.deepInclude(install(["--beta"]), { status: 0, current: "0.3.0-beta.10" })
     const stableNewest = releasesOn(path.join(root, "b"), "1.0.0", ["1.0.0", "1.0.0-beta.3"])
     assert.deepInclude(stableNewest(["--beta"]), { status: 0, current: "1.0.0" })
@@ -144,16 +178,21 @@ it("install.sh refuses to install a beta when there is no stable release, naming
   }
 })
 
-const installOver = (prepare: (share: string) => void, publish: (release: string) => void = publishSums) => {
+const installOver = (
+  prepare: (share: string) => void,
+  publish: (release: string) => void = publishSums,
+  vibestd = VIBESTD_STARTS,
+) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
-  const share = path.join(root, "share")
+  const share = path.join(root, "share", "vibest")
   const bin = path.join(root, "bin")
   const pkg = path.join(root, "pkg")
   const release = path.join(root, "release")
   fs.mkdirSync(path.join(pkg, "bin"), { recursive: true })
   fs.writeFileSync(path.join(pkg, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", { mode: 0o755 })
+  writeVibestd(pkg, vibestd)
   fs.mkdirSync(release)
-  childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin"])
+  childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin", "libexec"])
   publish(release)
   const old = path.join(share, "versions", "1.0.0", "bin", "vibest")
   fs.mkdirSync(path.dirname(old), { recursive: true })
@@ -164,10 +203,7 @@ const installOver = (prepare: (share: string) => void, publish: (release: string
   prepare(share)
 
   try {
-    const out = childProcess.spawnSync("sh", [script], {
-      env: { ...process.env, VIBEST_DOWNLOAD_URL: `file://${release}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
-      encoding: "utf8",
-    })
+    const out = childProcess.spawnSync("sh", [script, "--from", release, "--root", root], { encoding: "utf8" })
 
     const runs = childProcess.spawnSync(path.join(bin, "vibest"), ["--version"], { encoding: "utf8" }).stdout.trim()
 
@@ -217,8 +253,23 @@ it("install.sh installs nothing from a release whose SHA256SUMS is missing, has 
   }
 })
 
+it("install.sh installs nothing when the new vibestd cannot start, naming the loader's first error line", () => {
+  const r = installOver(
+    () => {},
+    publishSums,
+    "#!/bin/sh\necho 'Error loading shared library libstdc++.so.6: No such file or directory (needed by vibestd)' >&2\necho 'Error relocating vibestd: _ZdlPv: symbol not found' >&2\nexit 127\n",
+  )
+
+  assert.strictEqual(r.status, 1)
+  assert.strictEqual(
+    r.stderr,
+    "vibest: vibestd cannot start on this system (Error loading shared library libstdc++.so.6: No such file or directory (needed by vibestd)). Nothing was installed\n",
+  )
+  assert.deepInclude(r, { runs: "vibest v1.0.0", current: "1.0.0\n" })
+})
+
 it("install.sh that cannot write its link leaves the old install running and recorded", () => {
-  const r = installOver((share) => fs.chmodSync(path.join(share, "..", "bin"), 0o555))
+  const r = installOver((share) => fs.chmodSync(path.join(share, "..", "..", "bin"), 0o555))
 
   assert.notStrictEqual(r.status, 0)
   assert.deepInclude(r, { runs: "vibest v1.0.0", current: "1.0.0\n" })
@@ -236,6 +287,7 @@ it("install.sh installs over an existing identical version directory a harness w
     const dir = path.join(share, "versions", "9.9.9")
     fs.mkdirSync(path.join(dir, "bin"), { recursive: true })
     fs.writeFileSync(path.join(dir, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", { mode: 0o755 })
+    writeVibestd(dir)
     fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}")
   })
 
@@ -245,13 +297,17 @@ it("install.sh installs over an existing identical version directory a harness w
 
 it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the installed symlink", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-libexec-"))
-  const share = path.join(root, "share")
+  const share = path.join(root, "share", "vibest")
   const bin = path.join(root, "bin")
   const pkg = path.join(root, "pkg")
   const release = path.join(root, "release")
   fs.mkdirSync(path.join(pkg, "bin"), { recursive: true })
   fs.mkdirSync(path.join(pkg, "libexec"), { recursive: true })
-  fs.writeFileSync(path.join(pkg, "libexec", "vibestd"), "#!/bin/sh\necho LIBEXEC:$*\n", { mode: 0o755 })
+  fs.writeFileSync(
+    path.join(pkg, "libexec", "vibestd"),
+    '#!/bin/sh\necho LIBEXEC:$*\n[ "$*" != --version ] || exit 2\n',
+    { mode: 0o755 },
+  )
   fs.writeFileSync(
     path.join(pkg, "bin", "vibest"),
     '#!/bin/sh\nif [ "${1:-}" = "--version" ]; then echo "vibest v9.9.9"; exit 0; fi\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd)\nexec "$d/libexec/vibestd" "$@"\n',
@@ -262,10 +318,7 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
   publishSums(release)
 
   try {
-    const out = childProcess.spawnSync("sh", [script], {
-      env: { ...process.env, VIBEST_DOWNLOAD_URL: `file://${release}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
-      encoding: "utf8",
-    })
+    const out = childProcess.spawnSync("sh", [script, "--from", release, "--root", root], { encoding: "utf8" })
 
     assert.strictEqual(out.status, 0, out.stderr)
     assert.isTrue(fs.existsSync(path.join(share, "versions", "9.9.9", "libexec", "vibestd")))

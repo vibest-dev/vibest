@@ -1,0 +1,726 @@
+import { assert, describe, it } from "@effect/vitest"
+import { harnessIdOf } from "@vibest/core/database/rows"
+import { type Candidate, makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
+import { Session } from "@vibest/core/session"
+import { SessionStore } from "@vibest/core/session/store"
+import { mainCheckout } from "@vibest/core/worktree"
+import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
+import {
+  SessionRefused as PluginRefused,
+  Plugin,
+  ToolRefused,
+  type SessionStartBefore,
+  type SessionToolExecuteBefore,
+  type Registration,
+} from "@vibest/plugin/effect"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
+import { agentsLayer } from "@vibest/testkit/agents"
+import { memoryPluginHost } from "@vibest/testkit/bun"
+import * as Platform from "@vibest/testkit/platform"
+import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
+import { TestClock } from "effect/testing"
+
+import { projectOf } from "../../core/fakes/directory.ts"
+import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "../../core/fakes/harnesses.ts"
+import { until, yieldToIo } from "../../core/fakes/observe.ts"
+import { candidate, event, supervise } from "./plugin-host.ts"
+
+const runInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>
+  Effect.map(projectOf(repo), (projectId) => ({
+    machine: { id: "local" },
+    agent: "general",
+    root: repo,
+    parentSessionId: "creator",
+    projectId,
+    name: "task",
+    prompt: extra.prompt ?? "do it",
+    runtime: "herdr",
+    ...extra,
+  }))
+
+const hook = (id: string, callback: (e: SessionStartBefore) => Effect.Effect<void, PluginRefused>) =>
+  Plugin.define({ id, effect: (ctx) => ctx.session.hook("start.before", callback) })
+
+const write = (id: string, f: (e: SessionStartBefore) => Partial<SessionStartBefore> | void) =>
+  hook(id, (e) => Effect.sync(() => void Object.assign(e, f(e))))
+
+const HARNESS_MODELS = ["claude-haiku-5-5", "a", "b", "two", "after", "m"]
+
+const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Scope.Scope>, options?: TestOptions) =>
+  it.effect(name, () => program.pipe(Effect.provide(testLayer({ models: HARNESS_MODELS, ...options }))))
+
+const sessionRowsAndRuntimeOpens = Effect.gen(function* () {
+  const sessionStore = yield* SessionStore.Service
+  const herdr = yield* FakeRuntime
+
+  return { rows: (yield* sessionStore.listSessions()).length, starts: (yield* herdr.callsTo("open")).length }
+})
+
+const pastUninterruptibleSleep = "1 minute"
+
+const candidates = (list: ReadonlyArray<Candidate["plugin"]>) =>
+  list.map((plugin, i) => candidate(`s${i}`, "-", plugin))
+
+type HostServices =
+  | Scope.Scope
+  | Layer.Success<typeof subscriptionsLayer>
+  | Layer.Success<ReturnType<typeof harnessesLayer>>
+  | Layer.Success<typeof runtimesLayer>
+  | Layer.Success<typeof agentsLayer>
+  | Layer.Success<typeof memoryPluginHost>
+
+const onHost = <E>(name: string, program: () => Effect.Effect<void, E, HostServices>) =>
+  it.effect(name, () =>
+    program().pipe(
+      Effect.scoped,
+      Effect.provide(subscriptionsLayer),
+      Effect.provide(harnessesLayer()),
+      Effect.provide(runtimesLayer),
+      Effect.provide(agentsLayer),
+      Effect.provide(memoryPluginHost),
+    ),
+  )
+
+describe("plugins: start hook", () => {
+  test(
+    "P5/P8: the event has the resolved root; writes reach the row and the launch args",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const sessionStore = yield* SessionStore.Service
+      const herdr = yield* FakeRuntime
+      const nested = `${repo}/sub`
+      yield* (yield* FileSystem.FileSystem).makeDirectory(nested)
+
+      const s = yield* (yield* Session.Service).run(
+        yield* runInput(yield* mainCheckout(nested), { prompt: "research: how does the cache work?" }),
+      )
+
+      assert.strictEqual(s.harness, "claude")
+      assert.strictEqual(s.model, "claude-haiku-5-5")
+      assert.deepStrictEqual(s.decisions, { harness: "route", model: "route", prompt: "route" })
+      const row = (yield* sessionStore.getSession(s.sessionId))!
+      assert.strictEqual(harnessIdOf(row), "claude")
+      assert.strictEqual(row.process?.model ?? null, "claude-haiku-5-5")
+      assert.deepStrictEqual(row.process?.routing?.decisions, {
+        harness: "route",
+        model: "route",
+        prompt: "route",
+      })
+      yield* until(herdr.callsTo("open"), (c) => c.length > 0)
+      const args = (yield* herdr.callsTo("open"))[0]!.argv
+      assert.include(args.join(" "), "--model claude-haiku-5-5")
+      assert.include(args.at(-1), "Cite sources.")
+      assert.deepStrictEqual(
+        s.trace.map((t) => [t.plugin, t.outcome]),
+        [
+          ["vibest.runtime-choice", "ok"],
+          ["route", "ok"],
+        ],
+      )
+    }),
+    {
+      plugins: [
+        hook("route", (e) =>
+          Effect.sync(() => {
+            assert.strictEqual(e.directory.endsWith("/sub"), false)
+
+            if (e.prompt.startsWith("research:"))
+              Object.assign(e, { harness: "claude", model: "claude-haiku-5-5", prompt: `${e.prompt} Cite sources.` })
+          }),
+        ),
+      ],
+    },
+  )
+
+  test(
+    "an agent the caller named is final: session.agent.choose is not asked, and it chooses only when none is named",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const sessionStore = yield* SessionStore.Service
+      const named = yield* (yield* Session.Service).run(yield* runInput(repo, { harness: "pi" }))
+
+      const chosen = yield* (yield* Session.Service).run({
+        ...(yield* runInput(repo, { harness: "pi" })),
+        agent: undefined,
+      })
+
+      assert.strictEqual((yield* sessionStore.getSession(named.sessionId))?.agent, "general")
+      assert.strictEqual((yield* sessionStore.getSession(chosen.sessionId))?.agent, "coordinator")
+    }),
+    {
+      plugins: [
+        Plugin.define({
+          id: "override",
+          effect: (ctx) => ctx.session.hook("agent.choose", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
+        }),
+      ],
+    },
+  )
+
+  test(
+    "a start a plugin refuses makes no session row and opens no terminal",
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        (yield* Session.Service).run(yield* runInput(yield* makeRepository, { harness: "pi" })),
+      )
+
+      assert.strictEqual(error._tag, "SessionRefused")
+      assert.deepInclude(error, { plugin: "no", reason: "not today" })
+      assert.deepStrictEqual(yield* sessionRowsAndRuntimeOpens, { rows: 0, starts: 0 })
+    }),
+    { plugins: [hook("no", () => Effect.fail(new PluginRefused({ reason: "not today" })))] },
+  )
+
+  test(
+    "P8/P14: an unknown harness written by a plugin is refused, naming it; one that unsets the harness leaves NoHarnessChosen",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const error = yield* Effect.flip((yield* Session.Service).run(yield* runInput(repo)))
+      assert.strictEqual(error._tag, "HarnessUnavailable")
+      assert.include(error.message, "vim")
+      assert.include(error.message, "editor")
+      assert.deepStrictEqual(yield* sessionRowsAndRuntimeOpens, { rows: 0, starts: 0 })
+      const unset = yield* Effect.flip((yield* Session.Service).run(yield* runInput(repo, { prompt: "unset" })))
+      assert.strictEqual(unset._tag, "NoHarnessChosen")
+      assert.include(unset.message, "no harness to inherit")
+    }),
+    { plugins: [write("editor", (e) => ({ harness: e.prompt === "unset" ? undefined : "vim" }))] },
+  )
+
+  onHost(
+    "P3: a hook stuck in an uninterruptible sleep times out and refuses the start; the hooks after it do not run",
+    () =>
+      Effect.gen(function* () {
+        const entered = yield* Deferred.make<void>()
+        const ran: Array<string> = []
+
+        const plugins = yield* makePlugins(
+          candidates([
+            hook("stuck", () =>
+              Deferred.succeed(entered, undefined).pipe(
+                Effect.andThen(Effect.uninterruptible(Effect.sleep(pastUninterruptibleSleep))),
+              ),
+            ),
+            write("after", () => void ran.push("after")),
+          ]),
+        )
+
+        const starting = yield* Effect.forkChild(plugins.start(event))
+        yield* Deferred.await(entered)
+        yield* TestClock.adjust("5 seconds")
+        const started = yield* Effect.exit(Fiber.join(starting))
+        yield* TestClock.adjust(pastUninterruptibleSleep)
+        assert.isTrue(Exit.isFailure(started), "a timed-out hook let the start through")
+        const refused = yield* Effect.flip(started)
+        assert.strictEqual(refused._tag, "SessionRefused")
+        assert.deepInclude(refused, {
+          plugin: "stuck",
+          reason: "plugin stuck timed out after 5s",
+        })
+        assert.deepStrictEqual(ran, [])
+      }),
+  )
+
+  onHost(
+    "a plugin can rewrite the prompt; a JS plugin that returns undefined for the prompt or the machine changes neither",
+    () =>
+      Effect.gen(function* () {
+        const rules = yield* (yield* makePlugins(
+          candidates([write("rules", (e) => ({ prompt: `${e.prompt}\n\nRun the tests first.` }))]),
+        )).start(event)
+
+        assert.strictEqual(rules.prompt, "p\n\nRun the tests first.")
+        assert.deepStrictEqual(rules.trace.at(-1)!.changes, [
+          { field: "prompt", from: "p", to: "p\n\nRun the tests first." },
+        ])
+
+        const untyped = yield* (yield* makePlugins(
+          candidates([
+            hook("untyped", (e) =>
+              Effect.sync(() => void Object.assign(e, { prompt: undefined, machine: undefined, model: "m" })),
+            ),
+          ]),
+        )).start(event)
+
+        assert.deepInclude(untyped, { prompt: "p", machine: "local", model: "m" })
+        assert.deepStrictEqual(untyped.trace.at(-1)!.changes, [{ field: "model", to: "m" }])
+      }),
+  )
+
+  onHost("P10/P12: setup failures are isolated; counters follow the runs", () =>
+    Effect.gen(function* () {
+      const plugins = yield* makePlugins(
+        candidates([
+          Plugin.define({
+            id: "broken",
+            effect: (ctx) =>
+              ctx.session
+                .hook("start.before", () => Effect.sync(() => assert.fail("hook of a failed setup ran")))
+                .pipe(Effect.andThen(Effect.die("setup boom"))),
+          }),
+          write("ok", () => ({ model: "m" })),
+          write("ok", () => {}),
+        ]),
+      )
+
+      const listed = yield* plugins.list
+      assert.deepInclude(listed[0], { pluginId: "broken", status: "failed" })
+      assert.include(listed[0]!.error, "setup boom")
+      assert.deepInclude(listed[1], { pluginId: "ok", status: "active", calls: 0 })
+      assert.deepInclude(listed[2], { pluginId: "ok", status: "failed", error: "Duplicate plugin ID: ok" })
+      assert.deepStrictEqual(
+        (yield* plugins.start(event)).trace.map((t) => [t.plugin, t.outcome]),
+        [["ok", "ok"]],
+      )
+      assert.deepInclude((yield* plugins.list)[1], { calls: 1, changed: 1, crashed: 0 })
+    }),
+  )
+
+  const stale = (id: string, name: string) =>
+    Plugin.define({
+      id,
+      effect: (ctx) => ctx.session.hook(name as never, () => Effect.void),
+    })
+
+  onHost("old and unknown hook names fail the plugin's setup instead of running at startup", () =>
+    Effect.gen(function* () {
+      const plugins = yield* makePlugins(
+        candidates([
+          stale("session", "session.launch"),
+          stale("worker", "worker.launch"),
+          stale("typo", "session.start"),
+          stale("proto", "toString"),
+          write("current", () => ({ model: "m" })),
+        ]),
+      )
+
+      const decision = yield* plugins.start(event)
+      assert.deepStrictEqual(
+        decision.trace.map((t) => [t.plugin, t.outcome]),
+        [["current", "ok"]],
+      )
+      assert.strictEqual(decision.model, "m")
+      const listed = yield* plugins.list
+      assert.deepStrictEqual(
+        listed.map((p) => [p.pluginId, p.status]),
+        [
+          ["session", "failed"],
+          ["worker", "failed"],
+          ["typo", "failed"],
+          ["proto", "failed"],
+          ["current", "active"],
+        ],
+      )
+      const supported = "session.agent.choose, session.start.before, session.tool.execute.before"
+      assert.include(listed[0]!.error, `unsupported hook "session.session.launch"; supported: ${supported}`)
+      assert.include(listed[1]!.error, `unsupported hook "session.worker.launch"`)
+      assert.include(listed[2]!.error, `unsupported hook "session.session.start"`)
+      assert.include(listed[3]!.error, `unsupported hook "session.toString"`)
+    }),
+  )
+
+  onHost("P10: a setup that never returns times out without blocking the others", () =>
+    Effect.gen(function* () {
+      const building = yield* Effect.forkChild(
+        makePlugins([
+          {
+            source: "hang",
+            revision: "-",
+            options: {},
+            plugin: Plugin.define({ id: "hang", effect: () => Effect.never }),
+          },
+          { source: "ok", revision: "-", options: {}, plugin: write("ok", () => {}) },
+        ]),
+      )
+
+      yield* TestClock.adjust("5 seconds")
+      const plugins = yield* Fiber.join(building)
+      assert.deepStrictEqual(
+        (yield* plugins.list).map((p) => [p.pluginId, p.status, p.error]),
+        [
+          ["hang", "failed", "setup timed out"],
+          ["ok", "active", undefined],
+        ],
+      )
+    }),
+  )
+
+  onHost("a Promise setup that never resolves is torn down within the one setup timeout", () =>
+    Effect.gen(function* () {
+      const building = yield* Effect.forkChild(
+        makePlugins([
+          {
+            source: "pro",
+            revision: "-",
+            options: {},
+            plugin: PromisePlugin.define({ id: "pro", setup: () => new Promise(() => {}) }),
+          },
+        ]),
+      )
+
+      yield* TestClock.adjust("5 seconds")
+      const joined = yield* Effect.forkChild(Fiber.join(building).pipe(Effect.timeoutOption("4 seconds")))
+      yield* TestClock.adjust("4 seconds")
+      const plugins = yield* Fiber.join(joined)
+      assert.isTrue(Option.isSome(plugins), "the setup's teardown waited past the setup timeout")
+      assert.deepStrictEqual(
+        (yield* Option.getOrThrow(plugins).list).map((p) => [p.pluginId, p.status, p.error]),
+        [["pro", "failed", "setup timed out"]],
+      )
+    }),
+  )
+
+  onHost(
+    "an agent hook's dispose stops its callback before the scope closes, a second dispose does nothing, and a running dispatch keeps its snapshot",
+    () =>
+      Effect.gen(function* () {
+        const calls: Array<string> = []
+        const registrations: Record<string, Registration> = {}
+
+        const recorder = (id: string, after: () => Effect.Effect<void> = () => Effect.void) =>
+          Plugin.define({
+            id,
+            effect: (ctx) =>
+              ctx.session
+                .hook("start.before", () => Effect.sync(() => calls.push(id)).pipe(Effect.andThen(after())))
+                .pipe(Effect.map((registration) => void (registrations[id] = registration))),
+          })
+
+        const plugins = yield* makePlugins([
+          { source: "a", revision: "-", options: {}, plugin: recorder("a", () => registrations.b!.dispose) },
+          { source: "b", revision: "-", options: {}, plugin: recorder("b") },
+        ])
+
+        yield* plugins.start(event)
+        assert.deepStrictEqual(calls, ["a", "b"])
+        yield* plugins.start(event)
+        assert.deepStrictEqual(calls, ["a", "b", "a"])
+        yield* registrations.a!.dispose
+        yield* registrations.a!.dispose
+        yield* registrations.b!.dispose
+        yield* plugins.start(event)
+        assert.deepStrictEqual(calls, ["a", "b", "a"])
+        assert.deepStrictEqual(
+          (yield* plugins.list).map((p) => [p.pluginId, p.status, p.calls]),
+          [
+            ["a", "active", 2],
+            ["b", "active", 1],
+          ],
+        )
+      }),
+  )
+})
+
+const packageHome = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const dir = yield* fs.makeTempDirectoryScoped({ directory: import.meta.dirname, prefix: ".tmp-" })
+  yield* fs.makeDirectory(path.join(dir, "plugins"))
+
+  return dir
+})
+
+const source = (id: string, model: string) => `import { Plugin } from "@vibest/plugin/effect"
+import { Effect } from "effect"
+export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.session.hook("start.before", (e) => Effect.sync(() => { e.model = ${JSON.stringify(model)} })) })
+`
+
+const loaded = (dir: string) =>
+  supervise(dir, Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void }), [])
+
+const settledAfterLoad = (dir: string) =>
+  loaded(dir).pipe(Effect.tap((plugins) => until(plugins.settled, (activated) => activated)))
+
+const loadingFixture = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const dir = yield* packageHome
+  const plugins = path.join(dir, "plugins")
+  yield* fs.writeFileString(path.join(plugins, "b.ts"), source("b", "from-b"))
+  yield* fs.writeFileString(path.join(plugins, "a.ts"), source("a", "from-a"))
+  yield* fs.writeFileString(path.join(plugins, "a.d.ts"), "export {}")
+  yield* fs.writeFileString(path.join(plugins, ".hidden.ts"), source("hidden", "from-hidden"))
+  yield* fs.writeFileString(path.join(plugins, "notes.md"), "not a plugin")
+  yield* fs.makeDirectory(path.join(plugins, "empty"))
+  yield* fs.makeDirectory(path.join(plugins, "node_modules"))
+  yield* fs.writeFileString(path.join(plugins, "broken.ts"), "export default 42\n")
+
+  for (const name of ["x", "y"]) {
+    yield* fs.makeDirectory(path.join(dir, name))
+    yield* fs.writeFileString(path.join(dir, name, "index.ts"), source(name, `from-${name}`))
+  }
+
+  yield* fs.writeFileString(path.join(dir, "a-file.ts"), source("f", "from-f"))
+
+  const config = (entries: ReadonlyArray<unknown>) =>
+    fs.writeFileString(
+      path.join(dir, "vibest.json"),
+      `// comments are fine\n{ "plugins": ${JSON.stringify(entries)}, }\n`,
+    )
+
+  return { dir, plugins, path, config }
+})
+
+const LOADING_TIMEOUT = 120_000
+
+describe("plugins: loading", () => {
+  it.live(
+    "P1: plugins/ first in path order, then vibest.json in its order (a file entry loads); -x removes",
+    () =>
+      Effect.gen(function* () {
+        const { dir, plugins, path, config } = yield* loadingFixture
+        yield* config(["./x", "./y", "-b", "vibest-plugin-npm@1.0.0", "./a-file.ts"])
+        const first = yield* settledAfterLoad(dir)
+        assert.deepStrictEqual(
+          (yield* first.list).map((p) => [p.pluginId, p.status]),
+          [
+            ["a", "active"],
+            [path.join(plugins, "broken.ts"), "failed"],
+            ["x", "active"],
+            ["y", "active"],
+            ["vibest-plugin-npm@1.0.0", "failed"],
+            ["f", "active"],
+          ],
+        )
+        const listed = yield* first.list
+        assert.include(listed.find((p) => p.pluginId.endsWith("broken.ts"))!.error, "Plugin.define")
+        assert.include(listed.find((p) => p.pluginId.startsWith("vibest-plugin-npm"))!.error, "not supported yet")
+        assert.match(listed.find((p) => p.pluginId === "a")!.revision, /^[0-9a-f]{12}$/)
+        assert.strictEqual((yield* first.start(event)).model, "from-f")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    LOADING_TIMEOUT,
+  )
+
+  it.live(
+    "P1: a bad config entry fails visibly and loads nothing",
+    () =>
+      Effect.gen(function* () {
+        const { dir, config } = yield* loadingFixture
+        yield* config(["./x", "file://["])
+        const invalid = yield* settledAfterLoad(dir)
+        assert.deepStrictEqual(
+          (yield* invalid.list).map((p) => p.pluginId),
+          [],
+        )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    LOADING_TIMEOUT,
+  )
+
+  it.live(
+    "P1: -* removes every earlier plugin and the later entries load in their order",
+    () =>
+      Effect.gen(function* () {
+        const { dir, config } = yield* loadingFixture
+        yield* config(["-*", "./y", "./x"])
+        const second = yield* settledAfterLoad(dir)
+        assert.deepStrictEqual(
+          (yield* second.list).map((p) => p.pluginId),
+          ["y", "x"],
+        )
+        assert.strictEqual((yield* second.start(event)).model, "from-x")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    LOADING_TIMEOUT,
+  )
+})
+
+const held: Array<PublicDurableEvent> = []
+const { promise: gate, resolve: release } = Promise.withResolvers<void>()
+
+const watcher = Plugin.define({
+  id: "watcher",
+  effect: (ctx) =>
+    ctx.event.subscribe().pipe(
+      Stream.runForEach((event) =>
+        Effect.promise(() => gate).pipe(Effect.andThen(Effect.sync(() => void held.push(event)))),
+      ),
+      Effect.forkScoped,
+      Effect.asVoid,
+    ),
+})
+
+describe("plugins: event.subscribe", () => {
+  test(
+    "a consumer that holds up its events does not hold up the commits, and gets every event in order once it goes on",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const sessions = yield* Session.Service
+      yield* yieldToIo
+      yield* sessions.run(yield* runInput(repo, { harness: "pi" }))
+      const second = yield* sessions.run(yield* runInput(repo, { harness: "pi" }))
+      assert.deepStrictEqual(held, [])
+      release()
+      yield* until(
+        Effect.sync(() => held),
+        (events) =>
+          events.some(
+            (event) => event.durable.aggregateId === second.sessionId && event.type === "session.execution.allocated",
+          ),
+      )
+
+      assert.isTrue(held.every((event) => isPublicEventType(event.type)))
+
+      for (const aggregate of new Set(held.map((event) => event.durable.aggregateId))) {
+        const seqs = held.flatMap((event) => (event.durable.aggregateId === aggregate ? [event.durable.seq] : []))
+        assert.isTrue(seqs.every((seq, i) => i === 0 || seq > seqs[i - 1]!))
+      }
+
+      assert.isTrue(
+        held.some((event) => event.durable.aggregateId === second.sessionId && event.type === "session.created"),
+      )
+    }),
+    { plugins: [watcher] },
+  )
+})
+
+describe("plugins: tool.execute.before hook", () => {
+  const sampleEvent: SessionToolExecuteBefore = {
+    session: {
+      sessionId: "s1",
+      agent: "general",
+      projectId: "p1",
+      projectDir: "/tmp/projects/p1",
+      directory: "/tmp/work",
+    },
+    tool: "Bash",
+    input: { command: "echo hi" },
+    cwd: "/tmp/work",
+  }
+
+  test(
+    "Effect and Promise tool.execute.before hooks run in load order, receive frozen events, refuse with ToolRefused, and ignore crashes",
+    Effect.gen(function* () {
+      const plugins = yield* Plugins.Service
+
+      const crasher = yield* plugins.guard({ ...sampleEvent, tool: "Read", input: { file_path: "/a" } })
+      assert.isUndefined(crasher)
+
+      const effectRefused = yield* plugins.guard({ ...sampleEvent, tool: "Write", input: { file_path: "/blocked" } })
+      assert.strictEqual(effectRefused, "effect blocked")
+
+      const promiseRefused = yield* plugins.guard({ ...sampleEvent, tool: "Bash", input: { command: "danger" } })
+      assert.strictEqual(promiseRefused, "promise blocked")
+
+      const listed = yield* plugins.list
+      assert.deepInclude(
+        listed.find((p) => p.pluginId === "crasher"),
+        { calls: 3, crashed: 3, refused: 0 },
+      )
+      assert.deepInclude(
+        listed.find((p) => p.pluginId === "effect-tool"),
+        { calls: 3, refused: 1 },
+      )
+      assert.deepInclude(
+        listed.find((p) => p.pluginId === "promise-tool"),
+        { calls: 2, refused: 1 },
+      )
+    }),
+    {
+      plugins: [
+        Plugin.define({
+          id: "crasher",
+          effect: (ctx) => ctx.session.hook("tool.execute.before", () => Effect.die("boom")),
+        }),
+        Plugin.define({
+          id: "effect-tool",
+          effect: (ctx) =>
+            ctx.session.hook("tool.execute.before", (event) => {
+              assert.isTrue(Object.isFrozen(event))
+              assert.isTrue(Object.isFrozen(event.session))
+              assert.isTrue(Object.isFrozen(event.input))
+
+              return event.tool === "Write" && event.input.file_path === "/blocked"
+                ? Effect.fail(new ToolRefused({ reason: "effect blocked" }))
+                : Effect.void
+            }),
+        }),
+        PromisePlugin.define({
+          id: "promise-tool",
+          setup: async (ctx) => {
+            await ctx.session.hook("tool.execute.before", async (event) => {
+              if (event.tool === "Bash" && event.input.command === "danger")
+                throw new PromiseToolRefused({ reason: "promise blocked" })
+            })
+          },
+        }) as never,
+      ],
+    },
+  )
+
+  const toolTimeoutEntered = { value: false }
+  const pastToolSleep = "1 minute"
+
+  test(
+    "a tool.execute.before hook that times out is logged, counted, and skipped so later hooks still run",
+    Effect.gen(function* () {
+      const plugins = yield* Plugins.Service
+
+      const checking = yield* Effect.forkChild(
+        plugins.guard({ ...sampleEvent, tool: "Write", input: { file_path: "/after-timeout" } }),
+      )
+
+      yield* until(
+        Effect.sync(() => toolTimeoutEntered.value),
+        (x) => x,
+      )
+      yield* TestClock.adjust("5 seconds")
+      const refused = yield* Fiber.join(checking)
+      assert.strictEqual(refused, "after timeout refused")
+
+      const listed = yield* plugins.list
+      assert.deepInclude(
+        listed.find((p) => p.pluginId === "slow-tool"),
+        { calls: 1, timedOut: 1, refused: 0 },
+      )
+      assert.deepInclude(
+        listed.find((p) => p.pluginId === "after-slow"),
+        { calls: 1, timedOut: 0, refused: 1 },
+      )
+      yield* TestClock.adjust(pastToolSleep)
+    }),
+    {
+      plugins: [
+        Plugin.define({
+          id: "slow-tool",
+          effect: (ctx) =>
+            ctx.session.hook("tool.execute.before", () =>
+              Effect.sync(() => (toolTimeoutEntered.value = true)).pipe(
+                Effect.andThen(Effect.uninterruptible(Effect.sleep(pastToolSleep))),
+              ),
+            ),
+        }),
+        Plugin.define({
+          id: "after-slow",
+          effect: (ctx) =>
+            ctx.session.hook("tool.execute.before", () =>
+              Effect.fail(new ToolRefused({ reason: "after timeout refused" })),
+            ),
+        }),
+      ],
+    },
+  )
+
+  test(
+    "tool.execute.before refuses fail-closed when plugin activation does not settle within the activation wait",
+    Effect.gen(function* () {
+      const plugins = yield* Plugins.Service
+      const checking = yield* Effect.forkChild(plugins.guard(sampleEvent))
+      yield* TestClock.adjust("10 seconds")
+      const refused = yield* Fiber.join(checking)
+      assert.include(refused ?? "", "plugins are still activating")
+      assert.include(refused ?? "", "hanging-setup")
+      yield* TestClock.adjust(pastToolSleep)
+    }),
+    {
+      activateLate: true,
+      pluginTimeout: "20 seconds",
+      plugins: [
+        Plugin.define({
+          id: "hanging-setup",
+          effect: () => Effect.uninterruptible(Effect.sleep(pastToolSleep)),
+        }),
+      ],
+    },
+  )
+})

@@ -22,12 +22,14 @@ export const make = Effect.gen(function* () {
 
   const getRow = Effect.fn("AutomationStore.getRow")(queries.get, Effect.orDie)
 
-  const requireRow = (id: string): Effect.Effect<AutomationRow, Automation.NotFoundError> =>
+  const requireRow = (id: string): Effect.Effect<AutomationRow, Automation.AutomationNotFound> =>
     getRow(id).pipe(
       Effect.flatMap((row) =>
         row !== undefined
           ? Effect.succeed(row)
-          : Effect.fail(new Automation.NotFoundError({ automationId: id, message: `Automation not found: ${id}` })),
+          : Effect.fail(
+              new Automation.AutomationNotFound({ automationId: id, message: `Automation not found: ${id}` }),
+            ),
       ),
     )
 

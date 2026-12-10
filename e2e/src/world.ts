@@ -15,6 +15,7 @@ import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
+  herdrServers,
   stopHcSocketsUnder,
   stopOwners,
   stopRecordedServer,
@@ -44,8 +45,8 @@ const target = () => {
   if (method === "curl") {
     const version = path.join(
       install,
-      "share/versions",
-      fs.readFileSync(path.join(install, "share/current"), "utf8").trim(),
+      "share/vibest/versions",
+      fs.readFileSync(path.join(install, "share/vibest/current"), "utf8").trim(),
     )
 
     return {
@@ -62,7 +63,7 @@ const target = () => {
     binary: compiled,
     compiled,
     compiledCli: path.join(checkout, "packages/cli/dist/vibestd"),
-    harnesses: path.join(checkout, "packages/cli/harnesses"),
+    harnesses: path.join(checkout, "packages/cli/dist/harnesses"),
   }
 }
 
@@ -105,7 +106,7 @@ const zshKeepingHistoryInTheWorld = async (dir: string) => {
   await fsPromises.writeFile(path.join(dir, ".zlogin"), user(".zlogin") + history)
 }
 
-const releaseStandIn = () =>
+export const releaseStandIn = () =>
   Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -114,8 +115,6 @@ const releaseStandIn = () =>
 
       if (at.endsWith("/-/package/@vibest/cli/dist-tags"))
         return Response.json({ latest: buildVersion, beta: buildVersion })
-
-      if (at.endsWith("/version")) return new Response(`${buildVersion}\n`)
 
       return new Response("not found", { status: 404 })
     },
@@ -233,8 +232,6 @@ export class World {
         GIT_COMMITTER_NAME: "vibest e2e",
         GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
         npm_config_registry: `http://127.0.0.1:${this.releases.port}`,
-        VIBEST_DOWNLOAD_URL: `http://127.0.0.1:${this.releases.port}`,
-        VIBEST_NO_UPDATE_CHECK: "1",
       },
       extra,
     )
@@ -291,11 +288,11 @@ export class World {
     if (!launch || (runtimeAt >= 0 && args[runtimeAt + 1] !== "herdr")) return args
 
     const sessioned =
-      args.includes("--session") || args.includes("--split")
+      args.includes("--runtime-session") || args.includes("--split")
         ? args
         : args[0] === "run"
-          ? ["run", "--session", this.herdrSession, ...args.slice(1)]
-          : ["--session", this.herdrSession, ...args]
+          ? ["run", "--runtime-session", this.herdrSession, ...args.slice(1)]
+          : ["--runtime-session", this.herdrSession, ...args]
 
     if (sessioned.includes("--runtime")) return sessioned
 
@@ -319,6 +316,33 @@ export class World {
 
   entryOf(cwd: string, home = this.vibestHome) {
     return entrySessionId(cwd, home)
+  }
+
+  async codeFile(name: string, code: string, by: { readonly cwd?: string; readonly sessionId?: string } = {}) {
+    const cwd = by.cwd ?? this.repository
+
+    const projectId =
+      by.sessionId === undefined
+        ? row<{ id: string }>(
+            this,
+            "SELECT id FROM project WHERE directory IN (?, ?)",
+            cwd,
+            await fsPromises.realpath(cwd),
+          )?.id
+        : row<{ id: string }>(this, "SELECT project_id AS id FROM session WHERE id = ?", by.sessionId)?.id
+
+    if (projectId === undefined) throw new Error(`no project for the code file ${name} (${by.sessionId ?? cwd})`)
+    const project = path.join(this.vibestHome, "projects", projectId)
+
+    const folder =
+      by.sessionId === undefined
+        ? path.join(project, "codemode")
+        : path.join(project, "sessions", by.sessionId, "codemode")
+
+    await fsPromises.mkdir(folder, { recursive: true })
+    await fsPromises.writeFile(path.join(folder, name), code)
+
+    return name
   }
 
   async entry(options: Omit<Parameters<World["startEntry"]>[0], "harness" | "env" | "timeoutMs"> = {}) {
@@ -446,7 +470,7 @@ export class World {
   }
 
   async serverPid(): Promise<number | undefined> {
-    const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.pid"), "utf8").catch(() => "")
+    const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.json"), "utf8").catch(() => "")
 
     try {
       const pid = (JSON.parse(text) as { pid?: Schema.Json }).pid
@@ -525,7 +549,7 @@ export class World {
 
   private async noteServer(home: string | undefined) {
     if (home === undefined) return
-    const text = await fsPromises.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
+    const text = await fsPromises.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "")
     let parsed: { pid?: Schema.Json; startedAt?: Schema.Json }
 
     try {
@@ -707,6 +731,12 @@ export class World {
       this.herdrSession,
     )
 
+    const servers = names
+      .flatMap((name) => herdrServers(path.join(sessionsDir, name, "herdr.sock"), name))
+      .map((pid) => ({ pid, started: startedAt(pid) }))
+
+    const exited = () => servers.every(({ pid, started }) => !alive(pid) || startedAt(pid) !== started)
+
     try {
       await step(() => this.stopServer())
       await step(() => stopRecordedServer(this.root))
@@ -723,6 +753,7 @@ export class World {
       )
       await step(() => this.killStarted())
       await step(() => stopOwners(this.root))
+      await step(() => until("this world's herdr servers to exit", exited, 10_000))
 
       for (const name of names) {
         await step(() => run(["session", "delete", name]).then(() => undefined))
@@ -738,7 +769,7 @@ export class World {
   }
 }
 
-export { EXECUTIONS, herdrPane, ledgerSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
+export { EXECUTIONS, herdrPane, eventSnapshot, parseTerminalJson, readDb, SESSIONS } from "./world/db.ts"
 
 export const row = <A>(w: World, sql: string, ...args: Array<string | number>) => {
   const db = readDb(path.join(w.vibestHome, "vibest.db"))
@@ -794,7 +825,7 @@ export const expectReplied = async (w: World, sub: string) => {
     "session.created",
     "process.started",
     "session.execution.allocated",
-    "session.inbox.delivering",
+    "session.inbox.delivery.started",
     "process.updated",
     "session.execution.started",
     "session.execution.succeeded",
@@ -819,7 +850,7 @@ export const expectReplied = async (w: World, sub: string) => {
   )
 
   expect(
-    execution?.status === "completed" && execution.reply !== null,
+    execution?.status === "succeeded" && execution.reply !== null,
     `${sub}'s task execution: ${JSON.stringify(execution)}`,
   )
 }
@@ -844,7 +875,7 @@ const waitForEntryInLs = async <A extends { agent: string }>(
   await until(
     "the entry session in vibest ls",
     async () => {
-      entry = (await w.json<{ sessions: Array<A> }>(["ls"], { cwd })).sessions.find((e) => e.agent === "coordinator")
+      entry = (await w.json<{ data: Array<A> }>(["ls"], { cwd })).data.find((e) => e.agent === "coordinator")
 
       return entry !== undefined && found(entry)
     },
@@ -858,8 +889,14 @@ export const entryInLs = <A extends { agent: string }>(w: World, cwd: string, ti
   waitForEntryInLs<A>(w, cwd, timeoutMs, () => true)
 
 export const entryIdInLs = async (w: World, cwd: string, timeoutMs: number) =>
-  (await waitForEntryInLs<{ agent: string; id?: string | null }>(w, cwd, timeoutMs, (entry) => (entry.id ?? "") !== ""))
-    .id!
+  (
+    await waitForEntryInLs<{ agent: string; sessionId?: string | null }>(
+      w,
+      cwd,
+      timeoutMs,
+      (entry) => (entry.sessionId ?? "") !== "",
+    )
+  ).sessionId!
 
 export const paneOf = (w: World, id: string) =>
   herdrPane(
@@ -906,7 +943,7 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
 export { vibestd, vibestdWatch, vibestdWatchEvents } from "./world-http.ts"
 
 export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
-  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { id: string }).id
+  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { sessionId: string }).sessionId
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
   (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply
@@ -918,7 +955,7 @@ export const transcript = async (w: World, cwd: string, claudeConfig = path.join
   const entries: Array<{ type?: string | undefined; raw: string; text: string }> = []
 
   for (const f of files)
-    for (const raw of (await fsPromises.readFile(path.join(dir, f), "utf8")).split("\n").filter(Boolean)) {
+    for (const raw of (await fsPromises.readFile(path.join(dir, f), "utf8")).split("\n").slice(0, -1).filter(Boolean)) {
       const e = JSON.parse(raw) as { type?: string; message?: { content?: Schema.Json } }
       const content = e.message?.content
 

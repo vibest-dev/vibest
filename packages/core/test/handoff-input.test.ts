@@ -6,7 +6,7 @@ const record = {
   id: "ses_1",
   agent: "general",
   from: "claude",
-  by: "the user",
+  actor: "the user",
   interrupted: false,
   resumed: false,
   task: "build it",
@@ -15,7 +15,7 @@ const record = {
     kind: "sent" as const,
     at,
     to: "ses_0",
-    content: `reply ${at} ${"x".repeat(100)}`,
+    text: `reply ${at} ${"x".repeat(100)}`,
   })),
 }
 

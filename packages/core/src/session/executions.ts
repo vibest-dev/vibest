@@ -1,5 +1,6 @@
+import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
-import { LaunchFailed, NotReady } from "@vibest/schema/session"
+import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect"
@@ -7,12 +8,13 @@ import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
+import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import {
   agentState,
   alive,
   sessionState,
-  type AgentState,
+  type AgentStatus,
   paneTail,
   type Runtime,
   shownTail,
@@ -45,7 +47,7 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const notStartedMessage = (pickup: Pickup) =>
   Predicate.isTagged(pickup, "NotStarted") ? pickup.message : undefined
 
-export const busy = (state: AgentState) => state === "working" || state === "blocked"
+export const busy = (state: AgentStatus) => state === "working" || state === "blocked"
 
 export const busyOf = (seen: AgentSeen) => {
   const state = stateOf(seen)
@@ -62,6 +64,7 @@ export const make = Effect.gen(function* () {
   const harnesses = yield* Harnesses.Service
   const bus = yield* Bus.Service
   const { track } = yield* SessionLive.Service
+  const inbox = yield* Inbox.Service
 
   const reportedStatus = (id: string) =>
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
@@ -96,12 +99,12 @@ export const make = Effect.gen(function* () {
             orElse: () =>
               Effect.fail(
                 new NotReady({
-                  id,
+                  sessionId: id,
                   message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
                 }),
               ),
           }),
-          Effect.map((now): AgentState => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
+          Effect.map((now): AgentStatus => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
         )
       }),
   )
@@ -110,12 +113,21 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
+    actor?: Actor,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
-    const keys = adapter?.interruptKeys
+    const interrupt = adapter?.interrupt
     const clearKeys = adapter?.clearKeys
-    const stop = keys === undefined ? Effect.void : h.send(terminal, { keys }).pipe(Effect.ignore)
+
+    const stop =
+      interrupt === undefined || interrupt === "integration"
+        ? Effect.void
+        : h.send(terminal, { keys: interrupt.keys }).pipe(Effect.ignore)
+
     const open = yield* sessionStore.openExecution(session.id)
+
+    if (actor !== undefined && open !== undefined)
+      yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, actor })
 
     const ownInput =
       clearKeys !== undefined &&
@@ -129,6 +141,8 @@ export const make = Effect.gen(function* () {
         return state !== undefined && state !== "working" && state !== "blocked"
       }),
     )
+
+    if (interrupt === "integration" && open !== undefined) yield* inbox.interrupt(session.id, open)
 
     const stopped = yield* awaitEvent(
       stop.pipe(
@@ -162,7 +176,7 @@ export const make = Effect.gen(function* () {
         )
 
     return stopped
-  })
+  }, Effect.scoped)
 
   const prompt = Effect.fn("Executions.prompt")(function* (
     h: Runtime,
@@ -193,8 +207,6 @@ export const make = Effect.gen(function* () {
 
     yield* onHandover
     const r = yield* track(session.id)
-    yield* Ref.set(r.endedAt, undefined)
-    yield* Ref.set(r.blockedNotified, false)
     yield* sessionStore.setStatus(session.id, state)
 
     const missed = sessionStore.closeExecution(session.id, execution, "not_started")
@@ -317,7 +329,7 @@ export const make = Effect.gen(function* () {
 
     yield* sessionStore.closeExecution(session.id, execution, "not_started", { failure: { message } })
 
-    if (notReady) return yield* new NotReady({ id: session.id, message })
+    if (notReady) return yield* new NotReady({ sessionId: session.id, message })
 
     return Pickup.NotStarted({ message })
   }, Effect.scoped)
@@ -349,7 +361,7 @@ export const make = Effect.gen(function* () {
       Effect.andThen(paneTail(h, terminal)),
       Effect.flatMap((tail) =>
         Effect.fail(
-          new LaunchFailed({
+          new SessionLaunchFailed({
             message: `${adapter.binary} exited before it was ready${tail.trim() === "" ? "" : `: ${tail.trim()}`}`,
           }),
         ),
@@ -371,5 +383,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node],
+  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node, Inbox.node],
 })

@@ -7,6 +7,7 @@ import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { RADIUS } from "../../shared/tokens.ts"
 
 interface PanelMenuProps {
   readonly overlay?: string
@@ -78,7 +79,7 @@ export default class PanelMenu extends View {
             .h(32)
             .px(8)
             .gap(8)
-            .rounded(8)
+            .rounded(RADIUS)
             .items_center()
             .flex_none()
             .text_color(t.foreground)

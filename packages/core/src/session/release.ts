@@ -110,7 +110,7 @@ export const make = Effect.gen(function* () {
         reasons.push(`${id} records no directory; nothing was deleted`)
 
         return {
-          id,
+          sessionId: id,
           processes: "unknown" as const,
           pane: "none" as const,
           workspace: "none" as const,
@@ -136,7 +136,7 @@ export const make = Effect.gen(function* () {
               error.code === "unreachable"
                 ? Effect.fail(
                     new RuntimeUnreachable({
-                      session: runtimeOf(session),
+                      sessionId: runtimeOf(session),
                       message: `closing terminal ${label}: ${error.message}`,
                     }),
                   )
@@ -308,7 +308,9 @@ export const make = Effect.gen(function* () {
         if (root === undefined) return `${worktree} is not a worktree of its repository; left alone`
 
         return (yield* removeLinked(root, worktree))?.reason
-      })
+      }).pipe(
+        Effect.catchTag("GitError", (e) => Effect.succeed(`worktree kept: git cannot list worktrees: ${e.message}`)),
+      )
 
       let tree: "removed" | "kept" | "gone" = "gone"
 
@@ -331,7 +333,7 @@ export const make = Effect.gen(function* () {
           : []
 
       return {
-        id,
+        sessionId: id,
         processes: processState,
         pane,
         workspace: "none" as const,

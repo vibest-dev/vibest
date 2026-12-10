@@ -1,9 +1,9 @@
-import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
-import { formatDelivery, parseExecution, type Taken } from "@vibest/schema/session"
+import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
-declare const VIBEST_PLUGIN_VERSION: string
+declare const VIBEST_VERSION: string
 
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
@@ -22,15 +22,7 @@ type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly 
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
-type Env =
-  | "VIBEST_SESSION_ID"
-  | "VIBEST_PROJECT_ID"
-  | "VIBEST_HARNESS"
-  | "VIBEST_RUNTIME"
-  | "VIBEST_HOME"
-  | "VIBEST_PROCESS"
-  | "VIBEST_EXECUTION"
-  | "HOME"
+type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
 
 function nativeHost($: EngineInterface) {
   return {
@@ -38,18 +30,10 @@ function nativeHost($: EngineInterface) {
       switch (name) {
         case "VIBEST_SESSION_ID":
           return $.env.get("VIBEST_SESSION_ID")
-        case "VIBEST_PROJECT_ID":
-          return $.env.get("VIBEST_PROJECT_ID")
-        case "VIBEST_HARNESS":
-          return $.env.get("VIBEST_HARNESS")
-        case "VIBEST_RUNTIME":
-          return $.env.get("VIBEST_RUNTIME")
         case "VIBEST_HOME":
           return $.env.get("VIBEST_HOME")
-        case "VIBEST_PROCESS":
-          return $.env.get("VIBEST_PROCESS")
-        case "VIBEST_EXECUTION":
-          return $.env.get("VIBEST_EXECUTION")
+        case "VIBEST_PROCESS_ID":
+          return $.env.get("VIBEST_PROCESS_ID")
         case "HOME":
           return $.env.get("HOME")
       }
@@ -60,6 +44,7 @@ function nativeHost($: EngineInterface) {
     fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string) => $.prompt.submit({ text }),
+    abort: (turnId: string) => $.turn.abort({ turnId }),
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
@@ -106,6 +91,12 @@ const isFields = (value: Json | undefined): value is { readonly [key: string]: J
 
 const member = (body: Json | undefined, name: string) => (isFields(body) ? body[name] : undefined)
 
+const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
+  const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
+
+  return `refusal: ${why || "the model refused to answer"}`
+}
+
 const errorOf = (body: Json | undefined) => {
   const message = member(body, "message")
 
@@ -134,17 +125,53 @@ export function register(on: On) {
   let bound: number | undefined
   let retyped: Taken | undefined
   let initialPending: number | undefined
-  let initialBoundRead = false
+  let launchOpen = true
+  let turnSeen = false
+  let launched: Promise<void> | undefined
+  let interruptFor: number | undefined
+  let abortedFor: number | undefined
 
-  const ensureInitialBound = async (host: Host) => {
-    if (initialBoundRead) return
-    initialBoundRead = true
-    const initial = parseExecution(await host.env("VIBEST_EXECUTION").catch(() => undefined))
+  const learned = (body: Json | undefined) => {
+    const current = member(body, "processId")
 
-    if (bound === undefined && initial !== undefined) {
-      bound = initial
-      initialPending = initial
-    }
+    if (Predicate.isNumber(current)) processId = String(current)
+    const execution = member(body, "executionId")
+
+    return Predicate.isNumber(execution) ? execution : undefined
+  }
+
+  const launch = async (host: Host, execution: number | undefined) => {
+    if (!launchOpen || execution === undefined || bound !== undefined) return
+    launchOpen = false
+    bound = execution
+    initialPending = execution
+
+    if (running === undefined && !turnSeen) running = LAUNCH_TURN
+    await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
+    void abortInterrupted(host)
+  }
+
+  const announce = (host: Host) => {
+    let tried = () => {}
+    const first = new Promise<void>((resolve) => (tried = resolve))
+
+    void inOrder(async () => {
+      if (!(await identity(host).catch(() => undefined))) return tried()
+      const pid = await host.claudeCodePid().catch(() => undefined)
+      let answer: { readonly body: Json | undefined } | undefined
+      await report(
+        host,
+        hookRoute("claude", "ready"),
+        pid === undefined ? {} : { pid },
+        (body) => (answer = { body }),
+        tried,
+      )
+
+      if (answer !== undefined) await launch(host, learned(answer.body))
+      tried()
+    })
+
+    return first
   }
 
   const identity = async (host: Host) => {
@@ -163,13 +190,11 @@ export function register(on: On) {
 
     const headers = sessionHeaders({
       sessionId: who.sessionId,
-      projectId: await host.env("VIBEST_PROJECT_ID"),
       harnessSessionId: await host.conversation().catch(() => undefined),
-      harness: (await host.env("VIBEST_HARNESS")) || "claude",
-      cwd: await host.cwd().catch(() => undefined),
-      runtime: await host.env("VIBEST_RUNTIME"),
-      pluginVersion: VIBEST_PLUGIN_VERSION,
-      process: processId ?? (await host.env("VIBEST_PROCESS")),
+      harness: "claude",
+      directory: await host.cwd().catch(() => undefined),
+      pluginVersion: VIBEST_VERSION,
+      process: processId ?? (await host.env("VIBEST_PROCESS_ID")),
     })
 
     const r = await timeout(
@@ -182,7 +207,7 @@ export function register(on: On) {
 
     if (reply.status === 409) {
       mismatched = true
-      host.status(`VIBEST: ${errorOf(reply.body) ?? "vibest was updated; run vibest update"}`)
+      host.status(`VIBEST: ${errorOf(reply.body) ?? "vibest was updated; run vibest upgrade"}`)
     } else if (mismatched) {
       mismatched = false
       host.status(undefined)
@@ -191,7 +216,13 @@ export function register(on: On) {
     return reply
   }
 
-  const report = async <Body>(host: Host, path: string, body: Body, answered?: (body: Json | undefined) => void) => {
+  const report = async <Body>(
+    host: Host,
+    path: string,
+    body: Body,
+    answered?: (body: Json | undefined) => void,
+    missed?: () => void,
+  ) => {
     const attempt = async (n: number): Promise<void> => {
       let retry = true
 
@@ -203,6 +234,8 @@ export function register(on: On) {
       } catch {}
 
       const pause = REPORT_BACKOFF_MS[n]
+
+      if (retry) missed?.()
 
       if (!retry || pause === undefined) return
       await new Promise<void>((resolve) => host.after(pause, resolve))
@@ -240,7 +273,18 @@ export function register(on: On) {
     if (waited.status === 409) return false
     answered(host, waited, "wait")
 
-    if (member(waited.body, "ready") !== true || !idle() || draining) return true
+    const interrupt = member(waited.body, "interruptExecutionId")
+
+    if (Predicate.isNumber(interrupt)) {
+      interruptFor = interrupt
+      await abortInterrupted(host)
+
+      return true
+    }
+
+    if (member(waited.body, "ready") !== true) return true
+
+    if (!idle() || draining || queue.length > 0) return false
     const r = await post(host, TAKE_ROUTE, {}, REPORT_TRY_MS)
 
     if (r.status === 409) return false
@@ -255,8 +299,27 @@ export function register(on: On) {
     return true
   }
 
+  const abortInterrupted = async (host: Host) => {
+    const turn = running
+    const execution = interruptFor
+
+    if (execution === undefined || execution !== bound || execution === abortedFor) return
+
+    if (turn === undefined || turn === LAUNCH_TURN) return
+    abortedFor = execution
+    await host.abort(turn).catch(() => undefined)
+  }
+
+  const bind = (host: Host) => (body: Json | undefined) => {
+    const execution = member(body, "executionId")
+
+    if (!Predicate.isNumber(execution)) return
+    bound = execution
+    void abortInterrupted(host)
+  }
+
   const ask = async (host: Host) => {
-    if (asking || !idle() || draining || queue.length > 0) return
+    if (asking) return
     asking = true
     let pause = 0
 
@@ -271,37 +334,35 @@ export function register(on: On) {
       asking = false
     }
 
-    if (idle() && queue.length === 0) host.after(pause, () => void ask(host))
+    host.after(pause, () => void ask(host))
   }
 
   const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
+      const typed = origin === "composer" || origin === "bridge"
+      launchOpen = false
+
+      if (origin === "composer" && initialPending !== undefined) {
+        initialPending = undefined
+
+        return Promise.resolve()
+      }
+
       bound = undefined
 
-      return report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        text,
-        origin,
-      })
+      return typed
+        ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
+        : Promise.resolve()
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
-    initialBoundRead = true
+    launchOpen = false
     initialPending = undefined
 
     return inOrder(() => {
       bound = undefined
 
-      return report(
-        host,
-        hookRoute("claude", "prompt"),
-        { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.ids },
-        (body) => {
-          const execution = member(body, "execution")
-
-          if (Predicate.isNumber(execution)) bound = execution
-        },
-      )
+      return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.messageIds }, bind(host))
     })
   }
 
@@ -326,7 +387,7 @@ export function register(on: On) {
   const takeRetyped = (text: string) => {
     const taken = retyped
 
-    if (taken === undefined || !text.trimEnd().endsWith(taken.content.trim())) return undefined
+    if (taken === undefined || !text.includes(taken.content.trim())) return undefined
     retyped = undefined
 
     return taken
@@ -343,33 +404,19 @@ export function register(on: On) {
 
   on("session.start", async ($, e, next) => {
     const host = nativeHost($)
-    await ensureInitialBound(host)
+    const ready = announce(host)
+    launched ??= ready
+    await ready
 
-    if (await identity(host).catch(() => undefined)) {
-      const pid = await host.claudeCodePid().catch(() => undefined)
-      void report(host, READY_ROUTE, pid === undefined ? {} : { pid }, (body) => {
-        const current = member(body, "process")
-
-        if (Predicate.isNumber(current)) processId = String(current)
-      })
-
-      if (bound !== undefined)
-        void report(host, hookRoute("claude", "prompt"), {
-          hook_event_name: "PromptSubmit",
-          origin: "vibest",
-          execution: bound,
-        })
-    }
-
-    if (bound !== undefined) running = LAUNCH_TURN
-
-    if (await identity(host)) void ask(host)
+    if (await identity(host).catch(() => undefined)) void ask(host)
 
     return next(e)
   })
 
   on("turn.start", async ($, e, next) => {
+    turnSeen = true
     running = e.turnId
+    void abortInterrupted(nativeHost($))
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
 
     if (started.length > 0) {
@@ -402,9 +449,8 @@ export function register(on: On) {
             forget(line, batch)
             retyped = batch
             void report(host, hookRoute("claude", "prompt"), {
-              hook_event_name: "PromptSubmit",
-              origin: "vibest",
-              ids: batch.ids,
+              type: "accepted",
+              messageIds: batch.messageIds,
               refused: true,
             })
           }
@@ -428,6 +474,8 @@ export function register(on: On) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
       running = undefined
+
+      if (interruptFor === bound) interruptFor = undefined
       queued.splice(
         0,
         queued.length,
@@ -435,22 +483,21 @@ export function register(on: On) {
       )
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
-      await ensureInitialBound(host)
-      initialPending = undefined
 
       if (who) {
-        const conversation = await host.conversation().catch(() => "")
         void inOrder(() => {
-          const execution = bound
+          const executionId = bound
           bound = undefined
+          initialPending = undefined
+          launchOpen = false
 
           return report(host, hookRoute("claude", "execution-end"), {
-            hook_event_name: "ExecutionComplete",
-            session_id: conversation,
-            reason: event.reason,
-            last_assistant_message: event.answer,
-            ...(execution !== undefined && { execution }),
-            ...(event.reason === "refusal" && { refusal: event.refusal }),
+            type: "execution.end",
+            reply: event.answer,
+            ...(event.reason === "aborted" && { interrupted: true }),
+            ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
+            ...(event.reason === "error" && { failure: "error: the execution ended on an API error" }),
+            ...(executionId !== undefined && { executionId }),
           })
         })
 
@@ -472,7 +519,7 @@ export function register(on: On) {
       if (own && taken === undefined) return next(event)
 
       if (taken !== undefined) {
-        const entered = event.text.trimEnd().endsWith(taken.content.trim())
+        const entered = event.text.includes(taken.content.trim())
           ? event
           : { ...event, context: [...(event.context ?? []), taken.content] }
 
@@ -491,7 +538,7 @@ export function register(on: On) {
         return next(entered)
       }
 
-      await ensureInitialBound(host)
+      await launched
 
       if ((event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId !== undefined) {
         const typed = { text: event.text, origin: event.origin.kind, over: event.turnId }

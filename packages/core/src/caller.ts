@@ -13,9 +13,9 @@ export interface CallerHit {
 const shown = (id: string, name: string | undefined) => name ?? id
 
 export type AttachPlace =
-  | { readonly in: "terminal"; readonly runtime: string; readonly terminal: TerminalTarget }
-  | { readonly in: "launch"; readonly runtime: string }
-  | { readonly in: "refused"; readonly message: string }
+  | { readonly type: "terminal"; readonly runtime: string; readonly terminal: TerminalTarget }
+  | { readonly type: "launch"; readonly runtime: string }
+  | { readonly type: "refused"; readonly message: string }
 
 export const attachPlace = (o: {
   readonly runtime: string | undefined
@@ -26,32 +26,32 @@ export const attachPlace = (o: {
   const named = (id: string) => o.hits.find((hit) => hit.id === id)
 
   if (o.runtime !== undefined) {
-    if (o.detach === true) return { in: "launch", runtime: o.runtime }
+    if (o.detach === true) return { type: "launch", runtime: o.runtime }
     const hit = named(o.runtime)
 
-    if (hit === undefined) return { in: "launch", runtime: o.runtime }
+    if (hit === undefined) return { type: "launch", runtime: o.runtime }
 
     return hit.terminal === undefined
-      ? { in: "refused", message: `this ${shown(o.runtime, hit.name)} place could not be named` }
-      : { in: "terminal", runtime: o.runtime, terminal: hit.terminal }
+      ? { type: "refused", message: `this ${shown(o.runtime, hit.name)} place could not be named` }
+      : { type: "terminal", runtime: o.runtime, terminal: hit.terminal }
   }
 
   const chosen = o.hits[0]
 
   if (chosen === undefined)
     return {
-      in: "refused",
+      type: "refused",
       message: `${NO_RUNTIME_DETECTED}; pass --runtime${o.loaded === undefined || o.loaded.length === 0 ? "" : ` (${o.loaded.join(", ")})`}`,
     }
 
-  if (o.detach === true) return { in: "launch", runtime: chosen.id }
+  if (o.detach === true) return { type: "launch", runtime: chosen.id }
 
   return chosen.terminal === undefined
     ? {
-        in: "refused",
+        type: "refused",
         message: `${shown(chosen.id, chosen.name)} is detected in this environment, but its place could not be named; pass --runtime`,
       }
-    : { in: "terminal", runtime: chosen.id, terminal: chosen.terminal }
+    : { type: "terminal", runtime: chosen.id, terminal: chosen.terminal }
 }
 
 const present = (keys: ReadonlyArray<string>, env: Readonly<Record<string, string | undefined>>) =>
@@ -123,8 +123,8 @@ export const callerTarget = (
     return {
       refused:
         id === undefined
-          ? `--session names a runtime's session; pass --runtime (${specs.map((item) => item.id).join(", ")})`
-          : `--runtime ${id} does not take --session`,
+          ? `--runtime-session names a runtime's session; pass --runtime (${specs.map((item) => item.id).join(", ")})`
+          : `--runtime ${id} does not take --runtime-session`,
     }
   }
 

@@ -1,6 +1,9 @@
 import { Issue } from "@vibest/schema/issue"
+import type { PageRequest } from "@vibest/schema/page"
 import { Effect, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
+
+import { pageAfter, pageLimit } from "../database/page.ts"
 
 type IssueRow = {
   readonly id: string
@@ -14,37 +17,37 @@ type IssueRow = {
   readonly updatedAt: number
 }
 
-const NUMBER_REF = /^(?:[Ii]-)?([1-9]\d*)$/
-
 const ID_REF = /^iss_[0-9A-Za-z]{1,26}$/
 
 const decodeInfo = Schema.decodeUnknownEffect(Issue.Info)
 
-const toInfo = (row: IssueRow) =>
-  decodeInfo({ ...row, sessions: JSON.parse(row.sessions), artifacts: JSON.parse(row.artifacts) }).pipe(Effect.orDie)
+const toInfo = ({ id, ...row }: IssueRow) =>
+  decodeInfo({ issueId: id, ...row, sessions: JSON.parse(row.sessions), artifacts: JSON.parse(row.artifacts) }).pipe(
+    Effect.orDie,
+  )
 
 export const issueSql = (sql: SqlClient.SqlClient) => {
   const select = sql`SELECT id, project_id, number, title, status, sessions, artifacts, created_at, updated_at FROM issue`
 
-  const resolve = (projectId: string, ref: string) =>
+  const resolve = (projectId: string | undefined, ref: string) =>
     Effect.gen(function* () {
-      const number = NUMBER_REF.exec(ref)?.[1]
+      const number = Issue.NUMBER_REF.exec(ref)?.[1]
 
-      if (number !== undefined) {
+      if (number !== undefined && projectId !== undefined) {
         const [row] =
           yield* sql<IssueRow>`${select} WHERE project_id = ${projectId} AND number = ${Number(number)}`.pipe(
             Effect.orDie,
           )
 
-        return row === undefined ? yield* new Issue.NoSuchIssue({ ref }) : row
+        return row === undefined ? yield* new Issue.IssueNotFound({ issueId: ref }) : row
       }
 
-      if (!ID_REF.test(ref)) return yield* new Issue.NoSuchIssue({ ref })
+      if (!ID_REF.test(ref)) return yield* new Issue.IssueNotFound({ issueId: ref })
 
       const rows = yield* sql<IssueRow>`${select} WHERE id >= ${ref} AND id < ${`${ref}~`}
-        AND project_id = ${projectId} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
+        ${projectId === undefined ? sql`` : sql`AND project_id = ${projectId}`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
 
-      if (rows.length === 0) return yield* new Issue.NoSuchIssue({ ref })
+      if (rows.length === 0) return yield* new Issue.IssueNotFound({ issueId: ref })
 
       if (rows.length > 1) return yield* new Issue.AmbiguousIssue({ prefix: ref, matches: rows.map((row) => row.id) })
 
@@ -52,7 +55,7 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
     })
 
   return {
-    resolve: (projectId: string, ref: string) => resolve(projectId, ref).pipe(Effect.flatMap(toInfo)),
+    resolve: (projectId: string | undefined, ref: string) => resolve(projectId, ref).pipe(Effect.flatMap(toInfo)),
 
     nextNumber: (projectId: string) =>
       sql<{
@@ -77,9 +80,12 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
           }>`SELECT j.value AS session, i.number FROM issue i, json_each(i.sessions) j
             WHERE ${sql.in("j.value", sessionIds)} ORDER BY i.number`.pipe(Effect.orDie),
 
-    list: (projectId: string, status?: Issue.Status) =>
-      sql<IssueRow>`${select} WHERE project_id = ${projectId}
-        ${status === undefined ? sql`` : sql`AND status = ${status}`} ORDER BY number`.pipe(
+    list: (projectId: string | undefined, status?: Issue.Status, page?: PageRequest) =>
+      sql<IssueRow>`${select} WHERE ${sql.and([
+        ...(projectId === undefined ? [] : [sql`project_id = ${projectId}`]),
+        ...(status === undefined ? [] : [sql`status = ${status}`]),
+        ...pageAfter(sql, page, "project_id", "number"),
+      ])} ORDER BY project_id, number ${pageLimit(sql, page)}`.pipe(
         Effect.orDie,
         Effect.flatMap((rows) => Effect.forEach(rows, toInfo)),
       ),

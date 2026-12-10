@@ -38,14 +38,14 @@ describe("vibest.guard shell rules", () => {
       "cat ~/.vibest/vibestd.log",
       "echo ~/.vibest/vibest.sock",
       "curl https://example.com",
-      "vibest run pi 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready'",
-      "vibest run pi - <<'EOF'\ncurl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready\nEOF",
+      "vibest run pi 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready'",
+      "vibest run pi - <<'EOF'\ncurl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready\nEOF",
       "ls # curl --unix-socket ~/.vibest/vibest.sock",
       "vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
       "vibest send abcd1234-abcd-4abc-8abc-abcd1234abcd x",
       "vibest ls",
       "echo $VIBEST_SESSION_ID",
-      "env -u VIBEST_AGENT vibest ls",
+      "env -u VIBEST_HARNESS vibest ls",
       "vibest harness ls",
     ])
       assert.isUndefined(shellRefusal(command), command)
@@ -61,11 +61,13 @@ describe("vibest.guard shell rules", () => {
       "env - vibest ls",
       "VIBEST_SESSION_ID= vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
       "VIBEST_SESSION_ID=other vibest ls",
+      'VIBEST_SESSION_ID=other "$VIBEST_CLI_PATH" ls',
+      "VIBEST_SESSION_ID=other $VIBEST_CLI_PATH ls",
+      'VIBEST_SESSION_ID=other "${VIBEST_CLI_PATH}" ls',
+      'VIBEST_SESSION_ID=other "${VIBEST_CLI_PATH:-vibest}" ls',
+      'env -u VIBEST_SESSION_ID "$VIBEST_CLI_PATH" archive abcd',
       'VIBEST_SESSION_ID=other "$VIBEST_CLI" ls',
-      "VIBEST_SESSION_ID=other $VIBEST_CLI ls",
-      'VIBEST_SESSION_ID=other "${VIBEST_CLI}" ls',
       'VIBEST_SESSION_ID=other "${VIBEST_CLI:-vibest}" ls',
-      'env -u VIBEST_SESSION_ID "$VIBEST_CLI" archive abcd',
       'env -S "VIBEST_SESSION_ID=other vibest ls"',
       "env VIBEST_SESSION_ID= /usr/local/bin/vibest ls",
       "unset VIBEST_SESSION_ID; vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
@@ -85,19 +87,19 @@ describe("vibest.guard shell rules", () => {
 
   it("refuses socket and HTTP tools targeting vibest.sock, however they are wrapped", () => {
     for (const command of [
-      'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready',
+      'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready',
       "curl --unix-socket=vibest.sock http://vibest/api/hook/grok/guard",
-      "curl --unix-socket=/tmp/vibest.sock http://vibest/api/hook/ready",
+      "curl --unix-socket=/tmp/vibest.sock http://vibest/api/hook/pi/ready",
       "nc -U ~/.vibest/vibest.sock",
       "ncat -U vibest.sock",
       "netcat -U ~/.vibest/vibest.sock",
       "socat - UNIX-CONNECT:/tmp/vibest.sock",
       "socat - UNIX-CONNECT:vibest.sock",
       "socat - UNIX-CONNECT:/tmp/vibest.sock,crnl",
-      "wget --unix-socket=/tmp/vibest.sock http://vibest/api/hook/ready",
-      "nohup timeout 5 curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready",
-      "bash -c 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready'",
-      "x=$(curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready)",
+      "wget --unix-socket=/tmp/vibest.sock http://vibest/api/hook/pi/ready",
+      "nohup timeout 5 curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready",
+      "bash -c 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready'",
+      "x=$(curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready)",
     ])
       assert.strictEqual(shellRefusal(command), "vibest.sock is vibestd's socket, not for agent commands.", command)
   })
@@ -105,10 +107,10 @@ describe("vibest.guard shell rules", () => {
   it("refuses vibest harness hook, however it is wrapped or spelled", () => {
     for (const command of [
       "echo {} | vibest harness hook /api/hook/agy/guard",
-      'printf x | "$VIBEST_CLI" harness hook /api/hook/grok/prompt "vibest-harness: grok"',
-      'printf x | "${VIBEST_CLI:-vibest}" harness hook /api/hook/ready',
+      'printf x | "$VIBEST_CLI_PATH" harness hook /api/hook/grok/prompt "vibest-harness: grok"',
+      'printf x | "${VIBEST_CLI_PATH:-vibest}" harness hook /api/hook/pi/ready',
       "sh -c 'vibest harness hook /api/hook/agy/execution-end'",
-      "nohup /usr/local/bin/vibest harness hook /api/hook/ready",
+      "nohup /usr/local/bin/vibest harness hook /api/hook/pi/ready",
     ])
       assert.strictEqual(
         shellRefusal(command),
@@ -143,9 +145,9 @@ describe("vibest.guard shell rules", () => {
 
 describe("Guard.check and tool.execute.before hooks", () => {
   const session = {
-    id: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
+    sessionId: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
     agent: "general",
-    project: "proj-1",
+    projectId: "proj-1",
     projectDir: "/tmp/projects/proj-1",
     directory: "/work",
   }
@@ -246,11 +248,11 @@ describe("Guard.check and tool.execute.before hooks", () => {
 
         const listed = yield* plugins.list
         assert.deepInclude(
-          listed.find((p) => p.id === "effect-guard"),
+          listed.find((p) => p.pluginId === "effect-guard"),
           { calls: 2, refused: 1 },
         )
         assert.deepInclude(
-          listed.find((p) => p.id === "promise-guard"),
+          listed.find((p) => p.pluginId === "promise-guard"),
           { calls: 1, refused: 1 },
         )
       }).pipe(

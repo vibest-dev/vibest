@@ -6,7 +6,10 @@ declare var TextEncoder: {
 }
 
 declare var TextDecoder: {
-  new (): {
+  new (
+    label?: string,
+    options?: { readonly fatal?: boolean },
+  ): {
     decode(input?: Uint8Array): string
   }
 }

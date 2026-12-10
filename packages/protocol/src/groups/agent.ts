@@ -1,23 +1,27 @@
-import { MachineName } from "@vibest/schema/id"
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
-import { AgentListing } from "@vibest/schema/session"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { AgentEntry, InvalidAgent } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { Page, PageCursor } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.list", "/api/agent", {
-    query: Schema.Struct({ machine: Schema.optional(MachineName) }),
-    success: AgentListing,
-    error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("List agent definitions", ["open", "remote"], { codemode: "default" })),
+    success: Schema.Struct({
+      data: Schema.Array(AgentEntry),
+      cursor: PageCursor,
+      invalid: Schema.Array(InvalidAgent),
+    }).annotate({ identifier: "AgentPage" }),
+    error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
+  }).pipe(described("List agent definitions", "open", { codemode: "default" })),
   HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
-    success: Schema.Array(
+    success: Page(
+      "OutdatedAgentPage",
       Schema.Struct({
-        id: Schema.String,
+        sessionId: Schema.String,
         agent: Schema.String,
         harness: Schema.String,
         integration: Schema.NullOr(Schema.String),
@@ -32,8 +36,8 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     .pipe(described("List outdated agents", "user", { codemode: "offered" })),
   HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
     payload: Schema.Struct({
-      ids: Schema.Array(Schema.String),
-      after: Schema.optional(Schema.Number),
+      sessionIds: Schema.Array(Schema.String),
+      afterPid: Schema.optional(Schema.Number),
     }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
@@ -45,6 +49,9 @@ const endpoints = HttpApiGroup.make("server.agent").add(
 
 export type AgentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const AgentGroup = endpoints
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "agent" }))
+export const AgentGroup = endpoints.middleware(ProtocolMiddleware).annotateMerge(
+  OpenApi.annotations({
+    title: "agent",
+    description: "Agent definitions, and agents whose definition changed since they started",
+  }),
+)

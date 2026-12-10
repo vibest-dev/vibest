@@ -1,10 +1,10 @@
-import { InvalidRequestError } from "@vibest/schema/error"
+import { InvalidRequest } from "@vibest/schema/error"
 import {
   Integration,
-  IntegrationAttemptNotFoundError,
-  IntegrationMethodNotFoundError,
-  IntegrationNotFoundError,
-  ServiceUnavailableError,
+  IntegrationAttemptNotFound,
+  IntegrationMethodNotFound,
+  IntegrationNotFound,
+  ServiceUnavailable,
 } from "@vibest/schema/provider"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -12,58 +12,53 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
-const attemptParams = { integrationID: Integration.ID, attemptID: Integration.AttemptID }
+const attemptParams = { integrationId: Integration.ID, attemptId: Integration.AttemptID }
 
 const endpoints = HttpApiGroup.make("server.integration").add(
   HttpApiEndpoint.get("integration.list", "/api/integration", {
-    success: Schema.Struct({ data: Schema.Array(Integration.Info) }),
-    error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
+    success: Page("IntegrationPage", Integration.Info),
+    error: [Forbidden, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("List integrations", "agent", {
       description: "Retrieve available integrations and their authentication methods.",
     }),
   ),
-  HttpApiEndpoint.post("integration.connectKey", "/api/integration/:integrationID/connect/key", {
-    params: { integrationID: Integration.ID },
+  HttpApiEndpoint.post("integration.connectKey", "/api/integration/:integrationId/connect/key", {
+    params: { integrationId: Integration.ID },
     payload: Schema.Struct({ key: Schema.String, label: Schema.optional(Schema.String) }),
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, IntegrationNotFoundError, InvalidRequestError, ServiceUnavailableError],
+    error: [Forbidden, IntegrationNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("Connect with key", "user", {
       description: "Run a key authentication method and store the resulting credential.",
     }),
   ),
-  HttpApiEndpoint.post("integration.oauthConnect", "/api/integration/:integrationID/connect/oauth", {
-    params: { integrationID: Integration.ID },
+  HttpApiEndpoint.post("integration.connectOAuth", "/api/integration/:integrationId/connect/oauth", {
+    params: { integrationId: Integration.ID },
     success: Integration.Attempt,
-    error: [
-      Forbidden,
-      IntegrationNotFoundError,
-      IntegrationMethodNotFoundError,
-      InvalidRequestError,
-      ServiceUnavailableError,
-    ],
+    error: [Forbidden, IntegrationNotFound, IntegrationMethodNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("Begin OAuth connection", "user", {
       description: "Start an OAuth attempt and return the authorization details.",
     }),
   ),
-  HttpApiEndpoint.get("integration.oauthStatus", "/api/integration/:integrationID/connect/oauth/:attemptID", {
+  HttpApiEndpoint.get("integration.oauthStatus", "/api/integration/:integrationId/connect/oauth/:attemptId", {
     params: attemptParams,
     success: Integration.AttemptStatus,
-    error: [Forbidden, IntegrationAttemptNotFoundError],
+    error: [Forbidden, IntegrationAttemptNotFound],
   }).pipe(
     described("Get OAuth attempt status", "user", { description: "Poll the current status of an OAuth attempt." }),
   ),
   HttpApiEndpoint.post(
     "integration.oauthComplete",
-    "/api/integration/:integrationID/connect/oauth/:attemptID/complete",
+    "/api/integration/:integrationId/connect/oauth/:attemptId/complete",
     {
       params: attemptParams,
       payload: Schema.Struct({ code: Schema.optional(Schema.String) }),
       success: HttpApiSchema.NoContent,
-      error: [Forbidden, IntegrationAttemptNotFoundError, InvalidRequestError],
+      error: [Forbidden, IntegrationAttemptNotFound, InvalidRequest],
     },
   ).pipe(
     described("Complete OAuth connection", "user", {
@@ -71,7 +66,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
         "Hand an OAuth attempt the redirect URL copied from the browser; the result arrives through the attempt status.",
     }),
   ),
-  HttpApiEndpoint.delete("integration.oauthCancel", "/api/integration/:integrationID/connect/oauth/:attemptID", {
+  HttpApiEndpoint.delete("integration.oauthCancel", "/api/integration/:integrationId/connect/oauth/:attemptId", {
     params: attemptParams,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
@@ -85,4 +80,9 @@ export type IntegrationEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const IntegrationGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "integration" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "integration",
+      description: "Integrations and signing in to them with a key or OAuth",
+    }),
+  )

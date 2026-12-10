@@ -1,19 +1,19 @@
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
-import type { Effect, Schema, Types } from "effect"
+import { type Effect, Predicate, type Schema, type Types } from "effect"
 
 import type { Transform } from "./registration.ts"
 
 export interface LaunchInput {
-  readonly worktree: string
+  readonly worktreeDir: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPromptFile: string
   readonly provider: string | null
   readonly model: string | null
-  readonly sessionId: string | null
+  readonly harnessSessionId: string | null
   readonly resume: boolean
   readonly pluginDir: string
-  readonly vibest: ReadonlyArray<string>
+  readonly vibestArgv: ReadonlyArray<string>
   readonly env: Readonly<Record<string, string>>
 }
 
@@ -46,11 +46,11 @@ export interface SubscriptionRead {
 type HarnessEvent = Schema.JsonObject
 
 export interface SetupContext {
-  readonly home: string
+  readonly userHome: string
   readonly pluginDir: string
 }
 
-export type SetupEdit = { readonly after: string } | { readonly problem: string } | undefined
+export type SetupEdit = { readonly after: string } | { readonly reason: string } | undefined
 
 export interface Setup {
   readonly description: string
@@ -67,9 +67,9 @@ export interface HarnessDefinition {
   readonly id: string
   readonly binary: string
   readonly integration?: string
-  readonly ownSessionId: boolean
+  readonly ownHarnessSessionId: boolean
   readonly systemPromptInPrompt: boolean
-  readonly interruptKeys: ReadonlyArray<string>
+  readonly interrupt: "integration" | { readonly keys: ReadonlyArray<string> }
   readonly delivery: "typed" | "pull"
   readonly ready: "integration" | "runtime"
   readonly clearKeys?: ReadonlyArray<string>
@@ -81,7 +81,7 @@ export interface HarnessDefinition {
   readonly models: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
-  readonly subscription?: (home: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
+  readonly subscription?: (userHome: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
   readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined
   readonly executionEnd?: (event: HarnessEvent) =>
@@ -89,19 +89,19 @@ export interface HarnessDefinition {
         readonly reply: string
         readonly failure?: string
         readonly interrupted?: boolean
-        readonly conversation?: string
-        readonly execution?: number
+        readonly harnessSessionId?: string
+        readonly executionId?: number
       }
     | undefined
-  readonly userPrompt?: (
+  readonly prompt?: (
     event: HarnessEvent,
   ) =>
     | { readonly text: string }
-    | { readonly execution: number }
-    | { readonly ids: ReadonlyArray<number>; readonly refused?: true }
+    | { readonly executionId: number }
+    | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true }
     | { readonly activity: true }
     | undefined
-  readonly conversationOf?: (event: HarnessEvent) => string | undefined
+  readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
 }
 
 export interface HarnessEditor {
@@ -113,7 +113,7 @@ export interface HarnessDomain {
   readonly transform: Transform<HarnessEditor>
 }
 
-const CLI_FIRST_ON_PATH = 'PATH=${VIBEST_CLI%/*}:$PATH exec "$@"'
+const CLI_FIRST_ON_PATH = 'PATH=${VIBEST_CLI_PATH%/*}:$PATH exec "$@"'
 
 export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, message?: string) => {
   const argv = [
@@ -122,7 +122,7 @@ export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, m
     ...(message === undefined ? [] : [...definition.promptArgs, message]),
   ]
 
-  return input.env.VIBEST_CLI === undefined ? argv : ["sh", "-c", CLI_FIRST_ON_PATH, "sh", ...argv]
+  return input.env.VIBEST_CLI_PATH === undefined ? argv : ["sh", "-c", CLI_FIRST_ON_PATH, "sh", ...argv]
 }
 
 export const harnessEnv = (
@@ -130,3 +130,89 @@ export const harnessEnv = (
   input: LaunchInput,
   caller?: Readonly<Record<string, string>>,
 ) => ({ ...definition.launchEnv?.(input), ...caller, ...input.env })
+
+const executionOf = (execution: Schema.Json | undefined) =>
+  Predicate.isNumber(execution) ? { executionId: execution } : {}
+
+const refusalOf = (refusal: Schema.Json | undefined) => {
+  const why = Predicate.isObject(refusal) && !Array.isArray(refusal) ? [refusal.category, refusal.explanation] : []
+
+  return why.filter((part) => Predicate.isString(part) && part !== "").join(": ") || "the model refused to answer"
+}
+
+const previousHookBody = (event: Schema.JsonObject): Schema.JsonObject => {
+  if (event.type === "agent_settled")
+    return {
+      type: "execution.end",
+      reply: event.text ?? "",
+      ...(event.aborted === true ? { interrupted: true } : { failure: event.error ?? "" }),
+      ...executionOf(event.execution),
+    }
+
+  if (event.type === "execution_end")
+    return {
+      type: "execution.end",
+      reply: event.text ?? "",
+      ...(event.interrupted === true ? { interrupted: true } : { failure: event.error ?? "" }),
+      ...executionOf(event.execution),
+    }
+
+  if (event.hook_event_name === "ExecutionComplete") {
+    const ended = { type: "execution.end", reply: event.last_assistant_message ?? "", ...executionOf(event.execution) }
+
+    if (event.reason === "answer") return ended
+
+    if (event.reason === "aborted") return { ...ended, interrupted: true }
+
+    if (event.reason === "refusal") return { ...ended, failure: `refusal: ${refusalOf(event.refusal)}` }
+
+    return { ...ended, failure: "error: the execution ended on an API error" }
+  }
+
+  if (event.hook_event_name === "PromptSubmit") {
+    if (event.origin === "vibest")
+      return {
+        type: "accepted",
+        messageIds: event.ids ?? [],
+        ...(event.refused === true && { refused: true }),
+        ...executionOf(event.execution),
+      }
+
+    return event.origin === "composer" || event.origin === "bridge" ? { type: "input", text: event.text ?? "" } : {}
+  }
+
+  if (event.type === "accepted" && (event.ids !== undefined || event.execution !== undefined))
+    return { type: "accepted", messageIds: event.ids ?? [], ...executionOf(event.execution) }
+
+  return event.type === "input" && event.source === "extension" ? {} : event
+}
+
+export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (body) => {
+  const event = previousHookBody(body)
+
+  if (event.type === "accepted") {
+    const messageIds = Array.isArray(event.messageIds) ? event.messageIds.filter(Predicate.isNumber) : []
+
+    if (messageIds.length > 0) return { messageIds, ...(event.refused === true && { refused: true as const }) }
+
+    return Predicate.isNumber(event.executionId) ? { executionId: event.executionId } : undefined
+  }
+
+  if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
+
+  return { text: event.text }
+}
+
+export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (body) => {
+  const event = previousHookBody(body)
+
+  if (event.type !== "execution.end") return undefined
+
+  return {
+    reply: Predicate.isString(event.reply) ? event.reply : "",
+    ...(event.interrupted === true
+      ? { interrupted: true }
+      : Predicate.isString(event.failure) && event.failure !== "" && { failure: event.failure }),
+    ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
+  }
+}

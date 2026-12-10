@@ -52,7 +52,7 @@ const piWrote = async (agentDir: string, cwd: string) => {
 
 const move = (harness: "claude" | "pi"): Check => ({
   id: harness === "claude" ? "S10" : "S10-pi",
-  title: `a ${harness === "claude" ? "Claude" : "Pi"} entry session in terminal A; \`vibest\` in terminal B answered y: A's harness ends and A keeps its shell, B resumes the same conversation`,
+  title: `a ${harness === "claude" ? "Claude" : "Pi"} entry session in terminal A; \`vibest\` in terminal B answered y: A's harness ends and vibest closes A, B resumes the same conversation`,
   run: async (w) => {
     needs("herdr", harness)
     const pi = heldModel()
@@ -86,7 +86,7 @@ const move = (harness: "claude" | "pi"): Check => ({
           w,
           `SELECT p.session_id AS session, p.pid, p.ready_at AS ready, p.harness_session_id AS conversation, p.terminal
             FROM process p JOIN session s ON s.id = p.session_id
-            WHERE s.parent_session_id IS NULL AND s.origin_remote IS NULL AND s.ended_at IS NULL AND p.ended_at IS NULL
+            WHERE s.parent_session_id IS NULL AND s.origin_machine_id IS NULL AND s.ended_at IS NULL AND p.ended_at IS NULL
             ORDER BY p.id DESC LIMIT 1`,
         )
 
@@ -124,7 +124,7 @@ const move = (harness: "claude" | "pi"): Check => ({
         () =>
           row<{ n: number }>(
             w,
-            "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
+            "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'succeeded'",
             first.session,
           )!.n > 0,
         120_000,
@@ -170,16 +170,19 @@ const move = (harness: "claude" | "pi"): Check => ({
       }
 
       await until("A's harness gone", () => !alive(first.pid!), 20_000)
-      const kept = ((await herdr(socket, "pane.list", {})) as { panes: Array<{ pane_id: string }> }).panes
-      expect(
-        kept.some((p) => p.pane_id === a),
+      await until(
         `pane ${a} closed`,
+        async () =>
+          !((await herdr(socket, "pane.list", {})) as { panes: Array<{ pane_id: string }> }).panes.some(
+            (p) => p.pane_id === a,
+          ),
+        20_000,
       )
 
       const entryRows = (
         await w
-          .json<{ sessions: Array<{ agent: string; terminal: { target: { pane?: string } } | null }> }>(["ls"])
-          .then((l) => l.sessions)
+          .json<{ data: Array<{ agent: string; terminal: { target: { pane?: string } } | null }> }>(["ls"])
+          .then((l) => l.data)
       ).filter((e) => e.agent === "coordinator")
 
       expect(

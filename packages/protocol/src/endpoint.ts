@@ -9,11 +9,15 @@ export type AccessLevel = Access | readonly Access[]
 
 export type CodeModeOffer = "offered" | "default"
 
+export type Here = "process" | "link"
+
 export class AccessAnnotation extends Context.Service<AccessAnnotation, AccessLevel>()("vibest/protocol/Access") {}
 
 export class CodeModeAnnotation extends Context.Service<CodeModeAnnotation, CodeModeOffer>()(
   "vibest/protocol/CodeMode",
 ) {}
+
+export class HereAnnotation extends Context.Service<HereAnnotation, Here>()("vibest/protocol/Here") {}
 
 export interface Accessed<A extends AccessLevel> {
   readonly "~access": A
@@ -28,6 +32,7 @@ interface Details {
   readonly description?: string
   readonly codemode?: CodeModeOffer
   readonly cli?: Cli
+  readonly here?: Here
 }
 
 export function described<const A extends AccessLevel>(
@@ -45,9 +50,14 @@ export function described(summary: string, access: AccessLevel, details: Details
           description: details.description,
           override: details.cli && { "x-cli": details.cli },
         }),
-        details.codemode === undefined
-          ? Context.make(AccessAnnotation, access)
-          : Context.make(AccessAnnotation, access).pipe(Context.add(CodeModeAnnotation, details.codemode)),
+        Context.make(AccessAnnotation, access).pipe(
+          (annotations) =>
+            details.codemode === undefined
+              ? annotations
+              : Context.add(annotations, CodeModeAnnotation, details.codemode),
+          (annotations) =>
+            details.here === undefined ? annotations : Context.add(annotations, HereAnnotation, details.here),
+        ),
       ),
     )
 }
