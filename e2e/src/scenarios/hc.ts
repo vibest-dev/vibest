@@ -40,9 +40,9 @@ type Entry = { sessionId: string; agent: string; status: string; execution: { ou
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
 
 type Watched = {
-  _tag: string
-  projects: Array<{ id: string; activity: string }>
-  sessions: Array<{ sessionId: string; projectId: string; status: string; finished: number | null }>
+  type: string
+  projects: Array<{ projectId: string; status: string }>
+  sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
 }
 
 type HcListed = { address: string; name?: string | null; state: string }
@@ -524,7 +524,7 @@ const checks: ReadonlyArray<Check> = [
 
         const snapshot = async () => {
           const first = (await vibestdWatch(w, repo)) as Watched | undefined
-          expect(first?._tag === "Snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
+          expect(first?.type === "snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
           last = first
 
           return first!
@@ -536,18 +536,18 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             const s = subOf(await snapshot())
 
-            return s?.status === "done" && (s.finished ?? 0) >= 1
+            return s?.status === "done" && (s.finishedTurns ?? 0) >= 1
           },
           180_000,
         ).catch(async (e: Error) => {
           throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`)
         })
-        const { finished, projectId } = subOf(last!)!
+        const { finishedTurns: finished, projectId } = subOf(last!)!
         expect(
-          last!.projects.find((p) => p.id === projectId)?.activity === "done",
+          last!.projects.find((p) => p.projectId === projectId)?.status === "done",
           `the project is not done: ${JSON.stringify(last!.projects)}`,
         )
-        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finished })
+        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
         await until(
           "the subagent idle after Session.Seen",

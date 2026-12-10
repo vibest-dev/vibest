@@ -431,7 +431,6 @@ export const make = (deps: {
         const project = input.projectId
         const session = input.launch.env["VIBEST_SESSION_ID"]
         const argv = yield* argvOf(input.launch)
-        const { VIBEST_EXECUTION_ID: _, ...shellEnv } = input.launch.env
 
         const runOn = (socket: string, parent: string | undefined) =>
           Effect.gen(function* () {
@@ -444,7 +443,7 @@ export const make = (deps: {
                   argv: [...argv],
                   name: terminalName(input, attempt++),
                   cwd: input.cwd,
-                  env: shellEnv,
+                  env: input.launch.env,
                   labels: {
                     [LABEL.runtime]: KIND,
                     [LABEL.seen]: "0",

@@ -101,7 +101,8 @@ const info = (slot: Slot): PluginInfo => {
   const shown = slot.running?.candidate ?? candidate
 
   return {
-    id: slot.running?.candidate.plugin.id ?? ("error" in candidate.plugin ? candidate.source : candidate.plugin.id),
+    pluginId:
+      slot.running?.candidate.plugin.id ?? ("error" in candidate.plugin ? candidate.source : candidate.plugin.id),
     source: candidate.source,
     revision: shown.revision,
     loadedAt: slot.loadedAt,

@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
-import { HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequestError } from "../errors.ts"
+import { HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequest } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.debug").add(
@@ -15,7 +15,7 @@ const endpoints = HttpApiGroup.make("server.debug").add(
       }),
     }),
     success: Schema.Struct({ path: Schema.String }),
-    error: [InvalidRequestError, HeapSnapshotExists, HeapSnapshotUnwritable],
+    error: [InvalidRequest, HeapSnapshotExists, HeapSnapshotUnwritable],
   }).pipe(
     described("Write a heap snapshot", "agent", {
       description:

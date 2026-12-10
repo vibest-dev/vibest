@@ -37,7 +37,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "add",
-				About: "Record a checkout as a project without opening an entry session, so another machine can run agents in it (the project.open operation). Only the user runs this",
+				About: "Record a checkout as a project without opening an entry session, so another machine can run agents in it (the project.add operation). Only the user runs this",
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},
@@ -80,7 +80,7 @@ func projectLs(m *Matches) int {
 	if refusedToAgent("project ls") {
 		return 1
 	}
-	route := buildQuery("/api/project", queryParam{"all", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
+	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
 	return executeGetJSONLine(route, expectPage)
 }
 
@@ -101,7 +101,7 @@ func projectCreate(m *Matches) int {
 			return 1
 		}
 	}
-	payload := api.ProjectCreateRequest{Directory: target, From: from}
+	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var created api.ProjectCreateResponse
 		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
@@ -188,8 +188,8 @@ func projectAdd(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
-		var opened api.ProjectOpenResponse
-		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: root}, &opened); err != nil {
+		var opened api.ProjectAddResponse
+		if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: root}, &opened); err != nil {
 			return 1, err
 		}
 		return printJSON(opened)
@@ -209,7 +209,7 @@ func projectMove(m *Matches) int {
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var moved api.ProjectMoveResponse
-		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, Directory: here}, &moved); err != nil {
+		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, To: here}, &moved); err != nil {
 			return 1, err
 		}
 		for _, command := range moved.Manual {

@@ -62,7 +62,7 @@ describe("plugins: activation", () => {
             "setup c1",
           ])
           const [, b] = yield* h.service.list
-          assert.deepInclude(b, { id: "b", status: "active", revision: "1" })
+          assert.deepInclude(b, { pluginId: "b", status: "active", revision: "1" })
           assert.include(b!.error, "revision 2 failed, still running 1: setup boom")
           assert.strictEqual((yield* h.service.start(event)).trace[1]!.changes[0]!.to, "b1")
 
@@ -94,7 +94,7 @@ describe("plugins: activation", () => {
           const [a, b] = yield* h.service.list
           assert.deepInclude(a, { status: "failed", revision: "2" })
           assert.strictEqual(a!.error, "import failed: SyntaxError")
-          assert.deepInclude(b, { id: "b", status: "active" })
+          assert.deepInclude(b, { pluginId: "b", status: "active" })
         }),
       ),
   )
@@ -386,7 +386,7 @@ describe("plugins: supervisor", () => {
           Effect.map((rows) =>
             rows
               .filter((row) => row.status === "active")
-              .map((row) => row.id)
+              .map((row) => row.pluginId)
               .sort()
               .join(),
           ),
@@ -565,7 +565,7 @@ describe("plugins: supervisor", () => {
           ["z"],
         )
         assert.deepStrictEqual(
-          (yield* plugins.list).map((p) => [p.id, p.status, p.error]),
+          (yield* plugins.list).map((p) => [p.pluginId, p.status, p.error]),
           [
             ["a", "failed", "setup timed out"],
             ["z", "active", undefined],
@@ -687,8 +687,8 @@ describe("plugins: supervisor", () => {
         yield* armed(Duration.seconds(10))
         assert.isUndefined(starting.pollUnsafe(), "the start ran while b was still importing")
         const listed = yield* service.list
-        assert.ok(listed.some((plugin) => plugin.id === "a" && plugin.status === "active"))
-        assert.ok(!listed.some((plugin) => plugin.id === "b"))
+        assert.ok(listed.some((plugin) => plugin.pluginId === "a" && plugin.status === "active"))
+        assert.ok(!listed.some((plugin) => plugin.pluginId === "b"))
         releaseImport()
         const started = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
         assert.deepStrictEqual(started.trace.map((t) => t.plugin).sort(), ["a", "b"])

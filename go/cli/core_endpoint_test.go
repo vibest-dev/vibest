@@ -58,7 +58,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		body   string
 	}{
 		{[]string{"ls"}, "GET", "/api/session?stopped=false", ""},
-		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&all=true", ""},
+		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&allProjects=true", ""},
 		{[]string{"ls", "--stopped"}, "GET", "/api/session?stopped=true", ""},
 		{[]string{"ls", "--issue", "I-2"}, "GET", "/api/session?stopped=false&issueId=I-2", ""},
 		{[]string{"result", "ses_a"}, "GET", "/api/session/ses_a", ""},
@@ -83,7 +83,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		case c.args[0] == "result":
 			replyBody, printed = `{"sessionId":"ses_a"}`, `{"sessionId":"ses_a","state":"idle"}`
 		case c.args[0] == "attention" && c.args[1] == "resolve":
-			replyBody, printed = "[]", "[]"
+			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
 		}
 		steps := []*mockStep{ok200(replyBody)}
 		if preflight {
@@ -120,7 +120,7 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 		t.Fatalf("%+v", sent.out)
 	}
 	body := decoded(t, sent.requests[1].Body).(map[string]any)
-	if body["message"] != "from stdin" || !isUUIDv4(body["request"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
+	if body["message"] != "from stdin" || !isUUIDv4(body["requestId"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%v %+v", body, sent.out)
 	}
 	h := newHarness(t, false)
@@ -151,7 +151,7 @@ func canonical(t *testing.T, path string) string {
 }
 
 func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
-	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&all=true", "ls --all": "/api/session?stopped=false&all=true", "ls --stopped": "/api/session?stopped=true"} {
+	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&allProjects=true", "ls --all": "/api/session?stopped=false&allProjects=true", "ls --stopped": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
 		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","status":"working","startedAt":1,"exitedAt":null,"execution":{"executionId":3,"outcome":null}}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
@@ -270,15 +270,15 @@ func expectUsageError(t *testing.T, out outcome, args []string) {
 func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
 	out, req := h.mockOne(t, []string{"session", "link", "ses_1", "ses_2"}, "200 OK", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`)
-	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/session/link" || req.Body != `{"spec":{"_tag":"Mutual","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"}]}}` || out.Stdout != "{\"edges\":[{\"from\":{\"sessionId\":\"ses_1\"},\"to\":{\"sessionId\":\"ses_2\",\"machine\":\"mini\"}}]}\n" {
+	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/session/link" || req.Body != `{"spec":{"type":"mutual","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"}]}}` || out.Stdout != "{\"edges\":[{\"from\":{\"sessionId\":\"ses_1\"},\"to\":{\"sessionId\":\"ses_2\",\"machine\":\"mini\"}}]}\n" {
 		t.Errorf("link: %+v %+v", out, req)
 	}
 	out, req = h.mockOne(t, []string{"session", "unlink", "--to", "ses_2", "ses_1"}, "200 OK", `{"edges":[]}`)
-	if out.Code != 0 || req.Route != "/api/session/unlink" || req.Body != `{"spec":{"_tag":"Directed","from":[{"sessionId":"ses_1"}],"to":[{"sessionId":"ses_2"}]}}` {
+	if out.Code != 0 || req.Route != "/api/session/unlink" || req.Body != `{"spec":{"type":"directed","from":[{"sessionId":"ses_1"}],"to":[{"sessionId":"ses_2"}]}}` {
 		t.Errorf("unlink: %+v %+v", out, req)
 	}
 	out, req = h.mockOne(t, []string{"session", "link", "--chain", "ses_1", "ses_2", "ses_3"}, "200 OK", `{"edges":[]}`)
-	if out.Code != 0 || req.Body != `{"spec":{"_tag":"Chain","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"},{"sessionId":"ses_3"}]}}` {
+	if out.Code != 0 || req.Body != `{"spec":{"type":"chain","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"},{"sessionId":"ses_3"}]}}` {
 		t.Errorf("chain: %+v %+v", out, req)
 	}
 	both := h.run(t, []string{"session", "link", "--chain", "--to", "ses_2", "ses_1"})
@@ -293,7 +293,7 @@ func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *te
 
 func TestAutomationLsPauseResumeAndRemoveMatchContractAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
+	item := `{"automationId":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
 	out, req := h.mockOne(t, []string{"automation", "ls", "--status", "active", "--session", "ses_1", "--limit", "5"}, "200 OK", `{"data":[],"cursor":{}}`)
 	if out.Code != 0 || req.Method != "GET" || req.Route != "/api/automation?status=active&sessionId=ses_1&limit=5" || out.Stdout != "{\"data\":[],\"cursor\":{}}\n" {
 		t.Errorf("ls: %+v %s", out, req.Route)
@@ -340,8 +340,8 @@ func checkErr(t *testing.T, h *harness, args []string, status, body, want string
 
 func TestIssueLsGetCreateUpdateMatchHTTPContractAndStdout(t *testing.T) {
 	h := newHarness(t, false)
-	list := `{"data":[{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}],"cursor":{"next":"WyJwcmpfMSIsMV0"}}`
-	item := `{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}`
+	list := `{"data":[{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}],"cursor":{"next":"WyJwcmpfMSIsMV0"}}`
+	item := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}`
 	checks := []struct{ cmd, method, route, body, resp, want string }{
 		{"issue ls", "GET", "/api/issue", "", list, list},
 		{"issue ls --status in_progress --cursor WyJwcmpfMSIsMV0", "GET", "/api/issue?status=in_progress&cursor=WyJwcmpfMSIsMV0", "", `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`},
@@ -358,16 +358,16 @@ func TestIssueLsGetCreateUpdateMatchHTTPContractAndStdout(t *testing.T) {
 
 func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}`
+	item := `{"attentionId":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}`
 	list := "[" + item + "]"
 	page := `{"data":` + list + `,"cursor":{}}`
 	checks := []struct{ cmd, method, route, body, resp string }{
-		{"attention ls", "GET", "/api/attention?all=false", "", page},
-		{"attention ls --all", "GET", "/api/attention?all=true", "", page},
+		{"attention ls", "GET", "/api/attention?resolved=false", "", page},
+		{"attention ls --all", "GET", "/api/attention?resolved=true", "", page},
 		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issueId":"35"}`, item},
 		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
-		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, list},
-		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, list},
+		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"attentionId":"att_1"}`, page},
+		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, page},
 	}
 	for _, c := range checks {
 		if got := checkOK(t, h, c.cmd, c.method, c.route, c.body, c.resp); got != c.resp+"\n" {
@@ -382,7 +382,7 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 
 func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}`
+	item := `{"attentionId":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}`
 	server := spawnOneShotServer(t, h.sock, "200 OK", item)
 	out := h.cmd("attention", "reply", "att_1", "-").input([]byte("Approved from stdin")).run(t)
 	req := server.one(t)
@@ -397,13 +397,13 @@ func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
 
 func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	h := newHarness(t, false)
-	data := `[{"id":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
+	data := `[{"harnessId":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
 	out, req := h.mockOne(t, []string{"harness", "ls", "--machine", "mini"}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
 	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
-	agents := `{"data":[{"id":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"id":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
-	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"data\":[{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}],\"cursor\":{}}\n" {
+	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"agentId":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
+	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"data\":[{\"agentId\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}],\"cursor\":{}}\n" {
 		t.Error(got)
 	}
 }
@@ -484,7 +484,7 @@ func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 		t.Errorf("%v", reqs[1].Headers)
 	}
 	body := decoded(t, reqs[1].Body).(map[string]any)
-	if body["message"] != "-hello world" || !isUUIDv4(body["request"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\",\"queued\":true}\n" {
+	if body["message"] != "-hello world" || !isUUIDv4(body["requestId"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\",\"queued\":true}\n" {
 		t.Errorf("%v %s", body, out.Stdout)
 	}
 	_ = os.Remove(h.sock)
@@ -507,8 +507,8 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 			t.Errorf("%d: %s", i, reqs[i].Route)
 		}
 	}
-	first := decoded(t, reqs[1].Body).(map[string]any)["request"].(string)
-	second := decoded(t, reqs[3].Body).(map[string]any)["request"].(string)
+	first := decoded(t, reqs[1].Body).(map[string]any)["requestId"].(string)
+	second := decoded(t, reqs[3].Body).(map[string]any)["requestId"].(string)
 	if !isUUIDv4(first) || first != second || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%s %s %s", first, second, out.Stdout)
 	}
@@ -623,7 +623,7 @@ func TestProtocolMismatchAndInvalidFlagsAreHandledNativelyBeforeMutation(t *test
 
 func TestAutomationGetAndRunNowMatchContract(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
+	item := `{"automationId":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
 	for _, c := range []struct {
 		args          []string
 		method, route string

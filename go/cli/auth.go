@@ -19,7 +19,7 @@ func authCommand() *Command {
 	return &Command{
 		Name:      "auth",
 		About:     "Model provider integrations and saved keys",
-		LongAbout: "Manage model provider integrations and the credentials saved for them. login calls integration.connectKey or integration.oauthConnect, remove calls credential.remove and activate calls credential.activate",
+		LongAbout: "Manage model provider integrations and the credentials saved for them. login calls integration.connectKey or integration.connectOAuth, remove calls credential.remove and activate calls credential.activate",
 		Subcommands: []*Command{
 			{
 				Name:  "ls",

@@ -36,7 +36,7 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"name":"job","trigger":{"type":"event","server":"gh","event":"push","args":{"repo":"a/b"}},"action":{"type":"code","code":"return { send: { prompt: 'hi' } };","args":[1,2],"to":{"agent":"general"}},"sessionId":"ses_9","expires":"in 1 hour"}`
+	want := `{"name":"job","trigger":{"type":"event","server":"gh","event":"push","args":{"repo":"a/b"}},"action":{"type":"code","code":"return { send: { prompt: 'hi' } };","args":[1,2],"to":{"agent":"general"}},"sessionId":"ses_9","expiresAt":"in 1 hour"}`
 	if got := sock.JSON(built); got != want {
 		t.Fatalf("got %s", got)
 	}
@@ -64,7 +64,7 @@ func TestBuildUpdateInputSendsOnlyTheGivenFields(t *testing.T) {
 
 func TestAutomationCreatePostsTheInputAndPrintsTheAutomation(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"aut_1","name":"job","projectId":"prj_1","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
+	item := `{"automationId":"aut_1","name":"job","projectId":"prj_1","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
 	out, req := h.configCall(t, []string{"automation", "create", "job", "--every", "1h", "--prompt", "hi", "--to-agent", "general"}, "200 OK", item)
 	configWant(t, out, 0, item+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/automation" {

@@ -12,37 +12,37 @@ describe("ProjectArchiveRefused", () => {
       encode(
         new ProjectArchiveRefused({
           message: "refused",
-          reason: { type: "live-sessions", sessionIds: ["ses_0000000000000000000000Live"] },
+          reason: { type: "live_sessions", sessionIds: ["ses_0000000000000000000000Live"] },
         }),
       ),
     )
 
-    assert.deepStrictEqual(live.reason, { type: "live-sessions", sessionIds: ["ses_0000000000000000000000Live"] })
+    assert.deepStrictEqual(live.reason, { type: "live_sessions", sessionIds: ["ses_0000000000000000000000Live"] })
 
     const failed = decode(
       encode(
         new ProjectArchiveRefused({
           message: "refused",
-          reason: { type: "session-archive-failed", sessionId: "other/ses_0000000000000000000000Held" },
+          reason: { type: "session_archive_failed", sessionId: "other/ses_0000000000000000000000Held" },
         }),
       ),
     )
 
     assert.deepStrictEqual(failed.reason, {
-      type: "session-archive-failed",
+      type: "session_archive_failed",
       sessionId: "other/ses_0000000000000000000000Held",
     })
 
     const full = encode(
       new ProjectArchiveRefused({
         message: "refused",
-        reason: { type: "live-sessions", sessionIds: ["ses_0000000000000000000000Live"] },
+        reason: { type: "live_sessions", sessionIds: ["ses_0000000000000000000000Live"] },
       }),
     )
 
     const { reason: dropped, ...older } = full
 
-    assert.deepStrictEqual(dropped, { type: "live-sessions", sessionIds: ["ses_0000000000000000000000Live"] })
+    assert.deepStrictEqual(dropped, { type: "live_sessions", sessionIds: ["ses_0000000000000000000000Live"] })
 
     const decoded = decode(older)
 

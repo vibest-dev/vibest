@@ -93,29 +93,29 @@ export const ConfigFile = Schema.Struct({
 
 export type ConfigFile = typeof ConfigFile.Type
 
-export const StatusConnected = Schema.Struct({ status: Schema.Literal("connected") }).annotate({
+export const StatusConnected = Schema.Struct({ type: Schema.Literal("connected") }).annotate({
   identifier: "McpStatusConnected",
 })
 
-export const StatusPending = Schema.Struct({ status: Schema.Literal("pending") }).annotate({
+export const StatusPending = Schema.Struct({ type: Schema.Literal("pending") }).annotate({
   identifier: "McpStatusPending",
 })
 
-export const StatusIdle = Schema.Struct({ status: Schema.Literal("idle") }).annotate({
+export const StatusIdle = Schema.Struct({ type: Schema.Literal("idle") }).annotate({
   identifier: "McpStatusIdle",
 })
 
-export const StatusDisabled = Schema.Struct({ status: Schema.Literal("disabled") }).annotate({
+export const StatusDisabled = Schema.Struct({ type: Schema.Literal("disabled") }).annotate({
   identifier: "McpStatusDisabled",
 })
 
 export const StatusFailed = Schema.Struct({
-  status: Schema.Literal("failed"),
+  type: Schema.Literal("failed"),
   error: Schema.String,
 }).annotate({ identifier: "McpStatusFailed" })
 
 export const StatusNeedsAuth = Schema.Struct({
-  status: Schema.Literal("needs_auth"),
+  type: Schema.Literal("needs_auth"),
   error: Schema.String,
   requiredScope: Schema.optional(Schema.String),
 }).annotate({ identifier: "McpStatusNeedsAuth" })
@@ -127,7 +127,9 @@ export const Status = Schema.Union([
   StatusDisabled,
   StatusFailed,
   StatusNeedsAuth,
-]).annotate({ identifier: "McpStatus" })
+])
+  .pipe(Schema.toTaggedUnion("type"))
+  .annotate({ identifier: "McpStatus" })
 
 export type Status = typeof Status.Type
 
@@ -324,7 +326,7 @@ export class McpToolNotFound extends GuidedError<McpToolNotFound>()(
 ) {}
 
 export class ToolCallError extends GuidedError<ToolCallError>()(
-  "McpToolCallError",
+  "McpToolCallFailed",
   {
     server: Schema.String,
     tool: Schema.String,
@@ -337,7 +339,7 @@ export class ToolCallError extends GuidedError<ToolCallError>()(
 ) {}
 
 export class AuthError extends GuidedError<AuthError>()(
-  "McpAuthError",
+  "McpAuthRequired",
   {
     server: Schema.String,
     message: Schema.String,
@@ -348,7 +350,7 @@ export class AuthError extends GuidedError<AuthError>()(
 ) {}
 
 export class ConfigError extends GuidedError<ConfigError>()(
-  "McpConfigError",
+  "InvalidMcpConfig",
   {
     message: Schema.String,
   },

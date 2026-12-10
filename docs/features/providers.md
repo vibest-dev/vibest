@@ -20,7 +20,7 @@ catalog once, and a catalog provider shows a key method and its environment vari
 and predicate, choice or score questions) and returns the `DecisionResult` bare: one answer per question, in order, with
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
 its environment variable, authenticates the call; failures carry OpenCode's errors (`ModelNotFound` 404,
-`UnsupportedModelError` 422, `InvalidRequestError` 400, `ProviderRequestError` 502). Working means a decision model
+`ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502). Working means a decision model
 answers through a saved key, a chat model is refused as not a decision model, an unknown model is not found, and
 repeated question names are refused.
 

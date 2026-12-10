@@ -1,7 +1,7 @@
 import { Harness as PluginHarness, type Launch } from "@vibest/plugin/effect"
 import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/effect/launch"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { LaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
+import { SessionLaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"
 
 import { cliEnv, Harness } from "../harness.ts"
@@ -65,9 +65,6 @@ const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
   process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS_ID: String(process) } }
 
-export const withExecution = (launch: Launch, execution: number | undefined): Launch =>
-  execution === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_EXECUTION_ID: String(execution) } }
-
 export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input: {
   readonly harness: HarnessId
   readonly agent: string
@@ -83,7 +80,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
       readonly harnessSessionId: string | null
       readonly projectId: string
       readonly process?: number | undefined
-      readonly execution?: number | undefined
       readonly firstInput?: string | undefined
     },
     E,
@@ -144,7 +140,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     [KEY_ENV]: "",
     VIBEST_SESSION_ID: saved.sessionId,
     ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
-    ...(saved.execution !== undefined && { VIBEST_EXECUTION_ID: String(saved.execution) }),
   }
 
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))
@@ -200,5 +195,5 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
       ...(input.near !== undefined && { near: input.near }),
       ...(target !== undefined && { target }),
     })
-    .pipe(Effect.mapError((e) => new LaunchFailed({ message: e.message })))
+    .pipe(Effect.mapError((e) => new SessionLaunchFailed({ message: e.message })))
 })

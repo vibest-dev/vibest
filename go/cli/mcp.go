@@ -361,7 +361,7 @@ func mcpRemove(m *Matches) int {
 
 func mcpSearch(m *Matches) int {
 	query, _ := m.Value("query")
-	params := api.McpSearchQuery{Q: query}
+	params := api.McpSearchQuery{Query: query}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.GetJSONQuery(api.EndpointMcpSearch.Path, params, &raw); err != nil {

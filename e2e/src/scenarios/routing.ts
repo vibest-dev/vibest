@@ -17,7 +17,7 @@ type Entry = {
   projectId: string
   createdAt: number
   terminal: { runtime: string; target: { pane?: string } } | null
-  routing?: { decidedBy: Record<string, string> }
+  routing?: { decisions: Record<string, string> }
 }
 
 const writePlugin = async (w: World, id: string, effect: string) => {
@@ -144,7 +144,7 @@ const checks: ReadonlyArray<Check> = [
         const id = await runId(w, ["--", ask("routed")])
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decidedBy.provider === "router",
+          e?.harness === "pi" && e.routing?.decisions.provider === "router",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "routed")
@@ -174,7 +174,7 @@ const checks: ReadonlyArray<Check> = [
 
         const piBinary = async () =>
           (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.find(
-            (h) => h.id === "pi",
+            (h) => h.harnessId === "pi",
           )
 
         const file = await writePlugin(
@@ -321,7 +321,7 @@ const checks: ReadonlyArray<Check> = [
           "claude not startable",
           async () =>
             (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.some(
-              (h) => h.id === "claude" && !usable(h),
+              (h) => h.harnessId === "claude" && !usable(h),
             ),
           30_000,
         )
@@ -432,15 +432,15 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.api<{ data: Array<{ id: string; revision: string }> }>("/api/plugin")).data.find(
-          (p) => p.id === "observer",
-        )!.revision
+        const revision = (
+          await w.api<{ data: Array<{ pluginId: string; revision: string }> }>("/api/plugin")
+        ).data.find((p) => p.pluginId === "observer")!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.api<{ data: Array<{ id: string; status: string; revision: string }> }>("/api/plugin")).data.some(
-            (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
-          ),
+          (
+            await w.api<{ data: Array<{ pluginId: string; status: string; revision: string }> }>("/api/plugin")
+          ).data.some((p) => p.pluginId === "observer" && p.status === "active" && p.revision !== revision),
         )
         const before = (await factLines(first)).length
         const two = await runId(w, ["pi", "--", ask("observedagain")])
@@ -485,7 +485,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const id = await runId(w, ["--", ask("promised")])
         const e = await entry(w, id)
         expect(
-          e?.harness === "pi" && e.routing?.decidedBy.provider === "promised",
+          e?.harness === "pi" && e.routing?.decisions.provider === "promised",
           `routed session: ${JSON.stringify(e)}`,
         )
         await resultOf(w, id, "promised")
@@ -525,7 +525,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await w.freshServer({ env: serverEnv })
 
         const listing = async () =>
-          (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"])).data.find((h) => h.id === "grok")
+          (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"])).data.find((h) => h.harnessId === "grok")
 
         const grok = await listing()
         expect(usable(grok) && grok?.listing.type === "pending", `harness ls: ${JSON.stringify(grok)}`)

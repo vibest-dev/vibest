@@ -623,7 +623,7 @@ const checks: ReadonlyArray<Check> = [
         const send = async () => {
           const reply = await vibestd(w, p.repo, "POST", `/api/session/${sub}/send`, {
             message,
-            request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d",
+            requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d",
           })
 
           if ("error" in reply) throw new Error(`/api/session/${sub}/send: ${JSON.stringify(reply.error)}`)

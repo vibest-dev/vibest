@@ -110,7 +110,7 @@ export const make = Effect.gen(function* () {
         reasons.push(`${id} records no directory; nothing was deleted`)
 
         return {
-          id,
+          sessionId: id,
           processes: "unknown" as const,
           pane: "none" as const,
           workspace: "none" as const,
@@ -331,7 +331,7 @@ export const make = Effect.gen(function* () {
           : []
 
       return {
-        id,
+        sessionId: id,
         processes: processState,
         pane,
         workspace: "none" as const,

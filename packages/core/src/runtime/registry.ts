@@ -281,7 +281,7 @@ export const runtimesHere = Effect.fn("Runtimes.runtimesHere")((runtimes: Runtim
         (runtime.link?.() ?? Effect.succeed(undefined)).pipe(
           Effect.catchCause(() => Effect.succeed(undefined)),
           Effect.map((link) => ({
-            kind: runtime.id,
+            runtime: runtime.id,
             status: status.status,
             ...("reason" in status && { reason: status.reason }),
             ...(link !== undefined && { link }),

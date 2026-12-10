@@ -39,7 +39,7 @@ case "\${1:-}" in
     if in_vibest; then
       session=$(session_of)
       [ -z "$session" ] || { mkdir -p -m 700 "\${seen%/*}"; printf '%s' "$session" >"$seen"; }
-      post /api/hook/ready '{}' 'application/json' >/dev/null
+      post /api/hook/grok/ready '{}' 'application/json' >/dev/null
     fi
     ;;
   prompt)

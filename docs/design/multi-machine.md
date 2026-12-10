@@ -91,7 +91,7 @@ naming the older side: `run vibest machine upgrade <name>`, `update this machine
 machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
-own id ("<name> is this vibestd") or an id another row already has (`AlreadyAdded`: "this is the vibestd already
+own id ("<name> is this vibestd") or an id another row already has (`MachineAlreadyAdded`: "this is the vibestd already
 added as <name> (<id8>); use that name"), decided from the result of the `INSERT … ON CONFLICT DO NOTHING`.
 `vibest machine ls` shows each row with its connection state and its load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
 machine rm` stops the connection and deletes the row (`MachineNotFound` when there is none), with no checks: agents and undelivered messages stay on B.

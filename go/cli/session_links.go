@@ -64,15 +64,15 @@ func buildLinkSpec(m *Matches) (*sock.Object, bool) {
 	var spec *sock.Object
 	switch {
 	case m.Flag("chain"):
-		spec = sock.NewObject().Set("_tag", "Chain").Set("sessions", ids)
+		spec = sock.NewObject().Set("type", "chain").Set("sessions", ids)
 	case len(to) == 0:
-		spec = sock.NewObject().Set("_tag", "Mutual").Set("sessions", ids)
+		spec = sock.NewObject().Set("type", "mutual").Set("sessions", ids)
 	default:
 		targets, ok := sessionRefList(to)
 		if !ok {
 			return nil, false
 		}
-		spec = sock.NewObject().Set("_tag", "Directed").Set("from", ids).Set("to", targets)
+		spec = sock.NewObject().Set("type", "directed").Set("from", ids).Set("to", targets)
 	}
 	return sock.NewObject().Set("spec", spec), true
 }

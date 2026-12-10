@@ -1,7 +1,7 @@
 import { NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   AmbiguousSession,
   HarnessUnavailable,
   NoCallingSession,
@@ -33,7 +33,7 @@ const RemoteEdges = Schema.Array(RemoteEdge)
 
 const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {
-    payload: Schema.Struct({ id: Schema.String, name: Schema.String, callsMe: Schema.String }),
+    payload: Schema.Struct({ machineId: Schema.String, name: Schema.String, callsMe: Schema.String }),
     success: RemoteHelloSuccess,
     error: [Forbidden],
   }).pipe(described("Handshake remote vibestd", "remote", { here: "link" })),
@@ -46,7 +46,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
       NoCommit,
       PromptTooLarge,
       NoRuntime,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HarnessUnavailable,
       NoHarnessChosen,
       NoCallingSession,
@@ -66,7 +66,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     error: [Forbidden],
   }).pipe(described("Stream remote outbox", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.ack", "/api/remote/ack", {
-    payload: Schema.Struct({ ids: Schema.Array(Schema.String) }),
+    payload: Schema.Struct({ itemIds: Schema.Array(Schema.String) }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   }).pipe(described("Acknowledge remote outbox items", "remote", { here: "link" })),

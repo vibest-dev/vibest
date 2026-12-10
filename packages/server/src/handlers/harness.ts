@@ -15,7 +15,7 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
       effect.pipe(Effect.provideService(Harnesses.Service, harnesses), Effect.provideService(Harness.Service, harness))
 
     return handlers
-      .handle("harness.setup", ({ query: { harness: only } }) =>
+      .handle("harness.setup", ({ params: { harness: only } }) =>
         UserCaller.use(() =>
           pendingSetups(only).pipe(
             Effect.provideService(Harnesses.Service, harnesses),
@@ -24,7 +24,7 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
           ),
         ),
       )
-      .handle("harness.install", ({ payload: { harness: id, reviewed } }) =>
+      .handle("harness.install", ({ params: { harness: id }, payload: { reviewed } }) =>
         UserCaller.use(() => harness.install(id, reviewed)),
       )
       .handle("harness.list", () => Effect.map(here(harnessList), (data) => pageReply({ data })))

@@ -240,7 +240,7 @@ export const make = Effect.gen(function* () {
     const checked = AutomationCode.validateCode(codemode, info.action.code)
 
     if (Result.isSuccess(checked)) return
-    const row = yield* store.getRow(info.id)
+    const row = yield* store.getRow(info.automationId)
 
     if (row === undefined) return
 
@@ -267,11 +267,11 @@ export const make = Effect.gen(function* () {
 
     let expiresAt: number | null = null
 
-    if (input.expires !== undefined) {
-      const parsed = parseTime(input.expires, zone, now)
+    if (input.expiresAt !== undefined) {
+      const parsed = parseTime(input.expiresAt, zone, now)
 
       if (Option.isNone(parsed)) {
-        return yield* new Automation.InvalidError({ message: `Invalid expires time: ${input.expires}` })
+        return yield* new Automation.InvalidError({ message: `Invalid expires time: ${input.expiresAt}` })
       }
 
       if (parsed.value <= now) {
@@ -347,9 +347,9 @@ export const make = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
     const paused = yield* store.pause(id, now)
     yield* armNext
-    yield* cancel(`automation.watch.${paused.id}`)
+    yield* cancel(`automation.watch.${paused.automationId}`)
 
-    if (paused.trigger.type === "event" || (yield* hasWatch(paused.id))) {
+    if (paused.trigger.type === "event" || (yield* hasWatch(paused.automationId))) {
       yield* syncWatches
     }
 
@@ -383,7 +383,7 @@ export const make = Effect.gen(function* () {
       (info.trigger.type !== "event" && (next === null || isFinished(row.expiresAt, next))) ||
       isExpired(row.expiresAt, now)
 
-    const resumed = yield* store.resume(info.id, {
+    const resumed = yield* store.resume(info.automationId, {
       status: done ? "done" : "active",
       nextDueAt: done ? null : next,
       timeUpdated: now,
@@ -454,7 +454,7 @@ export const make = Effect.gen(function* () {
       const repaired = input.code !== undefined
 
       yield* store.edit(
-        info.id,
+        info.automationId,
         {
           trigger: schedule?.trigger ?? info.trigger,
           tz: schedule?.tz ?? info.tz,
@@ -477,11 +477,11 @@ export const make = Effect.gen(function* () {
 
   const remove = Effect.fn("Automation.remove")(function* (id: string) {
     const info = yield* store.get(id)
-    yield* store.remove(info.id)
+    yield* store.remove(info.automationId)
     yield* armNext
-    yield* cancel(`automation.watch.${info.id}`)
+    yield* cancel(`automation.watch.${info.automationId}`)
 
-    if (info.trigger.type === "event" || (yield* hasWatch(info.id))) {
+    if (info.trigger.type === "event" || (yield* hasWatch(info.automationId))) {
       yield* syncWatches
     }
   })
@@ -507,7 +507,7 @@ export const make = Effect.gen(function* () {
     yield* armNext
     const updated = yield* store.get(id)
 
-    if (yield* hasWatch(updated.id)) {
+    if (yield* hasWatch(updated.automationId)) {
       yield* syncWatches
     }
 

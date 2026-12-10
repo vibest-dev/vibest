@@ -365,7 +365,7 @@ const checks: ReadonlyArray<Check> = [
           ? {
               tool: "bash",
               input: {
-                command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+                command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready > ${ran}`,
               },
             }
           : "pong\nstatus: completed"
@@ -749,7 +749,7 @@ const checks: ReadonlyArray<Check> = [
           step: {
             tool: "Bash",
             input: {
-              command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+              command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready > ${ran}`,
             },
           },
           reason: hookReason,

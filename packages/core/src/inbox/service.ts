@@ -189,7 +189,7 @@ export const layer = Layer.effect(
       const content = yield* render(session, rows)
       handedOver.set(sessionId, content)
 
-      return { ids: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
+      return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
     const ready = (sessionId: string, process: number | undefined) =>

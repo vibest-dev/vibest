@@ -56,7 +56,7 @@ const cardAttribute = (t: Theme, text: string): Element =>
 
 const issueTag = (t: Theme, issue: VibestIssue): Element =>
   h_flex()
-    .id(`agent-issue-${issue.id}`)
+    .id(`agent-issue-${issue.issueId}`)
     .flex_none()
     .h(TAG_HEIGHT)
     .px(TAG_INSET_X)

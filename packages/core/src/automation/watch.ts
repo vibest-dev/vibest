@@ -193,7 +193,7 @@ export const createWatchManager = ({
         const info = toInfo(row)
 
         if (info.trigger.type === "event") {
-          wanted.add(info.id)
+          wanted.add(info.automationId)
         }
       }
 

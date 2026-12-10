@@ -315,7 +315,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
       Effect.gen(function* () {
         yield* withHeaders(
           raw["server.remote"]["remote.hello"]({
-            payload: { id: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
+            payload: { machineId: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
           }),
           peerHeaders(remote),
         )
@@ -341,7 +341,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
             title: "do it",
             start: { repository: REMOTE, commit: COMMIT },
             prompt: "do it",
-            request,
+            requestId: request,
           },
         }),
       )
@@ -380,7 +380,7 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
     yield* until(
       a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-      (rows) => rows[0]?.state === "connected",
+      (rows) => rows[0]?.status === "connected",
     )
 
     return { net, a, b, entryId, asEntry }

@@ -128,12 +128,12 @@ export const make = Effect.gen(function* () {
           }
 
           if (Object.keys(changes).length === 0) return current
-          yield* publish(ProjectEvent.IssueUpdated, { projectId, issueId: current.id, ...changes, actor })
+          yield* publish(ProjectEvent.IssueUpdated, { projectId, issueId: current.issueId, ...changes, actor })
 
           if (changes.status !== undefined && Issue.CLOSED.has(changes.status))
-            yield* resolveOpenAttention(sql, publish, sql`issue_id = ${current.id}`, "issue_closed", actor)
+            yield* resolveOpenAttention(sql, publish, sql`issue_id = ${current.issueId}`, "issue_closed", actor)
 
-          return yield* issues.byId(current.id)
+          return yield* issues.byId(current.issueId)
         }),
       ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e))),
   )

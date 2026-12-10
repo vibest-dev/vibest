@@ -48,7 +48,7 @@ const SESSION = {
 
 const WORKER = { ...SESSION, VIBEST_SESSION_ID: "w1" }
 
-const host = (env: Record<string, string> = SESSION) => {
+const host = (env: Record<string, string> = SESSION, launch?: number) => {
   const hooks: Record<string, Function> = {}
   const catches: Record<string, Function> = {}
 
@@ -79,7 +79,11 @@ const host = (env: Record<string, string> = SESSION) => {
       fetch: async (url: string, init: { socketPath: string; headers: Record<string, string>; body: string }) => {
         const request = { url, socketPath: init.socketPath, headers: init.headers, body: JSON.parse(init.body) }
         requests.push(request)
-        const a = await state.answer(request)
+
+        const a =
+          launch !== undefined && url.endsWith("/api/hook/claude/ready")
+            ? { status: 200, body: { executionId: launch } }
+            : await state.answer(request)
 
         if (a instanceof Error) throw a
 
@@ -173,7 +177,7 @@ const batch = (
   content: string,
 ) => ({
   status: 200,
-  body: { ids: [execution], content, detail },
+  body: { messageIds: [execution], content, detail },
 })
 
 const ownSubmit = { kind: "plugin", name: "vibest" }
@@ -203,7 +207,10 @@ describe("Claude plugin interrupt", () => {
       (r.url.endsWith("/wait")
         ? {
             status: 200,
-            body: state.interrupt === undefined ? { ready: false } : { ready: false, interrupt: state.interrupt },
+            body:
+              state.interrupt === undefined
+                ? { ready: false }
+                : { ready: false, interruptExecutionId: state.interrupt },
           }
         : r.url.endsWith("/hook/claude/prompt") && typed.length > 0
           ? { status: 200, body: { executionId: typed.shift()! } }
@@ -242,7 +249,7 @@ describe("Claude plugin interrupt", () => {
   })
 
   it("an interrupt for the launch execution that arrives before its turn starts aborts that turn when it starts", async () => {
-    const h = host({ ...SESSION, VIBEST_EXECUTION_ID: "9" })
+    const h = host(SESSION, 9)
     const vibestd = interrupting(h, [])
     await h.start()
     vibestd.interrupt = 9
@@ -272,7 +279,11 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "sub", agentId: "a1" })
     await h.prompt("next", { kind: "composer" })
     await settle()
-    assert.deepStrictEqual(h.paths(), ["/api/hook/ready", "/api/hook/claude/execution-end", "/api/hook/claude/prompt"])
+    assert.deepStrictEqual(h.paths(), [
+      "/api/hook/claude/ready",
+      "/api/hook/claude/execution-end",
+      "/api/hook/claude/prompt",
+    ])
     const reported = h.requests.filter((r) => !r.url.endsWith("/wait"))
     assert.deepStrictEqual(reported[1]!.body, {
       type: "execution.end",
@@ -322,8 +333,8 @@ describe("Claude plugin requests", () => {
     assert.lengthOf(h.paths(), 2, "taken: no more tries")
   })
 
-  it("VIBEST_EXECUTION_ID starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
-    const h = host({ ...WORKER, VIBEST_EXECUTION_ID: "7" })
+  it("the launch execution named by the ready answer starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
+    const h = host(WORKER, 7)
     const takes = [batch(12, [{ sender: { type: "vibest" }, message: "pulled" }], "pulled")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
@@ -362,7 +373,7 @@ describe("Claude plugin requests", () => {
       },
     ])
 
-    const launchArgv = host({ ...WORKER, VIBEST_EXECUTION_ID: "9" })
+    const launchArgv = host(WORKER, 9)
     await launchArgv.start()
     await launchArgv.prompt("initial launch argv prompt", { kind: "composer" })
     await launchArgv.executionComplete({ reason: "answer", answer: "turn 1 answer" })
@@ -382,7 +393,7 @@ describe("Claude plugin requests", () => {
       ],
     )
 
-    const userPrompted = host({ ...WORKER, VIBEST_EXECUTION_ID: "11" })
+    const userPrompted = host(WORKER, 11)
     await userPrompted.start()
     await userPrompted.prompt("initial launch argv prompt", { kind: "composer" })
     await userPrompted.prompt("typed by user", { kind: "composer" })
@@ -394,6 +405,43 @@ describe("Claude plugin requests", () => {
         type: "execution.end",
         reply: "user reply",
       },
+    ])
+  })
+})
+
+describe("Claude plugin launch execution", () => {
+  it("a first ready that fails still binds Turn 1 when a retry answers before the turn is reported", async () => {
+    const h = host(WORKER)
+    let readies = 0
+
+    h.state.answer = (r) =>
+      r.url.endsWith("/api/hook/claude/ready")
+        ? ++readies === 1
+          ? new Error("ECONNREFUSED")
+          : { status: 200, body: { executionId: 7 } }
+        : { status: 204 }
+
+    await h.start()
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.executionComplete({ reason: "answer", answer: "turn 1 answer" })
+    await settle()
+    assert.deepStrictEqual(h.paths(), ["/api/hook/claude/ready"], "nothing is reported before the ready is answered")
+    await h.fire(1000)
+    await settle()
+    assert.deepStrictEqual(h.paths(), [
+      "/api/hook/claude/ready",
+      "/api/hook/claude/ready",
+      "/api/hook/claude/prompt",
+      "/api/hook/claude/execution-end",
+    ])
+
+    const reported = h.requests
+      .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
+      .map((r) => r.body)
+
+    assert.deepStrictEqual(reported, [
+      { type: "accepted", executionId: 7 },
+      { type: "execution.end", reply: "turn 1 answer", executionId: 7 },
     ])
   })
 })
@@ -569,7 +617,11 @@ describe("Claude plugin inbox", () => {
     await h.prompt("next", { kind: "composer" })
     await h.tick()
     await h.tick()
-    const hooks = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.url.split("/").at(-1))
+
+    const hooks = h.requests
+      .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
+      .map((r) => r.url.split("/").at(-1))
+
     assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
   })
 

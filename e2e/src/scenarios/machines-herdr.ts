@@ -24,7 +24,7 @@ type Listed = {
 type Profile = { id: string; label: string; target: string; session: string; enabled?: boolean }
 
 type MachineView = {
-  runtimes?: Array<{ kind: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
+  runtimes?: Array<{ runtime: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
 }
 
 const setup = async (w: World, evidence: string) => {
@@ -224,7 +224,7 @@ const checks: ReadonlyArray<Check> = [
           `A's herdr machines: ${JSON.stringify(saved)}`,
         )
         const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
-        const herdr = machines[0]?.runtimes?.find((r) => r.kind === "herdr")
+        const herdr = machines[0]?.runtimes?.find((r) => r.runtime === "herdr")
         expect(herdr?.here.visible === true && herdr.here.as === label, `machine ls: ${JSON.stringify(machines)}`)
 
         const printed = await runId(w, ["--machine", "mb", "pi", "--", ask("hseven")], { env: s.aEnv, asIs: true })

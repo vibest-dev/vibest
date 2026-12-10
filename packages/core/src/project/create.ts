@@ -17,7 +17,7 @@ export interface ProjectFolder {
   readonly source: string
   readonly path: string
   readonly branch: string
-  readonly origin: string | undefined
+  readonly url: string | undefined
   readonly uncommitted: ReadonlyArray<string>
 }
 
@@ -58,15 +58,15 @@ const inspect = (directory: string, given: string, base: string | undefined) =>
 
     if (!safeRepositoryDirectory(name))
       return yield* refuse(`repository name ${JSON.stringify(name)} cannot be a folder name`)
-    const origin = yield* git.originUrl(source)
+    const url = yield* git.originUrl(source)
     const uncommitted = yield* git.uncommitted(source).pipe(Effect.mapError((e) => refuse(e.message)))
 
-    return { name, source, path: path.join(directory, name), branch, origin, uncommitted } satisfies ProjectFolder
+    return { name, source, path: path.join(directory, name), branch, url, uncommitted } satisfies ProjectFolder
   })
 
 const copy = (folder: ProjectFolder) =>
   Git.Service.use((git) =>
-    git.copyRepository({ source: folder.source, dest: folder.path, branch: folder.branch, origin: folder.origin }),
+    git.copyRepository({ source: folder.source, dest: folder.path, branch: folder.branch, origin: folder.url }),
   ).pipe(
     Effect.mapError(
       (e) => new ProjectCreateFailed({ message: `copy ${folder.source} -> ${folder.path}: ${e.message}` }),

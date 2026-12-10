@@ -31,11 +31,11 @@ const repairSteps = (id: string) =>
 
 export const pausedText = (info: Automation.Info, reason: string): string =>
   [
-    `Automation "${info.name}" (${info.id}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until its script is fixed:`,
+    `Automation "${info.name}" (${info.automationId}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until its script is fixed:`,
     reason,
     "",
     "To repair it:",
-    repairSteps(info.id),
+    repairSteps(info.automationId),
   ].join("\n")
 
 export interface Deps {
@@ -69,7 +69,7 @@ export const make =
       Effect.asVoid,
     )
 
-    const request = `aut:${info.id}:paused:${at}`
+    const request = `aut:${info.automationId}:paused:${at}`
     const forTarget = `The session that created this automation can no longer be reached, so its target repairs it.\n${text}`
 
     const tellSession = <E>(id: string, message: string, otherwise: Effect.Effect<void, E>) =>
@@ -99,7 +99,7 @@ export const make =
         Effect.asVoid,
         Effect.tapError((error) =>
           Effect.logWarning("automation paused notice: the target agent did not start", {
-            "automation.id": info.id,
+            "automation.id": info.automationId,
             cause: error,
           }),
         ),

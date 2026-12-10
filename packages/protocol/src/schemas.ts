@@ -1,11 +1,42 @@
 import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { ListedMachine, MachineKind } from "@vibest/schema/machine"
-import { Routing } from "@vibest/schema/plugin"
-import { ProjectActivity } from "@vibest/schema/project"
+import { Change, Routing } from "@vibest/schema/plugin"
+import { ProjectStatus } from "@vibest/schema/project"
 import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
+
+const RoutingTraceEntry = Schema.Struct({
+  plugin: Schema.String,
+  hook: Schema.String,
+  outcome: Schema.Literals(["ok", "refused", "crashed", "timeout"]),
+  durationMs: Schema.Number,
+  changes: Schema.Array(Change),
+  reason: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+})
+
+const RoutingWire = Schema.Struct({
+  decisions: Schema.Record(Schema.String, Schema.String),
+  trace: Schema.Array(RoutingTraceEntry),
+})
+
+export const RoutingOnWire = RoutingWire.pipe(
+  Schema.decodeTo(
+    Routing,
+    SchemaTransformation.transform<typeof Routing.Encoded, typeof RoutingWire.Type>({
+      decode: ({ decisions, trace }) => ({
+        decidedBy: decisions,
+        trace: trace.map(({ durationMs, ...entry }) => ({ ...entry, ms: durationMs })),
+      }),
+      encode: ({ decidedBy, trace }) => ({
+        decisions: decidedBy,
+        trace: trace.map(({ ms, ...entry }) => ({ ...entry, durationMs: ms })),
+      }),
+    }),
+  ),
+)
 
 export const BooleanFromQuery = Schema.Literals(["true", "false"]).pipe(
   Schema.decodeTo(
@@ -39,7 +70,7 @@ export const RuntimeStatus = Schema.Struct({
 export type RuntimeStatus = typeof RuntimeStatus.Type
 
 export const RuntimeDoctor = Schema.Struct({
-  kind: Schema.String,
+  runtime: Schema.String,
   status: Schema.String,
   reason: Schema.optional(Schema.String),
   name: Schema.String,
@@ -47,7 +78,7 @@ export const RuntimeDoctor = Schema.Struct({
     Schema.Struct({
       ok: Schema.Boolean,
       subject: Schema.optional(Schema.String),
-      text: Schema.String,
+      message: Schema.String,
       fix: Schema.optional(Schema.String),
     }),
   ),
@@ -114,9 +145,9 @@ export const SessionInfo = Schema.Struct({
   worktree: Schema.String,
   repositoryRoot: Schema.NullOr(Schema.String),
   git: Schema.NullOr(GitInfo),
-  routing: Schema.optional(Routing),
+  routing: Schema.optional(RoutingOnWire),
   createdAt: Schema.Number,
-  lastActive: Schema.Number,
+  lastActiveAt: Schema.Number,
   task: Schema.NullOr(Schema.String),
   execution: Schema.NullOr(SessionExecution),
   machine: Schema.optional(MachineName),
@@ -146,9 +177,9 @@ export const ProjectRepository = Schema.Struct({
 export type ProjectRepository = typeof ProjectRepository.Type
 
 export const ProjectRow = Schema.Struct({
-  id: ProjectId,
+  projectId: ProjectId,
   directory: Schema.NullOr(Schema.String),
-  activity: ProjectActivity,
+  status: ProjectStatus,
   repositories: Schema.Array(ProjectRepository),
   openAttentionCount: Schema.Number,
   machine: Schema.optional(MachineName),
@@ -156,16 +187,17 @@ export const ProjectRow = Schema.Struct({
 
 export type ProjectRow = typeof ProjectRow.Type
 
-export const EdgeMutual = Schema.TaggedStruct("Mutual", { sessions: Schema.Array(SessionRef) })
+export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(SessionRef) })
 
-export const EdgeDirected = Schema.TaggedStruct("Directed", {
+export const EdgeDirected = Schema.Struct({
+  type: Schema.tag("directed"),
   from: Schema.Array(SessionRef),
   to: Schema.Array(SessionRef),
 })
 
-export const EdgeChain = Schema.TaggedStruct("Chain", { sessions: Schema.Array(SessionRef) })
+export const EdgeChain = Schema.Struct({ type: Schema.tag("chain"), sessions: Schema.Array(SessionRef) })
 
-export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain])
+export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain]).pipe(Schema.toTaggedUnion("type"))
 
 export type EdgeSpec = typeof EdgeSpec.Type
 
@@ -178,39 +210,41 @@ export type SessionEdge = typeof SessionEdge.Type
 
 export const WatchSession = Schema.Struct({
   ...SessionInfo.fields,
-  parentId: Schema.NullOr(Schema.String),
-  finished: Schema.NullOr(Schema.Number),
+  parentSessionId: Schema.NullOr(Schema.String),
+  finishedTurns: Schema.NullOr(Schema.Number),
   to: Schema.Array(SessionRef),
 })
 
 export type WatchSession = typeof WatchSession.Type
 
 export const WatchEvent = Schema.Union([
-  Schema.TaggedStruct("Snapshot", {
+  Schema.Struct({
+    type: Schema.tag("snapshot"),
     projects: Schema.Array(ProjectRow),
     sessions: Schema.Array(WatchSession),
     machines: Schema.Array(ListedMachine),
     machineKind: Schema.optional(MachineKind),
   }),
-  Schema.TaggedStruct("Project", { project: ProjectRow }),
-  Schema.TaggedStruct("ProjectRemoved", { id: ProjectId, machine: Schema.optional(MachineName) }),
-  Schema.TaggedStruct("Session", { session: WatchSession }),
-  Schema.TaggedStruct("SessionEnded", {
+  Schema.Struct({ type: Schema.tag("project.updated"), project: ProjectRow }),
+  Schema.Struct({ type: Schema.tag("project.removed"), projectId: ProjectId, machine: Schema.optional(MachineName) }),
+  Schema.Struct({ type: Schema.tag("session.updated"), session: WatchSession }),
+  Schema.Struct({
+    type: Schema.tag("session.ended"),
     sessionId: SessionId,
     projectId: ProjectId,
     machine: Schema.optional(MachineName),
   }),
-  Schema.TaggedStruct("Machine", { machine: ListedMachine }),
-  Schema.TaggedStruct("MachineRemoved", { name: MachineName }),
-  Schema.TaggedStruct("Harness", { harness: HarnessInfo, machine: Schema.optional(MachineName) }),
-])
+  Schema.Struct({ type: Schema.tag("machine.updated"), machine: ListedMachine }),
+  Schema.Struct({ type: Schema.tag("machine.removed"), machine: MachineName }),
+  Schema.Struct({ type: Schema.tag("harness.updated"), harness: HarnessInfo, machine: Schema.optional(MachineName) }),
+]).pipe(Schema.toTaggedUnion("type"))
 
 export type WatchEvent = typeof WatchEvent.Type
 
 export const StoredEvent = Schema.Struct({
-  id: Event.ID,
+  eventId: Event.ID,
   type: Schema.String,
-  created: Schema.Int,
+  createdAt: Schema.Int,
   durable: Event.DurableEnvelope,
   data: Schema.Unknown,
 })

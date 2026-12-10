@@ -357,7 +357,7 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
     const issues = await run(["issue", "ls"])
     expect(
-      (JSON.parse(issues.stdout) as { data: Array<{ id: string }> }).data.some((t) => t.id === issue),
+      (JSON.parse(issues.stdout) as { data: Array<{ issueId: string }> }).data.some((t) => t.issueId === issue),
       `vibest issue ls after the update: ${out(issues)}`,
     )
   }
@@ -853,7 +853,12 @@ const checks: ReadonlyArray<Check> = [
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const first = install.vibest(["upgrade", "--yes"], {}, 300_000)
-        await until("the first vibest upgrade to ask for the release", () => release.asked.length > 0, 60_000)
+        const lock = path.join(w.vibestHome, "update.lock")
+        await until(
+          "the first vibest upgrade to hold the upgrade lock",
+          async () => (await fs.readFile(lock, "utf8").catch(() => "")) !== "",
+          60_000,
+        )
         const second = await install.vibest(["upgrade", "--yes"], {})
         const firstDone = await first
         expect(

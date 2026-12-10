@@ -25,7 +25,7 @@ const ID_REF = /^att_[0-9A-Za-z]{1,26}$/
 
 const decodeInfo = Schema.decodeUnknownEffect(Attention.Info)
 
-const toInfo = (row: AttentionRow) => decodeInfo(row).pipe(Effect.orDie)
+const toInfo = ({ id, ...row }: AttentionRow) => decodeInfo({ attentionId: id, ...row }).pipe(Effect.orDie)
 
 const columns = (sql: SqlClient.SqlClient) =>
   sql`SELECT id, project_id, session_id, issue_id, summary, created_at, updated_at, resolved_at FROM attention`
@@ -33,12 +33,12 @@ const columns = (sql: SqlClient.SqlClient) =>
 export const attentionSql = (sql: SqlClient.SqlClient) => ({
   resolve: (projectId: string, ref: string) =>
     Effect.gen(function* () {
-      if (!ID_REF.test(ref)) return yield* new Attention.AttentionNotFound({ ref })
+      if (!ID_REF.test(ref)) return yield* new Attention.AttentionNotFound({ attentionId: ref })
 
       const rows = yield* sql<AttentionRow>`${columns(sql)} WHERE project_id = ${projectId}
         AND id >= ${ref} AND id < ${`${ref}~`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
 
-      if (rows.length === 0) return yield* new Attention.AttentionNotFound({ ref })
+      if (rows.length === 0) return yield* new Attention.AttentionNotFound({ attentionId: ref })
 
       if (rows.length > 1)
         return yield* new Attention.AmbiguousAttention({ prefix: ref, matches: rows.map((row) => row.id) })

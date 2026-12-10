@@ -7,13 +7,15 @@ export interface TurnReply {
   readonly reply: string
 }
 
-type TurnEnded =
+type TurnEndedEvent =
   | SessionEvent.ExecutionSucceeded
   | SessionEvent.ExecutionFailed
   | SessionEvent.ExecutionInterrupted
   | SessionEvent.ExecutionUnresolved
 
-const TURN_ENDED: ReadonlySet<string> = new Set<TurnEnded["type"]>([
+type TurnEnded = StoredEvent & { readonly data: TurnEndedEvent["data"] }
+
+const TURN_ENDED: ReadonlySet<string> = new Set<TurnEndedEvent["type"]>([
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
@@ -25,7 +27,7 @@ const isTurnEnded = (event: StoredEvent): event is TurnEnded => TURN_ENDED.has(e
 export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
   const reply = isTurnEnded(event) ? (event.data.reply ?? "") : ""
 
-  return reply.trim() === "" ? null : { id: event.id, created: event.created, reply }
+  return reply.trim() === "" ? null : { id: event.eventId, created: event.createdAt, reply }
 }
 
 export const repliesPath = (sessionId: string, after: number): string =>

@@ -1,8 +1,8 @@
-import { EndpointNotFound, UnknownError, UnsupportedMediaType } from "@vibest/protocol/errors"
+import { EndpointNotFound, Unknown, UnsupportedMediaType } from "@vibest/protocol/errors"
 import { Cause, Effect, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 
-const respond = HttpServerResponse.schemaJson(Schema.Union([UnknownError, EndpointNotFound, UnsupportedMediaType]))
+const respond = HttpServerResponse.schemaJson(Schema.Union([Unknown, EndpointNotFound, UnsupportedMediaType]))
 
 const randomRef = () => `err_${Math.random().toString(16).slice(2, 10)}`
 
@@ -43,7 +43,7 @@ export const frameworkResponseLayer = HttpRouter.middleware(
           )
 
           const body = yield* respond(
-            new UnknownError({
+            new Unknown({
               message: "Server failed to handle the request. Check server logs for details.",
               ref,
             }),

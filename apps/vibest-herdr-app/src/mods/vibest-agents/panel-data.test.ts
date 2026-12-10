@@ -43,7 +43,7 @@ const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => (
 })
 
 const makeIssue = (number: number, status: VibestIssueStatus, overrides: Partial<VibestIssue> = {}): VibestIssue => ({
-  id: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+  issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
   projectId: "prj_1",
   number,
   title: `Issue ${number}`,
@@ -193,7 +193,7 @@ describe("panel-data", () => {
 
 describe("reloading a project's issues", () => {
   const issue: VibestIssue = {
-    id: Issue.ID.make("iss_000000000001IssueIssueIssu"),
+    issueId: Issue.ID.make("iss_000000000001IssueIssueIssu"),
     projectId: "p",
     number: 1,
     title: "t",
@@ -205,7 +205,7 @@ describe("reloading a project's issues", () => {
   }
 
   const item: VibestAttention = {
-    id: Attention.ID.make("att_000000000001AttentionAtten"),
+    attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
     projectId: "p",
     sessionId: null,
     issueId: null,
@@ -290,7 +290,7 @@ describe("reloading a project's issues", () => {
 
 describe("agentCards", () => {
   const issue = (number: number, sessions: readonly string[]): VibestIssue => ({
-    id: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+    issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
     projectId: "prj_1",
     number,
     title: `Issue ${number}`,
@@ -327,7 +327,7 @@ describe("agentCards", () => {
 
     const attention: VibestAttention[] = [
       {
-        id: Attention.ID.make("att_000000000001AttentionAtten"),
+        attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
         projectId: "prj_1",
         sessionId: "c",
         issueId: null,
@@ -337,7 +337,7 @@ describe("agentCards", () => {
         resolvedAt: null,
       },
       {
-        id: Attention.ID.make("att_000000000002AttentionAtten"),
+        attentionId: Attention.ID.make("att_000000000002AttentionAtten"),
         projectId: "prj_1",
         sessionId: "a",
         issueId: null,
@@ -363,7 +363,7 @@ describe("agentCards", () => {
 describe("issueBoard", () => {
   it("gives a column to each status that has issues, and names the statuses that have none", () => {
     const issue = (number: number, status: VibestIssueStatus): VibestIssue => ({
-      id: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+      issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
       projectId: "prj_1",
       number,
       title: `Issue ${number}`,
@@ -386,7 +386,7 @@ describe("issueBoard", () => {
 
 describe("focusOf", () => {
   const issue = (number: number, status: VibestIssueStatus, sessions: readonly string[]): VibestIssue => ({
-    id: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+    issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
     projectId: "prj_1",
     number,
     title: `Issue ${number}`,
@@ -407,7 +407,7 @@ describe("focusOf", () => {
 
     const attention: VibestAttention[] = [
       {
-        id: Attention.ID.make("att_000000000001AttentionAtten"),
+        attentionId: Attention.ID.make("att_000000000001AttentionAtten"),
         projectId: "prj_1",
         sessionId: "w",
         issueId: null,

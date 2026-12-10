@@ -189,7 +189,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     models: (id, provider) =>
       Effect.succeed(
         options.unusable?.includes(id)
-          ? { models: [], failure: new ListingFailed({ reason: "no-list", message: "Not logged in" }), listedAt: 0 }
+          ? { models: [], failure: new ListingFailed({ reason: "no_list", message: "Not logged in" }), listedAt: 0 }
           : {
               models: normalizeModels(id, provider, [
                 { model: "fake-model", default: true },
@@ -202,7 +202,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     listing: (id) =>
       Effect.succeed(
         options.unusable?.includes(id)
-          ? { type: "failed", reason: "no-list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
+          ? { type: "failed", reason: "no_list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
           : { type: "listed", listedAt: 0 },
       ),
   })

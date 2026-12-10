@@ -145,7 +145,7 @@ describe("@vibest/harness-grok", () => {
     assert.deepStrictEqual(
       recorded.map((r) => [r.path, r.body]),
       [
-        ["/api/hook/ready", "{}"],
+        ["/api/hook/grok/ready", "{}"],
         ["/api/hook/grok/prompt", prompt],
         ["/api/hook/grok/execution-end", stop],
         ["/api/hook/grok/execution-end", event("StopCancelled", "main", { cancelledBy: "user" })],
@@ -169,7 +169,7 @@ describe("@vibest/harness-grok", () => {
 
     assert.deepStrictEqual(
       recorded.map((r) => r.path),
-      ["/api/hook/ready", "/api/hook/grok/prompt"],
+      ["/api/hook/grok/ready", "/api/hook/grok/prompt"],
     )
     assert.isTrue(fs.existsSync(path.join(tmp, `vibest-${process.getuid!()}`, `grok-${agent.VIBEST_SESSION_ID}-9`)))
   })

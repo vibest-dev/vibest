@@ -45,9 +45,9 @@ describe("a session forwarded from another machine gets B's rules for a session"
       const created = yield* user(create)
       const refused = yield* Effect.flip(session(create))
       assert.include(refused.message, `session ${A_ENTRY} runs on another machine`)
-      const pause = b.raw["server.automation"]["automation.pause"]({ params: { automationId: created.id } })
+      const pause = b.raw["server.automation"]["automation.pause"]({ params: { automationId: created.automationId } })
       assert.strictEqual(failureTag(yield* Effect.exit(elsewhere(pause))), "Forbidden")
-      assert.strictEqual((yield* user(pause)).id, created.id)
+      assert.strictEqual((yield* user(pause)).automationId, created.automationId)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

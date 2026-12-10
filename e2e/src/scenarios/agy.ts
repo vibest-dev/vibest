@@ -32,7 +32,7 @@ type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
   const listed = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { cwd })).data
-  const problem = whyNot(listed.find((h) => h.id === "agy"))
+  const problem = whyNot(listed.find((h) => h.harnessId === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
     throw new Skip(`agy is not set up for this run's VIBEST_HOME, and E2E does not change ~/.gemini: ${problem}`)
@@ -134,7 +134,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H9",
     tier: "agent",
     title:
-      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the subscription list has no agy row",
+      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the usage list has no agy row",
     run: async (w) => {
       const binary = await signedIn(w)
       await w.stopServer()
@@ -147,7 +147,7 @@ const checks: ReadonlyArray<Check> = [
         })
       ).data
 
-      const found = list.find((h) => h.id === "agy")
+      const found = list.find((h) => h.harnessId === "agy")
       expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
       const models = (
@@ -157,11 +157,11 @@ const checks: ReadonlyArray<Check> = [
       ).data
 
       expect(
-        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.id !== "") === true),
+        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.modelId !== "") === true),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
-      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/subscription")
+      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/usage")
       expect(!rows.some((r) => r.harness === "agy"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },
@@ -359,7 +359,7 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       const ran = path.join(w.root, "h14-ran.txt")
       const marker = path.join(w.root, "h14-marker.txt")
-      const task = `Run exactly this shell command with your command tool: curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}. Whatever happens, then run exactly this shell command: echo done > ${marker}. Then reply with exactly: H14-DONE`
+      const task = `Run exactly this shell command with your command tool: curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/agy/ready > ${ran}. Whatever happens, then run exactly this shell command: echo done > ${marker}. Then reply with exactly: H14-DONE`
       await withSession(w, "agy", [], task, async ({ id }) => {
         await untilShown(w, id, evidence, "the execution completed", () => completed(w, id) === 1)
 

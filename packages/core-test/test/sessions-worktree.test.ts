@@ -211,7 +211,9 @@ describe.concurrent("Session", () => {
         (w) => w !== undefined && exitedAt(w) === null && terminalOf(w) !== null,
       )
       assert.strictEqual(yield* owner.sessionStore.currentProcessId(id), reporter)
-      assert.strictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), reporter)
+      assert.deepStrictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), {
+        processId: reporter,
+      })
     }),
   )
 

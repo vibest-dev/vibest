@@ -165,7 +165,7 @@ func sendAttach(client *api.Client, cmd entryArgs, callerEnv map[string]string, 
 
 func isNoRuntimeDetected(err error) (string, bool) {
 	apiErr, ok := asAPIError(err)
-	if !ok || apiErr.Kind != api.ErrTagged || apiErr.Tagged.Tag != "LaunchFailed" || !strings.HasPrefix(apiErr.Tagged.Message, noRuntimeDetected) {
+	if !ok || apiErr.Kind != api.ErrTagged || apiErr.Tagged.Tag != "SessionLaunchFailed" || !strings.HasPrefix(apiErr.Tagged.Message, noRuntimeDetected) {
 		return "", false
 	}
 	return apiErr.Tagged.Message, true
@@ -186,8 +186,8 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if notice, ok := update.UpdateNoticeMessage(Version, latest, ctx.SuppressUpdateNotice); ok {
 		ui.WriteStderr(notice)
 	}
-	var opened api.ProjectOpenResponse
-	if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: ctx.Here}, &opened); err != nil {
+	var opened api.ProjectAddResponse
+	if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: ctx.Here}, &opened); err != nil {
 		return entryOutcome{}, err
 	}
 	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
@@ -252,25 +252,25 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 
 func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, runtime string, harness *string, fresh, isMove bool, moveSessionID *string) (entryOutcome, error) {
 	request := api.SessionLaunchRequest{
-		SessionId:      moveSessionID,
-		Fresh:          new(fresh),
-		Move:           optionalTrue(isMove),
-		Harness:        harness,
-		Provider:       cmd.Provider,
-		Model:          cmd.Model,
-		Agent:          cmd.Agent,
-		AgentNamed:     optionalTrue(cmd.Agent != nil),
-		Focus:          new(!cmd.Detach),
-		CallerEnv:      ctx.CallerEnv,
-		RuntimeSession: cmd.Session,
-		Runtime:        new(runtime),
+		SessionId:        moveSessionID,
+		Fresh:            new(fresh),
+		Move:             optionalTrue(isMove),
+		Harness:          harness,
+		Provider:         cmd.Provider,
+		Model:            cmd.Model,
+		Agent:            cmd.Agent,
+		AgentNamed:       optionalTrue(cmd.Agent != nil),
+		Focus:            new(!cmd.Detach),
+		CallerEnv:        ctx.CallerEnv,
+		RuntimeSessionId: cmd.Session,
+		Runtime:          new(runtime),
 	}
 	var opened api.SessionLaunchResponse
 	if err := client.PostJSON(api.EndpointSessionLaunch.Path, request, &opened); err != nil {
 		return entryOutcome{}, err
 	}
-	if opened.Routing != nil {
-		ui.WriteStderr("session: " + *opened.Routing)
+	if opened.RoutingSummary != nil {
+		ui.WriteStderr("session: " + *opened.RoutingSummary)
 	}
 	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Place)
 	if cmd.Detach || len(opened.Attach) == 0 {
@@ -303,8 +303,8 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 	if err := client.PostJSON(api.EndpointSessionClaim.Path, request, &started); err != nil {
 		return entryOutcome{}, err
 	}
-	if started.Routing != nil {
-		ui.WriteStderr("session: " + *started.Routing)
+	if started.RoutingSummary != nil {
+		ui.WriteStderr("session: " + *started.RoutingSummary)
 	}
 	return entryOutcome{Exec: true, File: started.Command.File, Args: started.Command.Args, Env: started.Command.Env, Chdir: chdir}, nil
 }
@@ -313,7 +313,7 @@ func entryExecEnv(extra map[string]string) []string {
 	var env []string
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if _, replaced := extra[key]; key != "VIBEST_EXECUTION_ID" && !replaced {
+		if _, replaced := extra[key]; !replaced {
 			env = append(env, entry)
 		}
 	}

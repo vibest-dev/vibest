@@ -102,24 +102,14 @@ export const isShellHandoff = (launch: Launch) =>
   launch.argv.length === SHELL_HANDOFF.length &&
   launch.argv.every((arg, i) => arg === SHELL_HANDOFF[i])
 
-const IDENTITY_ENV = [
-  "VIBEST_SESSION_ID",
-  "VIBEST_PROCESS_ID",
-  "VIBEST_EXECUTION_ID",
-  "VIBEST_HOME",
-  "VIBEST_CLI_PATH",
-] as const
+const IDENTITY_ENV = ["VIBEST_SESSION_ID", "VIBEST_PROCESS_ID", "VIBEST_HOME", "VIBEST_CLI_PATH"] as const
 
-const UNSET_WHEN_OMITTED = ["VIBEST_EXECUTION_ID"] as const
-
-const identityArgs = (env: Readonly<Record<string, string>>) => [
-  ...UNSET_WHEN_OMITTED.flatMap((key) => (env[key] === undefined ? ["-u", key] : [])),
-  ...IDENTITY_ENV.flatMap((key) => {
+const identityArgs = (env: Readonly<Record<string, string>>) =>
+  IDENTITY_ENV.flatMap((key) => {
     const value = env[key]
 
     return value === undefined ? [] : [`${key}=${value}`]
-  }),
-]
+  })
 
 const MESSAGE_FROM_FILE = 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"'
 

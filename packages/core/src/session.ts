@@ -4,7 +4,7 @@ import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   type AmbiguousSession,
   NoCallingSession,
   NoHarnessChosen,
@@ -44,8 +44,8 @@ import { Git, type GitState } from "./worktree/git.ts"
 export * as Session from "./session.ts"
 
 export {
-  AllocationFailed,
-  LaunchFailed,
+  ExecutionAllocationFailed,
+  SessionLaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -106,7 +106,7 @@ export interface Interface {
     input: RunInput,
   ) => Effect.Effect<
     Accepted,
-    | AllocationFailed
+    | ExecutionAllocationFailed
     | HarnessUnavailable
     | NoCallingSession
     | AgentNotFound

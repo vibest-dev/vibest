@@ -92,7 +92,7 @@ const callerProjectFolder = (caller: NodeJS.ProcessEnv): Promise<string | undefi
   new Promise((resolve, reject) => {
     if (caller.VIBEST_SESSION_ID === undefined || caller.VIBEST_SESSION_ID === "") return resolve(undefined)
 
-    const child = childProcess.spawn(caller.VIBEST_CLI_PATH || "vibest", ["api", "project.info"], {
+    const child = childProcess.spawn(caller.VIBEST_CLI_PATH || "vibest", ["api", "project.current"], {
       env: caller,
       stdio: ["ignore", "pipe", "pipe"],
     })
@@ -101,7 +101,7 @@ const callerProjectFolder = (caller: NodeJS.ProcessEnv): Promise<string | undefi
     const err: Array<Buffer> = []
 
     const refuse = (reason: string) =>
-      reject(new Error(`isolation needs the calling session's project folder: vibest api project.info ${reason}`))
+      reject(new Error(`isolation needs the calling session's project folder: vibest api project.current ${reason}`))
 
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk))
     child.stderr.on("data", (chunk: Buffer) => err.push(chunk))

@@ -6,7 +6,7 @@ import { binary, expect, until } from "../world.ts"
 import { sh } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
-type Machine = { state: string; why?: string }
+type Machine = { status: string; why?: string }
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -60,7 +60,7 @@ const checks: ReadonlyArray<Check> = [
             const m = (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]
 
             return (
-              m?.state === "needs_login" && m.why === "b-host wants a login typed by a person (a password or a code)"
+              m?.status === "needs_login" && m.why === "b-host wants a login typed by a person (a password or a code)"
             )
           },
           60_000,
@@ -95,7 +95,7 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             const m = (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]
 
-            return m?.state === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
+            return m?.status === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
           },
           60_000,
         )

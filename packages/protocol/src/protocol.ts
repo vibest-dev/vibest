@@ -59,9 +59,7 @@ export const peerHeaders = (machineId: string, caller: PeerCaller = {}) => ({
 
 export const TAKE_ROUTE = "/api/inbox/take"
 export const WAIT_ROUTE = "/api/inbox/wait"
-export const READY_ROUTE = "/api/hook/ready"
-
-const HOOK_KINDS = ["execution-end", "prompt", "guard"] as const
+const HOOK_KINDS = ["ready", "execution-end", "prompt", "guard"] as const
 
 export type HookKind = (typeof HOOK_KINDS)[number]
 

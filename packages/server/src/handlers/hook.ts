@@ -55,7 +55,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       })
 
     return handlers
-      .handle("hook.ready", ({ payload: { pid, harness, harnessSessionId } }) =>
+      .handle("hook.ready", ({ params: { harness }, payload: { pid, harnessSessionId } }) =>
         Effect.gen(function* () {
           const caller = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
@@ -75,9 +75,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
             return {}
           }
 
-          const current = yield* integration.ready(caller.sessionId, pid, integrationOf(read), processOf(read))
-
-          return current === undefined ? {} : { process: current }
+          return yield* integration.ready(caller.sessionId, pid, integrationOf(read), processOf(read))
         }),
       )
       .handleRaw("hook.prompt", ({ params: { harness }, request }) => reported(harness, request, integration.prompt))
