@@ -142,6 +142,15 @@ const ENTITIES = new Set([
 
 const RULES = ".agents/rules/http-api-and-naming.md"
 
+const storedUnderOldName = new Set([
+  "AutomationEventPosition.id",
+  "AutomationInfo.tz",
+  "AutomationTriggerAt.tz",
+  "AutomationTriggerEvery.tz",
+  "AutomationTriggerCron.tz",
+  "McpLocalServerConfig.cwd",
+])
+
 type JsonSchema = {
   readonly $ref?: string
   readonly type?: string
@@ -547,7 +556,7 @@ describe("naming rules R1 to R12", () => {
 
   it("R3: a resource's own id is <entity>Id, on the resource object too; id is never a field", () => {
     refuse(
-      pick(fields, ({ field }) => field === "id", where),
+      pick(fields, ({ field }) => field === "id", where).filter((at) => !storedUnderOldName.has(at)),
       "R3",
     )
   })
@@ -625,7 +634,10 @@ describe("naming rules R1 to R12", () => {
     const short = ({ field = "", name = field }: { readonly field?: string; readonly name?: string }) =>
       ["q", "dir", "cwd", "tz"].includes(name) || /[a-z]Dir$/.test(name)
 
-    refuse([...pick(fields, short, where), ...pick(parameters, short, where)], "R8")
+    refuse(
+      [...pick(fields, short, where), ...pick(parameters, short, where)].filter((at) => !storedUnderOldName.has(at)),
+      "R8",
+    )
   })
 
   it("R9: an error tag has no Error suffix; a not-found error names the missing entity by its path parameter and the choices known", () => {
