@@ -57,7 +57,7 @@ vibest automation create <name> \
 
 - `--every` accepts durations such as `"30 seconds"`, `"10 minutes"`, `"2 hours"`, or shorthand like `"30s"`, `"10m"`, `"2h"`.
 
-- Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--to <id>` or `--to-agent <id>`).
+- Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--to <id>` or `--to-agent <id>`). A `--to` target must be a session of the same project. A `--to-agent` target starts each run as a child of the session that created the automation, so that session must still exist: once it is archived, the automation pauses at its next run.
 - `--to-agent <id>` starts one new session of that agent per run, as `vibest run` does: it waits in `vibest ls` when no slot is free, and a run never starts it twice. A run whose start is refused pauses the automation, and `vibest automation get <id>` shows the reason in `lastOutput`.
 - **0-token CodeMode gate (`--code` / `--code-file`)**:
   - Receives `input = { state, now, runs, args, event? }` (plus `tools.*`).

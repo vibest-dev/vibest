@@ -345,6 +345,23 @@ describe("Automation core", () => {
       yield* Effect.gen(function* () {
         const automation = yield* Automation.Service
 
+        const bus = yield* Bus.Service
+
+        yield* bus.transaction(
+          Effect.andThen(
+            bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
+            bus.publish(SessionEvent.Created, {
+              sessionId: SESSION_ID,
+              projectId: PROJECT_ID,
+              agent: "lead",
+              title: "lead",
+              directory: "/tmp/worktree",
+              harness: "claude",
+              runtime: "herdr",
+            }),
+          ),
+        )
+
         const created = yield* automation.create({
           name: "edit-during-run",
           projectId: PROJECT_ID,
@@ -866,104 +883,4 @@ describe("Automation core", () => {
     const excess = AutomationSchema.decodeCodeResult({ state: 1, unexpected: true })
     assert.isTrue(Result.isFailure(excess))
   })
-
-  it.effect(
-    "a paused code automation tells its live creator only, and its target session when the creator is gone",
-    () =>
-      Effect.gen(function* () {
-        const OTHER = "ses_000000000002SessionOtherAA"
-
-        const pauseOnce = (missing: ReadonlyArray<string>, to: AutomationSchema.Target) =>
-          Effect.gen(function* () {
-            const harness = makeHarness({
-              missing,
-              executeCode: () =>
-                Effect.succeed({ ok: true, value: 42, logs: [], calls: [], storeWrites: { set: {}, delete: [] } }),
-            })
-
-            return yield* Effect.gen(function* () {
-              const automation = yield* Automation.Service
-
-              const created = yield* automation.create({
-                name: "gate",
-                projectId: PROJECT_ID,
-                sessionId: SESSION_ID,
-                trigger: { type: "every", every: "1 hour" },
-                action: { type: "code", code: "return 42", to },
-              })
-
-              const paused = yield* automation.runNow(created.automationId)
-
-              assert.strictEqual(paused.status, "paused")
-
-              return { id: created.automationId, sent: harness.sent, ran: harness.ran }
-            }).pipe(Effect.provide(harness.layer))
-          })
-
-        const creatorLive = yield* pauseOnce([], { agent: "general" })
-        assert.deepStrictEqual(
-          creatorLive.sent.map((s) => s.id),
-          [SESSION_ID],
-        )
-        assert.strictEqual(creatorLive.ran.length, 0)
-        assert.include(creatorLive.sent[0]!.message, `vibest automation update ${creatorLive.id}`)
-
-        const toSession = yield* pauseOnce([SESSION_ID], { sessionId: OTHER })
-        assert.deepStrictEqual(
-          toSession.sent.map((s) => s.id),
-          [OTHER],
-        )
-        assert.include(toSession.sent[0]!.message, "its target repairs it")
-      }),
-  )
-  it.effect(
-    "an agent run starts in the creating session's worktree while it lives, otherwise in the project's directory",
-    () =>
-      Effect.gen(function* () {
-        const harness = makeHarness()
-
-        yield* Effect.gen(function* () {
-          const automation = yield* Automation.Service
-          const bus = yield* Bus.Service
-
-          yield* bus.transaction(
-            Effect.andThen(
-              bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
-              bus.publish(SessionEvent.Created, {
-                sessionId: SESSION_ID,
-                projectId: PROJECT_ID,
-                agent: "lead",
-                title: "lead",
-                directory: "/tmp/worktree",
-                harness: "claude",
-                runtime: "herdr",
-              }),
-            ),
-          )
-
-          const action = { type: "prompt", prompt: "go", to: { agent: "general" } } as const
-          const trigger = { type: "every", every: "1 hour" } as const
-
-          const bySession = yield* automation.create({
-            name: "s",
-            projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
-            trigger,
-            action,
-          })
-
-          const byUser = yield* automation.create({ name: "u", projectId: PROJECT_ID, trigger, action })
-
-          yield* automation.runNow(bySession.automationId)
-          yield* automation.runNow(byUser.automationId)
-          yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
-          yield* automation.runNow(bySession.automationId)
-
-          assert.deepStrictEqual(
-            harness.ran.map((run) => run.root),
-            ["/tmp/worktree", "/tmp/project", "/tmp/project"],
-          )
-        }).pipe(Effect.provide(harness.layer))
-      }),
-  )
 })
