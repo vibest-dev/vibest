@@ -32,7 +32,7 @@ import {
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
-import { LOG_SCHEMA, MIGRATION_TABLE, PROJECTION_SCHEMA, PROJECTION_TABLES } from "./database/schema.sql.ts"
+import { LOG_SCHEMA, PROJECTION_SCHEMA, PROJECTION_TABLES, UNPROJECTED_TABLES } from "./database/schema.sql.ts"
 import { PlatformNode } from "./effect/platform.ts"
 
 export * as Bus from "./bus.ts"
@@ -221,7 +221,7 @@ const dropProjection = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     const objects = yield* sql<{ type: string; name: string }>`SELECT type, name FROM sqlite_schema
       WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%'
-        AND tbl_name NOT IN ('event', 'event_sequence', 'kv', ${MIGRATION_TABLE}, 'automation')
+        AND tbl_name NOT IN ${sql.in(UNPROJECTED_TABLES)}
       ORDER BY type = 'index'`
 
     for (const object of objects)

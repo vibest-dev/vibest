@@ -1,13 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { equalToReplay } from "@vibest/core/bus"
 import { migrations, open } from "@vibest/core/database/migration"
-import { taskAttentionMigration } from "@vibest/core/database/migration/20261129000001-task-attention"
 import {
   AUTOMATION_SCHEMA,
-  CORE_PROJECTION_SCHEMA,
   inspectSchema,
   ISSUE_MIGRATION_ID,
   LOG_SCHEMA,
+  PROJECTION_SCHEMA,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
@@ -50,8 +49,11 @@ const oldEvents = [
 const seedTaskBoard = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
-  for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
-  yield* taskAttentionMigration.up(sql)
+  for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
+  yield* sql`DROP TABLE issue`
+  yield* sql`DROP TABLE attention`
+  yield* sql`CREATE TABLE task (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, number INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, artifacts TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL) STRICT`
+  yield* sql`CREATE TABLE attention (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, session_id TEXT, task_id TEXT, summary TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, resolved_at INTEGER) STRICT`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-issue')`
 
   for (const migration of migrations.filter((m) => m.id !== ISSUE_MIGRATION_ID))
@@ -110,15 +112,5 @@ describe("20261203000000_issue", () => {
         assert.include(logged[4]!.data, '"reason":"issue_closed"')
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
-  )
-
-  it.effect("a task board missing one of its objects is refused before the rename", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
-      yield* seedTaskBoard
-      yield* sql`DROP INDEX attention_session_open`
-
-      assert.strictEqual((yield* Effect.flip(inspectSchema()))._tag, "SchemaMismatch")
-    }).pipe(Effect.provide(replaying())),
   )
 })

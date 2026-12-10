@@ -1,31 +1,30 @@
 import { randomId } from "@vibest/schema/id"
-import { Clock, Effect } from "effect"
+import { Clock, Effect, Layer } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
+import { Bus } from "../bus.ts"
+import { Projectors } from "../reactor.ts"
 import { automationMigration } from "./migration/20261125000000-automation.ts"
 import { opencodeIdsMigration } from "./migration/20261129000000-opencode-ids.ts"
-import { taskAttentionMigration } from "./migration/20261129000001-task-attention.ts"
 import { projectIdMigration } from "./migration/20261130000000-project-id.ts"
-import { projectArchiveMigration } from "./migration/20261130000001-project-archive.ts"
 import { issueMigration } from "./migration/20261203000000-issue.ts"
-import { inboxSteerMigration } from "./migration/20261204000000-inbox-steer.ts"
 import { sessionChoiceMigration } from "./migration/20261204000000-session-choice.ts"
 import { eventLogMigration } from "./migration/20261208000000-event-log.ts"
 import { automationFolderMigration } from "./migration/20261209000000-automation-folder.ts"
 import { oneMachineMigration } from "./migration/20261209000001-one-machine.ts"
-import { vocabularyMigration } from "./migration/20261209000002-vocabulary.ts"
 import { actorMigration } from "./migration/20261209000003-actor.ts"
-import { actorNamesMigration } from "./migration/20261210000000-actor-names.ts"
-import { storedNamesMigration } from "./migration/20261210000001-stored-names.ts"
 import { automationTargetMigration } from "./migration/20261210000002-automation-target.ts"
+import { eventIndexMigration } from "./migration/20261210000003-event-index.ts"
 import {
-  APPEND_ONLY_TRIGGER,
+  APPEND_ONLY_TRIGGERS,
   AUTOMATION_SCHEMA,
   inspectSchema,
   KNOWN_MIGRATIONS,
+  LIFT_APPEND_ONLY,
   LOG_SCHEMA,
   objectCount,
   PROJECTION_SCHEMA,
+  projectionCurrent,
 } from "./schema.sql.ts"
 
 export type Migration = {
@@ -36,20 +35,15 @@ export type Migration = {
 export const migrations: ReadonlyArray<Migration> = [
   automationMigration,
   opencodeIdsMigration,
-  taskAttentionMigration,
   projectIdMigration,
-  projectArchiveMigration,
   issueMigration,
-  inboxSteerMigration,
   sessionChoiceMigration,
   eventLogMigration,
   automationFolderMigration,
   oneMachineMigration,
-  vocabularyMigration,
   actorMigration,
-  actorNamesMigration,
-  storedNamesMigration,
   automationTargetMigration,
+  eventIndexMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>
@@ -80,6 +74,8 @@ const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
 const pendingIn = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
   appliedIds(sql).pipe(Effect.map((applied) => input.filter((migration) => !applied.has(migration.id))))
 
+const rebuild = Effect.flatMap(Bus.Service, (bus) => bus.rebuild).pipe(Effect.provide(Layer.fresh(Projectors.replay)))
+
 export const open = (input: ReadonlyArray<Migration> = migrations) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -95,15 +91,20 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
       Effect.gen(function* () {
         const pending = yield* pendingIn(sql, input)
 
-        if (pending.length === 0) return
-        yield* sql`DROP TRIGGER event_no_update`
+        if (pending.length === 0 && (yield* projectionCurrent)) return
 
-        for (const migration of pending) {
-          yield* migration.up(sql)
-          yield* markApplied(sql, migration.id)
+        if (pending.length > 0) {
+          for (const statement of LIFT_APPEND_ONLY) yield* sql.unsafe(statement)
+
+          for (const migration of pending) {
+            yield* migration.up(sql)
+            yield* markApplied(sql, migration.id)
+          }
+
+          for (const statement of APPEND_ONLY_TRIGGERS) yield* sql.unsafe(statement)
         }
 
-        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+        yield* rebuild
       }),
     )
   })

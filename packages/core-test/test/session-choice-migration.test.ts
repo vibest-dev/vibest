@@ -4,17 +4,17 @@ import { migrations, open } from "@vibest/core/database/migration"
 import {
   ACTOR_NAMES_MIGRATION_ID,
   AUTOMATION_SCHEMA,
-  CORE_PROJECTION_SCHEMA,
   inspectSchema,
-  ISSUE_ATTENTION_SCHEMA,
   INBOX_STEER_MIGRATION_ID,
   LOG_SCHEMA,
+  PROJECTION_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
   STORED_NAMES_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
+import { Identifier } from "@vibest/schema/identifier"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
@@ -59,8 +59,7 @@ const oldEvents = [
 const seedBeforeChoice = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
-  for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
-    yield* sql.unsafe(statement)
+  for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
   yield* sql`DROP INDEX session_waiting`
   yield* beforeStoredNames
 
@@ -82,7 +81,7 @@ const seedBeforeChoice = Effect.gen(function* () {
     yield* sql.unsafe(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`)
   yield* sql`DROP TABLE inbox`
 
-  for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
+  for (const statement of PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
     yield* sql.unsafe(inboxBeforeStoredNames(statement.replace("('session', 'plugin'", "('agent', 'plugin'")))
   yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
@@ -104,19 +103,17 @@ const seedBeforeChoice = Effect.gen(function* () {
       VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
         ${type}, ${JSON.stringify(data)})`
   }
-
-  yield* sql`INSERT INTO project (id, directory) VALUES (${PROJECT}, '/p')`
-  yield* sql`INSERT INTO session (id, project_id, agent, name, directory, created_at, process_id, active_at)
-    VALUES (${RAN}, ${PROJECT}, 'general', 'ran', '/p', 1000, 2, 1000)`
-  yield* sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, created_at, active_at,
-      message_id)
-    VALUES (${QUEUED}, ${PROJECT}, ${RAN}, 'general', 'queued', '/p', 1000, NULL, 1)`
-  yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_key, content, status)
-    VALUES (${QUEUED}, 1, 'agent', ${RAN}, ${`/${RAN}`}, 'do it', 'pending')`
-  yield* sql`INSERT INTO process (session_id, id, harness, provider, model, runtime, started_at, ended_at, end_reason)
-    VALUES (${RAN}, 1, 'claude', NULL, NULL, 'herdr', 1000, 1000, 'move'),
-      (${RAN}, 2, 'pi', 'openai', 'gpt-5', 'herdr', 1000, NULL, NULL)`
 })
+
+const appendOld = (aggregate: string, type: string, data: Readonly<Record<string, string | number>>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)
+      ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
+    yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+      VALUES (${`evt_${Identifier.make().ascending()}`}, ${aggregate},
+        (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000, ${type}, ${JSON.stringify(data)})`
+  })
 
 describe("20261204000000_session_choice", () => {
   it.effect(
@@ -167,9 +164,13 @@ describe("20261204000000_session_choice", () => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       yield* seedBeforeChoice
-      yield* sql`UPDATE inbox SET status = 'dropped' WHERE recipient_session_id = ${QUEUED}`
-      yield* sql`INSERT INTO execution (session_id, id, process_id, typed, booked_at, owner, outcome)
-        VALUES (${QUEUED}, 1, NULL, NULL, 1000, 0, 'not_started')`
+      yield* appendOld(QUEUED, "session.inbox.dropped.1", { sessionId: QUEUED, messageId: 1, reason: "gone" })
+      yield* appendOld(QUEUED, "session.execution.allocated.1", { sessionId: QUEUED, executionId: 1 })
+      yield* appendOld(QUEUED, "session.execution.unresolved.1", {
+        sessionId: QUEUED,
+        executionId: 1,
+        observation: "not_started",
+      })
       yield* open()
 
       assert.deepStrictEqual(yield* sql`SELECT session_id, id, outcome FROM execution`, [
@@ -241,29 +242,14 @@ describe("20261204000000_session_choice", () => {
       }).pipe(Effect.provide(replaying())),
   )
 
-  for (const [catalog, fromMain] of [
-    ["from main, with neither", true],
-    ["with only the session choice", false],
-  ] as const)
-    it.effect(`a catalog ${catalog} applies the inbox steer and session choice migrations in that order`, () =>
+  it.effect(
+    "a catalog before the inbox steer and session choice opens to the current read model, equal to a replay",
+    () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         yield* seedBeforeChoice
         yield* sql`ALTER TABLE inbox DROP COLUMN steer`
         yield* sql`DELETE FROM migration WHERE id = ${INBOX_STEER_MIGRATION_ID}`
-
-        if (!fromMain) {
-          yield* open(
-            migrations.filter(
-              (m) =>
-                m.id !== INBOX_STEER_MIGRATION_ID &&
-                m.id !== ACTOR_NAMES_MIGRATION_ID &&
-                m.id !== STORED_NAMES_MIGRATION_ID,
-            ),
-          )
-          assert.deepStrictEqual(yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name = 'steer'`, [])
-        }
-
         yield* open()
 
         assert.strictEqual(yield* inspectSchema(), "ready")
@@ -271,28 +257,7 @@ describe("20261204000000_session_choice", () => {
           yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name IN ('delivery', 'enqueued_at') ORDER BY name`,
           [{ name: "delivery" }, { name: "enqueued_at" }],
         )
-        assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-6),
-          fromMain
-            ? [
-                INBOX_STEER_MIGRATION_ID,
-                SESSION_CHOICE_MIGRATION_ID,
-                ONE_MACHINE_MIGRATION_ID,
-                VOCABULARY_MIGRATION_ID,
-                ACTOR_NAMES_MIGRATION_ID,
-                STORED_NAMES_MIGRATION_ID,
-              ]
-            : [
-                SESSION_CHOICE_MIGRATION_ID,
-                ONE_MACHINE_MIGRATION_ID,
-                VOCABULARY_MIGRATION_ID,
-                INBOX_STEER_MIGRATION_ID,
-                ACTOR_NAMES_MIGRATION_ID,
-                STORED_NAMES_MIGRATION_ID,
-              ],
-        )
-
-        if (fromMain) assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+        assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
-    )
+  )
 })

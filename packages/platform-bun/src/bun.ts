@@ -14,8 +14,7 @@ import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
 import { CodeMode } from "@vibest/core/codemode"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
-import { migrations } from "@vibest/core/database/migration"
-import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
+import { DatabaseOpenFailed, inspectSchema, KNOWN_MIGRATIONS, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
@@ -154,8 +153,8 @@ const privateDatabase = (filename: string) =>
 
 const INSPECT_RETRY = Schedule.spaced("10 millis").pipe(Schedule.upTo({ duration: "5 seconds" }))
 
-const inspectFile = (filename: string, known: ReadonlySet<string> = new Set(migrations.map((m) => m.id))) =>
-  inspectSchema(known).pipe(
+const inspectFile = (filename: string, known: ReadonlySet<string> = new Set()) =>
+  inspectSchema(new Set([...KNOWN_MIGRATIONS, ...known])).pipe(
     Effect.provide(sqliteLayer(filename, true)),
     Effect.scoped,
     Effect.retry({

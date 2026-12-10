@@ -1,11 +1,7 @@
 import { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import { MIGRATION_TABLE } from "../schema.sql.ts"
-
 export const SUFFIX_LENGTH = 14
-
-const LOG_TABLES = ["event", "event_sequence", "kv", MIGRATION_TABLE]
 
 export const suffixFor = (old: string) => old.replaceAll("-", "").slice(-SUFFIX_LENGTH)
 
@@ -20,24 +16,19 @@ export const counted = () => {
   }
 }
 
-export const rewriteTables = (tx: SqlClient.SqlClient, rewrite: (value: string) => string) =>
+export const rewriteAutomation = (tx: SqlClient.SqlClient, rewrite: (value: string) => string) =>
   Effect.gen(function* () {
-    const tables = yield* tx<{ name: string }>`SELECT name FROM sqlite_schema
-      WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ${tx.in(LOG_TABLES)}`
+    const columns = yield* tx<{ name: string }>`SELECT name FROM pragma_table_info('automation') WHERE type = 'TEXT'`
 
-    for (const { name: table } of tables) {
-      const columns = yield* tx<{ name: string }>`SELECT name FROM pragma_table_info(${table}) WHERE type = 'TEXT'`
+    for (const { name: column } of columns) {
+      const rows = yield* tx.unsafe<{ r: number; v: string }>(
+        `SELECT rowid AS r, "${column}" AS v FROM automation WHERE "${column}" IS NOT NULL`,
+      )
 
-      for (const { name: column } of columns) {
-        const rows = yield* tx.unsafe<{ r: number; v: string }>(
-          `SELECT rowid AS r, "${column}" AS v FROM "${table}" WHERE "${column}" IS NOT NULL`,
-        )
+      for (const row of rows) {
+        const next = rewrite(row.v)
 
-        for (const row of rows) {
-          const next = rewrite(row.v)
-
-          if (next !== row.v) yield* tx.unsafe(`UPDATE "${table}" SET "${column}" = ? WHERE rowid = ?`, [next, row.r])
-        }
+        if (next !== row.v) yield* tx.unsafe(`UPDATE automation SET "${column}" = ? WHERE rowid = ?`, [next, row.r])
       }
     }
   })

@@ -3,8 +3,8 @@ import { equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
 import {
   ACTOR_NAMES_MIGRATION_ID,
-  CORE_PROJECTION_SCHEMA,
   inspectSchema,
+  PROJECTION_SCHEMA,
   STORED_NAMES_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
@@ -85,7 +85,7 @@ const seedBeforeActorNames = Effect.gen(function* () {
     yield* sql.unsafe(`ALTER TABLE outbox RENAME COLUMN ${from} TO ${to}`)
   yield* sql`DROP TABLE inbox`
 
-  for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
+  for (const statement of PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
     yield* sql.unsafe(inboxBeforeStoredNames(statement.replace("('session', 'plugin'", "('agent', 'plugin'")))
 
   for (const [index, [aggregate, type, data]] of oldEvents.entries()) {

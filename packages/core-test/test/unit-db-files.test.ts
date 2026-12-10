@@ -254,16 +254,45 @@ describe("Db", () => {
     }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect("an incomplete file is rejected and left byte-identical", () =>
+  it.effect("a file missing a table of the log is rejected and left byte-identical", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const dir = yield* tempDirectory("vibest-schema-partial-")
       const dropped = yield* fileAt(dir, "missing-table.db")
       yield* Effect.void.pipe(Effect.provide(database(dropped)))
-      yield* writeSql(dropped, ["DROP INDEX project_repository_project", "DROP TABLE project_repository"])
+      yield* writeSql(dropped, ["DROP TABLE automation"])
       const droppedBytes = yield* fs.readFile(dropped)
-      assert.include(yield* refusal(dropped), "missing project_repository")
+      assert.include(yield* refusal(dropped), "missing automation")
       assert.deepStrictEqual(yield* fs.readFile(dropped), droppedBytes)
+    }).pipe(Effect.provide(Platform.services)),
+  )
+
+  it.effect("a read model that differs from the baseline is rebuilt from the log at open", () =>
+    Effect.gen(function* () {
+      const file = yield* fileAt(yield* tempDirectory("vibest-schema-rebuild-"), "vibest.db")
+      yield* Effect.gen(function* () {
+        const db = { session: yield* SessionStore.Service }
+        yield* db.session.startRoot(yield* projectOf("kept"), "pi", false, place, ENTRY)
+      }).pipe(Effect.provide(database(file)))
+      yield* writeSql(file, [
+        "DROP INDEX project_repository_project",
+        "DROP TABLE project_repository",
+        "DELETE FROM session",
+        "ALTER TABLE process ADD COLUMN stray TEXT",
+      ])
+
+      const rows = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* open()
+
+        return {
+          sessions: (yield* sql<{ n: number }>`SELECT count(*) AS n FROM session`)[0]?.n,
+          stray: yield* sql`SELECT name FROM pragma_table_info('process') WHERE name = 'stray'`,
+          repositories: yield* sql`SELECT name FROM sqlite_schema WHERE name = 'project_repository'`,
+        }
+      }).pipe(Effect.provide(runner(file)))
+
+      assert.deepStrictEqual(rows, { sessions: 1, stray: [], repositories: [{ name: "project_repository" }] })
     }).pipe(Effect.provide(Platform.services)),
   )
 

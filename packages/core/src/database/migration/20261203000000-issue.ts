@@ -36,17 +36,5 @@ const rewriteEvents = (tx: SqlClient.SqlClient) =>
 
 export const issueMigration: Migration = {
   id: ISSUE_MIGRATION_ID,
-  up: (tx) =>
-    Effect.gen(function* () {
-      yield* tx`DROP INDEX task_board`
-      yield* tx`DROP INDEX attention_task_open`
-      yield* tx`ALTER TABLE task RENAME TO issue`
-      yield* tx`ALTER TABLE attention RENAME COLUMN task_id TO issue_id`
-      yield* tx`CREATE INDEX issue_board ON issue (project_id, status, number)`
-      yield* tx`CREATE INDEX attention_issue_open ON attention (issue_id)
-        WHERE resolved_at IS NULL AND issue_id IS NOT NULL`
-      yield* rewriteEvents(tx)
-      yield* tx`UPDATE issue SET id = 'iss_' || substr(id, 5)`
-      yield* tx`UPDATE attention SET issue_id = 'iss_' || substr(issue_id, 5) WHERE issue_id IS NOT NULL`
-    }),
+  up: rewriteEvents,
 }

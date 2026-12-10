@@ -2,12 +2,11 @@ import { assert, describe, it } from "@effect/vitest"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { migrations, open } from "@vibest/core/database/migration"
 import {
-  APPEND_ONLY_TRIGGER,
+  APPEND_ONLY_TRIGGERS,
   AUTOMATION_SCHEMA,
-  CORE_PROJECTION_SCHEMA,
   inspectSchema,
-  ISSUE_ATTENTION_SCHEMA,
   LOG_SCHEMA,
+  PROJECTION_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   STORED_NAMES_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
@@ -51,8 +50,7 @@ const seedBeforeOneMachine = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const bus = yield* Bus.Service
 
-  for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
-    yield* sql.unsafe(statement)
+  for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
   yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', 'before-one-machine')`
 
   for (const migration of migrations.filter(
@@ -135,7 +133,7 @@ const seedBeforeOneMachine = Effect.gen(function* () {
     AND type = 'session.created.1'`
   yield* sql`UPDATE event SET data = json_set(data, '$.machine', 'mb', '$.start', json(${JSON.stringify(START)}))
     WHERE aggregate_id = ${COPY} AND type = 'session.created.1'`
-  yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+  yield* sql.unsafe(APPEND_ONLY_TRIGGERS[0]!)
   yield* beforeStoredNames
 })
 

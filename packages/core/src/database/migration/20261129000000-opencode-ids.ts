@@ -7,8 +7,8 @@ import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
-import { OPENCODE_IDS_MIGRATION_ID, PROJECT_TABLE } from "../schema.sql.ts"
-import { counted, rewriteTables, suffixFor } from "./rewrite.ts"
+import { OPENCODE_IDS_MIGRATION_ID } from "../schema.sql.ts"
+import { counted, rewriteAutomation, suffixFor } from "./rewrite.ts"
 
 const OPENCODE_EVENT_ID = /^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$/
 
@@ -109,16 +109,6 @@ const rewriteEvents = (
     for (const old of sessions.keys()) yield* tx`DELETE FROM event_sequence WHERE aggregate_id = ${old}`
   })
 
-const recreateProjectTable = (tx: SqlClient.SqlClient) =>
-  Effect.gen(function* () {
-    const rows = yield* tx<{ id: string; directory: string | null }>`SELECT id, directory FROM project`
-
-    yield* tx`DROP TABLE project`
-    yield* tx.unsafe(PROJECT_TABLE)
-
-    for (const row of rows) yield* tx`INSERT INTO project (id, directory) VALUES (${row.id}, ${row.directory})`
-  })
-
 const appender = (tx: SqlClient.SqlClient, at: number) => {
   const ids = Identifier.make()
 
@@ -139,7 +129,7 @@ const appender = (tx: SqlClient.SqlClient, at: number) => {
 
 const isOldId = (value: string | null) => value !== null && ID.test(value)
 
-const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient) =>
+const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient, rewrite: (value: string) => string) =>
   Effect.gen(function* () {
     const at = yield* Clock.currentTimeMillis
     const append = appender(tx, at)
@@ -147,31 +137,30 @@ const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient) =>
     const edges = yield* tx<{ from: string; remote: string; to: string }>`SELECT from_session_id AS "from",
       to_remote_id AS remote, to_session_id AS "to" FROM session_edge WHERE to_remote_id <> ''`
 
-    for (const edge of edges.filter((row) => isOldId(row.to))) {
-      yield* append(edge.from, SessionEvent.Unlinked, {
-        sessionId: edge.from,
-        toSessionId: edge.to,
-        toMachineId: edge.remote,
-      })
-      yield* tx`DELETE FROM session_edge WHERE from_session_id = ${edge.from} AND to_remote_id = ${edge.remote}
-        AND to_session_id = ${edge.to}`
+    for (const edge of edges) {
+      const [from, to] = [rewrite(edge.from), rewrite(edge.to)]
+
+      if (isOldId(to))
+        yield* append(from, SessionEvent.Unlinked, { sessionId: from, toSessionId: to, toMachineId: edge.remote })
     }
 
     const pending = yield* tx<{ id: string; remote: string; session: string; recipient: string | null }>`SELECT id,
       remote_id AS remote, session_id AS session, recipient FROM outbox WHERE acked_at IS NULL AND remote_id <> ''`
 
     const stuck = Map.groupBy(
-      pending.filter((row) => isOldId(row.session) || isOldId(row.recipient)),
+      pending.filter(
+        (row) => isOldId(rewrite(row.session)) || (row.recipient !== null && isOldId(rewrite(row.recipient))),
+      ),
       (row) => row.remote,
     )
 
     for (const [remoteId, [first, ...rest]] of stuck) {
       if (first === undefined) continue
 
-      const ids = [first.id, ...rest.map((row) => row.id)] as const
-      yield* append(remoteId, MachineEvent.OutboxAcked, { machineId: remoteId, itemIds: ids })
-      yield* tx`UPDATE outbox SET acked_at = ${at} WHERE remote_id = ${remoteId} AND acked_at IS NULL
-        AND ${tx.in("id", ids)}`
+      yield* append(remoteId, MachineEvent.OutboxAcked, {
+        machineId: remoteId,
+        itemIds: [first.id, ...rest.map((row) => row.id)],
+      })
     }
   })
 
@@ -186,8 +175,7 @@ export const opencodeIdsMigration: Migration = {
       const ids = new Map([...sessions, ...(yield* automationIds(tx))])
       const rewrite = rewriter(ids)
       yield* rewriteEvents(tx, events, sessions, rewrite)
-      yield* rewriteTables(tx, rewrite)
-      yield* recreateProjectTable(tx)
-      yield* dropUnmappedRemoteReferences(tx)
+      yield* rewriteAutomation(tx, rewrite)
+      yield* dropUnmappedRemoteReferences(tx, rewrite)
     }),
 }

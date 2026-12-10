@@ -10,7 +10,7 @@ import {
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { migrations, open } from "@vibest/core/database/migration"
-import { CORE_PROJECTION_SCHEMA, inspectSchema, LOG_SCHEMA } from "@vibest/core/database/schema.sql"
+import { inspectSchema, LOG_SCHEMA, PROJECTION_SCHEMA } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { randomId } from "@vibest/schema/id"
@@ -651,7 +651,7 @@ describe("Automation core", () => {
           const sql = yield* SqlClient.SqlClient
           const bus = yield* Bus.Service
 
-          for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA]) {
+          for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA]) {
             yield* sql.unsafe(statement)
           }
 

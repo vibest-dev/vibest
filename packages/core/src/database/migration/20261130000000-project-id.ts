@@ -4,7 +4,7 @@ import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
 import { PROJECT_ID_MIGRATION_ID } from "../schema.sql.ts"
-import { counted, rewriteTables, suffixFor } from "./rewrite.ts"
+import { counted, rewriteAutomation, suffixFor } from "./rewrite.ts"
 
 const OLD_PROJECT_ID =
   /(?<![0-9a-f])(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{40})(?![0-9a-f])/g
@@ -61,6 +61,6 @@ export const projectIdMigration: Migration = {
       if (ids.size === 0) return
       const rewrite = (value: string) => value.replace(OLD_PROJECT_ID, (old) => ids.get(old) ?? old)
       yield* rewriteEvents(tx, ids, rewrite)
-      yield* rewriteTables(tx, rewrite)
+      yield* rewriteAutomation(tx, rewrite)
     }),
 }

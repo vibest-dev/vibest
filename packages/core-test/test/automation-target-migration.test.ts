@@ -1,11 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
+import { equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
 import { AUTOMATION_TARGET_MIGRATION_ID, inspectSchema } from "@vibest/core/database/schema.sql"
+import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { AUTOMATION_SCHEMA_BEFORE_TARGET } from "./automation-old-schema.ts"
+
+const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
 const PROJECT = "prj_000000000001AAAAAAAAAAAAAA"
 const CREATOR = "ses_fffffffffff0BBBBBBBBBBBBBB"
@@ -110,6 +114,7 @@ describe("20261210000002_automation_target", () => {
           },
         ],
       )
-    }).pipe(Effect.provide(memorySqlite)),
+      assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+    }).pipe(Effect.provide(replaying())),
   )
 })

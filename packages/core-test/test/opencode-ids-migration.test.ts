@@ -2,11 +2,11 @@ import { assert, describe, it } from "@effect/vitest"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
 import {
-  APPEND_ONLY_TRIGGER,
+  APPEND_ONLY_TRIGGERS,
   AUTOMATION_MIGRATION_ID,
-  CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
+  PROJECTION_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
   ACTOR_NAMES_MIGRATION_ID,
@@ -48,7 +48,7 @@ const seedOldLog = Effect.gen(function* () {
   for (const statement of [
     ...LOG_SCHEMA,
     OLD_PROJECT_TABLE,
-    ...CORE_PROJECTION_SCHEMA.slice(1),
+    ...PROJECTION_SCHEMA.slice(1),
     ...AUTOMATION_SCHEMA_BEFORE_TARGET,
   ])
     yield* sql.unsafe(statement)
@@ -134,7 +134,7 @@ const seedOldLog = Effect.gen(function* () {
 
   yield* sql`DROP TRIGGER event_no_update`
   yield* sql`UPDATE event SET id = 'evt_' || printf('%012x', created) || '0123456789ab' || printf('%04x', position)`
-  yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+  yield* sql.unsafe(APPEND_ONLY_TRIGGERS[0]!)
   yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
     VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
