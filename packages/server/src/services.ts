@@ -38,6 +38,7 @@ import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { SessionStore } from "@vibest/core/session/store"
+import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
@@ -86,6 +87,7 @@ export const services = LayerNode.group([
   Git.node,
   SessionLocks.node,
   Executions.node,
+  Typed.node,
   Launcher.node,
   Dispatch.node,
   Archive.node,

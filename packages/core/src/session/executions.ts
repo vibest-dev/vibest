@@ -3,7 +3,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect"
+import { Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect"
 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
@@ -27,8 +27,6 @@ import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Executions from "./executions.ts"
-
-export const HANDOFF_UNPROVED = "unproved"
 
 export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
@@ -178,78 +176,6 @@ export const make = Effect.gen(function* () {
     return stopped
   }, Effect.scoped)
 
-  const prompt = Effect.fn("Executions.prompt")(function* (
-    h: Runtime,
-    session: SessionRow,
-    terminal: Terminal,
-    text: string,
-    onHandover: Effect.Effect<void> = Effect.void,
-  ) {
-    const kept = yield* sessionStore.openExecution(session.id)
-    const adapter = yield* harnesses.get(harnessIdOf(session))
-    const state = yield* awaitReady(h, terminal, adapter, session.id)
-    const open = yield* sessionStore.openExecution(session.id)
-
-    if (open !== undefined && open !== kept) return undefined
-
-    const begun =
-      open === undefined
-        ? yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(session.id, at))
-        : { execution: open, opened: true }
-
-    if (!begun.opened) return undefined
-    const execution = begun.execution
-    const already = yield* sessionStore.executionWasAccepted(session.id, execution)
-
-    const standing = Effect.map(sessionStore.openExecution(session.id), (now) =>
-      now === execution ? ("mine" as const) : now === undefined ? ("closed" as const) : ("busy" as const),
-    )
-
-    yield* onHandover
-    const r = yield* track(session.id)
-    yield* sessionStore.setStatus(session.id, state)
-
-    const missed = sessionStore.closeExecution(session.id, execution, "not_started")
-
-    yield* Ref.set(r.typedByVibest, execution)
-
-    const send = Ref.set(r.prompting, true).pipe(
-      Effect.andThen(h.send(terminal, { text })),
-      Effect.ensuring(Ref.set(r.prompting, false)),
-    )
-
-    yield* send.pipe(
-      Effect.catchTag("RuntimeError", (error) =>
-        Effect.gen(function* () {
-          if (already) return
-
-          const after = yield* standing
-
-          if (after === "closed" || error.code === "unreachable" || after === "busy") return yield* Effect.fail(error)
-          yield* missed
-
-          return yield* error
-        }),
-      ),
-    )
-
-    const seen = stateOf(
-      yield* sessionState(h, terminal, Effect.succeed(state)).pipe(Effect.orElseSucceed(() => state)),
-    )
-
-    if (seen === "working" || seen === "blocked") yield* sessionStore.setStatus(session.id, seen)
-
-    return HANDOFF_UNPROVED
-  }, Effect.scoped)
-
-  const openFirst = Effect.fn("Executions.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
-    const { execution } = yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(id, at))
-    yield* Ref.set((yield* track(id)).typedByVibest, execution)
-    yield* onHandover
-
-    return execution
-  })
-
   const launched = Effect.fn("Executions.launched")(function* (
     h: Runtime,
     session: SessionRow,
@@ -371,7 +297,7 @@ export const make = Effect.gen(function* () {
     return yield* awaitReady(h, terminal, adapter, id, process).pipe(Effect.raceFirst(exited))
   }, Effect.scoped)
 
-  return { awaitReady, awaitCandidate, interruptAgent, prompt, openFirst, launched }
+  return { awaitReady, awaitCandidate, interruptAgent, launched }
 })
 
 export type Interface = Effect.Success<typeof make>
