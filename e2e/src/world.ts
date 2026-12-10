@@ -8,7 +8,7 @@ import { Predicate, type Schema } from "effect"
 
 import { alive, commandOf, note, startedAt } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
-import { removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
+import { removeStoppedSession, userConfigHome, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
@@ -89,10 +89,10 @@ export const buildVersion = (
 const shSingle = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 const shWord = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shSingle(s))
 
-const shellsKeepingTheWorld = async (dir: string, userBashEnv: string | undefined) => {
+const shellsKeepingTheWorld = async (dir: string, configHome: string, userBashEnv: string | undefined) => {
   await fsPromises.mkdir(dir, { mode: 0o700 })
   const bashEnv = path.join(dir, ".bash_env")
-  const first = `PATH=${shSingle(path.dirname(binary))}:$PATH\nexport PATH\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\n`
+  const first = `PATH=${shSingle(path.dirname(binary))}:$PATH\nexport PATH\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\nXDG_CONFIG_HOME=${shSingle(configHome)}\nexport XDG_CONFIG_HOME\n`
 
   const user = (file: string) =>
     `ZDOTDIR=$__vbe_user\n[[ -r $ZDOTDIR/${file} ]] && source $ZDOTDIR/${file}\nZDOTDIR=$__vbe_zdot\n${first}`
@@ -109,7 +109,7 @@ const shellsKeepingTheWorld = async (dir: string, userBashEnv: string | undefine
     bashEnv,
     userBashEnv === undefined
       ? ""
-      : `__vbe_path=$PATH\n[ -r ${shSingle(userBashEnv)} ] && . ${shSingle(userBashEnv)}\nPATH=$__vbe_path\nexport PATH\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\n`,
+      : `__vbe_path=$PATH\n__vbe_config=$XDG_CONFIG_HOME\n[ -r ${shSingle(userBashEnv)} ] && . ${shSingle(userBashEnv)}\nPATH=$__vbe_path\nexport PATH\nXDG_CONFIG_HOME=$__vbe_config\nexport XDG_CONFIG_HOME\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\n`,
   )
 }
 
@@ -212,8 +212,8 @@ export class World {
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
-    await shellsKeepingTheWorld(w.shellDir, login.BASH_ENV)
-    await configWithoutHc(w.configHome, login.XDG_CONFIG_HOME ?? path.join(login.HOME ?? os.homedir(), ".config"))
+    await shellsKeepingTheWorld(w.shellDir, w.configHome, login.BASH_ENV)
+    await configWithoutHc(w.configHome, userConfigHome(login))
     await w.sh(root, ["git", "init", "-q", "-b", "main", "--bare", w.origin])
     await w.sh(root, ["git", "init", "-q", "-b", "main", w.repository])
     await fsPromises.writeFile(path.join(w.repository, "README.md"), "# shop\n")

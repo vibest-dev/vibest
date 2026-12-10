@@ -6,7 +6,6 @@ import { Predicate, type Schema } from "effect"
 import { alive, commandOf, endOwned } from "../../../tools/reap.ts"
 import {
   DAY_MS,
-  herdrConfigSessions,
   isWorldDirectoryName,
   pathsNamed,
   removeStoppedSession,
@@ -346,18 +345,16 @@ export const removeWorldDir = async (root: string) => {
   }
 }
 
-export const removeExpiredWorlds = async (
-  options: {
-    tmpBase?: string
-    sessionsDir?: string
-    now?: number
-    maxAgeMs?: number
-    run?: (args: ReadonlyArray<string>, env?: Record<string, string>) => Promise<void>
-    runHc?: (args: ReadonlyArray<string>, env: Record<string, string>) => Promise<void>
-  } = {},
-) => {
+export const removeExpiredWorlds = async (options: {
+  sessionsDir: string
+  tmpBase?: string
+  now?: number
+  maxAgeMs?: number
+  run?: (args: ReadonlyArray<string>, env?: Record<string, string>) => Promise<void>
+  runHc?: (args: ReadonlyArray<string>, env: Record<string, string>) => Promise<void>
+}) => {
   const tmpBase = options.tmpBase ?? worldTmpBase()
-  const sessionsDir = options.sessionsDir ?? herdrConfigSessions()
+  const sessionsDir = options.sessionsDir
   const now = options.now ?? Date.now()
   const maxAgeMs = options.maxAgeMs ?? DAY_MS
   const run = options.run ?? herdrRun
