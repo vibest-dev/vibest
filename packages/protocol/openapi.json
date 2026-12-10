@@ -1,6 +1,6 @@
 {
-  "protocol": 43,
-  "generation": 13,
+  "protocol": 44,
+  "generation": 14,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "43"
+      "version": "44"
     },
     "paths": {
       "/api/project/location": {
