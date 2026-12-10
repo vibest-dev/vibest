@@ -329,7 +329,7 @@ describe("isolate stories on the sandbox path", () => {
   it("denies the calling session's project folder and scratchpad though the world env carries no VIBEST_ key", async () => {
     const project = "prj_evalcaller0001"
     const folder = path.join(os.tmpdir(), "vibest-eval-projects", project)
-    const cli = await fakeVibest(`printf '{"directory":"%s"}' "${folder}"`)
+    const cli = await fakeVibest(`[ "$2" = project.current ] || exit 9; printf '{"directory":"%s"}' "${folder}"`)
     const profile = await isolationProfile(world, { ...world, VIBEST_SESSION_ID: "ses_caller", VIBEST_CLI_PATH: cli })
     const scratchpad = path.join(os.tmpdir(), `vibest-${os.userInfo().uid}`, project, "scratchpad")
 
@@ -337,7 +337,7 @@ describe("isolate stories on the sandbox path", () => {
     assert.include(profile, `(deny file-read* (subpath "${path.resolve(folder)}"))`)
   })
 
-  it("fails the story with the reason when the calling session is known but project.info fails", async () => {
+  it("fails the story with the reason when the calling session is known but project.current fails", async () => {
     const cli = await fakeVibest("echo 'vibestd is not running' >&2; exit 1")
 
     const refused = await isolationProfile(world, {
@@ -349,6 +349,6 @@ describe("isolate stories on the sandbox path", () => {
       (error: Error) => error.message,
     )
 
-    assert.match(refused ?? "", /project\.info exited 1: vibestd is not running/)
+    assert.match(refused ?? "", /project\.current exited 1: vibestd is not running/)
   })
 })
