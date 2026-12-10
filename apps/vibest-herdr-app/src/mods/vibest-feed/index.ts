@@ -207,7 +207,7 @@ export default class Feed extends View implements FeedUi {
       cleared.notify()
 
       cleared.spawn(async (task) => {
-        const sent = await sendMessage(session.id, message).then(
+        const sent = await sendMessage(session.id, session.machine, message).then(
           () => true,
           () => false,
         )

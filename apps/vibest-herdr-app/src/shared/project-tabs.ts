@@ -345,7 +345,7 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
       const match = liveByKey.get(key)
 
       if (match) {
-        if (match.projectKey !== projectKey) continue
+        if (match.projectKey !== projectKey || (!match.running && !match.isTop)) continue
 
         seen.add(key)
 

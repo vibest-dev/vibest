@@ -33,7 +33,7 @@ export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
 }
 
 export const repliesPath = (sessionId: string, after: number): string =>
-  target("event.subscribe", { query: { sessionId, follow: true, after: after > 0 ? after : undefined } })
+  target("event.subscribe", { query: { sessionId, follow: "true", after: after > 0 ? String(after) : undefined } })
 
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
   replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)

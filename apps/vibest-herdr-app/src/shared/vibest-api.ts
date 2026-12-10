@@ -1,8 +1,14 @@
 import type { DefinedEndpoint } from "@vibest/protocol/api"
+import type { Schema } from "effect"
 
 type Operation<Id> = Extract<DefinedEndpoint, { readonly identifier: Id }>
 
-type Value<S> = S extends { readonly Type: infer T } ? T : never
+type Wire<C> =
+  C extends Schema.toCodecJson<infer S>
+    ? S["Encoded"]
+    : C extends Schema.toCodecStringTree<infer S>
+      ? S["Encoded"]
+      : never
 
 type Route<Id> = readonly [Operation<Id>["method"], Operation<Id>["path"]]
 
@@ -27,19 +33,27 @@ export const ROUTES = routes({
 
 export type OperationId = keyof typeof ROUTES
 
-export type Params<Id extends OperationId> = Value<Operation<Id>["~Params"]>
+type Params<Id extends OperationId> = Wire<Operation<Id>["~Params"]>
 
-export type Query<Id extends OperationId> = Value<Operation<Id>["~Query"]>
+type Query<Id extends OperationId> = Wire<Operation<Id>["~Query"]>
 
-export type Payload<Id extends OperationId> = Value<Operation<Id>["~Payload"]>
+export type Payload<Id extends OperationId> = Wire<Operation<Id>["~Payload"]>
 
-export type Success<Id extends OperationId> = Value<Operation<Id>["~Success"]>
+export type Success<Id extends OperationId> = Wire<Operation<Id>["~Success"]>
 
-export interface Request<Id extends OperationId> {
-  readonly params?: Params<Id>
-  readonly query?: Query<Id>
-  readonly payload?: Payload<Id>
-}
+type Part<Key extends string, T> = [T] extends [never]
+  ? { readonly [K in Key]?: never }
+  : {} extends T
+    ? { readonly [K in Key]?: T }
+    : { readonly [K in Key]: T }
+
+type Address<Id extends OperationId> = Part<"params", Params<Id>> & Part<"query", Query<Id>>
+
+type Request<Id extends OperationId> = Address<Id> & Part<"payload", Payload<Id>>
+
+type Args<R, Extra> = {} extends R ? [request?: R & Extra] : [request: R & Extra]
+
+export type RequestArgs<Id extends OperationId, Extra> = Args<Request<Id>, Extra>
 
 type QueryValues = Readonly<Record<string, string | number | boolean | undefined>>
 
@@ -51,9 +65,9 @@ const queryText = (query: QueryValues): string => {
   return pairs.length === 0 ? "" : `?${pairs.join("&")}`
 }
 
-export const target = <Id extends OperationId>(id: Id, request: Request<Id> = {}): string => {
-  const params: Readonly<Record<string, string>> = request.params ?? {}
+export const target = <Id extends OperationId>(id: Id, ...[request]: Args<Address<Id>, {}>): string => {
+  const params: Readonly<Record<string, string>> = request?.params ?? {}
   const path = ROUTES[id][1].replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name]))
 
-  return `${path}${queryText(request.query ?? {})}`
+  return `${path}${queryText(request?.query ?? {})}`
 }

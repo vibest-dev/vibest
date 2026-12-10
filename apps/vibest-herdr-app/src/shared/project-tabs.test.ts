@@ -179,6 +179,19 @@ describe("project-tabs", () => {
     expect(parseProjectTabs(serializeProjectTabs(pruned))).toEqual(pruned)
   })
 
+  it("drops a stopped sub-agent's tab, which has nothing to show", () => {
+    const state = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", { ...session("s2", "Child"), topLevel: false })
+
+    const pruned = pruneProjectTabs(state, {
+      sessions: [
+        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Child", isTop: false, running: false },
+      ],
+      loadedSessionMachines: new Set(["local"]),
+    })
+
+    expect(projectTabList(pruned, "proj-a").entries).toEqual([])
+  })
+
   it("prunes dead sessions missing from liveSessions and falls back activeKey to the remaining live tab", () => {
     let state = EMPTY_PROJECT_TABS
 

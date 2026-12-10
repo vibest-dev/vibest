@@ -126,7 +126,9 @@ stream reconnected or the owner stopped first.
 
 Every call to vibestd goes through `src/shared/vibest-api.ts`: it names each call by its operation id, and a route
 table gives the method and path, which typecheck holds equal to that endpoint in `@vibest/protocol` (`DefinedEndpoint`).
-A call's params, query, payload and answer take the endpoint's own types. The mods cannot run the protocol's Effect
+A call's params, query, payload and answer take the endpoint's wire (encoded) types, and a call that leaves out the
+params or payload its endpoint needs does not typecheck. A call for a session or project on another machine names that
+machine. The mods cannot run the protocol's Effect
 client, so the types are type-only and the request is a plain `fetch` (`vibest-source.ts`); the `Watch` and event
 streams build their paths from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
 home.

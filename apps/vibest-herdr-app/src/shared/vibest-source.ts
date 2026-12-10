@@ -13,7 +13,7 @@ import { appHome, home, readTextFile, setShared, shared } from "herdr"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { SseResponse } from "./sse.ts"
 import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
-import { type OperationId, type Payload, type Request, ROUTES, type Success, target } from "./vibest-api.ts"
+import { type OperationId, type Payload, type RequestArgs, ROUTES, type Success, target } from "./vibest-api.ts"
 import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STATE, VibestFeed } from "./vibest-feed.ts"
 import { type HarnessList, LOCAL, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -40,9 +40,9 @@ const server = async (): Promise<Server | null> => {
 
 export type VibestIssueStatus = Issue.Status
 
-export type VibestIssue = Issue.Info
+export type VibestIssue = typeof Issue.Info.Encoded
 
-export type VibestAttention = Attention.Info
+export type VibestAttention = typeof Attention.Info.Encoded
 
 export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
@@ -55,13 +55,14 @@ interface Target {
 
 const call = async <Id extends OperationId>(
   id: Id,
-  request: Request<Id> & Target = {},
+  ...[request]: RequestArgs<Id, Target>
 ): Promise<Success<Id> | null> => {
   const d = await server()
 
   if (!d) throw new Error("vibestd is not running")
 
-  const { machine = LOCAL, projectId } = request
+  const machine = request?.machine ?? LOCAL
+  const projectId = request?.projectId
 
   const headers = {
     ...auth(d),
@@ -72,7 +73,7 @@ const call = async <Id extends OperationId>(
   const method = ROUTES[id][0]
 
   const init: ShellFetchOptions =
-    request.payload === undefined
+    request?.payload === undefined
       ? { method, headers }
       : { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(request.payload) }
 
@@ -93,12 +94,12 @@ export const launch = async (
   machine: string,
 ): Promise<string | null> => (await call("session.launch", { payload, machine, projectId }))?.sessionId ?? null
 
-export const sendMessage = async (sessionId: string, text: string): Promise<void> => {
-  await call("session.send", { params: { sessionId }, payload: { text } })
+export const sendMessage = async (sessionId: string, machine: string, text: string): Promise<void> => {
+  await call("session.send", { params: { sessionId }, payload: { text }, machine })
 }
 
-export const markSeen = async (sessionId: string, finishedTurns: number): Promise<void> => {
-  await call("session.seen", { params: { sessionId }, payload: { finishedTurns } })
+export const markSeen = async (sessionId: string, machine: string, finishedTurns: number): Promise<void> => {
+  await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, machine })
 }
 
 const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> =>
@@ -153,8 +154,8 @@ export const projectNotes = async (projectId: string, machine: string): Promise<
 
 export const projectSnapshot = async (projectId: string): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
-    everyPage((cursor) => call("issue.list", { query: { limit: 500, cursor }, projectId })),
-    everyPage((cursor) => call("attention.list", { query: { limit: 500, cursor }, projectId })),
+    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId })),
+    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId })),
     call("project.current", { projectId }),
   ])
 

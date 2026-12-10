@@ -815,6 +815,6 @@ export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<st
     if (s.terminal === null || !drawn.has(s.terminal) || seenSent.has(key)) continue
 
     seenSent.add(key)
-    markSeen(s.id, s.finished).catch(() => seenSent.delete(key))
+    markSeen(s.id, s.machine, s.finished).catch(() => seenSent.delete(key))
   }
 }
