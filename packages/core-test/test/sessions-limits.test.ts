@@ -27,7 +27,7 @@ describe.concurrent("Session", () => {
       yield* opening.release("rate_limit: usage limit reached")
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
       assert.include(
-        (yield* inboxStore.latestInbox(id, "notice"))!.message,
+        (yield* inboxStore.latestInbox(id, "notice"))!.text,
         "failed to start pi: rate_limit: usage limit reached (no reset time reported)",
       )
       assert.lengthOf(yield* herdr.callsTo("open"), 1)
@@ -127,8 +127,8 @@ describe.concurrent("Session", () => {
           assert.strictEqual(harnessIdOf(row), "pi")
           assert.strictEqual(executionStateOf(row), "failed")
           const result = yield* inboxStore.latestInbox(id, "notice")
-          assert.include(result!.message, error)
-          assert.notInclude(result!.message, "usage limit:")
+          assert.include(result!.text, error)
+          assert.notInclude(result!.text, "usage limit:")
         })
 
       yield* fail(aborted.id, aborted.sessions, aborted.sessionStore, aborted.inboxStore, "aborted")

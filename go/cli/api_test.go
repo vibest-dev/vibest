@@ -23,11 +23,11 @@ func lastRequest(t *testing.T, got parityResult) []any {
 }
 
 func TestApiSendsFlagsAsTheFieldsTheyName(t *testing.T) {
-	got := apiCase(t, "api", "session.send", "--session-id", "a b", "--message", "hi", "--steer")
+	got := apiCase(t, "api", "session.send", "--session-id", "a b", "--text", "hi", "--delivery", "steer")
 	if got.code != 0 {
 		t.Fatalf("exit %d: %s", got.code, got.stderr)
 	}
-	if request := lastRequest(t, got); request[0] != "POST" || request[1] != "/api/session/a%20b/send" || request[2] != `{"message":"hi","steer":true}` {
+	if request := lastRequest(t, got); request[0] != "POST" || request[1] != "/api/session/a%20b/send" || request[2] != `{"text":"hi","delivery":"steer"}` {
 		t.Fatalf("request %v", request)
 	}
 	if got.stdout != "{\"sessionId\":\"ses_1\"}\n" {
@@ -58,7 +58,7 @@ func TestApiPutsQueryFieldsInTheQuery(t *testing.T) {
 
 func TestApiTakesFlagsLiterallyAndReadsAFileOrStdinOnlyForData(t *testing.T) {
 	file := filepath.Join(testkit.TempDir(t), "data.json")
-	if err := os.WriteFile(file, []byte(`{"message":"from a file"}`), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(`{"text":"from a file"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -66,10 +66,10 @@ func TestApiTakesFlagsLiterallyAndReadsAFileOrStdinOnlyForData(t *testing.T) {
 		stdin []byte
 		want  string
 	}{
-		{[]string{"--message", "@reviewer look"}, nil, `{"message":"@reviewer look"}`},
-		{[]string{"--message", "-"}, []byte("unread"), `{"message":"-"}`},
-		{[]string{"--data", "@" + file}, nil, `{"message":"from a file"}`},
-		{[]string{"--data", "-"}, []byte(`{"message":"from stdin"}`), `{"message":"from stdin"}`},
+		{[]string{"--text", "@reviewer look"}, nil, `{"text":"@reviewer look"}`},
+		{[]string{"--text", "-"}, []byte("unread"), `{"text":"-"}`},
+		{[]string{"--data", "@" + file}, nil, `{"text":"from a file"}`},
+		{[]string{"--data", "-"}, []byte(`{"text":"from stdin"}`), `{"text":"from stdin"}`},
 	} {
 		sent := callEndpoint(t, append([]string{"api", "session.send", "--session-id", "ses_1"}, c.argv...), c.stdin, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
 		last := sent.requests[len(sent.requests)-1]
@@ -81,7 +81,7 @@ func TestApiTakesFlagsLiterallyAndReadsAFileOrStdinOnlyForData(t *testing.T) {
 
 func TestApiRefusesAMissingRequiredFieldAsAUsageError(t *testing.T) {
 	got := apiCase(t, "api", "session.send", "--session-id", "ses_1")
-	if got.code != 2 || got.stderr != "InvalidInput: --message is required\n" || len(got.requests) != 0 {
+	if got.code != 2 || got.stderr != "InvalidInput: --text is required\n" || len(got.requests) != 0 {
 		t.Fatalf("got %+v", got)
 	}
 	got = apiCase(t, "api", "session.link", "--data", "[]")

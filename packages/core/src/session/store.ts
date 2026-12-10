@@ -767,7 +767,7 @@ export const make = Effect.gen(function* () {
           yield* finishExecution(id, execution, { outcome: "not_started" })
           yield* dropUnsent(sql, bus, id, "the session did not start")
 
-          if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice })
+          if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice })
 
           return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
         }),
@@ -799,7 +799,7 @@ export const make = Effect.gen(function* () {
             if (status === "succeeded") yield* confirm(sql, bus, id, execution)
 
             if (options.notice !== undefined && !(yield* isRoot(id)))
-              yield* insertInboxRow(sql, publish, { sessionId: id, message: options.notice })
+              yield* insertInboxRow(sql, publish, { sessionId: id, text: options.notice })
 
             return true
           }),
@@ -820,7 +820,7 @@ export const make = Effect.gen(function* () {
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 
-          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, message })
+          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, text: message })
 
           return true
         }),
@@ -926,7 +926,7 @@ export const make = Effect.gen(function* () {
               publish,
               {
                 sessionId: id,
-                message:
+                text:
                   failure?.kind === "limit"
                     ? `${yield* session.labelOf(id)} (${end.harness}) hit a usage limit: ${limitText(failure, end)}`
                     : `${yield* session.labelOf(id)} ended its execution with an error: ${end.failure}`,
@@ -949,7 +949,7 @@ export const make = Effect.gen(function* () {
 
             if (wrote && end.outcome === "succeeded") yield* confirm(sql, bus, id, execution)
 
-            if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice }, stamp)
+            if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice }, stamp)
           }),
         ).pipe(Effect.orDie),
     ),

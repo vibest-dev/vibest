@@ -173,7 +173,7 @@ const host = (env: Record<string, string> = SESSION, launch?: number) => {
 
 const batch = (
   execution: number,
-  detail: ReadonlyArray<{ readonly sender: unknown; readonly message: string }>,
+  detail: ReadonlyArray<{ readonly sender: unknown; readonly text: string }>,
   content: string,
 ) => ({
   status: 200,
@@ -335,7 +335,7 @@ describe("Claude plugin requests", () => {
 
   it("the launch execution named by the ready answer starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
     const h = host(WORKER, 7)
-    const takes = [batch(12, [{ sender: { type: "vibest" }, message: "pulled" }], "pulled")]
+    const takes = [batch(12, [{ sender: { type: "vibest" }, text: "pulled" }], "pulled")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
@@ -461,14 +461,14 @@ describe("Claude plugin inbox", () => {
               title: "Upgrade",
               sessionId: "ses_6b8b00e4111141118111111111",
             },
-            message: "hello",
+            text: "hello",
           },
-          { sender: { type: "vibest" }, message: "gone" },
+          { sender: { type: "vibest" }, text: "gone" },
         ],
         "full A",
       ),
-      batch(2, [{ sender: { type: "vibest" }, message: "x" }], "full B"),
-      batch(3, [{ sender: { type: "vibest" }, message: "w1 exited." }], "w1 exited."),
+      batch(2, [{ sender: { type: "vibest" }, text: "x" }], "full B"),
+      batch(3, [{ sender: { type: "vibest" }, text: "w1 exited." }], "w1 exited."),
     ]
 
     h.state.answer = (r) => inbox(r, takes)
@@ -538,7 +538,7 @@ describe("Claude plugin inbox", () => {
     await h.start()
     await h.prompt("typed now", { kind: "composer" })
     await h.turnStart("typed now", "t1")
-    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
     const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
     assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now" }])
     await h.hooks["prompt.submit"]!(
@@ -584,7 +584,7 @@ describe("Claude plugin inbox", () => {
       async (e: HookEvent) => e,
     )
     await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
-    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
     await h.tick()
     assert.lengthOf(
       h.requests.filter((r) => r.url.endsWith("/take")),
@@ -643,7 +643,7 @@ describe("Claude plugin inbox", () => {
       },
     )
 
-    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
     await h.tick()
     assert.lengthOf(
       h.requests.filter((r) => r.url.endsWith("/take")),
@@ -680,7 +680,7 @@ describe("Claude plugin inbox", () => {
     )
     await h.prompt("TYPED-ASK", { kind: "composer" })
     await h.turnStart("TYPED-ASK", "t1")
-    answerTake(batch(5, [{ sender: { type: "vibest" }, message: "BATCH" }], "BATCH"))
+    answerTake(batch(5, [{ sender: { type: "vibest" }, text: "BATCH" }], "BATCH"))
     await settle()
     await h.draw()
     assert.deepStrictEqual(h.submitted, [], "no submit while the typed turn runs")
@@ -707,7 +707,7 @@ describe("Claude plugin inbox", () => {
 
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {
     const h = host()
-    const takes = [batch(1, [{ sender: { type: "vibest" }, message: "same" }], "first")]
+    const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
@@ -725,7 +725,7 @@ describe("Claude plugin inbox", () => {
 
   it("the refused batch vibestd types into the pane is reported as that batch, after the draft Claude put back", async () => {
     const h = host()
-    const takes = [batch(1, [{ sender: { type: "vibest" }, message: "same" }], "first")]
+    const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
@@ -749,7 +749,7 @@ describe("Claude plugin inbox", () => {
 
   it("a refused batch retyped over the person's running turn is reported as that batch when its own turn starts", async () => {
     const h = host()
-    const takes = [batch(5, [{ sender: { type: "vibest" }, message: "BATCH" }], "BATCH")]
+    const takes = [batch(5, [{ sender: { type: "vibest" }, text: "BATCH" }], "BATCH")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()

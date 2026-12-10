@@ -120,12 +120,12 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 		t.Fatalf("%+v", sent.out)
 	}
 	body := decoded(t, sent.requests[1].Body).(map[string]any)
-	if body["message"] != "from stdin" || !isUUIDv4(body["requestId"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
+	if body["text"] != "from stdin" || !isUUIDv4(body["requestId"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%v %+v", body, sent.out)
 	}
 	h := newHarness(t, false)
 	out := h.run(t, []string{"send", "ses_1", "   "})
-	if out.Code != 1 || out.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
+	if out.Code != 1 || out.Stderr != "InvalidInput: the text is empty\nNext: Give the text; nothing was sent.\n" {
 		t.Errorf("%+v", out)
 	}
 }
@@ -484,14 +484,14 @@ func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 		t.Errorf("%v", reqs[1].Headers)
 	}
 	body := decoded(t, reqs[1].Body).(map[string]any)
-	if body["message"] != "-hello world" || !isUUIDv4(body["requestId"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\",\"queued\":true}\n" {
+	if body["text"] != "-hello world" || !isUUIDv4(body["requestId"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\",\"queued\":true}\n" {
 		t.Errorf("%v %s", body, out.Stdout)
 	}
 	_ = os.Remove(h.sock)
 	server = spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_remote","machine":"mini"}`))
 	out = h.run(t, []string{"send", "ses_r", "ping"})
 	reqs = server.wait(t)
-	if out.Code != 0 || reqs[1].Route != "/api/session/ses_r/send" || reqs[1].Body != `{"message":"ping"}` || out.Stdout != "{\"sessionId\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n" {
+	if out.Code != 0 || reqs[1].Route != "/api/session/ses_r/send" || reqs[1].Body != `{"text":"ping"}` || out.Stdout != "{\"sessionId\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 }
@@ -513,7 +513,7 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 		t.Errorf("%s %s %s", first, second, out.Stdout)
 	}
 	out, reqs = h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(false)), nil)
-	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || out.Stderr == "" || len(reqs) != 2 || reqs[1].Body != `{"message":"hi"}` {
+	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || out.Stderr == "" || len(reqs) != 2 || reqs[1].Body != `{"text":"hi"}` {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 }
@@ -523,11 +523,11 @@ func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t
 	server := spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_1"}`))
 	out := h.cmd("send", "ses_1", "-").input([]byte("line 1\nline 2\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"message":"line 1\nline 2\n"}` || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
+	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"text":"line 1\nline 2\n"}` || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	empty := h.run(t, []string{"send", "ses_1", "   "})
-	if empty.Code != 1 || empty.Stdout != "" || empty.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
+	if empty.Code != 1 || empty.Stdout != "" || empty.Stderr != "InvalidInput: the text is empty\nNext: Give the text; nothing was sent.\n" {
 		t.Errorf("%+v", empty)
 	}
 	_ = os.Remove(h.sock)

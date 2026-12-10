@@ -228,7 +228,7 @@ describe("the TCP listener", () => {
             [AUTHORIZATION_HEADER]: bearer(info.token),
             [PROTOCOL_HEADER]: String(PROTOCOL),
           },
-          { message: "hi" },
+          { text: "hi" },
         )
 
         assert.strictEqual(JSON.parse(addressed.body)._tag, "MachineNotFound")
@@ -486,7 +486,7 @@ describe("the TCP listener", () => {
         assert.strictEqual(got.sessionId, launched.sessionId)
 
         const sent = (yield* call("POST", `/api/session/${launched.sessionId}/send`, {
-          message: "hello over tcp",
+          text: "hello over tcp",
         })) as { readonly sessionId: string }
 
         assert.strictEqual(sent.sessionId, launched.sessionId)
