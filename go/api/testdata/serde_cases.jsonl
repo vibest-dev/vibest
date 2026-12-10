@@ -148,40 +148,37 @@
 {"type":"SessionAttachResponse","input":"[\n\"p\",\n\"d\",\ntrue,\n{\"type\":\"launch\"}\n]","want":"ERR missing field `runtime` at line 6 column 1"}
 {"type":"AutomationAction","input":"{\"type\":\"nope\"}","want":"ERR unknown variant `nope`, expected `prompt` or `code` at line 1 column 14"}
 {"type":"AutomationAction","input":"{\"code\":\"x\"}","want":"ERR missing field `type` at line 1 column 12"}
-{"type":"AutomationAction","input":"{\"type\":\"code\"}","want":"ERR missing field `code`"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":1}","want":"ERR invalid type: integer `1`, expected a string"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\",\"to\":{\"x\":1}}","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\",\"to\":null}","want":"OK"}
-{"type":"AutomationAction","input":"{\"type\":\"prompt\",\"prompt\":\"p\",\"to\":5}","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
+{"type":"AutomationAction","input":"{\"type\":\"code\"}","want":"ERR missing field `codeFile`"}
+{"type":"AutomationAction","input":"{\"type\":\"code\",\"codeFile\":1}","want":"ERR invalid type: integer `1`, expected a string"}
 {"type":"AutomationAction","input":"\"prompt\"","want":"ERR invalid type: string \"prompt\", expected internally tagged enum AutomationAction at line 1 column 8"}
 {"type":"AutomationAction","input":"null","want":"ERR invalid type: null, expected internally tagged enum AutomationAction at line 1 column 4"}
 {"type":"AutomationAction","input":"[]","want":"ERR missing field `type` at line 1 column 2"}
-{"type":"AutomationAction","input":"[\"code\"]","want":"ERR invalid length 0, expected struct variant AutomationAction::Code with 3 elements"}
-{"type":"AutomationAction","input":"[\"code\",\"c\",null,null]","want":"OK"}
-{"type":"AutomationAction","input":"[\"code\",\"c\",null,null,1]","want":"ERR invalid length 4, expected 3 elements in sequence"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\",\"args\":[1,]}","want":"ERR trailing comma at line 1 column 37"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\",\"args\":1e400}","want":"ERR number out of range at line 1 column 38"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\",\"code\":\"d\"}","want":"ERR duplicate field `code`"}
+{"type":"AutomationAction","input":"[\"code\"]","want":"ERR invalid length 0, expected struct variant AutomationAction::Code with 2 elements"}
+{"type":"AutomationAction","input":"[\"code\",\"c\",null]","want":"OK"}
+{"type":"AutomationAction","input":"[\"code\",\"c\",null,1]","want":"ERR invalid length 3, expected 2 elements in sequence"}
+{"type":"AutomationAction","input":"{\"type\":\"code\",\"codeFile\":\"c\",\"codeArgs\":[1,]}","want":"ERR trailing comma at line 1 column 45"}
+{"type":"AutomationAction","input":"{\"type\":\"code\",\"codeFile\":\"c\",\"codeArgs\":1e400}","want":"ERR number out of range at line 1 column 46"}
+{"type":"AutomationAction","input":"{\"type\":\"code\",\"codeFile\":\"c\",\"codeFile\":\"d\"}","want":"ERR duplicate field `codeFile`"}
 {"type":"AutomationAction","input":"{\"type\":\"code\",\"type\":\"code\"}","want":"ERR duplicate field `type` at line 1 column 21"}
 {"type":"AutomationAction","input":"{\"type\":\"code\",}","want":"ERR trailing comma at line 1 column 16"}
-{"type":"AutomationAction","input":"{\"type\":\"code\" \"code\":\"c\"}","want":"ERR expected `,` or `}` at line 1 column 16"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\"","want":"ERR EOF while parsing an object at line 1 column 25"}
+{"type":"AutomationAction","input":"{\"type\":\"code\" \"codeFile\":\"c\"}","want":"ERR expected `,` or `}` at line 1 column 16"}
+{"type":"AutomationAction","input":"{\"type\":\"code\",\"codeFile\":\"c\"","want":"ERR EOF while parsing an object at line 1 column 29"}
 {"type":"AutomationAction","input":"{\"type\":1}","want":"ERR invalid type: integer `1`, expected variant identifier at line 1 column 9"}
 {"type":"AutomationAction","input":"{\"type\":null}","want":"ERR invalid type: null, expected variant identifier at line 1 column 12"}
-{"type":"AutomationAction","input":"{\"type\":\"code\",\"code\":\"c\",\"x\":tru}","want":"ERR expected ident at line 1 column 34"}
+{"type":"AutomationAction","input":"{\"type\":\"code\",\"codeFile\":\"c\",\"x\":tru}","want":"ERR expected ident at line 1 column 38"}
 {"type":"AutomationAction","input":"1","want":"ERR invalid type: integer `1`, expected internally tagged enum AutomationAction at line 1 column 1"}
 {"type":"AutomationAction","input":"true","want":"ERR invalid type: boolean `true`, expected internally tagged enum AutomationAction at line 1 column 4"}
 {"type":"AutomationAction","input":"-5","want":"ERR invalid type: integer `-5`, expected internally tagged enum AutomationAction at line 1 column 2"}
 {"type":"AutomationAction","input":"2.5","want":"ERR invalid type: floating point `2.5`, expected internally tagged enum AutomationAction at line 1 column 3"}
-{"type":"AutomationTarget","input":"{\"x\":1}","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
-{"type":"AutomationTarget","input":"{\"sessionId\":\"s\"}","want":"OK"}
-{"type":"AutomationTarget","input":"{\"agent\":\"a\"}","want":"OK"}
-{"type":"AutomationTarget","input":"1","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
-{"type":"AutomationTarget","input":"null","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
-{"type":"AutomationTarget","input":"[1]","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
-{"type":"AutomationTarget","input":"{\"sessionId\":1}","want":"ERR data did not match any variant of untagged enum AutomationTarget"}
-{"type":"AutomationTarget","input":"{\"sessionId\":\"s\"","want":"ERR EOF while parsing an object at line 1 column 16"}
-{"type":"AutomationTarget","input":"[1,]","want":"ERR trailing comma at line 1 column 4"}
+{"type":"AutomationTarget","input":"{\"x\":1}","want":"ERR missing field `type` at line 1 column 7"}
+{"type":"AutomationTarget","input":"{\"type\":\"send\",\"sessionId\":\"s\"}","want":"OK"}
+{"type":"AutomationTarget","input":"{\"type\":\"run\",\"agent\":\"a\"}","want":"OK"}
+{"type":"AutomationTarget","input":"1","want":"ERR invalid type: integer `1`, expected internally tagged enum AutomationTarget at line 1 column 1"}
+{"type":"AutomationTarget","input":"null","want":"ERR invalid type: null, expected internally tagged enum AutomationTarget at line 1 column 4"}
+{"type":"AutomationTarget","input":"[1]","want":"ERR invalid type: integer `1`, expected variant identifier at line 1 column 2"}
+{"type":"AutomationTarget","input":"{\"type\":\"send\",\"sessionId\":1}","want":"ERR invalid type: integer `1`, expected a string"}
+{"type":"AutomationTarget","input":"{\"type\":\"send\",\"sessionId\":\"s\"","want":"ERR EOF while parsing an object at line 1 column 30"}
+{"type":"AutomationTarget","input":"[1,]","want":"ERR invalid type: integer `1`, expected variant identifier at line 1 column 2"}
 {"type":"AutomationOutcome","input":"\"fired\"","want":"OK"}
 {"type":"AutomationOutcome","input":"\"nope\"","want":"ERR unknown variant `nope`, expected one of `fired`, `late`, `skipped`, `disabled`, `failed`, `expired` at line 1 column 6"}
 {"type":"AutomationOutcome","input":"1","want":"ERR expected value at line 1 column 1"}

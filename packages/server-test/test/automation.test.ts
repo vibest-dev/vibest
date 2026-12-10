@@ -8,7 +8,7 @@ import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { authed, makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect, Exit } from "effect"
@@ -47,7 +47,20 @@ describe("vibestd /api/automation endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, workDir)
 
-          yield* client["server.project"]["project.add"]({ payload: { directory: workDir } })
+          const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: workDir } })
+
+          yield* writeCodeFile(
+            projectId,
+            undefined,
+            "gate.js",
+            `
+              const res = await tools.counter.check_status({});
+              const seen = (input.state?.seen ?? 0) + 1;
+              if (!res.ready) return { state: { seen } };
+              return { state: { seen }, done: true };
+            `,
+          )
+          yield* writeCodeFile(projectId, undefined, "noop.js", "return null;")
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)
@@ -67,19 +80,40 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               name: "counter-gate",
               trigger: { type: "every", every: "5 minutes" },
-              action: {
-                type: "code",
-                code: `
-                  const res = await tools.counter.check_status({});
-                  const seen = (input.state?.seen ?? 0) + 1;
-                  if (!res.ready) return { state: { seen } };
-                  return { state: { seen }, done: true };
-                `,
-              },
+              action: { type: "code", codeFile: "gate.js" },
             },
           })
 
           assert.strictEqual(created.status, "active")
+          assert.include(created.action.type === "code" ? created.action.code : "", "check_status")
+
+          const missing = yield* Effect.flip(
+            client["server.automation"]["automation.create"]({
+              headers: {},
+              payload: {
+                name: "missing",
+                trigger: { type: "every", every: "5 minutes" },
+                action: { type: "code", codeFile: "absent.js" },
+              },
+            }),
+          )
+
+          const folder = layout.codemodeFolder(projectId)
+          assert.strictEqual(missing._tag, "CodeFileNotFound")
+          assert.include(missing.message, folder)
+
+          const pathRefused = yield* Effect.exit(
+            client["server.automation"]["automation.create"]({
+              headers: {},
+              payload: {
+                name: "escape",
+                trigger: { type: "every", every: "5 minutes" },
+                action: { type: "code", codeFile: "../gate.js" },
+              },
+            }),
+          )
+
+          assert.isTrue(Exit.isFailure(pathRefused))
           assert.isTrue(created.automationId.startsWith("aut_"))
 
           const listed = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
@@ -113,8 +147,8 @@ describe("vibestd /api/automation endpoints", () => {
             headers: {},
             payload: {
               name: "lifecycle-auto",
-              trigger: { type: "cron", cron: "0 9 * * 1-5", tz: "UTC" },
-              action: { type: "code", code: "return null;" },
+              trigger: { type: "cron", cron: "0 9 * * 1-5", timeZone: "UTC" },
+              action: { type: "code", codeFile: "noop.js" },
             },
           })
 
@@ -174,19 +208,33 @@ describe("vibestd /api/automation endpoints", () => {
           }),
         )
 
+        const write = (name: string, code: string) => writeCodeFile(claimed.projectId, claimed.sessionId, name, code)
+        yield* write("wake.js", 'return { send: { prompt: "Wake up!" } };')
+        yield* write("bad.js", "const x = ;")
+        yield* write("forbidden.js", 'try { await tools.automation.create({ name: "loop" }); } catch {} return null;')
+        yield* write(
+          "query.js",
+          `
+            const [listed, autos] = await Promise.all([
+              tools.vibest.session_list({ stopped: true }),
+              tools.vibest.automation_list({}),
+            ]);
+            const detail = await tools.vibest.session_get({ sessionId: listed.data[0].sessionId });
+            console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
+            return { state: { id: detail.sessionId, autos: autos.data.length } };
+          `,
+        )
+
         const codeAuto = yield* sessionClient["server.automation"]["automation.create"]({
           headers: {},
           payload: {
             name: "wake-creator-code",
             trigger: { type: "every", every: "5 minutes" },
-            action: {
-              type: "code",
-              code: 'return { send: { prompt: "Wake up!" } };',
-            },
+            action: { type: "code", codeFile: "wake.js" },
           },
         })
 
-        assert.strictEqual(codeAuto.sessionId, claimed.sessionId)
+        assert.deepStrictEqual(codeAuto.actor, { type: "session", sessionId: claimed.sessionId })
         assert.strictEqual(codeAuto.projectId, claimed.projectId)
 
         const afterCode = yield* sessionClient["server.automation"]["automation.runNow"]({
@@ -217,7 +265,7 @@ describe("vibestd /api/automation endpoints", () => {
           },
         })
 
-        assert.strictEqual(promptAuto.sessionId, claimed.sessionId)
+        assert.deepStrictEqual(promptAuto.actor, { type: "session", sessionId: claimed.sessionId })
 
         yield* sessionClient["server.automation"]["automation.runNow"]({
           params: { automationId: promptAuto.automationId },
@@ -238,7 +286,7 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               name: "bad-syntax",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "const x = ;" },
+              action: { type: "code", codeFile: "bad.js" },
             },
           })
           .pipe(Effect.exit)
@@ -250,10 +298,7 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             name: "forbidden-runtime-tool",
             trigger: { type: "every", every: "5 minutes" },
-            action: {
-              type: "code",
-              code: 'try { await tools.automation.create({ name: "loop" }); } catch {} return null;',
-            },
+            action: { type: "code", codeFile: "forbidden.js" },
           },
         })
 
@@ -269,18 +314,7 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             name: "vibest-api-gate",
             trigger: { type: "every", every: "5 minutes" },
-            action: {
-              type: "code",
-              code: `
-                const [listed, autos] = await Promise.all([
-                  tools.vibest.session_list({ stopped: true }),
-                  tools.vibest.automation_list({}),
-                ]);
-                const detail = await tools.vibest.session_get({ sessionId: listed.data[0].sessionId });
-                console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
-                return { state: { id: detail.sessionId, autos: autos.data.length } };
-              `,
-            },
+            action: { type: "code", codeFile: "query.js" },
           },
         })
 
@@ -334,7 +368,8 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             name: "by-user",
             trigger,
-            action: { type: "prompt", prompt: "tock", to: { sessionId: creator.sessionId } },
+            action: { type: "prompt", prompt: "tock" },
+            target: { type: "send", sessionId: creator.sessionId },
           },
         })
 
@@ -411,7 +446,8 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               name: "cross",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "prompt", prompt: "from the creator", to: { sessionId: foreign.sessionId } },
+              action: { type: "prompt", prompt: "from the creator" },
+              target: { type: "send", sessionId: foreign.sessionId },
             },
           }),
         )
@@ -424,14 +460,18 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             name: "same",
             trigger: { type: "every", every: "5 minutes" },
-            action: { type: "prompt", prompt: "from the creator", to: { sessionId: target.sessionId } },
+            action: { type: "prompt", prompt: "from the creator" },
+            target: { type: "send", sessionId: target.sessionId },
           },
         })
 
         const params = { params: { automationId: created.automationId } }
 
         const retargeted = yield* Effect.flip(
-          automation["automation.update"]({ ...params, payload: { to: { sessionId: foreign.sessionId } } }),
+          automation["automation.update"]({
+            ...params,
+            payload: { target: { type: "send", sessionId: foreign.sessionId } },
+          }),
         )
 
         assert.strictEqual(retargeted._tag, "InvalidAutomation")
@@ -445,7 +485,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual((yield* automation["automation.runNow"](params)).lastOutcome, "fired")
         assert.deepStrictEqual(yield* senders(), [{ senderType: "session", senderSessionId: creator.sessionId }])
 
-        yield* sql`UPDATE automation SET action = json_set(action, '$.to.sessionId', ${foreign.sessionId}) WHERE id = ${created.automationId}`
+        yield* sql`UPDATE automation SET target = json_set(target, '$.sessionId', ${foreign.sessionId}) WHERE id = ${created.automationId}`
 
         const paused = yield* automation["automation.runNow"](params)
 
@@ -465,7 +505,10 @@ describe("vibestd /api/automation endpoints", () => {
 
         assert.strictEqual(foreignInbox[0]!.n, 0)
 
-        yield* automation["automation.update"]({ ...params, payload: { to: { sessionId: target.sessionId } } })
+        yield* automation["automation.update"]({
+          ...params,
+          payload: { target: { type: "send", sessionId: target.sessionId } },
+        })
         yield* automation["automation.resume"](params)
         yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: creator.sessionId }))
 

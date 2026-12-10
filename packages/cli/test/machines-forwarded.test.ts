@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { randomId } from "@vibest/schema/id"
+import { writeCodeFile } from "@vibest/testkit/fakes"
 import { A_ENTRY, failureTag, repoStack } from "@vibest/testkit/machines-fakes"
 import { Effect } from "effect"
 
@@ -32,13 +33,14 @@ describe("a session forwarded from another machine gets B's rules for a session"
       const user = yield* b.as(a, b.project, "user")
       const session = yield* b.as(a, b.project)
       const elsewhere = yield* b.as(a, "aproj")
+      yield* b.run(writeCodeFile(b.project, undefined, "nightly.js", "return null;"))
 
       const create = b.raw["server.automation"]["automation.create"]({
         headers: {},
         payload: {
           name: "nightly",
           trigger: { type: "every", every: "5 minutes" },
-          action: { type: "code", code: "return null;" },
+          action: { type: "code", codeFile: "nightly.js" },
         },
       })
 

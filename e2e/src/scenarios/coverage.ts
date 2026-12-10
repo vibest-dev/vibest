@@ -20,7 +20,7 @@ type Auto = {
   name: string
   status: string
   trigger: { type: string; at?: string; every?: string; cron?: string }
-  action: { type: string; prompt?: string; code?: string }
+  action: { type: string; prompt?: string; code?: string; codeFile?: string }
   nextDueAt?: number
   runCount: number
   failures: number
@@ -131,9 +131,10 @@ const automation: ReadonlyArray<Check> = [
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.automation === true, `server.ping capabilities: ${JSON.stringify(ping.capabilities)}`)
 
-      const at = await created(w, ["later", "--at", "in 2 hours", "--code", "return null"])
-      const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--time-zone", "UTC", "--code", "return null"])
-      const every = await created(w, ["often", "--every", "10 seconds", "--code", "return null"])
+      const noop = await w.codeFile("noop.js", "return null")
+      const at = await created(w, ["later", "--at", "in 2 hours", "--code-file", noop])
+      const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--time-zone", "UTC", "--code-file", noop])
+      const every = await created(w, ["often", "--every", "10 seconds", "--code-file", noop])
       expect(at.trigger.type === "at" && (at.nextDueAt ?? 0) > Date.now(), `at: ${JSON.stringify(at)}`)
       expect(cron.trigger.type === "cron" && Number.isFinite(cron.nextDueAt), `cron: ${JSON.stringify(cron)}`)
       expect(every.trigger.type === "every" && Number.isFinite(every.nextDueAt), `every: ${JSON.stringify(every)}`)
@@ -142,7 +143,13 @@ const automation: ReadonlyArray<Check> = [
       expect((await auto(w, at.automationId)).status === "paused", "pause")
       await w.ok(["automation", "resume", at.automationId])
       expect((await auto(w, at.automationId)).status === "active", "resume")
-      await w.ok(["automation", "update", at.automationId, "--code", "return { state: { n: 1 } }"])
+      await w.ok([
+        "automation",
+        "update",
+        at.automationId,
+        "--code-file",
+        await w.codeFile("n.js", "return { state: { n: 1 } }"),
+      ])
       expect(
         (await auto(w, at.automationId)).action.code?.includes("n: 1") === true,
         `updated code: ${JSON.stringify(await auto(w, at.automationId))}`,
@@ -182,7 +189,15 @@ const automation: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
-      const quiet = await created(w, ["quiet", "--every", "1 hour", "--code", "return null"])
+
+      const quiet = await created(w, [
+        "quiet",
+        "--every",
+        "1 hour",
+        "--code-file",
+        await w.codeFile("quiet.js", "return null"),
+      ])
+
       await w.ok(["automation", "run-now", quiet.automationId])
       const after = await auto(w, quiet.automationId)
       expect(
@@ -196,13 +211,20 @@ const automation: ReadonlyArray<Check> = [
         "denied",
         "--every",
         "1 hour",
-        "--code",
-        "return await tools.vibest.automation_remove({})",
+        "--code-file",
+        await w.codeFile("denied.js", "return await tools.vibest.automation_remove({})"),
       ])
 
       expect(denied.code !== 0, `forbidden tool was created: ${denied.stdout}${denied.stderr}`)
 
-      const bad = await created(w, ["bad", "--every", "1 hour", "--code", "return { nope: true }"])
+      const bad = await created(w, [
+        "bad",
+        "--every",
+        "1 hour",
+        "--code-file",
+        await w.codeFile("bad.js", "return { nope: true }"),
+      ])
+
       await w.ok(["automation", "run-now", bad.automationId])
       const paused = await auto(w, bad.automationId)
       expect(
@@ -210,7 +232,13 @@ const automation: ReadonlyArray<Check> = [
         `bad return: ${JSON.stringify(paused)}`,
       )
 
-      const failing = await created(w, ["failing", "--every", "1 hour", "--code", "throw new Error('boom')"])
+      const failing = await created(w, [
+        "failing",
+        "--every",
+        "1 hour",
+        "--code-file",
+        await w.codeFile("failing.js", "throw new Error('boom')"),
+      ])
 
       for (let n = 1; n <= 2; n++) {
         await w.ok(["automation", "run-now", failing.automationId])
@@ -270,7 +298,7 @@ const automation: ReadonlyArray<Check> = [
 
         const prompt = JSON.parse(
           await w.ok(
-            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--to", entryId],
+            ["automation", "create", "ping", "--every", "1 second", "--send-to", entryId, "--", "auto-three"],
             {
               cwd: m.repo,
             },
@@ -330,8 +358,8 @@ const automation: ReadonlyArray<Check> = [
         "events",
         "--event",
         "issue.created",
-        "--code",
-        "return { state: { id: event.id } }",
+        "--code-file",
+        await w.codeFile("watch.js", "return { state: { id: event.id } }"),
       ])
 
       await until(
@@ -359,8 +387,8 @@ const automation: ReadonlyArray<Check> = [
         "gap",
         "--event",
         "issue.created",
-        "--code",
-        "return null",
+        "--code-file",
+        await w.codeFile("broken.js", "return null"),
       ])
 
       await until(
@@ -427,13 +455,19 @@ const codemode: ReadonlyArray<Check> = [
         `rollback: ${rolled.text}`,
       )
 
-      const file = path.join(w.root, "seven.js")
-      await fs.writeFile(file, "return 7\n")
-      const fromFile = await w.vibest(["mcp", "exec", "--file", file])
+      await w.ok(["project", "add"])
+      const fromFile = await w.vibest(["mcp", "exec", "--code-file", await w.codeFile("seven.js", "return 7\n")])
       expect(
         fromFile.code === 0 && fromFile.stdout.includes('"value":7'),
-        `exec --file: ${fromFile.stdout}${fromFile.stderr}`,
+        `exec --code-file: ${fromFile.stdout}${fromFile.stderr}`,
       )
+      const absent = await w.vibest(["mcp", "exec", "--code-file", "absent.js"])
+      expect(
+        absent.code !== 0 && absent.stderr.includes("CodeFileNotFound") && absent.stderr.includes("codemode"),
+        `exec --code-file of a missing file: ${absent.stdout}${absent.stderr}`,
+      )
+      const escaping = await w.vibest(["mcp", "exec", "--code-file", "../seven.js"])
+      expect(escaping.code !== 0, `exec --code-file with a path: ${escaping.stdout}${escaping.stderr}`)
       const fromInput = await executed(w, "return input.n", ["--input", '{"n":3}'])
       expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
       const listedTypes = await w.ok(["mcp", "types"])

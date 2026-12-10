@@ -4,7 +4,6 @@ import { open } from "@vibest/core/database/migration"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_MIGRATION_ID,
-  AUTOMATION_SCHEMA,
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
@@ -21,6 +20,7 @@ import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { AUTOMATION_SCHEMA_BEFORE_TARGET } from "./automation-old-schema.ts"
 import { beforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
@@ -45,7 +45,12 @@ const seedOldLog = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const bus = yield* Bus.Service
 
-  for (const statement of [...LOG_SCHEMA, OLD_PROJECT_TABLE, ...CORE_PROJECTION_SCHEMA.slice(1), ...AUTOMATION_SCHEMA])
+  for (const statement of [
+    ...LOG_SCHEMA,
+    OLD_PROJECT_TABLE,
+    ...CORE_PROJECTION_SCHEMA.slice(1),
+    ...AUTOMATION_SCHEMA_BEFORE_TARGET,
+  ])
     yield* sql.unsafe(statement)
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-opencode-ids')`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`
@@ -194,16 +199,13 @@ describe("20261129000000_opencode_ids", () => {
           ],
         )
 
-        const [automation] = yield* sql<{ id: string; session: string; action: string }>`SELECT id,
-        session_id AS session, action FROM automation`
+        const [automation] = yield* sql<{ id: string; session: string; action: string; target: string }>`SELECT id,
+        actor_session_id AS session, action, target FROM automation`
 
         assert.match(automation!.id, NEW_ID("aut"))
         assert.strictEqual(automation!.session, lead)
-        assert.deepStrictEqual(JSON.parse(automation!.action), {
-          type: "prompt",
-          to: { sessionId: lead },
-          prompt: "go",
-        })
+        assert.deepStrictEqual(JSON.parse(automation!.action), { type: "prompt", prompt: "go" })
+        assert.deepStrictEqual(JSON.parse(automation!.target), { type: "send", sessionId: lead })
 
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
         yield* sql`INSERT INTO project (id, directory) VALUES (${"f".repeat(40)}, '/q')`

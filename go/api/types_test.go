@@ -19,9 +19,9 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
 		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
 		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
-		{"AutomationAction", func() any { return new(AutomationAction) }, `{"to":{"sessionId":"ses_1"},"prompt":"check","type":"prompt"}`, `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}`},
-		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":null}`, `{"type":"code","code":"x"}`},
-		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":{"b":1,"a":2}}`, `{"type":"code","code":"x","args":{"b":1,"a":2}}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"prompt":"check","type":"prompt"}`, `{"type":"prompt","prompt":"check"}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","codeFile":"x","codeArgs":null}`, `{"type":"code","codeFile":"x"}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","codeFile":"x","codeArgs":{"b":1,"a":2}}`, `{"type":"code","codeFile":"x","codeArgs":{"b":1,"a":2}}`},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"nope"}`, ""},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"type":"connected","extra":1}`, `{"type":"connected"}`},
@@ -82,8 +82,8 @@ func TestPingResultFields(t *testing.T) {
 }
 
 func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
-	action := AutomationAction{Prompt: &AutomationActionPromptVariant{Prompt: "check", To: &AutomationTarget{AutomationTargetSession: &AutomationTargetSession{SessionId: "ses_1"}}}}
-	if got := sock.JSON(action); got != `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}` {
+	target := AutomationTarget{Send: &AutomationTargetSendVariant{SessionId: "ses_1"}}
+	if got := sock.JSON(target); got != `{"type":"send","sessionId":"ses_1"}` {
 		t.Fatalf("got %s", got)
 	}
 	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"type":"connected"}` {

@@ -2,12 +2,9 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
@@ -98,7 +95,7 @@ func mcpCommand() *Command {
 				About: "Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools (the codemode.execute operation)",
 				Args: []*Arg{
 					{ID: "code", Help: "JavaScript async body to execute", ValueName: "code"},
-					{ID: "file", Long: "file", Help: "Read JavaScript source from a file path", ValueName: "file"},
+					{ID: "code_file", Long: "code-file", Help: "Name of a file in your codemode folder to run instead of inline code; vibestd reads it", ValueName: "file name"},
 					{ID: "input", Long: "input", Help: "JSON value bound to the global `input` variable", ValueName: "input"},
 					{ID: "servers", Long: "server", Help: "Restrict mounted MCP servers (repeat for multiple servers)", ValueName: "server", Action: Append},
 					{ID: "timeout_ms", Long: "timeout-ms", Help: "Execution timeout in milliseconds (default 30000)", ValueName: "integer", Validate: integerValue},
@@ -448,33 +445,14 @@ func mcpCall(m *Matches) int {
 	})
 }
 
-func readSourceFile(path string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", errors.New(sock.OSErrorText(err))
-	}
-	if !utf8.Valid(data) {
-		return "", errors.New("stream did not contain valid UTF-8")
-	}
-	return string(data), nil
-}
-
 func mcpExec(m *Matches) int {
 	code := m.Optional("code")
-	if file, ok := m.Value("file"); ok {
-		resolved, ok := resolveFromCwd(file)
-		if !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
-		}
-		content, err := readSourceFile(resolved)
-		if err != nil {
-			return invalidInput("Failed to read " + file + ": " + err.Error())
-		}
-		code = &content
+	if code != nil && strings.TrimSpace(*code) == "" {
+		code = nil
 	}
-	if code == nil || strings.TrimSpace(*code) == "" {
-		return invalidInput("Provide JavaScript code or --file <script.js>")
+	codeFile := m.Optional("code_file")
+	if (code == nil) == (codeFile == nil) {
+		return invalidInput("Provide JavaScript code or --code-file <file name>, not both")
 	}
 	var bindings map[string]json.RawMessage
 	if input, ok := m.Value("input"); ok && strings.TrimSpace(input) != "" {
@@ -488,7 +466,7 @@ func mcpExec(m *Matches) int {
 	if hasTimeout && (timeout < 1 || timeout > maxCodeModeTimeoutMs) {
 		return invalidInput(fmt.Sprintf("--timeout-ms must be between 1 and %d", maxCodeModeTimeoutMs))
 	}
-	payload := api.CodeModeExecuteRequest{Code: *code, Bindings: bindings}
+	payload := api.CodeModeExecuteBody{Code: code, CodeFile: codeFile, Bindings: bindings}
 	if servers := m.Values("servers"); len(servers) > 0 {
 		payload.Servers = servers
 	}
@@ -497,11 +475,23 @@ func mcpExec(m *Matches) int {
 		payload.Limits = &api.CodeModeExecutionLimits{TimeoutMs: &timeout}
 		httpTimeout = max(httpTimeout, time.Duration(timeout+30_000)*time.Millisecond)
 	}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	run := func(client *api.Client, _ api.PingResult) (int, error) {
 		var raw any
 		if err := client.WithTimeout(httpTimeout).PostJSON(api.EndpointCodemodeExecute.Path, payload, &raw); err != nil {
 			return 1, err
 		}
 		return writeTransformedJSON(raw, transformExecResult)
-	})
+	}
+	if codeFile == nil {
+		return runVibest(run)
+	}
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	if !caller.locateProject() {
+		return 1
+	}
+	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), run)
 }

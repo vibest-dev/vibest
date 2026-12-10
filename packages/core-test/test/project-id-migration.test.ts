@@ -105,9 +105,10 @@ const seedOldLog = Effect.gen(function* () {
       )
     }),
   )
-  yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
-    VALUES (${AUTOMATION}, ${UUID_PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
-      ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
+  yield* sql`INSERT INTO automation (id, project_id, actor_type, actor_session_id, name, trigger, time_zone, action, target,
+      time_created, time_updated)
+    VALUES (${AUTOMATION}, ${UUID_PROJECT}, 'session', ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
+      ${JSON.stringify({ type: "prompt", prompt: "go" })}, ${JSON.stringify({ type: "send", sessionId: LEAD })}, 1000, 1000)`
 })
 
 const seedFolder = (layout: Layout["Service"], projectId: string) =>

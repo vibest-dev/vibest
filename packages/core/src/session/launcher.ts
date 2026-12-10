@@ -162,6 +162,7 @@ export const make = Effect.gen(function* () {
       linkedTo: yield* sessionStore.linkedTargets(session.id, creator?.id),
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
+      codemodeDir: layout.codemodeFolder(session.projectId, session.id),
       agents: agents.all,
       mcpServers: yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers),
       board: yield* boardFor(session),
@@ -211,6 +212,7 @@ export const make = Effect.gen(function* () {
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
+    yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
     const systemPromptFile = yield* writeSystemPrompt(session.id, system)
 
     if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)

@@ -158,7 +158,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["mcp.events", c["server.mcp"]["mcp.events"]({ params: { server: "demo" } })],
         ["mcp.skills", c["server.mcp"]["mcp.skills"]({ params: { server: "demo" } })],
         ["mcp.read", c["server.mcp"]["mcp.read"]({ params: { server: "demo" }, payload: { uri: "skill://a" } })],
-        ["codemode.execute", c["server.codemode"]["codemode.execute"]({ payload: { code: "return 1;" } })],
+        ["codemode.execute", c["server.codemode"]["codemode.execute"]({ headers: {}, payload: { code: "return 1;" } })],
         ["codemode.declarations", c["server.codemode"]["codemode.declarations"]({ query: {} })],
         [
           "automation.create",
@@ -167,7 +167,7 @@ describe("vibest.sock access and endpoint coverage", () => {
             payload: {
               name: "a",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "return null;" },
+              action: { type: "code", codeFile: "a.js" },
             },
           }),
         ],
@@ -177,7 +177,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["automation.resume", c["server.automation"]["automation.resume"]({ params: { automationId: "a" } })],
         [
           "automation.update",
-          c["server.automation"]["automation.update"]({ params: { automationId: "a" }, payload: { code: "return 1" } }),
+          c["server.automation"]["automation.update"]({ params: { automationId: "a" }, payload: { codeFile: "a.js" } }),
         ],
         ["automation.remove", c["server.automation"]["automation.remove"]({ params: { automationId: "a" } })],
         ["automation.tick", c["server.automation"]["automation.tick"]({})],

@@ -74,8 +74,8 @@ export const createWatchManager = ({
           return
         }
 
-        if (row.sessionId !== null) {
-          const scope = yield* resolveMcpScope(row.sessionId)
+        if (row.actorSessionId !== null) {
+          const scope = yield* resolveMcpScope(row.actorSessionId)
 
           if (Option.isSome(scope) && !scope.value.allowed.has(trigger.server)) {
             yield* pauseWith(row, now, mcpDisallowedMessage(scope.value, trigger.server), {
@@ -139,7 +139,7 @@ export const createWatchManager = ({
                   return true
                 }
 
-                if (currentEventPos?.id === message.eventId) return true
+                if (currentEventPos?.eventId === message.eventId) return true
 
                 yield* executeRow(current, at, { event: message })
                 const after = yield* store.getRow(id)

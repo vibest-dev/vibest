@@ -382,6 +382,7 @@ const NUMBER_WORDS = new Set(["Infinity", "-Infinity", "NaN"])
 const ADD_GROUPS = new Set(["machine", "mcp", "project"])
 
 const NOT_FOUND_FIELDS = new Set([
+  "codeFile",
   "known",
   "directory",
   "agent",

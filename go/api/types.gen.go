@@ -462,8 +462,7 @@ func (v *AttentionResolvePage) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationActionPromptVariant struct {
-	Prompt string            `json:"prompt"`
-	To     *AutomationTarget `json:"to,omitzero"`
+	Prompt string `json:"prompt"`
 }
 
 func (v AutomationActionPromptVariant) MarshalJSON() ([]byte, error) {
@@ -475,9 +474,8 @@ func (v *AutomationActionPromptVariant) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationActionCodeVariant struct {
-	Code string            `json:"code"`
-	Args json.RawMessage   `json:"args,omitzero"`
-	To   *AutomationTarget `json:"to,omitzero"`
+	CodeFile CodeFile        `json:"codeFile"`
+	CodeArgs json.RawMessage `json:"codeArgs,omitzero"`
 }
 
 func (v AutomationActionCodeVariant) MarshalJSON() ([]byte, error) {
@@ -512,10 +510,9 @@ func (v *AutomationAction) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationActionCode struct {
-	Type string            `json:"type"`
-	Code string            `json:"code"`
-	Args json.RawMessage   `json:"args,omitzero"`
-	To   *AutomationTarget `json:"to,omitzero"`
+	Type     string          `json:"type"`
+	CodeFile CodeFile        `json:"codeFile"`
+	CodeArgs json.RawMessage `json:"codeArgs,omitzero"`
 }
 
 func (v AutomationActionCode) MarshalJSON() ([]byte, error) {
@@ -527,9 +524,8 @@ func (v *AutomationActionCode) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationActionPrompt struct {
-	Type   string            `json:"type"`
-	Prompt string            `json:"prompt"`
-	To     *AutomationTarget `json:"to,omitzero"`
+	Type   string `json:"type"`
+	Prompt string `json:"prompt"`
 }
 
 func (v AutomationActionPrompt) MarshalJSON() ([]byte, error) {
@@ -540,11 +536,64 @@ func (v *AutomationActionPrompt) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type AutomationActorSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v AutomationActorSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationActorSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v AutomationActorUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationActorUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationActor struct {
+	Session *AutomationActorSession
+	User    *AutomationActorUser
+}
+
+func (v AutomationActor) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("AutomationActor")
+}
+
+func (v AutomationActor) serdeEnum() serdeEnum {
+	return serdeEnum{name: "AutomationActor", tag: "type", variants: []string{"session", "user"}}
+}
+
+func (v *AutomationActor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AutomationCreateInput struct {
 	Name      string            `json:"name"`
 	Trigger   AutomationTrigger `json:"trigger"`
 	Action    AutomationAction  `json:"action"`
-	SessionId *string           `json:"sessionId,omitzero"`
+	Target    *AutomationTarget `json:"target,omitzero"`
 	ExpiresAt *string           `json:"expiresAt,omitzero"`
 }
 
@@ -559,8 +608,8 @@ func (v *AutomationCreateInput) UnmarshalJSON(data []byte) error {
 type AutomationDuration = string
 
 type AutomationEventPosition struct {
-	Cursor *string `json:"cursor,omitzero"`
-	Id     *string `json:"id,omitzero"`
+	Cursor  *string `json:"cursor,omitzero"`
+	EventId *string `json:"eventId,omitzero"`
 }
 
 func (v AutomationEventPosition) MarshalJSON() ([]byte, error) {
@@ -577,10 +626,11 @@ type AutomationInfo struct {
 	AutomationId  AutomationId             `json:"automationId"`
 	Name          string                   `json:"name"`
 	ProjectId     string                   `json:"projectId"`
-	SessionId     *string                  `json:"sessionId,omitzero"`
+	Actor         AutomationActor          `json:"actor"`
 	Trigger       AutomationTrigger        `json:"trigger"`
-	Tz            string                   `json:"tz"`
-	Action        AutomationAction         `json:"action"`
+	TimeZone      string                   `json:"timeZone"`
+	Action        AutomationStoredAction   `json:"action"`
+	Target        *AutomationTarget        `json:"target,omitzero"`
 	ExpiresAt     *Float                   `json:"expiresAt,omitzero"`
 	Status        AutomationStatus         `json:"status"`
 	NextDueAt     *Float                   `json:"nextDueAt,omitzero"`
@@ -651,8 +701,8 @@ func (v *AutomationPage) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationScheduleTriggerAt struct {
-	At string  `json:"at"`
-	Tz *string `json:"tz,omitzero"`
+	At       string  `json:"at"`
+	TimeZone *string `json:"timeZone,omitzero"`
 }
 
 func (v AutomationScheduleTriggerAt) MarshalJSON() ([]byte, error) {
@@ -664,8 +714,8 @@ func (v *AutomationScheduleTriggerAt) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationScheduleTriggerEvery struct {
-	Every AutomationDuration `json:"every"`
-	Tz    *string            `json:"tz,omitzero"`
+	Every    AutomationDuration `json:"every"`
+	TimeZone *string            `json:"timeZone,omitzero"`
 }
 
 func (v AutomationScheduleTriggerEvery) MarshalJSON() ([]byte, error) {
@@ -677,8 +727,8 @@ func (v *AutomationScheduleTriggerEvery) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationScheduleTriggerCron struct {
-	Cron string  `json:"cron"`
-	Tz   *string `json:"tz,omitzero"`
+	Cron     string  `json:"cron"`
+	TimeZone *string `json:"timeZone,omitzero"`
 }
 
 func (v AutomationScheduleTriggerCron) MarshalJSON() ([]byte, error) {
@@ -729,56 +779,146 @@ func (v *AutomationStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type AutomationStoredActionPrompt struct {
+	Prompt string `json:"prompt"`
+}
+
+func (v AutomationStoredActionPrompt) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationStoredActionPrompt) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationStoredActionCodeVariant struct {
+	CodeFile *CodeFile       `json:"codeFile,omitzero"`
+	Code     string          `json:"code"`
+	CodeArgs json.RawMessage `json:"codeArgs,omitzero"`
+}
+
+func (v AutomationStoredActionCodeVariant) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationStoredActionCodeVariant) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationStoredAction struct {
+	Prompt *AutomationStoredActionPrompt
+	Code   *AutomationStoredActionCodeVariant
+}
+
+func (v AutomationStoredAction) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Prompt != nil:
+		return marshalTagged("type", "prompt", v.Prompt)
+	case v.Code != nil:
+		return marshalTagged("type", "code", v.Code)
+	}
+	return nil, emptyEnum("AutomationStoredAction")
+}
+
+func (v AutomationStoredAction) serdeEnum() serdeEnum {
+	return serdeEnum{name: "AutomationStoredAction", tag: "type", variants: []string{"prompt", "code"}}
+}
+
+func (v *AutomationStoredAction) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationStoredActionCode struct {
+	Type     string          `json:"type"`
+	CodeFile *CodeFile       `json:"codeFile,omitzero"`
+	Code     string          `json:"code"`
+	CodeArgs json.RawMessage `json:"codeArgs,omitzero"`
+}
+
+func (v AutomationStoredActionCode) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationStoredActionCode) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationTargetSendVariant struct {
+	SessionId string `json:"sessionId"`
+}
+
+func (v AutomationTargetSendVariant) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationTargetSendVariant) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AutomationTargetRunVariant struct {
+	Agent string `json:"agent"`
+}
+
+func (v AutomationTargetRunVariant) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AutomationTargetRunVariant) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AutomationTarget struct {
-	AutomationTargetSession *AutomationTargetSession
-	AutomationTargetAgent   *AutomationTargetAgent
+	Send *AutomationTargetSendVariant
+	Run  *AutomationTargetRunVariant
 }
 
 func (v AutomationTarget) MarshalJSON() ([]byte, error) {
 	switch {
-	case v.AutomationTargetSession != nil:
-		return json.Marshal(v.AutomationTargetSession)
-	case v.AutomationTargetAgent != nil:
-		return json.Marshal(v.AutomationTargetAgent)
+	case v.Send != nil:
+		return marshalTagged("type", "send", v.Send)
+	case v.Run != nil:
+		return marshalTagged("type", "run", v.Run)
 	}
 	return nil, emptyEnum("AutomationTarget")
 }
 
 func (v AutomationTarget) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationTarget", untagged: true}
+	return serdeEnum{name: "AutomationTarget", tag: "type", variants: []string{"send", "run"}}
 }
 
 func (v *AutomationTarget) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AutomationTargetAgent struct {
+type AutomationTargetRun struct {
+	Type  string `json:"type"`
 	Agent string `json:"agent"`
 }
 
-func (v AutomationTargetAgent) MarshalJSON() ([]byte, error) {
+func (v AutomationTargetRun) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTargetAgent) UnmarshalJSON(data []byte) error {
+func (v *AutomationTargetRun) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AutomationTargetSession struct {
+type AutomationTargetSend struct {
+	Type      string `json:"type"`
 	SessionId string `json:"sessionId"`
 }
 
-func (v AutomationTargetSession) MarshalJSON() ([]byte, error) {
+func (v AutomationTargetSend) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTargetSession) UnmarshalJSON(data []byte) error {
+func (v *AutomationTargetSend) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type AutomationTriggerAtVariant struct {
-	At string  `json:"at"`
-	Tz *string `json:"tz,omitzero"`
+	At       string  `json:"at"`
+	TimeZone *string `json:"timeZone,omitzero"`
 }
 
 func (v AutomationTriggerAtVariant) MarshalJSON() ([]byte, error) {
@@ -790,8 +930,8 @@ func (v *AutomationTriggerAtVariant) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationTriggerEveryVariant struct {
-	Every AutomationDuration `json:"every"`
-	Tz    *string            `json:"tz,omitzero"`
+	Every    AutomationDuration `json:"every"`
+	TimeZone *string            `json:"timeZone,omitzero"`
 }
 
 func (v AutomationTriggerEveryVariant) MarshalJSON() ([]byte, error) {
@@ -803,8 +943,8 @@ func (v *AutomationTriggerEveryVariant) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationTriggerCronVariant struct {
-	Cron string  `json:"cron"`
-	Tz   *string `json:"tz,omitzero"`
+	Cron     string  `json:"cron"`
+	TimeZone *string `json:"timeZone,omitzero"`
 }
 
 func (v AutomationTriggerCronVariant) MarshalJSON() ([]byte, error) {
@@ -859,9 +999,9 @@ func (v *AutomationTrigger) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationTriggerAt struct {
-	Type string  `json:"type"`
-	At   string  `json:"at"`
-	Tz   *string `json:"tz,omitzero"`
+	Type     string  `json:"type"`
+	At       string  `json:"at"`
+	TimeZone *string `json:"timeZone,omitzero"`
 }
 
 func (v AutomationTriggerAt) MarshalJSON() ([]byte, error) {
@@ -873,9 +1013,9 @@ func (v *AutomationTriggerAt) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationTriggerCron struct {
-	Type string  `json:"type"`
-	Cron string  `json:"cron"`
-	Tz   *string `json:"tz,omitzero"`
+	Type     string  `json:"type"`
+	Cron     string  `json:"cron"`
+	TimeZone *string `json:"timeZone,omitzero"`
 }
 
 func (v AutomationTriggerCron) MarshalJSON() ([]byte, error) {
@@ -902,9 +1042,9 @@ func (v *AutomationTriggerEvent) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationTriggerEvery struct {
-	Type  string             `json:"type"`
-	Every AutomationDuration `json:"every"`
-	Tz    *string            `json:"tz,omitzero"`
+	Type     string             `json:"type"`
+	Every    AutomationDuration `json:"every"`
+	TimeZone *string            `json:"timeZone,omitzero"`
 }
 
 func (v AutomationTriggerEvery) MarshalJSON() ([]byte, error) {
@@ -916,10 +1056,11 @@ func (v *AutomationTriggerEvery) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationUpdateInput struct {
-	Trigger *AutomationScheduleTrigger `json:"trigger,omitzero"`
-	Code    *string                    `json:"code,omitzero"`
-	Prompt  *string                    `json:"prompt,omitzero"`
-	To      *AutomationTarget          `json:"to,omitzero"`
+	Trigger  *AutomationScheduleTrigger `json:"trigger,omitzero"`
+	CodeFile *CodeFile                  `json:"codeFile,omitzero"`
+	CodeArgs json.RawMessage            `json:"codeArgs,omitzero"`
+	Prompt   *string                    `json:"prompt,omitzero"`
+	Target   *AutomationTarget          `json:"target,omitzero"`
 }
 
 func (v AutomationUpdateInput) MarshalJSON() ([]byte, error) {
@@ -927,6 +1068,25 @@ func (v AutomationUpdateInput) MarshalJSON() ([]byte, error) {
 }
 
 func (v *AutomationUpdateInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type CodeFile = string
+
+type CodeFileNotFoundEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	CodeFile  string         `json:"codeFile"`
+	Directory string         `json:"directory"`
+}
+
+func (v CodeFileNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *CodeFileNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -964,19 +1124,20 @@ func (v *CodeModeErrorKind) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type CodeModeExecuteRequest struct {
-	Code     string                     `json:"code"`
+type CodeModeExecuteBody struct {
+	Code     *string                    `json:"code,omitzero"`
 	Servers  []string                   `json:"servers,omitzero"`
 	Bindings map[string]json.RawMessage `json:"bindings,omitzero"`
 	State    map[string]json.RawMessage `json:"state,omitzero"`
 	Limits   *CodeModeExecutionLimits   `json:"limits,omitzero"`
+	CodeFile *CodeFile                  `json:"codeFile,omitzero"`
 }
 
-func (v CodeModeExecuteRequest) MarshalJSON() ([]byte, error) {
+func (v CodeModeExecuteBody) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeModeExecuteRequest) UnmarshalJSON(data []byte) error {
+func (v *CodeModeExecuteBody) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5915,10 +6076,10 @@ func (v *AttentionReplyRequest) UnmarshalJSON(data []byte) error {
 type AttentionReplyResponse = AttentionInfo
 
 type AutomationListQuery struct {
-	Status    *AutomationStatus `json:"status,omitzero"`
-	SessionId *string           `json:"sessionId,omitzero"`
-	Limit     *string           `json:"limit,omitzero"`
-	Cursor    *string           `json:"cursor,omitzero"`
+	Status         *AutomationStatus `json:"status,omitzero"`
+	ActorSessionId *string           `json:"actorSessionId,omitzero"`
+	Limit          *string           `json:"limit,omitzero"`
+	Cursor         *string           `json:"cursor,omitzero"`
 }
 
 func (v AutomationListQuery) MarshalJSON() ([]byte, error) {
@@ -5961,7 +6122,7 @@ func (v *CodemodeDeclarationsQuery) UnmarshalJSON(data []byte) error {
 
 type CodemodeDeclarationsResponse = CodeModeDeclarationsResult
 
-type CodemodeExecuteRequest = CodeModeExecuteRequest
+type CodemodeExecuteRequest = CodeModeExecuteBody
 
 type CodemodeExecuteResponse = CodeModeExecutionResult
 

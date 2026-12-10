@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -169,16 +167,12 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 		t.Fatalf("call %+v %+v", out, req)
 	}
 
-	script := filepath.Join(h.dir, "script.js")
-	if err := os.WriteFile(script, []byte("return input.n + 1;"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, req = h.configCall(t, []string{"mcp", "exec", "--file", script, "--input", `{"n":41}`, "--server", "fs", "--timeout-ms", "5000"}, "200 OK",
+	out, req = h.configCall(t, []string{"mcp", "exec", "--code-file", "script.js", "--input", `{"n":41}`, "--server", "fs", "--timeout-ms", "5000"}, "200 OK",
 		`{"ok":true,"value":42,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`)
 	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/codemode/execute" {
 		t.Fatalf("exec %+v %+v", out, req)
 	}
-	if configField(t, req.Body, "code") != "return input.n + 1;" || configJSON(t, req.Body, "bindings", "input", "n") != "41" ||
+	if configField(t, req.Body, "codeFile") != "script.js" || configJSON(t, req.Body, "bindings", "input", "n") != "41" ||
 		configJSON(t, req.Body, "servers") != `["fs"]` || configJSON(t, req.Body, "limits", "timeoutMs") != "5000" {
 		t.Fatalf("exec body %s", req.Body)
 	}

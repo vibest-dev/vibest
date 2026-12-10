@@ -44,15 +44,22 @@ describe("ids are the whole generated form", () => {
 })
 
 describe("an automation's session target is a reference", () => {
-  const decode = Schema.decodeUnknownSync(Automation.Action)
+  const decode = Schema.decodeUnknownSync(Automation.Target)
 
   it("a stored unique prefix still decodes, and a path never does", () => {
-    assert.deepStrictEqual(decode({ type: "prompt", prompt: "p", to: { sessionId: "ses_ab12" } }).to, {
-      sessionId: "ses_ab12",
-    })
+    assert.deepStrictEqual(decode({ type: "send", sessionId: "ses_ab12" }), { type: "send", sessionId: "ses_ab12" })
 
     for (const sessionId of ["ses_/..", "../ses_ab12", "ses_ab/../x"])
-      assert.throws(() => decode({ type: "prompt", prompt: "p", to: { sessionId } }))
+      assert.throws(() => decode({ type: "send", sessionId }))
+  })
+
+  it("a code file is one name inside the codemode folder, never a path", () => {
+    const code = Schema.decodeUnknownSync(Automation.Action)
+
+    assert.deepStrictEqual(code({ type: "code", codeFile: "gate.js" }), { type: "code", codeFile: "gate.js" })
+
+    for (const codeFile of ["../gate.js", "a/gate.js", "..", ".", ""])
+      assert.throws(() => code({ type: "code", codeFile }))
   })
 })
 

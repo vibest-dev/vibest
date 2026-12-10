@@ -1,23 +1,18 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
 type automationCreateOptions struct {
-	name, sessionID                                string
+	name                                           string
 	at, every, cron, eventServer, event, eventArgs *string
-	timeZone, expires, prompt, code, args          *string
-	to, toAgent                                    *string
-}
-
-type codeFile struct {
-	content string
-	err     error
+	timeZone, expires, prompt, codeFile, codeArgs  *string
+	sendTo, runAgent                               *string
 }
 
 func automationInvalid(message string) int {
@@ -25,28 +20,36 @@ func automationInvalid(message string) int {
 	return 1
 }
 
-func automationTarget(to, toAgent *string) (*api.AutomationTarget, error) {
+func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
 	switch {
-	case to != nil && toAgent != nil:
-		return nil, errors.New("Specify at most one of --to or --to-agent")
-	case to != nil:
-		return &api.AutomationTarget{AutomationTargetSession: &api.AutomationTargetSession{SessionId: *to}}, nil
-	case toAgent != nil:
-		return &api.AutomationTarget{AutomationTargetAgent: &api.AutomationTargetAgent{Agent: *toAgent}}, nil
+	case sendTo != nil && runAgent != nil:
+		return nil, errors.New("Specify at most one target: --send-to or --run-agent")
+	case sendTo != nil:
+		return &api.AutomationTarget{Send: &api.AutomationTargetSendVariant{SessionId: *sendTo}}, nil
+	case runAgent != nil:
+		return &api.AutomationTarget{Run: &api.AutomationTargetRunVariant{Agent: *runAgent}}, nil
 	}
 	return nil, nil
 }
 
-func readCodeFile(path string) *codeFile {
-	resolved, ok := resolveFromCwd(path)
+func automationCodeArgs(codeArgs *string) (json.RawMessage, error) {
+	if codeArgs == nil {
+		return nil, nil
+	}
+	args, ok := parseJSONValue(*codeArgs)
 	if !ok {
-		resolved = path
+		return nil, errors.New("Invalid --code-args JSON value")
 	}
-	content, err := readSourceFile(resolved)
-	if err != nil {
-		return &codeFile{err: errors.New("Failed to read " + path + ": " + err.Error())}
+	return args, nil
+}
+
+func automationPrompt(m *Matches) (*string, bool) {
+	raw := m.Optional("prompt")
+	if raw == nil {
+		return nil, true
 	}
-	return &codeFile{content: content}
+	text, ok := readTextInput(*raw, "prompt")
+	return &text, ok
 }
 
 func countSet(flags ...bool) int {
@@ -62,11 +65,11 @@ func countSet(flags ...bool) int {
 func automationTrigger(opts automationCreateOptions) (api.AutomationTrigger, error) {
 	switch {
 	case opts.at != nil:
-		return api.AutomationTrigger{At: &api.AutomationTriggerAtVariant{At: *opts.at, Tz: opts.timeZone}}, nil
+		return api.AutomationTrigger{At: &api.AutomationTriggerAtVariant{At: *opts.at, TimeZone: opts.timeZone}}, nil
 	case opts.every != nil:
-		return api.AutomationTrigger{Every: &api.AutomationTriggerEveryVariant{Every: *opts.every, Tz: opts.timeZone}}, nil
+		return api.AutomationTrigger{Every: &api.AutomationTriggerEveryVariant{Every: *opts.every, TimeZone: opts.timeZone}}, nil
 	case opts.cron != nil:
-		return api.AutomationTrigger{Cron: &api.AutomationTriggerCronVariant{Cron: *opts.cron, Tz: opts.timeZone}}, nil
+		return api.AutomationTrigger{Cron: &api.AutomationTriggerCronVariant{Cron: *opts.cron, TimeZone: opts.timeZone}}, nil
 	case opts.eventServer == nil || opts.event == nil:
 		return api.AutomationTrigger{}, errors.New("Event trigger requires both --event-server and --event")
 	}
@@ -84,7 +87,7 @@ func automationTrigger(opts automationCreateOptions) (api.AutomationTrigger, err
 	return api.AutomationTrigger{Event: event}, nil
 }
 
-func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.AutomationCreateInput, error) {
+func buildCreateInput(opts automationCreateOptions) (api.AutomationCreateInput, error) {
 	var input api.AutomationCreateInput
 	if countSet(opts.at != nil, opts.every != nil, opts.cron != nil, opts.eventServer != nil || opts.event != nil) != 1 {
 		return input, errors.New("Specify exactly one trigger: --at, --every, --cron, or --event-server + --event")
@@ -93,62 +96,27 @@ func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.Automat
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.to, opts.toAgent)
+	target, err := automationTarget(opts.sendTo, opts.runAgent)
 	if err != nil {
 		return input, err
 	}
-	code := opts.code
-	if file != nil {
-		if file.err != nil {
-			return input, file.err
-		}
-		code = &file.content
+	if (opts.prompt != nil) == (opts.codeFile != nil) {
+		return input, errors.New("Specify exactly one of -- <prompt> or --code-file <file name>")
 	}
-	if (opts.prompt != nil) == (code != nil) {
-		return input, errors.New("Specify exactly one action: --prompt or --code / --code-file")
+	if opts.codeArgs != nil && opts.codeFile == nil {
+		return input, errors.New("--code-args goes with --code-file")
+	}
+	args, err := automationCodeArgs(opts.codeArgs)
+	if err != nil {
+		return input, err
 	}
 	action := api.AutomationAction{}
 	if opts.prompt != nil {
-		action.Prompt = &api.AutomationActionPromptVariant{Prompt: *opts.prompt, To: target}
+		action.Prompt = &api.AutomationActionPromptVariant{Prompt: *opts.prompt}
 	} else {
-		action.Code = &api.AutomationActionCodeVariant{Code: *code, To: target}
-		if opts.args != nil {
-			args, ok := parseJSONValue(*opts.args)
-			if !ok {
-				return input, errors.New("Invalid --args JSON value")
-			}
-			action.Code.Args = args
-		}
+		action.Code = &api.AutomationActionCodeVariant{CodeFile: *opts.codeFile, CodeArgs: args}
 	}
-	return api.AutomationCreateInput{Name: opts.name, Trigger: trigger, Action: action, SessionId: optional(opts.sessionID), ExpiresAt: opts.expires}, nil
-}
-
-func passesCreateWireSchema(payload api.AutomationCreateInput) bool {
-	if payload.Name == "" || payload.SessionId != nil && !strings.HasPrefix(*payload.SessionId, "ses_") {
-		return false
-	}
-	if event := payload.Trigger.Event; event != nil && (event.Server == "" || event.Event == "") {
-		return false
-	}
-	var target *api.AutomationTarget
-	if prompt := payload.Action.Prompt; prompt != nil {
-		if prompt.Prompt == "" {
-			return false
-		}
-		target = prompt.To
-	} else {
-		if payload.Action.Code.Code == "" {
-			return false
-		}
-		target = payload.Action.Code.To
-	}
-	switch {
-	case target == nil:
-		return true
-	case target.AutomationTargetSession != nil:
-		return strings.HasPrefix(target.AutomationTargetSession.SessionId, "ses_")
-	}
-	return target.AutomationTargetAgent.Agent != ""
+	return api.AutomationCreateInput{Name: opts.name, Trigger: trigger, Action: action, Target: target, ExpiresAt: opts.expires}, nil
 }
 
 func automationCreate(m *Matches) int {
@@ -157,25 +125,22 @@ func automationCreate(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
+	prompt, ok := automationPrompt(m)
+	if !ok {
+		return 1
+	}
 	name, _ := m.Value("name")
-	sessionID, _ := sock.AgentSessionFromEnv()
 	opts := automationCreateOptions{
-		name: name, sessionID: sessionID,
-		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"),
+		name: name,
+		at:   m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"),
 		eventServer: m.Optional("event_server"), event: m.Optional("event"), eventArgs: m.Optional("event_args"),
-		timeZone: m.Optional("time_zone"), expires: m.Optional("expires"), prompt: m.Optional("prompt"),
-		code: m.Optional("code"), args: m.Optional("args"), to: m.Optional("to"), toAgent: m.Optional("to_agent"),
+		timeZone: m.Optional("time_zone"), expires: m.Optional("expires"), prompt: prompt,
+		codeFile: m.Optional("code_file"), codeArgs: m.Optional("code_args"),
+		sendTo: m.Optional("send_to"), runAgent: m.Optional("run_agent"),
 	}
-	var file *codeFile
-	if path, ok := m.Value("code_file"); ok {
-		file = readCodeFile(path)
-	}
-	payload, err := buildCreateInput(opts, file)
+	payload, err := buildCreateInput(opts)
 	if err != nil {
 		return automationInvalid(err.Error())
-	}
-	if !passesCreateWireSchema(payload) {
-		return automationInvalid("Invalid automation configuration")
 	}
 	if !caller.locateProject() {
 		return 1
@@ -190,7 +155,7 @@ func automationCreate(m *Matches) int {
 }
 
 type automationUpdateOptions struct {
-	at, every, cron, timeZone, prompt, code, to, toAgent *string
+	at, every, cron, timeZone, prompt, codeFile, codeArgs, sendTo, runAgent *string
 }
 
 func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigger, error) {
@@ -206,53 +171,41 @@ func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigg
 	}
 	switch {
 	case opts.at != nil:
-		return &api.AutomationScheduleTrigger{At: &api.AutomationScheduleTriggerAt{At: *opts.at, Tz: opts.timeZone}}, nil
+		return &api.AutomationScheduleTrigger{At: &api.AutomationScheduleTriggerAt{At: *opts.at, TimeZone: opts.timeZone}}, nil
 	case opts.every != nil:
-		return &api.AutomationScheduleTrigger{Every: &api.AutomationScheduleTriggerEvery{Every: *opts.every, Tz: opts.timeZone}}, nil
+		return &api.AutomationScheduleTrigger{Every: &api.AutomationScheduleTriggerEvery{Every: *opts.every, TimeZone: opts.timeZone}}, nil
 	}
-	return &api.AutomationScheduleTrigger{Cron: &api.AutomationScheduleTriggerCron{Cron: *opts.cron, Tz: opts.timeZone}}, nil
+	return &api.AutomationScheduleTrigger{Cron: &api.AutomationScheduleTriggerCron{Cron: *opts.cron, TimeZone: opts.timeZone}}, nil
 }
 
-func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.AutomationUpdateInput, error) {
+func buildUpdateInput(opts automationUpdateOptions) (api.AutomationUpdateInput, error) {
 	var input api.AutomationUpdateInput
-	code := opts.code
-	if file != nil {
-		if opts.code != nil {
-			return input, errors.New("Specify at most one of --code or --code-file")
-		}
-		if file.err != nil {
-			return input, file.err
-		}
-		code = &file.content
-	}
-	if code != nil && opts.prompt != nil {
-		return input, errors.New("Specify at most one of --prompt or --code / --code-file")
-	}
 	trigger, err := scheduleTrigger(opts)
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.to, opts.toAgent)
+	target, err := automationTarget(opts.sendTo, opts.runAgent)
 	if err != nil {
 		return input, err
 	}
-	input = api.AutomationUpdateInput{Trigger: trigger, Code: code, Prompt: opts.prompt, To: target}
-	if trigger == nil && code == nil && opts.prompt == nil && target == nil {
-		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --code-file, --to or --to-agent")
+	args, err := automationCodeArgs(opts.codeArgs)
+	if err != nil {
+		return input, err
 	}
-	return input, nil
+	return api.AutomationUpdateInput{Trigger: trigger, CodeFile: opts.codeFile, CodeArgs: args, Prompt: opts.prompt, Target: target}, nil
 }
 
 func automationUpdate(m *Matches) int {
+	prompt, ok := automationPrompt(m)
+	if !ok {
+		return 1
+	}
 	opts := automationUpdateOptions{
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), timeZone: m.Optional("time_zone"),
-		prompt: m.Optional("prompt"), code: m.Optional("code"), to: m.Optional("to"), toAgent: m.Optional("to_agent"),
+		prompt: prompt, codeFile: m.Optional("code_file"), codeArgs: m.Optional("code_args"),
+		sendTo: m.Optional("send_to"), runAgent: m.Optional("run_agent"),
 	}
-	var file *codeFile
-	if path, ok := m.Value("code_file"); ok {
-		file = readCodeFile(path)
-	}
-	payload, err := buildUpdateInput(opts, file)
+	payload, err := buildUpdateInput(opts)
 	if err != nil {
 		return automationInvalid(err.Error())
 	}
