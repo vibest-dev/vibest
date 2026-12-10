@@ -30,6 +30,7 @@ import {
 } from "../database/rows.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
+import { type ExecutionRow, type Input, transition } from "./transition.ts"
 
 export type Current = {
   readonly id: number
@@ -699,79 +700,39 @@ export const sessionSql = (
   const noteInput = (sessionId: string, execution: number, typed: string) =>
     publish(SessionEvent.ExecutionInputTyped, { sessionId, executionId: execution, typed })
 
-  const confirmedOutcome = (outcome: string | null) =>
-    outcome === "succeeded" || outcome === "failed" || outcome === "interrupted"
+  const executionRows = (sessionId: string) =>
+    sql<{
+      id: number
+      process: number | null
+      outcome: string | null
+      owner: number
+      started: number | null
+      typed: string | null
+      reply: string | null
+    }>`SELECT id, process_id AS process, outcome, owner, started_at AS started, typed, reply FROM execution
+      WHERE session_id = ${sessionId} ORDER BY id`.pipe(
+      Effect.map((rows) =>
+        rows.map((row): ExecutionRow => ({
+          id: row.id,
+          process: row.process,
+          outcome: row.outcome,
+          open: row.owner === 1,
+          started: row.started !== null,
+          typed: row.typed,
+          reply: row.reply,
+        })),
+      ),
+    )
 
-  const recordObservedEnd = (
-    id: string,
-    end: ExecutionEnd,
-    at: number | undefined,
-    currentProcess: number,
-    executionId?: number,
-    needsReady = false,
-  ) =>
+  const applyTransition = (id: string, input: Input) =>
     Effect.gen(function* () {
-      if (executionId !== undefined) {
-        const rows = yield* sql<{
-          id: number
-          outcome: string | null
-          owner: number
-        }>`SELECT id, outcome, owner FROM execution WHERE session_id = ${id}`
+      const current = yield* currentProcess(id)
+      const process = current && { id: current.id, harness: current.start.harness, readyAt: current.readyAt }
+      const result = transition(id, yield* executionRows(id), process, input)
 
-        const named = rows.find((row) => row.id === executionId)
+      for (const fact of result.facts) yield* publish(fact.event, fact.data, timed(fact.at))
 
-        if (named === undefined) return undefined
-
-        if (confirmedOutcome(named.outcome))
-          return { kind: "duplicate" as const, id: named.id, active: rows.some((row) => row.owner === 1) }
-        const wrote = yield* finishExecution(id, named.id, end, at)
-
-        return {
-          kind: "settled" as const,
-          id: named.id,
-          current: rows.some((row) => row.owner === 1 && row.id === named.id),
-          wrote,
-        }
-      }
-
-      const rows = yield* sql<{
-        id: number
-        outcome: string | null
-        owner: number
-        reply: string | null
-        started: number | null
-        typed: string | null
-      }>`SELECT id, outcome, owner, reply, started_at AS started, typed FROM execution
-        WHERE session_id = ${id} AND process_id = ${currentProcess} ORDER BY id`
-
-      const active = rows.find((row) => row.owner === 1)
-      const reply = end.reply ?? null
-
-      if (active === undefined) {
-        const last = rows.at(-1)
-
-        if (
-          last !== undefined &&
-          confirmedOutcome(last.outcome) &&
-          last.outcome === end.outcome &&
-          reply !== null &&
-          reply !== "" &&
-          last.reply === reply
-        )
-          return { kind: "duplicate" as const, id: last.id, active: false }
-
-        return { kind: "unmatched" as const }
-      }
-
-      const unresolvedEarlier = rows.some((row) => row.id !== active.id && !confirmedOutcome(row.outcome))
-
-      if (unresolvedEarlier) return { kind: "unmatched" as const }
-
-      if (active.started === null && active.typed === null && needsReady) return { kind: "unaccepted" as const }
-
-      const wrote = yield* finishExecution(id, active.id, end, at)
-
-      return { kind: "settled" as const, id: active.id, current: true, wrote }
+      return result
     })
 
   const setStatus = (id: string, status: AgentStatus) =>
@@ -883,7 +844,7 @@ export const sessionSql = (
     noteInput,
     releaseExecution,
     finishExecution,
-    recordObservedEnd,
+    applyTransition,
     accept,
     isRoot,
     endProcess,

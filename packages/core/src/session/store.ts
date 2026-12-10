@@ -105,7 +105,7 @@ export const make = Effect.gen(function* () {
     ensureProcess,
     releaseExecution,
     finishExecution,
-    recordObservedEnd,
+    applyTransition,
     setStatus,
     liveSessionsAt,
     unusedId,
@@ -867,60 +867,50 @@ export const make = Effect.gen(function* () {
       tx(
         Effect.gen(function* () {
           if (!(yield* isLiveSession(sql, id))) return undefined
-          const current = yield* currentProcess(id)
-
-          if (current === undefined || current.start.harness !== end.harness) return undefined
-
-          if (end.needsReady && current.readyAt === null && process !== current.id) return undefined
-
-          if (end.execution === undefined && process !== undefined && process !== current.id) return undefined
           const failure = end.limited ? limitFailure(end.failure ?? "", end.resetAt) : failureOf(end.failure)
 
-          const recorded = yield* recordObservedEnd(
-            id,
-            {
-              outcome: end.status,
-              ...(failure !== undefined && { failure }),
-              ...(end.conversation !== undefined && { conversation: end.conversation }),
-              reply: end.reply,
-            },
-            end.at,
-            current.id,
-            end.execution,
-            end.needsReady,
-          )
+          const { facts, verdict } = yield* applyTransition(id, {
+            type: "ended",
+            harness: end.harness,
+            end: { outcome: end.status, ...(failure !== undefined && { failure }), reply: end.reply },
+            at: end.at,
+            execution: end.execution,
+            needsReady: end.needsReady,
+            reporter: process,
+            interruption: yield* sessionLive.interruption(id),
+          })
+
+          if (verdict.kind === "ignored") return undefined
+          const current = yield* currentProcess(id)
 
           const updateConversation =
-            end.conversation !== undefined && end.conversation !== current.harnessSessionId
+            end.conversation !== undefined && end.conversation !== current?.harnessSessionId
               ? session.noteConversation(id, end.conversation, process)
               : Effect.void
 
-          if (recorded === undefined || recorded.kind === "unaccepted") {
-            yield* updateConversation
-
-            return undefined
-          }
-
-          if (recorded.kind === "duplicate") {
-            if (!recorded.active) yield* updateConversation
+          if (verdict.kind === "duplicate") {
+            if (!verdict.active) yield* updateConversation
 
             return end.status
           }
 
           yield* updateConversation
 
-          if (recorded.kind === "unmatched") {
+          if (verdict.kind === "unmatched") {
             yield* setStatus(id, "idle")
 
             return undefined
           }
 
-          if (recorded.wrote)
-            yield* end.status === "succeeded" && !(yield* sessionLive.isPrompting(id))
-              ? confirm(sql, bus, id, recorded.id)
-              : confirmTask(sql, bus, id, recorded.id)
+          if (verdict.kind !== "ended") return undefined
+          const wrote = facts.length > 0
 
-          if (!recorded.wrote || !recorded.current) return end.status
+          if (wrote)
+            yield* end.status === "succeeded" && !(yield* sessionLive.isPrompting(id))
+              ? confirm(sql, bus, id, verdict.execution)
+              : confirmTask(sql, bus, id, verdict.execution)
+
+          if (!wrote || !verdict.current) return end.status
 
           yield* setStatus(id, "idle")
 

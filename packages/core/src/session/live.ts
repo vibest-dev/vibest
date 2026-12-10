@@ -118,6 +118,16 @@ export const make = Effect.gen(function* () {
       ),
     )
 
+  const interruption = (id: string) =>
+    SynchronizedRef.get(tracked).pipe(
+      Effect.flatMap((map) =>
+        Option.match(HashMap.get(map, id), {
+          onNone: () => Effect.succeed(undefined),
+          onSome: (r) => Ref.get(r.interruptedBy),
+        }),
+      ),
+    )
+
   const isPrompting = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
@@ -154,6 +164,7 @@ export const make = Effect.gen(function* () {
   return {
     track,
     interrupter,
+    interruption,
     isPrompting,
     stop,
     forget,
