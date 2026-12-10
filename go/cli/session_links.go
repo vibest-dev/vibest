@@ -77,26 +77,6 @@ func buildLinkSpec(m *Matches) (*sock.Object, bool) {
 	return sock.NewObject().Set("spec", spec), true
 }
 
-func transformEdgesResponse(value any) (any, bool) {
-	edges, ok := member(value, "edges").([]any)
-	if !ok {
-		return nil, false
-	}
-	for _, edge := range edges {
-		if _, ok := edge.(*sock.Object); !ok {
-			return nil, false
-		}
-		for _, end := range []string{"from", "to"} {
-			ref, ok := member(edge, end).(*sock.Object)
-			if !ok {
-				return nil, false
-			}
-			stripNullFields(ref, "machine")
-		}
-	}
-	return value, true
-}
-
 func sessionLinks(route string, m *Matches) int {
 	if m.Flag("chain") && len(m.Values("to")) > 0 {
 		WriteStderrLine("InvalidInput: give --chain or --to, not both")
@@ -123,8 +103,7 @@ func sessionLinks(route string, m *Matches) int {
 		WriteStderrLine(err.Error())
 		return 1
 	}
-	shaped, ok := transformEdgesResponse(value)
-	if !ok || !writeJSONLine(shaped) {
+	if _, ok := value.(*sock.Object); !ok || !writeJSONLine(value) {
 		WriteStderrLine(unexpectedPayload)
 		return 1
 	}
