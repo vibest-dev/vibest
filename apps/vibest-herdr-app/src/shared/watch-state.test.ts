@@ -23,7 +23,7 @@ const SESSION = (machine = "") =>
   `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"activeAt":5,"parentSessionId":null${machine}}`
 
 const STATUS = (status: string, branch = "main") =>
-  `{"type":"session.status","status":{"sessionId":"s1","status":"${status}","finishedTurns":null,"git":{"branch":"${branch}"}}}`
+  `{"type":"session.status","status":{"sessionId":"s1","status":"${status}","finishedTurns":null,"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}}`
 
 describe("applyFrame", () => {
   const snap = step(

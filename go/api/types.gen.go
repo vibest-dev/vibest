@@ -6211,16 +6211,50 @@ func (v *SessionExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionGitKnown struct {
+	Branch string `json:"branch"`
+	Pushed bool   `json:"pushed"`
+	Saved  bool   `json:"saved"`
+	Why    string `json:"why"`
+}
+
+func (v SessionGitKnown) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionGitKnown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionGitUnknown struct {
+	Error string `json:"error"`
+}
+
+func (v SessionGitUnknown) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionGitUnknown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionGit struct {
-	Branch  string  `json:"branch"`
-	Pushed  bool    `json:"pushed"`
-	Saved   bool    `json:"saved"`
-	Why     string  `json:"why"`
-	Unknown *string `json:"unknown,omitzero"`
+	Known   *SessionGitKnown
+	Unknown *SessionGitUnknown
 }
 
 func (v SessionGit) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
+	switch {
+	case v.Known != nil:
+		return marshalTagged("type", "known", v.Known)
+	case v.Unknown != nil:
+		return marshalTagged("type", "unknown", v.Unknown)
+	}
+	return nil, emptyEnum("SessionGit")
+}
+
+func (v SessionGit) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionGit", tag: "type", variants: []string{"known", "unknown"}}
 }
 
 func (v *SessionGit) UnmarshalJSON(data []byte) error {

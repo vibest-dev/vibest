@@ -20,13 +20,9 @@ import { piProject } from "./exits.ts"
 import handoff from "./handoff.ts"
 import sessionStop from "./session-stop.ts"
 
-type ListedGit = {
-  branch: string
-  pushed: boolean
-  saved: boolean
-  why: string
-  unknown?: string
-}
+type ListedGit =
+  | { type: "known"; branch: string; pushed: boolean; saved: boolean; why: string }
+  | { type: "unknown"; error: string }
 
 type Listed = {
   sessionId: string
@@ -311,9 +307,10 @@ const checks: ReadonlyArray<Check> = [
         expect(
           afterGone.some((e) => e.agent === "coordinator") &&
             afterGone.some((e) => e.sessionId === a) &&
-            markedGit?.unknown === "git cannot read it" &&
-            keptGit?.saved === true &&
-            keptGit.unknown === undefined &&
+            markedGit?.type === "unknown" &&
+            markedGit.error === "git cannot read it" &&
+            keptGit?.type === "known" &&
+            keptGit.saved === true &&
             kept?.execution?.summary.includes("done-s5kept") === true,
           `ls after the worktree was removed: ${JSON.stringify(afterGone)}, git ${JSON.stringify([markedGit, keptGit])}`,
         )

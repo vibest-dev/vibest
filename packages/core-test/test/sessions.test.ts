@@ -337,9 +337,9 @@ describe.concurrent("Session", () => {
       const listed = yield* broken.sessions.statuses({ stopped: true })
       const failed = listed.find((row) => row.sessionId === broken.id)
       const other = listed.find((row) => row.sessionId === fine.id)
-      assert.strictEqual(failed?.git?.unknown, "Git.state: worktree unreadable")
-      assert.strictEqual(other?.git?.saved, true)
-      assert.strictEqual(other?.git?.unknown, undefined)
+      assert.deepStrictEqual(failed?.git, { type: "unknown", error: "Git.state: worktree unreadable" })
+      assert.strictEqual(other?.git?.type, "known")
+      assert.strictEqual(other?.git?.type === "known" && other.git.saved, true)
     }),
   )
 })

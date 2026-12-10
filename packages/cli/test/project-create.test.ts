@@ -321,9 +321,7 @@ describe("multi-repository isolated workspace", () => {
       )
 
       const view = yield* sessions.status(id)
-      assert.strictEqual(view.git?.branch, "app=\nsdk=")
-      assert.strictEqual(view.git?.pushed, false)
-      assert.strictEqual(view.git?.saved, true)
+      assert.deepStrictEqual(view.git, { type: "known", branch: "app=\nsdk=", pushed: false, saved: true, why: "" })
 
       yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
