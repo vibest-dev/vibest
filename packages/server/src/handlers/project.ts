@@ -1,3 +1,4 @@
+import { Remote } from "@vibest/core/machine/remote"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
@@ -16,7 +17,6 @@ import { ProjectNotFound } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>

@@ -1,3 +1,5 @@
+import { Machines } from "@vibest/core/machine/machines"
+import { Remote } from "@vibest/core/machine/remote"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
@@ -6,8 +8,6 @@ import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Load } from "../machine/load.ts"
-import { Machines } from "../machine/machines.ts"
-import { Remote } from "../machine/remote.ts"
 
 export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", (handlers) =>
   Effect.gen(function* () {

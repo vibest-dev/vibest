@@ -3,6 +3,7 @@ import { archived, terminalOf } from "@vibest/core/database/rows"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { IssueStore } from "@vibest/core/issue/store"
+import { ListScope } from "@vibest/core/machine/remote"
 import { Project } from "@vibest/core/project"
 import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -13,8 +14,6 @@ import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Predicate } from "effect"
-
-import { ListScope } from "./machine/remote.ts"
 
 export const change = (event: EventStream.Change): EventStream.Change => event
 
