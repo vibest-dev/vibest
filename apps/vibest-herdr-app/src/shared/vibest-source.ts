@@ -111,9 +111,9 @@ const call = async <T>(
 export const launch = async (projectId: string, params: LaunchPayload, machine: string): Promise<string | null> =>
   (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine, projectId))?.sessionId ?? null
 
-export const sendMessage = async (id: string, message: string): Promise<void> => {
+export const sendMessage = async (id: string, prompt: string): Promise<void> => {
   await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, {
-    message,
+    prompt,
   } satisfies typeof SendBody.Encoded)
 }
 
@@ -139,11 +139,11 @@ export const addMachine = async (name: string, target: string): Promise<void> =>
   await call<object>("POST", "/api/machine", { name, target } satisfies typeof MachineAddBody.Encoded)
 }
 
-export const replyAttention = async (projectId: string, ref: string, message: string): Promise<void> => {
+export const replyAttention = async (projectId: string, ref: string, prompt: string): Promise<void> => {
   await call<VibestAttention>(
     "POST",
     `/api/attention/${encodeURIComponent(ref)}/reply`,
-    { message } satisfies typeof AttentionReplyBody.Encoded,
+    { prompt } satisfies typeof AttentionReplyBody.Encoded,
     LOCAL,
     projectId,
   )

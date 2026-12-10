@@ -35,7 +35,7 @@ export const make = Effect.gen(function* () {
   const now = Clock.currentTimeMillis
 
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
-    (recipient: string, message: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
+    (recipient: string, prompt: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
       tx(
         Effect.gen(function* () {
           const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
@@ -44,7 +44,7 @@ export const make = Effect.gen(function* () {
 
           if (!(yield* isLiveSession(sql, recipient))) return undefined
 
-          return { row: yield* queueSend(sql, publish, recipient, sender, message, request, steer), queued: true }
+          return { row: yield* queueSend(sql, publish, recipient, sender, prompt, request, steer), queued: true }
         }),
       ).pipe(Effect.orDie),
   )
@@ -68,8 +68,8 @@ export const make = Effect.gen(function* () {
     sendOnce,
 
     insertSend: Effect.fn("InboxStore.insertSend")(
-      (recipient: string, message: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
-        sendOnce(recipient, message, sender, request, steer).pipe(Effect.map((sent) => sent?.row)),
+      (recipient: string, prompt: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
+        sendOnce(recipient, prompt, sender, request, steer).pipe(Effect.map((sent) => sent?.row)),
     ),
 
     insertNoticeTo: Effect.fn("InboxStore.insertNoticeTo")((recipient: string, message: string) =>

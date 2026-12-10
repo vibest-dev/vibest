@@ -20,7 +20,7 @@ export default Plugin.define({
     const tell = (session: PluginSession) =>
       ctx.session.send({
         to: session.parentSessionId!,
-        message: `${session.title} (${session.sessionId}) was idle for ${minutes} minutes and was stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it.`,
+        prompt: `${session.title} (${session.sessionId}) was idle for ${minutes} minutes and was stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it.`,
         request: `${ID}:${session.sessionId}:${session.lastActiveAt}`,
       })
 

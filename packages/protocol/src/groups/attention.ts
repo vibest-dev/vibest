@@ -58,8 +58,8 @@ const endpoints = HttpApiGroup.make("server.attention").add(
           output: "object",
           about:
             "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-          args: ["attentionId", "message"],
-          fields: { attentionId: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
+          args: ["attentionId", "prompt"],
+          fields: { attentionId: { ...ITEM_REF, nonEmpty: false }, prompt: { help: TEXT_HELP, stdin: true } },
         },
       }),
     ),

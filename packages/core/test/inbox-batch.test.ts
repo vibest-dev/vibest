@@ -7,7 +7,7 @@ const row = (id: number, sender: Actor): InboxRow => ({
   id,
   sender,
   recipient: null,
-  message: String(id),
+  prompt: String(id),
   status: "pending",
 })
 

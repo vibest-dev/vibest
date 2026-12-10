@@ -188,7 +188,7 @@ export const queueSend = (
   publish: Bus.Interface["publish"],
   recipient: string,
   sender: Actor,
-  message: string,
+  prompt: string,
   request?: string,
   steer?: boolean,
 ) =>
@@ -197,7 +197,7 @@ export const queueSend = (
       senderExecution: yield* executionOf(sql, sender),
       recipient,
       sender: yield* recorded(sql, sender),
-      content: envelopeOf(sender, message),
+      content: envelopeOf(sender, prompt),
       request,
       steer,
     })
@@ -230,7 +230,7 @@ export const insertInboxRow = (
     const heir = yield* nearestAlive(sql, row.sessionId)
 
     if (heir === undefined) {
-      yield* openOrphanAttention(sql, publish, row.sessionId, row.message)
+      yield* openOrphanAttention(sql, publish, row.sessionId, row.prompt)
 
       return undefined
     }
@@ -238,7 +238,7 @@ export const insertInboxRow = (
     if ("remote" in heir) {
       yield* queueForRemote(sql, publish, heir.remote, heir.session, {
         sessionId: row.sessionId,
-        content: row.message,
+        content: row.prompt,
         kind: "notice",
         ...(at !== undefined && { at }),
       })
@@ -250,7 +250,7 @@ export const insertInboxRow = (
       recipient: heir.local,
       sender: { type: "vibest" },
       about: row.sessionId,
-      content: noticeEnvelope(row.message),
+      content: noticeEnvelope(row.prompt),
       at,
     })
 
@@ -267,7 +267,7 @@ export const tellSender = (
     if ((yield* sql`SELECT 1 FROM session WHERE id = ${sender}`).length === 0) return
 
     if (yield* noticeTo(sql, publish, sender, content)) return
-    yield* insertInboxRow(sql, publish, { sessionId: sender, message: content })
+    yield* insertInboxRow(sql, publish, { sessionId: sender, prompt: content })
   })
 
 export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>

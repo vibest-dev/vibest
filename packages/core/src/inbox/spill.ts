@@ -11,7 +11,7 @@ const INDEX_LIMIT = 20
 
 const LINE_LIMIT = 120
 
-export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.message).join("\n\n")
+export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.prompt).join("\n\n")
 
 export const spills = (batch: ReadonlyArray<InboxRow>) =>
   batch.length >= 2 && (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
@@ -27,7 +27,7 @@ const headline = (message: string) => {
 
 export const spillFile = (batch: ReadonlyArray<InboxRow>) =>
   `${batch
-    .map((row, index) => `## ${index + 1}. From ${actorLabel(row.sender)} (inbox #${row.id})\n\n${row.message}`)
+    .map((row, index) => `## ${index + 1}. From ${actorLabel(row.sender)} (inbox #${row.id})\n\n${row.prompt}`)
     .join("\n\n---\n\n")}\n`
 
 export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string) =>
@@ -36,7 +36,7 @@ export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string) =>
       `${batch.length} queued messages were written to ${file} so you can review them in one turn and decide which still matter:`,
       ...batch
         .slice(0, INDEX_LIMIT)
-        .map((row, index) => `- #${index + 1} [${actorLabel(row.sender)}] ${headline(row.message)}`),
+        .map((row, index) => `- #${index + 1} [${actorLabel(row.sender)}] ${headline(row.prompt)}`),
       ...(batch.length > INDEX_LIMIT ? [`... and ${batch.length - INDEX_LIMIT} more in the file`] : []),
       `Read ${file} for the full text of any message you want to act on.`,
     ].join("\n"),

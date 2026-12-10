@@ -77,7 +77,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId, sender } = yield* entryAsked
       const taken = yield* inbox.take(entryId, undefined)
-      assert.include(taken!.content, "a question")
+      assert.include(taken!.prompt, "a question")
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* inbox.take(entryId, undefined))
@@ -235,7 +235,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStore.claimed(entryId), [])
-      assert.include((yield* inbox.take(entryId, undefined))?.content, "a second question")
+      assert.include((yield* inbox.take(entryId, undefined))?.prompt, "a second question")
     }),
   )
 
@@ -329,7 +329,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.lengthOf(taken.messageIds, 3)
       yield* sessions.typeTaken(entryId, taken.messageIds)
       const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
-      assert.deepStrictEqual(typed.at(-1), taken.content)
+      assert.deepStrictEqual(typed.at(-1), taken.prompt)
     }),
   )
 
@@ -436,11 +436,11 @@ describe.concurrent("an idle session takes its next batch", () => {
             title: "Ask me",
             machine: "mb",
           },
-          message: "report from afar",
+          prompt: "report from afar",
         },
       ])
-      assert.isTrue(taken?.content.includes("<vibest-agent-message>") === true)
-      assert.isTrue(taken?.content.includes("report from afar") === true)
+      assert.isTrue(taken?.prompt.includes("<vibest-agent-message>") === true)
+      assert.isTrue(taken?.prompt.includes("report from afar") === true)
     }),
   )
 
@@ -476,14 +476,14 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* inboxStore.insertSend(entryId, "a vibest notice", { type: "vibest" })
       yield* inboxStore.insertSend(entryId, long, { type: "plugin", plugin: "watcher" })
       const taken = (yield* inbox.take(entryId, undefined))!
-      const file = /written to (\S+) so/.exec(taken.content)?.[1]
+      const file = /written to (\S+) so/.exec(taken.prompt)?.[1]
 
       assert.lengthOf(taken.messageIds, 3)
-      assert.match(taken.content, /^<vibest-message>\n<message>\n3 queued messages/)
-      assert.include(taken.content, `- #1 [session ${sender}] a question`)
-      assert.include(taken.content, "- #2 [the vibest] a vibest notice")
-      assert.include(taken.content, "- #3 [plugin watcher] plugin report")
-      assert.notInclude(taken.content, "x".repeat(200))
+      assert.match(taken.prompt, /^<vibest-message>\n<message>\n3 queued messages/)
+      assert.include(taken.prompt, `- #1 [session ${sender}] a question`)
+      assert.include(taken.prompt, "- #2 [the vibest] a vibest notice")
+      assert.include(taken.prompt, "- #3 [plugin watcher] plugin report")
+      assert.notInclude(taken.prompt, "x".repeat(200))
       assert.include(yield* fs.readFileString(file!), long)
       assert.strictEqual((yield* fs.stat(file!)).mode & 0o777, 0o600)
       assert.isUndefined(yield* inbox.take(entryId, undefined))
@@ -499,9 +499,9 @@ describe.concurrent("an idle session takes its next batch", () => {
       const first = (yield* inbox.take(entryId, undefined))!
 
       assert.lengthOf(first.messageIds, 2)
-      assert.include(first.content, "a question")
-      assert.include(first.content, "a vibest notice")
-      assert.notInclude(first.content, "from the user")
+      assert.include(first.prompt, "a question")
+      assert.include(first.prompt, "a vibest notice")
+      assert.notInclude(first.prompt, "from the user")
     }),
   )
 })

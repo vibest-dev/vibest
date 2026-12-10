@@ -439,7 +439,7 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       assert.deepStrictEqual(pick(yield* sessionStore.getSession(id)), { status: "idle", executionState: "open" })
       assert.deepStrictEqual(
-        (yield* inboxStore.pendingInbox(id)).map((r) => r.message),
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.prompt),
         ["second"],
       )
 
@@ -454,7 +454,7 @@ describe.concurrent("Session", () => {
       )
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "delivering")).map((r) => r.message),
+        (yield* inboxStore.inboxWithStatus(id, "delivering")).map((r) => r.prompt),
         ["first", "second"],
       )
       const later = yield* notices
@@ -867,7 +867,7 @@ describe.concurrent("Session", () => {
       yield* until(inboxStore.pendingInbox(id), (rows) => rows.length === 1)
       yield* TestClock.withLive(Effect.sleep("50 millis"))
       assert.deepStrictEqual(
-        (yield* inboxStore.pendingInbox(id)).map((r) => r.message),
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.prompt),
         ["third"],
       )
       assert.deepStrictEqual(yield* notices, [])
@@ -886,7 +886,7 @@ describe.concurrent("Session", () => {
       yield* failed.release("unreachable")
       yield* until(inboxStore.pendingInbox(id), (rows) => rows.length === 1)
       assert.deepStrictEqual(
-        (yield* inboxStore.pendingInbox(id)).map((r) => r.message),
+        (yield* inboxStore.pendingInbox(id)).map((r) => r.prompt),
         ["retry"],
       )
       yield* sessions.check(id)

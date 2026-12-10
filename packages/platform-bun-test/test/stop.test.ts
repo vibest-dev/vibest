@@ -190,7 +190,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const user = yield* cli(repo)
       yield* user["server.session"]["session.send"]({
         params: { sessionId: worker },
-        payload: { message: "keep the exact task" },
+        payload: { prompt: "keep the exact task" },
       })
       const pending = yield* inboxStore.pendingInbox(worker)
       const session = yield* sessionStore.getSession(worker)
@@ -203,7 +203,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(yield* stopOnceIdle(repo), "accepted")
       yield* Fiber.interrupt(sub)
       assert.lengthOf(pending, 1)
-      assert.strictEqual(pending[0]!.message, "keep the exact task")
+      assert.strictEqual(pending[0]!.prompt, "keep the exact task")
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(worker), pending)
       assert.deepStrictEqual(yield* sessionStore.getSession(worker), session)
       assert.deepStrictEqual(yield* herdr.callsTo("close"), closed)
@@ -232,7 +232,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
           yield* Effect.exit(
             user["server.session"]["session.send"]({
               params: { sessionId: "00000000-0000-4000-8000-000000000000" },
-              payload: { message: "x" },
+              payload: { prompt: "x" },
             }),
           ),
         ),
@@ -327,7 +327,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       assert.isArray(yield* joinAdvancingClock(stopping))
       yield* leave
       yield* until(inboxStore.inboxWithStatus(worker, "delivering"), (rows) =>
-        rows.some((r) => r.message === "after reopen"),
+        rows.some((r) => r.prompt === "after reopen"),
       )
       assert.deepStrictEqual(yield* inboxStore.inboxWithStatus(worker, "failed"), [])
     }),
@@ -406,7 +406,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
           yield* Effect.exit(
             user["server.session"]["session.send"]({
               params: { sessionId: "00000000-0000-4000-8000-000000000000" },
-              payload: { message: "x" },
+              payload: { prompt: "x" },
             }),
           ),
         ),

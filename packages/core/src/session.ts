@@ -123,7 +123,7 @@ export interface Interface {
   readonly handoff: Handoff
   readonly send: (
     id: string,
-    message: string,
+    prompt: string,
     sender?: Actor,
     request?: string,
     steer?: boolean,
@@ -131,7 +131,7 @@ export interface Interface {
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
-    message: string,
+    prompt: string,
     request?: string,
     steer?: boolean,
   ) => Effect.Effect<

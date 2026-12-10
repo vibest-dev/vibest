@@ -44,7 +44,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
             return yield* new Attention.InvalidAttention({
               message: `${item.attentionId} names no session to reply to`,
             })
-          yield* sessions.send(item.sessionId, payload.message, yield* actor)
+          yield* sessions.send(item.sessionId, payload.prompt, yield* actor)
 
           return yield* attention.get(project.id, item.attentionId)
         }),

@@ -1,6 +1,6 @@
 {
-  "protocol": 41,
-  "generation": 11,
+  "protocol": 42,
+  "generation": 12,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "41"
+      "version": "42"
     },
     "paths": {
       "/api/project/location": {
@@ -5057,7 +5057,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": {
+                    "prompt": {
                       "type": "string"
                     },
                     "requestId": {
@@ -5119,7 +5119,7 @@
                     }
                   },
                   "required": [
-                    "message"
+                    "prompt"
                   ],
                   "additionalProperties": false
                 }
@@ -5133,14 +5133,14 @@
             "about": "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
             "args": [
               "sessionId",
-              "message"
+              "prompt"
             ],
             "fields": {
               "sessionId": {
                 "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               },
-              "message": {
+              "prompt": {
                 "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
                 "stdin": true
               },
@@ -7053,7 +7053,7 @@
                           ]
                         }
                       },
-                      "content": {
+                      "prompt": {
                         "type": "string"
                       },
                       "detail": {
@@ -7159,13 +7159,13 @@
                                 }
                               ]
                             },
-                            "message": {
+                            "prompt": {
                               "type": "string"
                             }
                           },
                           "required": [
                             "sender",
-                            "message"
+                            "prompt"
                           ],
                           "additionalProperties": false
                         }
@@ -7173,7 +7173,7 @@
                     },
                     "required": [
                       "messageIds",
-                      "content",
+                      "prompt",
                       "detail"
                     ],
                     "additionalProperties": false
@@ -15353,13 +15353,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": {
+                    "prompt": {
                       "type": "string",
                       "description": "The reply text; - reads it from stdin"
                     }
                   },
                   "required": [
-                    "message"
+                    "prompt"
                   ],
                   "additionalProperties": false
                 }
@@ -15373,7 +15373,7 @@
             "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
             "args": [
               "attentionId",
-              "message"
+              "prompt"
             ],
             "fields": {
               "attentionId": {
@@ -15381,7 +15381,7 @@
                 "help": "An attention item id (att_…), or a unique prefix of one",
                 "nonEmpty": false
               },
-              "message": {
+              "prompt": {
                 "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
                 "stdin": true
               }
@@ -17533,7 +17533,7 @@
                                 "notice"
                               ]
                             },
-                            "content": {
+                            "prompt": {
                               "type": "string"
                             },
                             "actor": {
@@ -17587,7 +17587,7 @@
                             "sessionId",
                             "recipientSessionId",
                             "type",
-                            "content"
+                            "prompt"
                           ],
                           "additionalProperties": false
                         }

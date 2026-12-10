@@ -20,7 +20,7 @@ export default Plugin.define({
         Effect.gen(function* () {
           const id = fact.data.sessionId
           if (fact.type === "session.archived") {
-            yield* ctx.session.send({ to: id, message: "after-archive", request: \`after:\${id}\` })
+            yield* ctx.session.send({ to: id, prompt: "after-archive", request: \`after:\${id}\` })
             return
           }
           const got = yield* ctx.session.get(id)
@@ -30,7 +30,7 @@ export default Plugin.define({
           for (const _ of [1, 2])
             yield* ctx.session.send({
               to: got.parentSessionId,
-              message: \`probe-\${id}-\${fact.data.executionId}\`,
+              prompt: \`probe-\${id}-\${fact.data.executionId}\`,
               request: \`probe:\${id}:\${fact.data.executionId}\`,
             })
         }).pipe(Effect.catch((e) => Effect.sync(() => log({ failed: String(e) })))),

@@ -5901,7 +5901,7 @@ type AttentionResolveRequest = AttentionResolveInput
 type AttentionResolveResponse = AttentionResolvePage
 
 type AttentionReplyRequest struct {
-	Message string `json:"message"`
+	Prompt string `json:"prompt"`
 }
 
 func (v AttentionReplyRequest) MarshalJSON() ([]byte, error) {
@@ -6206,8 +6206,8 @@ func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
 }
 
 type InboxTakeResponseDetailItem struct {
-	Sender  InboxTakeResponseDetailItemSender `json:"sender"`
-	Message string                            `json:"message"`
+	Sender InboxTakeResponseDetailItemSender `json:"sender"`
+	Prompt string                            `json:"prompt"`
 }
 
 func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
@@ -6220,7 +6220,7 @@ func (v *InboxTakeResponseDetailItem) UnmarshalJSON(data []byte) error {
 
 type InboxTakeResponse struct {
 	MessageIds []Float                       `json:"messageIds"`
-	Content    string                        `json:"content"`
+	Prompt     string                        `json:"prompt"`
 	Detail     []InboxTakeResponseDetailItem `json:"detail"`
 }
 
@@ -7107,7 +7107,7 @@ type RemoteOutboxEvent struct {
 	SessionId          string                  `json:"sessionId"`
 	RecipientSessionId string                  `json:"recipientSessionId"`
 	Type               RemoteOutboxEventType   `json:"type"`
-	Content            string                  `json:"content"`
+	Prompt             string                  `json:"prompt"`
 	Actor              *RemoteOutboxEventActor `json:"actor,omitzero"`
 	Truncated          *bool                   `json:"truncated,omitzero"`
 }
@@ -8743,7 +8743,7 @@ func (v *SessionSendRequestActor) UnmarshalJSON(data []byte) error {
 }
 
 type SessionSendRequest struct {
-	Message   string                   `json:"message"`
+	Prompt    string                   `json:"prompt"`
 	RequestId *string                  `json:"requestId,omitzero"`
 	Actor     *SessionSendRequestActor `json:"actor,omitzero"`
 	Steer     *bool                    `json:"steer,omitzero"`

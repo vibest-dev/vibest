@@ -44,7 +44,7 @@ export const InboxRow = Schema.Struct({
   id: Schema.Number,
   sender: Actor,
   recipient: Schema.NullOr(Schema.String),
-  message: Schema.String,
+  prompt: Schema.String,
   status: InboxStatus,
   steer: Schema.optionalKey(Schema.Literal(true)),
 })
@@ -53,7 +53,7 @@ export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
   sender: Actor,
-  message: Schema.String,
+  prompt: Schema.String,
 })
 
 export type Detail = typeof Detail.Type
@@ -94,12 +94,12 @@ export const senderHead = (sender: Detail["sender"]) => {
 
 export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
   detail
-    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.message.trim().split("\n")[0] ?? "")}`)
+    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.prompt.trim().split("\n")[0] ?? "")}`)
     .join("\n\n")
 
 export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
-  content: Schema.String,
+  prompt: Schema.String,
   detail: Schema.Array(Detail),
 })
 

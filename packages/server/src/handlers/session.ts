@@ -620,7 +620,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
       )
       .handle("session.send", ({ params: { sessionId: id }, payload }) => {
-        const p = { ...payload, message: secrets.redact(payload.message) }
+        const p = { ...payload, prompt: secrets.redact(payload.prompt) }
 
         const deliver = (input: string, steer: boolean) =>
           Effect.gen(function* () {
@@ -628,7 +628,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
             if (Predicate.isTagged(caller, "Session"))
               return yield* sessions
-                .admit(caller, input, p.message, p.requestId, steer)
+                .admit(caller, input, p.prompt, p.requestId, steer)
                 .pipe(
                   Effect.catchTag("SendRefused", (e) =>
                     Effect.fail(new Forbidden({ method: "session.send", message: e.message })),
@@ -660,7 +660,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.send",
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
-            const queued = yield* sessions.send(target, p.message, yield* actorOf(caller, p.actor), p.requestId, steer)
+            const queued = yield* sessions.send(target, p.prompt, yield* actorOf(caller, p.actor), p.requestId, steer)
 
             return { sessionId: target, queued }
           })

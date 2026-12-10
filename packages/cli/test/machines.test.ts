@@ -600,7 +600,7 @@ const finish = (
   },
   session: string,
   message: string,
-) => db.inbox.insertInbox({ sessionId: session, message })
+) => db.inbox.insertInbox({ sessionId: session, prompt: message })
 
 describe("another machine's vibestd runs agents here", () => {
   it.effect("remote.run for an agent id machine B does not know is refused before any session is made", () =>
@@ -749,10 +749,10 @@ describe("another machine's vibestd runs agents here", () => {
           session: item.sessionId,
           recipient: item.recipientSessionId,
           type: item.type,
-          content: item.content,
+          prompt: item.prompt,
           truncated: item.truncated,
         },
-        { session, recipient: A_ENTRY, type: "notice", content: "General Agent completed", truncated: undefined },
+        { session, recipient: A_ENTRY, type: "notice", prompt: "General Agent completed", truncated: undefined },
       )
       assert.lengthOf(yield* b.run(outboxRows), 1)
       yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { itemIds: [item.itemId] } }))
@@ -761,7 +761,7 @@ describe("another machine's vibestd runs agents here", () => {
       yield* finish(b.db, session, big)
       const cut = yield* Queue.take(items)
       assert.isTrue(cut.truncated)
-      assert.strictEqual(new TextEncoder().encode(cut.content).length, OUTBOX_ITEM_MAX)
+      assert.strictEqual(new TextEncoder().encode(cut.prompt).length, OUTBOX_ITEM_MAX)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -771,10 +771,10 @@ describe("another machine's vibestd runs agents here", () => {
       const call = yield* b.as(randomId(), "aproj")
       const { sessionId: session } = yield* b.start(call)
       yield* finish(b.db, session, "one")
-      yield* b.db.inbox.insertInbox({ sessionId: session, message: "two" })
+      yield* b.db.inbox.insertInbox({ sessionId: session, prompt: "two" })
       const first = yield* call.outbox.pipe(Stream.take(2), Stream.runCollect)
       assert.deepStrictEqual(
-        first.map((i) => [i.type, i.content]),
+        first.map((i) => [i.type, i.prompt]),
         [
           ["notice", "one"],
           ["notice", "two"],
@@ -814,7 +814,7 @@ describe("another machine's vibestd runs agents here", () => {
 
       for (const call of [
         b.raw["server.session"]["session.get"]({ params: { sessionId: session } }),
-        b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { message: "x" } }),
+        b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { prompt: "x" } }),
         b.raw["server.session"]["session.read"]({ params: { sessionId: session }, query: {} }),
         b.raw["server.session"]["session.interrupt"]({ params: { sessionId: session } }),
         b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
@@ -834,7 +834,7 @@ describe("another machine's vibestd runs agents here", () => {
         session,
       )
       yield* a1(
-        b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { message: "again" } }),
+        b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { prompt: "again" } }),
       )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -880,7 +880,7 @@ describe("another machine's vibestd runs agents here", () => {
           b.raw["server.session"]["session.get"]({ params: { sessionId: session } }),
           b.raw["server.session"]["session.send"]({
             params: { sessionId: session },
-            payload: { message: "pretending" },
+            payload: { prompt: "pretending" },
           }),
           b.raw["server.session"]["session.read"]({ params: { sessionId: session }, query: {} }),
           b.raw["server.session"]["session.interrupt"]({ params: { sessionId: session } }),
@@ -892,13 +892,13 @@ describe("another machine's vibestd runs agents here", () => {
         yield* x(
           b.raw["server.session"]["session.send"]({
             params: { sessionId: session },
-            payload: { message: "from x", actor: from },
+            payload: { prompt: "from x", actor: from },
           }),
         )
         yield* user(
           b.raw["server.session"]["session.send"]({
             params: { sessionId: session },
-            payload: { message: "from the user" },
+            payload: { prompt: "from the user" },
           }),
         )
 
@@ -940,7 +940,7 @@ describe("another machine's vibestd runs agents here", () => {
             x(
               b.raw["server.session"]["session.send"]({
                 params: { sessionId: grandchild },
-                payload: { message: "skipping a level" },
+                payload: { prompt: "skipping a level" },
               }),
             ),
           ),
@@ -961,7 +961,7 @@ describe("another machine's vibestd runs agents here", () => {
             x(
               b.raw["server.session"]["session.send"]({
                 params: { sessionId: grandchild },
-                payload: { message: "still not its child" },
+                payload: { prompt: "still not its child" },
               }),
             ),
           ),

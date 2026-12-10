@@ -264,7 +264,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.sessionId
-      const content = `${item.content}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
+      const content = `${item.prompt}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.itemId,
@@ -297,7 +297,7 @@ const make = Effect.gen(function* () {
               client["server.session"]["session.send"]({
                 params: { sessionId: sender },
                 payload: {
-                  message: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.content}`,
+                  prompt: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.prompt}`,
                   actor,
                 },
               }),

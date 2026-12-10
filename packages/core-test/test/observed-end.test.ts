@@ -68,7 +68,7 @@ describe("observed execution end", () => {
       assert.strictEqual(executionStateOf(row), "failed")
       assert.isNotNull(exitedAt(row))
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.message),
+        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.prompt),
         ["queued"],
       )
     }),

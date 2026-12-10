@@ -25,7 +25,7 @@ export const make = Effect.gen(function* () {
 
   const send = Effect.fn("Sends.send")(function* (
     id: string,
-    message: string,
+    prompt: string,
     sender: Actor = { type: "user" },
     request?: string,
     steer?: boolean,
@@ -40,7 +40,7 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const sent = yield* inboxStore.sendOnce(id, secrets.redact(message), sender, request, steer)
+    const sent = yield* inboxStore.sendOnce(id, secrets.redact(prompt), sender, request, steer)
 
     if (!sent?.row)
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
@@ -55,8 +55,8 @@ export const make = Effect.gen(function* () {
     request?: string,
     steer?: boolean,
   ) {
-    const message = secrets.redact(raw)
-    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, message, request)
+    const prompt = secrets.redact(raw)
+    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, prompt, request)
 
     if (toRemote === "unknown")
       return yield* new SessionNotFound({
@@ -92,7 +92,7 @@ export const make = Effect.gen(function* () {
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
-      return { sessionId: id, queued: yield* send(id, message, from, request, steer) }
+      return { sessionId: id, queued: yield* send(id, prompt, from, request, steer) }
     }
 
     const heir = yield* sessionStore.nearestAlive(sender.sessionId)
@@ -104,7 +104,7 @@ export const make = Effect.gen(function* () {
       })
 
     if ("remote" in heir) {
-      if (!(yield* remoteStore.sendToRemote(sender.sessionId, heir.remote, heir.session, message, request)))
+      if (!(yield* remoteStore.sendToRemote(sender.sessionId, heir.remote, heir.session, prompt, request)))
         return yield* new SessionNotFound({
           sessionId: id,
           message: `${id} has ended and the session above it is on another machine that vibestd does not know; nothing was sent`,
@@ -113,19 +113,19 @@ export const make = Effect.gen(function* () {
       return { sessionId: heir.session }
     }
 
-    yield* send(heir.local, message, from, request)
+    yield* send(heir.local, prompt, from, request)
 
     return { sessionId: heir.local }
   })
 
-  const relay = Effect.fn("Sends.relay")(function* (to: string, message: string, sender: Actor, request?: string) {
+  const relay = Effect.fn("Sends.relay")(function* (to: string, prompt: string, sender: Actor, request?: string) {
     const target = yield* sessionStore.sessionIdentity(to)
 
     if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `no session ${to}` })
     const session = yield* sessionStore.getSession(to)
 
     if (session !== undefined && !archived(session)) {
-      yield* send(to, message, sender, request)
+      yield* send(to, prompt, sender, request)
 
       return { sessionId: to }
     }
@@ -142,7 +142,7 @@ export const make = Effect.gen(function* () {
       return yield* new SendRefused({
         message: `${to} has ended and the session above it is on another machine; this send goes only to sessions on this machine`,
       })
-    yield* send(heir.local, message, sender, request)
+    yield* send(heir.local, prompt, sender, request)
 
     return { sessionId: heir.local }
   })

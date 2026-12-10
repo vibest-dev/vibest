@@ -100,7 +100,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", repositories: ["y"] } })],
         ["project.current", c["server.project"]["project.current"]({ headers: {} })],
         ["project.search", c["server.project"]["project.search"]({ headers: {}, query: { query: "x" } })],
-        ["session.send", c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { message: "x" } })],
+        ["session.send", c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { prompt: "x" } })],
         ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { sessionId: id } })],
         ["session.stop", c["server.session"]["session.stop"]({ params: { sessionId: id } })],
         ["session.handoff", c["server.session"]["session.handoff"]({ params: { sessionId: id }, payload: {} })],
@@ -192,7 +192,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.attention"]["attention.reply"]({
             headers: {},
             params: { attentionId: "att_1" },
-            payload: { message: "m" },
+            payload: { prompt: "m" },
           }),
         ],
         ["attention.resolve", c["server.attention"]["attention.resolve"]({ headers: {}, payload: { all: true } })],
@@ -431,8 +431,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         },
       })).sessionId
 
-      yield* session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { message: "first" } })
-      assert.match((yield* inboxStore.latestInbox(entry, "send"))!.message, /first/)
+      yield* session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { prompt: "first" } })
+      assert.match((yield* inboxStore.latestInbox(entry, "send"))!.prompt, /first/)
       const listed = (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.include(
         listed.map((w) => w.sessionId),
@@ -441,11 +441,11 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const [sent, got, stranger] = yield* Effect.all(
         [
-          session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { message: "second" } }),
+          session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { prompt: "second" } }),
           cli["server.session"]["session.get"]({ params: { sessionId: id } }),
           Effect.exit(
             Effect.flatMap(asSession(raw, "nope"), (s) =>
-              s["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { message: "x" } }),
+              s["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { prompt: "x" } }),
             ),
           ),
         ],
@@ -455,7 +455,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.deepStrictEqual(sent, { sessionId: entry })
       assert.strictEqual(got.sessionId, id)
       assert.strictEqual(failureTag(stranger), "SessionNotFound")
-      assert.match((yield* inboxStore.latestInbox(entry, "send"))!.message, /second/)
+      assert.match((yield* inboxStore.latestInbox(entry, "send"))!.prompt, /second/)
     }),
   )
 })

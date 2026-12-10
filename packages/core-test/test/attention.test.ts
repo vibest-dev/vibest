@@ -107,7 +107,7 @@ describe("AttentionStore", () => {
 
         yield* sessions.insertSession(session(ORPHAN), project, { parentSessionId: LEAD })
         yield* sessions.archive(LEAD)
-        yield* inbox.insertInbox({ sessionId: ORPHAN, message: "ORPHAN hit its usage limit" })
+        yield* inbox.insertInbox({ sessionId: ORPHAN, prompt: "ORPHAN hit its usage limit" })
 
         const [orphaned] = yield* attention.list(project, false)
 
@@ -194,8 +194,8 @@ describe("AttentionStore", () => {
       const asked = yield* attention.open(project, ORPHAN, { summary: "which DB: pg or sqlite?" }, agent(ORPHAN))
       yield* sessions.archive(LEAD)
 
-      yield* inbox.insertInbox({ sessionId: ORPHAN, message: "ORPHAN hit its usage limit" })
-      yield* inbox.insertInbox({ sessionId: ORPHAN, message: "ORPHAN hit its usage limit" })
+      yield* inbox.insertInbox({ sessionId: ORPHAN, prompt: "ORPHAN hit its usage limit" })
+      yield* inbox.insertInbox({ sessionId: ORPHAN, prompt: "ORPHAN hit its usage limit" })
 
       assert.strictEqual(
         (yield* attention.get(project, asked.attentionId)).summary,

@@ -109,7 +109,7 @@ export const LaunchSuccess = Schema.Struct({
 })
 
 export const SendBody = Schema.Struct({
-  message: Schema.String,
+  prompt: Schema.String,
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   steer: Schema.optional(Schema.Boolean),
@@ -126,7 +126,7 @@ export const ProjectArchiveBody = Schema.Struct({ force: Schema.optional(Schema.
 export const MachineAddBody = Schema.Struct({ name: MachineName, target: Schema.String })
 
 export const AttentionReplyBody = Schema.Struct({
-  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+  prompt: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
 })
 
 export const AttachPayload = Schema.Struct({

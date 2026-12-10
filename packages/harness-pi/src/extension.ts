@@ -320,7 +320,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
           yield* pi.sendMessage(
             {
               customType: "vibest",
-              content: taken.content,
+              content: taken.prompt,
               display: true,
               details: { ids: taken.messageIds, detail: taken.detail },
             },
