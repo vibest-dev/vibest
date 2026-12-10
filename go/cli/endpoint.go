@@ -175,6 +175,8 @@ type callAnswer struct {
 
 func paramValue(param Param, m *Matches) (any, bool, bool) {
 	switch {
+	case param.Kind == KindBool && param.Flag != "":
+		return param.Flag, m.Flag(param.Field), true
 	case param.Kind == KindBool:
 		_, given := m.Value(param.Field)
 		return m.Flag(param.Field), given, true

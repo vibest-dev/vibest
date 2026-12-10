@@ -40,7 +40,7 @@ export interface PluginSession {
 
 export interface SessionSend {
   readonly to: string
-  readonly message: string
+  readonly text: string
   readonly request?: string
 }
 

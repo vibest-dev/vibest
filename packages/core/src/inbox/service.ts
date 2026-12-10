@@ -52,7 +52,7 @@ export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
 
 export type Undelivered = ReadonlyArray<{
   readonly id: number
-  readonly message: string
+  readonly text: string
   readonly kind?: string
   readonly sender?: Actor
 }>
@@ -231,10 +231,10 @@ export const layer = Layer.effect(
             Effect.forEach(
               [...Map.groupBy(rows, (r) => (r.sender === undefined ? null : (localSessionOf(r.sender) ?? null)))],
               ([sender, group]) => {
-                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.message).join("\n\n")}`
+                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.text).join("\n\n")}`
 
                 return sender === null
-                  ? inboxStore.insertInbox({ sessionId: session.id, message })
+                  ? inboxStore.insertInbox({ sessionId: session.id, text: message })
                   : inboxStore.insertNoticeTo(sender, message)
               },
               { discard: true },
@@ -254,11 +254,11 @@ export const layer = Layer.effect(
         if (task.length === 0) return
         yield* inboxStore.dropUnsent(session.id, reason)
 
-        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.message).join("\n\n")}`
+        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
         const sender = task[0]?.sender
         const local = sender === undefined ? undefined : localSessionOf(sender)
 
-        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, message })
+        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
         else yield* inboxStore.insertNoticeTo(local, message)
       }),
     )

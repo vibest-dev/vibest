@@ -639,7 +639,7 @@ describe("Db", () => {
             yield* projectOf("r"),
           )
           assert.isUndefined(
-            yield* db.inbox.insertInbox({ sessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", message: "m" }),
+            yield* db.inbox.insertInbox({ sessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", text: "m" }),
           )
           const entry = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
           yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"), {
@@ -648,7 +648,7 @@ describe("Db", () => {
 
           const row = yield* db.inbox.insertInbox({
             sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            message: "hi",
+            text: "hi",
           })
 
           assert.strictEqual(row!.status, "pending")
@@ -659,7 +659,7 @@ describe("Db", () => {
           assert.strictEqual(yield* noticeStatus("hi"), "delivered")
           yield* db.inbox.insertInbox({
             sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            message: "n",
+            text: "n",
           })
           yield* db.session.endProcess(entry.sessionId, "exited", undefined)
           assert.strictEqual(yield* noticeStatus("n"), "pending")

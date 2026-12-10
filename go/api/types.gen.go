@@ -6359,8 +6359,8 @@ func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
 }
 
 type InboxTakeResponseDetailItem struct {
-	Sender  InboxTakeResponseDetailItemSender `json:"sender"`
-	Message string                            `json:"message"`
+	Sender InboxTakeResponseDetailItemSender `json:"sender"`
+	Text   string                            `json:"text"`
 }
 
 func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
@@ -7260,7 +7260,7 @@ type RemoteOutboxEvent struct {
 	SessionId          string                  `json:"sessionId"`
 	RecipientSessionId string                  `json:"recipientSessionId"`
 	Type               RemoteOutboxEventType   `json:"type"`
-	Content            string                  `json:"content"`
+	Text               string                  `json:"text"`
 	Actor              *RemoteOutboxEventActor `json:"actor,omitzero"`
 	Truncated          *bool                   `json:"truncated,omitzero"`
 }
@@ -8895,11 +8895,24 @@ func (v *SessionSendRequestActor) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionSendRequestDelivery string
+
+const SessionSendRequestDeliverySteer SessionSendRequestDelivery = "steer"
+const SessionSendRequestDeliveryQueue SessionSendRequestDelivery = "queue"
+
+func (v SessionSendRequestDelivery) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionSendRequestDelivery", variants: []string{"steer", "queue"}}
+}
+
+func (v *SessionSendRequestDelivery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionSendRequest struct {
-	Message   string                   `json:"message"`
-	RequestId *string                  `json:"requestId,omitzero"`
-	Actor     *SessionSendRequestActor `json:"actor,omitzero"`
-	Steer     *bool                    `json:"steer,omitzero"`
+	Text      string                      `json:"text"`
+	RequestId *string                     `json:"requestId,omitzero"`
+	Actor     *SessionSendRequestActor    `json:"actor,omitzero"`
+	Delivery  *SessionSendRequestDelivery `json:"delivery,omitzero"`
 }
 
 func (v SessionSendRequest) MarshalJSON() ([]byte, error) {

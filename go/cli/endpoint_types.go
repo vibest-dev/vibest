@@ -92,4 +92,5 @@ type Param struct {
 	NonEmpty bool
 	Choices  []string
 	Default  *string
+	Flag     string
 }

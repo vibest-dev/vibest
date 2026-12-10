@@ -436,7 +436,7 @@ describe.concurrent("an idle session takes its next batch", () => {
             title: "Ask me",
             machine: "mb",
           },
-          message: "report from afar",
+          text: "report from afar",
         },
       ])
       assert.isTrue(taken?.content.includes("<vibest-agent-message>") === true)

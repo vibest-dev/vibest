@@ -111,9 +111,9 @@ const call = async <T>(
 export const launch = async (projectId: string, params: LaunchPayload, machine: string): Promise<string | null> =>
   (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine, projectId))?.sessionId ?? null
 
-export const sendMessage = async (id: string, message: string): Promise<void> => {
+export const sendMessage = async (id: string, text: string): Promise<void> => {
   await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, {
-    message,
+    text,
   } satisfies typeof SendBody.Encoded)
 }
 
