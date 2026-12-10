@@ -94,7 +94,7 @@ manages it. Items marked planned are not built.
   sender (a session, or the user). One delivery path, locked per recipient, for entry sessions and subagents alike:
   natively when the harness integration polls or subscribes, typed into the terminal otherwise. A row for the user
   is kept and read with `vibest inbox`. A harness that polls (Claude) or subscribes (Pi) pulls its batches when idle;
-  any other harness (agy, grok) is typed into, whichever session it runs. Nothing is cleared before a typed
+  any other harness (agy, grok, codex) is typed into, whichever session it runs. Nothing is cleared before a typed
   message, so a person's draft in the input box is kept; the harness definition's `clearKeys` (agy and grok name their own) are
   sent only right after vibest interrupts an execution whose input it typed, to remove the cancelled prompt the harness
   drew back. A row with no session to go to is dropped.
@@ -117,7 +117,7 @@ manages it. Items marked planned are not built.
   message falls back to a root session.
 - **Harnesses registered by plugins**: a plugin adds a `HarnessDefinition` with
   `context.harness.transform((editor) => editor.add(definition))`, like a runtime with `context.runtime.transform`.
-  The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-agy`, `vibest.harness-grok` and `vibest.harness-opencode` in
+  The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-agy`, `vibest.harness-grok`, `vibest.harness-opencode` and `vibest.harness-codex` in
   `packages/plugin-harnesses`, loaded first; registering one runs nothing, and whether a machine can start it is
   checked only when it is asked for. Their integration files stay in `packages/harness-*`. A harness id is
   a plain string: a harness the database names but no plugin provides is unavailable ("no plugin provides harness
@@ -174,7 +174,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `plugin-idle-stop`       | Shipped optional plugin `vibest.idle-stop`.                                                                                                                                                                                                                                                                                                                                                              |
 | `plugin-report-reminder` | Shipped optional plugin `vibest.report-reminder`.                                                                                                                                                                                                                                                                                                                                                        |
 | `cli`                    | The pure Bun server (`libexec/vibestd`): its entrypoint (`src/main.ts`, `src/vibestd.ts`), embedded harness/skill asset archiving (`assets-archive.ts`, `embedded-assets.ts`), the hourly update check (`update-check.ts`), platform target definitions (`platform-target.ts`), and the build/pack scripts (`script/build.ts`, `script/pack.ts`) that pair Rust `bin/vibest` with Bun `libexec/vibestd`. |
-| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `agy`, `grok` and `opencode`: one `HarnessDefinition` per CLI.                                                                                                                                                                                                                                                                                               |
+| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `agy`, `grok`, `opencode` and `codex`: one `HarnessDefinition` per CLI.                                                                                                                                                                                                                                                                                      |
 | `runtime-herdr`          | The Runtime port on herdr (`terminal-runtime.ts`, `pool.ts`), herdr's saved machines, runtime choice.                                                                                                                                                                                                                                                                                                    |
 | `runtime-herdr-core`     | The Runtime port on herdr-core (hc).                                                                                                                                                                                                                                                                                                                                                                     |
 | `herdr-sdk`              | Effect client for the herdr socket API.                                                                                                                                                                                                                                                                                                                                                                  |
@@ -184,6 +184,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                                                                                                                                                                                        |
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                              |
 | `harness-opencode`       | The vibest OpenCode plugin (`server.mjs` reports, delivery and guard; `tui.mjs` submits the launch prompt), loaded through `OPENCODE_CONFIG_CONTENT`.                                                                                                                                                                                                                                                    |
+| `harness-codex`          | The vibest Codex hook script (posting to `vibest.sock`), loaded per launch with `codex -c hooks.<Event>=…`.                                                                                                                                                                                                                                                                                              |
 
 Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
@@ -326,7 +327,7 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   Messages from one sender are delivered as one. Triggers: on write, on the receiver's status event, a 10 s
   reconcile tick, vibestd start. A `blocked` receiver gets nothing.
 - **Pull or type is a property of the harness.** Every harness definition declares `delivery`: `pull` (Claude, Pi) or
-  `typed` (agy, grok). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
+  `typed` (agy, grok, codex). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
   plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
   for the next batch with `take` only while its session is idle. The subscription stream carries `wake` and `interrupt`,
   and a held `inbox.wait` answers `interrupt` the same way. The interrupt names the execution it is for: while
@@ -886,7 +887,8 @@ See [loading on Bun](plugin-loading.md#loading-on-bun) for resolution and module
 
 ```
 builtin plugins         `@vibest/plugin-builtins` `pre`: vibest.agent, vibest.guard, vibest.harness-pi, vibest.harness-claude,
-                        vibest.harness-agy, vibest.harness-grok, vibest.harness-opencode, vibest.runtime-herdr-core, vibest.runtime-herdr,
+                        vibest.harness-agy, vibest.harness-grok, vibest.harness-opencode, vibest.harness-codex, vibest.runtime-herdr-core,
+                        vibest.runtime-herdr,
                         vibest.runtime-rex, vibest.runtime-choice, vibest.harness-default, vibest.agent-files
 user plugins            the plugins directory (sorted by name), then `vibest.json` `plugins`, in order
 ```
