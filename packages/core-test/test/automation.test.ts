@@ -53,8 +53,7 @@ describe("Automation core", () => {
     const dstCron = Cron.parseUnsafe("30 1 * * *", "America/New_York")
     const duringFallback = Date.parse("2026-11-01T05:30:00Z")
     const afterDst = nextCron(dstCron, duringFallback)
-    assert.isDefined(afterDst)
-    assert.isAbove(afterDst!, duringFallback)
+    assert.strictEqual(afterDst, Date.parse("2026-11-02T06:30:00Z"))
   })
 
   it.effect(

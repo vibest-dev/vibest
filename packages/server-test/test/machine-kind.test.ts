@@ -1,4 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
+import { cliHeaders } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
+import type { EventStream } from "@vibest/schema/event-stream"
 import { randomId } from "@vibest/schema/id"
 import {
   classifyChassisType,
@@ -11,7 +14,7 @@ import { until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
-import { Effect, FileSystem, Layer, Stream } from "effect"
+import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
@@ -206,6 +209,13 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
       const pingA = yield* a.cli(a.raw["server.server"]["server.ping"]())
       assert.strictEqual(pingA.machineKind, "mac-mini")
 
+      const events = yield* Queue.unbounded<EventStream.Item>()
+      yield* withHeaders(a.raw["server.event"]["event.subscribe"]({ query: {} }), cliHeaders()).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
+        Effect.forkScoped,
+      )
+      assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
+
       const added = yield* a.cli(
         a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: ssh("b-host") } }),
       )
@@ -225,6 +235,15 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
 
       assert.strictEqual(listed.find((row) => row.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(listed.find((row) => row.name === "offline-box")?.kind)
+
+      for (;;) {
+        const event = yield* Queue.take(events)
+
+        if (event.type === "machine.updated" && event.data.machine.name === "racknerd" && event.data.machine.kind) {
+          assert.strictEqual(event.data.machine.kind, "cloud")
+          break
+        }
+      }
 
       const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.strictEqual(sessions.machines.find((m) => m.name === "racknerd")?.kind, "cloud")

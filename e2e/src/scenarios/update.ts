@@ -191,7 +191,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
     expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
     const vibestd = await w.serverPid()
 
-    const updated = await vibest(["upgrade", "--yes"], 300_000)
+    const updated = await vibest(["upgrade"], 300_000)
     const said = out(updated)
     expect(
       updated.code === 0 &&
@@ -816,7 +816,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U18-npm",
     covers: ["D9"],
     title:
-      "vibest installed by npm with node's own prefix updates through that npm: vibest upgrade installs the newer release from the registry once and vibestd runs it from that install",
+      "vibest installed by npm with node's own prefix updates through that npm: vibest upgrade, without --yes and with no terminal to answer on, installs the newer release from the registry once without asking and vibestd runs it from that install",
     run: managerUpdate("npm"),
   },
   {

@@ -478,6 +478,11 @@ const codemode: ReadonlyArray<Check> = [
         onlyBox.parsed?.type === "succeeded" && (onlyBox.parsed.value as { text?: string } | undefined)?.text === "hi",
         `json unwrap: ${onlyBox.text}`,
       )
+      const outside = await executed(w, "return (await tools.vibest.harness_list()).data.length", ["--server", "box"])
+      expect(
+        outside.parsed?.ok === false && outside.text.includes("not included in the allowed servers list"),
+        `--server box mounts tools.vibest: ${outside.text}`,
+      )
 
       const wasm: Array<string> = []
 
@@ -526,7 +531,7 @@ const harness: ReadonlyArray<Check> = [
   {
     id: "H15",
     title:
-      "a harness whose binary reports a version below its minimum is unavailable and does not start; an unreadable version does not block",
+      "a harness whose binary reports a version below its minimum is unavailable and does not start, and an updated binary is read again; an unreadable version does not block",
     run: async (w) => {
       const bin = path.join(w.root, "bin")
       await fs.mkdir(path.join(w.vibestHome, "plugins"), { recursive: true })
@@ -570,6 +575,17 @@ const harness: ReadonlyArray<Check> = [
       expect(
         ran.code !== 0 && `${ran.stdout}${ran.stderr}`.includes("too old") && after === before,
         `run oldie (${after - before} sessions): ${ran.stdout}${ran.stderr}`,
+      )
+
+      await fs.writeFile(path.join(bin, "old-harness"), "#!/bin/sh\necho 'old-harness 9.1.0'\n", { mode: 0o755 })
+
+      const updated = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.find(
+        (h) => h.harnessId === "oldie",
+      )
+
+      expect(
+        updated?.version === "9.1.0" && updated.status.type !== "outdated",
+        `an updated binary behind the same path is read again: ${JSON.stringify(updated)}`,
       )
     },
   },

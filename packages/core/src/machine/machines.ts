@@ -36,6 +36,7 @@ import { App } from "../app.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Identity } from "../identity.ts"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "../plugin.ts"
+import * as Reactor from "../reactor.ts"
 import { MachineInfo } from "../remote/machine-info.ts"
 import type { MachineRow } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
@@ -415,21 +416,29 @@ const make = Effect.gen(function* () {
       fibers.set(name, yield* Effect.forkIn(supervise(name, first), scope, { startImmediately: true }))
     })
 
-  yield* runtimes.added.pipe(
-    Stream.runForEach((started) =>
-      Effect.flatMap(remoteStore.machines, (rows) =>
-        Effect.forEach(
-          rows.filter((row) => entries.get(row.name)?.status === "connected"),
-          (row) =>
-            Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(entryOf(row), "connect.after", runtime))),
-          { concurrency: "unbounded", discard: true },
+  yield* Effect.forkIn(
+    Effect.gen(function* () {
+      yield* plugins.settled
+      yield* runtimes.added.pipe(
+        Stream.runForEach((started) =>
+          Effect.flatMap(remoteStore.machines, (rows) =>
+            Effect.forEach(
+              rows.filter((row) => entries.get(row.name)?.status === "connected"),
+              (row) =>
+                Effect.forEach(started, (runtime) =>
+                  lock.withLock(row.name)(fire(entryOf(row), "connect.after", runtime)),
+                ),
+              { concurrency: "unbounded", discard: true },
+            ),
+          ),
         ),
-      ),
-    ),
-    Effect.forkIn(scope, { startImmediately: true }),
-  )
+        Effect.forkIn(scope, { startImmediately: true }),
+      )
 
-  for (const row of yield* remoteStore.machines) yield* start(row.name)
+      for (const row of yield* remoteStore.machines) yield* start(row.name)
+    }).pipe(Reactor.logFailure("machines")),
+    scope,
+  )
 
   const failed = (message: string) => new MachineFailed({ message })
 
