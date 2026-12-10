@@ -410,15 +410,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const seqOf = (type: string) =>
-          row<{ seq: number }>(
-            w,
-            "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?",
-            sub,
-            `${type}.1`,
-          )?.seq
+          row<{ seq: number }>(w, "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?", sub, type)
+            ?.seq
 
-        const started = seqOf("session.execution.allocated")
-        const placed = seqOf("process.updated")
+        const started = seqOf("session.execution.allocated.1")
+        const placed = seqOf("process.updated.2")
         expect(
           started !== undefined && placed !== undefined && started < placed,
           `session.execution.allocated at ${started}, process.updated at ${placed}`,
