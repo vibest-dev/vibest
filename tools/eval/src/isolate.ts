@@ -88,28 +88,43 @@ const directoryOf = (text: string): string | undefined => {
   return Predicate.hasProperty(info, "directory") && Predicate.isString(info.directory) ? info.directory : undefined
 }
 
-const callerProjectFolder = (env: NodeJS.ProcessEnv): Promise<string | undefined> =>
-  new Promise((resolve) => {
-    if (env.VIBEST_SESSION_ID === undefined || env.VIBEST_SESSION_ID === "") return resolve(undefined)
+const callerProjectFolder = (caller: NodeJS.ProcessEnv): Promise<string | undefined> =>
+  new Promise((resolve, reject) => {
+    if (caller.VIBEST_SESSION_ID === undefined || caller.VIBEST_SESSION_ID === "") return resolve(undefined)
 
-    const child = childProcess.spawn(env.VIBEST_CLI_PATH || "vibest", ["api", "project.info"], {
-      env,
-      stdio: ["ignore", "pipe", "ignore"],
+    const child = childProcess.spawn(caller.VIBEST_CLI_PATH || "vibest", ["api", "project.info"], {
+      env: caller,
+      stdio: ["ignore", "pipe", "pipe"],
     })
 
     const out: Array<Buffer> = []
+    const err: Array<Buffer> = []
+
+    const refuse = (reason: string) =>
+      reject(new Error(`isolation needs the calling session's project folder: vibest api project.info ${reason}`))
 
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk))
-    child.on("error", () => resolve(undefined))
-    child.on("close", (code) => resolve(code === 0 ? directoryOf(Buffer.concat(out).toString("utf8")) : undefined))
+    child.stderr.on("data", (chunk: Buffer) => err.push(chunk))
+    child.on("error", (error) => refuse(`could not run: ${error.message}`))
+    child.on("close", (code) => {
+      const directory = code === 0 ? directoryOf(Buffer.concat(out).toString("utf8")) : undefined
+
+      if (directory !== undefined) return resolve(directory)
+      refuse(
+        `exited ${code}: ${Buffer.concat(err).toString("utf8").trim() || Buffer.concat(out).toString("utf8").trim()}`,
+      )
+    })
   })
 
 const canonical = (dir: string): Promise<string> => fs.realpath(dir).catch(() => path.resolve(dir))
 
-export const isolationProfile = async (env: NodeJS.ProcessEnv): Promise<string> => {
+export const isolationProfile = async (
+  env: NodeJS.ProcessEnv,
+  caller: NodeJS.ProcessEnv = process.env,
+): Promise<string> => {
   const common = await gitCommonDir(env)
   const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
-  const projectDir = await callerProjectFolder(env)
+  const projectDir = await callerProjectFolder(caller)
 
   const deny = isolationDeny({
     homeVibest: path.join(os.homedir(), ".vibest"),
