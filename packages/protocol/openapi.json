@@ -1,6 +1,6 @@
 {
-  "protocol": 48,
-  "generation": 18,
+  "protocol": 49,
+  "generation": 19,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "48"
+      "version": "49"
     },
     "paths": {
       "/api/project/location": {
@@ -22311,10 +22311,10 @@
         "CodeModeExecutionFailure": {
           "type": "object",
           "properties": {
-            "ok": {
-              "type": "boolean",
+            "type": {
+              "type": "string",
               "enum": [
-                false
+                "failed"
               ]
             },
             "error": {
@@ -22354,7 +22354,7 @@
             }
           },
           "required": [
-            "ok",
+            "type",
             "error",
             "logs",
             "calls"
@@ -22461,10 +22461,10 @@
         "CodeModeExecutionSuccess": {
           "type": "object",
           "properties": {
-            "ok": {
-              "type": "boolean",
+            "type": {
+              "type": "string",
               "enum": [
-                true
+                "succeeded"
               ]
             },
             "value": {
@@ -22512,7 +22512,7 @@
             }
           },
           "required": [
-            "ok",
+            "type",
             "logs",
             "calls",
             "storeWrites"

@@ -123,7 +123,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   const result = executed.value
   const output = result.logs.length > 0 ? boundedOutput(result.logs.join("\n")) : undefined
 
-  if (!result.ok) {
+  if (result.type === "failed") {
     const invalid = result.error.kind === "parse_error" || result.error.kind === "tool_denied"
 
     return {

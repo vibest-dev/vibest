@@ -30,7 +30,7 @@ type Auto = {
 }
 
 type ExecBody = {
-  ok?: boolean
+  type?: string
   value?: number | string | { readonly text?: string }
   error?: { kind?: string; message?: string }
   storeWrites?: { set?: { k?: number } }
@@ -416,40 +416,40 @@ const codemode: ReadonlyArray<Check> = [
       expect(declarations.includes("function"), `declarations: ${declarations.slice(0, 300)}`)
 
       const sum = await executed(w, "return 2 + 2")
-      expect(sum.parsed?.ok === true && sum.parsed.value === 4, `return 2+2: ${sum.text}`)
+      expect(sum.parsed?.type === "succeeded" && sum.parsed.value === 4, `return 2+2: ${sum.text}`)
       const confined = await executed(w, "return process.env")
       expect(
-        confined.parsed?.ok === false && confined.parsed.error?.kind === "script_error",
+        confined.parsed?.type === "failed" && confined.parsed.error?.kind === "script_error",
         `process.env: ${confined.text}`,
       )
       const evaluated = await executed(w, 'return eval("1")')
       expect(
-        evaluated.parsed?.ok === false && evaluated.parsed.error?.kind === "script_error",
+        evaluated.parsed?.type === "failed" && evaluated.parsed.error?.kind === "script_error",
         `eval: ${evaluated.text}`,
       )
       const syntax = await executed(w, "return {")
-      expect(syntax.parsed?.ok === false && syntax.parsed.error?.kind === "parse_error", `parse: ${syntax.text}`)
+      expect(syntax.parsed?.type === "failed" && syntax.parsed.error?.kind === "parse_error", `parse: ${syntax.text}`)
       const timed = await executed(w, "while (true) {}", ["--timeout-ms", "1000"])
-      expect(timed.parsed?.ok === false && timed.parsed.error?.kind === "timeout", `while true: ${timed.text}`)
+      expect(timed.parsed?.type === "failed" && timed.parsed.error?.kind === "timeout", `while true: ${timed.text}`)
 
       const script = path.join(w.root, "echo-stdio.mjs")
       const pidfile = path.join(w.root, "echo.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["mcp", "add", "box", "--", process.execPath, script, pidfile])
       const quiet = await executed(w, "return 1")
-      expect(quiet.parsed?.ok === true && quiet.parsed.value === 1, `no tool call: ${quiet.text}`)
+      expect(quiet.parsed?.type === "succeeded" && quiet.parsed.value === 1, `no tool call: ${quiet.text}`)
       expect(!(await fs.stat(pidfile).catch(() => undefined)), "a tool server started before any call")
       const called = await executed(w, 'return await tools.box.echo({ text: "hi" })')
       expect(called.text.includes("hi"), `tool call: ${called.text}`)
 
       const stored = await executed(w, 'store("k", 1); return load("k")')
       expect(
-        stored.parsed?.ok === true && stored.parsed.value === 1 && stored.parsed.storeWrites?.set?.k === 1,
+        stored.parsed?.type === "succeeded" && stored.parsed.value === 1 && stored.parsed.storeWrites?.set?.k === 1,
         `store: ${stored.text}`,
       )
       const rolled = await executed(w, 'store("k", 1); throw new Error("nope")')
       expect(
-        rolled.parsed?.ok === false &&
+        rolled.parsed?.type === "failed" &&
           rolled.parsed.error?.kind === "script_error" &&
           rolled.parsed.storeWrites === undefined,
         `rollback: ${rolled.text}`,
@@ -469,14 +469,14 @@ const codemode: ReadonlyArray<Check> = [
       const escaping = await w.vibest(["mcp", "exec", "--code-file", "../seven.js"])
       expect(escaping.code !== 0, `exec --code-file with a path: ${escaping.stdout}${escaping.stderr}`)
       const fromInput = await executed(w, "return input.n", ["--input", '{"n":3}'])
-      expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
+      expect(fromInput.parsed?.type === "succeeded" && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
       const listedTypes = await w.ok(["mcp", "types"])
       expect(listedTypes.includes("harness_list"), `mcp types: ${listedTypes.slice(0, 300)}`)
       const own = await executed(w, "return (await tools.vibest.harness_list()).data.length")
-      expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
+      expect(own.parsed?.type === "succeeded" && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
       const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
       expect(
-        onlyBox.parsed?.ok === true && (onlyBox.parsed.value as { text?: string } | undefined)?.text === "hi",
+        onlyBox.parsed?.type === "succeeded" && (onlyBox.parsed.value as { text?: string } | undefined)?.text === "hi",
         `json unwrap: ${onlyBox.text}`,
       )
 
@@ -508,7 +508,7 @@ const codemode: ReadonlyArray<Check> = [
       const started = Date.now()
       const ran = await executed(w, "return await tools.hang.sleep({})", ["--timeout-ms", "2000"])
       expect(Date.now() - started < 20_000, `sleep tool took ${Date.now() - started}ms: ${ran.text}`)
-      expect(ran.parsed?.ok !== true, `sleep tool finished: ${ran.text}`)
+      expect(ran.parsed?.type !== "succeeded", `sleep tool finished: ${ran.text}`)
       await until(
         "the tool process to exit",
         async () => {

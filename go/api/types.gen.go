@@ -1201,7 +1201,7 @@ func (v *CodeModeExecutionError) UnmarshalJSON(data []byte) error {
 }
 
 type CodeModeExecutionFailure struct {
-	Ok         bool                     `json:"ok"`
+	Type       string                   `json:"type"`
 	Error      CodeModeExecutionError   `json:"error"`
 	Logs       []string                 `json:"logs"`
 	Calls      []CodeModeToolCallRecord `json:"calls"`
@@ -1231,23 +1231,56 @@ func (v *CodeModeExecutionLimits) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type CodeModeExecutionResultSucceeded struct {
+	Value       json.RawMessage          `json:"value,omitzero"`
+	Logs        []string                 `json:"logs"`
+	Calls       []CodeModeToolCallRecord `json:"calls"`
+	StoreWrites CodeModeStoreWrites      `json:"storeWrites"`
+	Truncated   *bool                    `json:"truncated,omitzero"`
+	OutputFile  *string                  `json:"outputFile,omitzero"`
+}
+
+func (v CodeModeExecutionResultSucceeded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *CodeModeExecutionResultSucceeded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type CodeModeExecutionResultFailed struct {
+	Error      CodeModeExecutionError   `json:"error"`
+	Logs       []string                 `json:"logs"`
+	Calls      []CodeModeToolCallRecord `json:"calls"`
+	Truncated  *bool                    `json:"truncated,omitzero"`
+	OutputFile *string                  `json:"outputFile,omitzero"`
+}
+
+func (v CodeModeExecutionResultFailed) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *CodeModeExecutionResultFailed) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type CodeModeExecutionResult struct {
-	CodeModeExecutionSuccess *CodeModeExecutionSuccess
-	CodeModeExecutionFailure *CodeModeExecutionFailure
+	Succeeded *CodeModeExecutionResultSucceeded
+	Failed    *CodeModeExecutionResultFailed
 }
 
 func (v CodeModeExecutionResult) MarshalJSON() ([]byte, error) {
 	switch {
-	case v.CodeModeExecutionSuccess != nil:
-		return json.Marshal(v.CodeModeExecutionSuccess)
-	case v.CodeModeExecutionFailure != nil:
-		return json.Marshal(v.CodeModeExecutionFailure)
+	case v.Succeeded != nil:
+		return marshalTagged("type", "succeeded", v.Succeeded)
+	case v.Failed != nil:
+		return marshalTagged("type", "failed", v.Failed)
 	}
 	return nil, emptyEnum("CodeModeExecutionResult")
 }
 
 func (v CodeModeExecutionResult) serdeEnum() serdeEnum {
-	return serdeEnum{name: "CodeModeExecutionResult", untagged: true}
+	return serdeEnum{name: "CodeModeExecutionResult", tag: "type", variants: []string{"succeeded", "failed"}}
 }
 
 func (v *CodeModeExecutionResult) UnmarshalJSON(data []byte) error {
@@ -1255,7 +1288,7 @@ func (v *CodeModeExecutionResult) UnmarshalJSON(data []byte) error {
 }
 
 type CodeModeExecutionSuccess struct {
-	Ok          bool                     `json:"ok"`
+	Type        string                   `json:"type"`
 	Value       json.RawMessage          `json:"value,omitzero"`
 	Logs        []string                 `json:"logs"`
 	Calls       []CodeModeToolCallRecord `json:"calls"`

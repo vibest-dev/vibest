@@ -9,7 +9,7 @@ and when it counts as working.
 
 Scripts execute inside `psychoscript/effect`'s confined bytecode interpreter with zero network (`fetch`), filesystem,
 timers, `process`/`env`, or dynamic code evaluation (`eval`/`Function` are rejected). Wall-clock `timeoutMs` (default
-30,000 ms) terminates infinite loops (`while (true) {}`) with `ok: false, error.kind: "timeout"`. `console.log`/`warn`/
+30,000 ms) terminates infinite loops (`while (true) {}`) with `type: "failed", error.kind: "timeout"`. `console.log`/`warn`/
 `error`/`info`/`debug` output is captured into `logs` and bounded to `maxOutputBytes` (default 32 KiB).
 
 ## CM2. Lazy `Host.namespace` tool dispatch and runtime policy guard
@@ -34,7 +34,7 @@ tool Effects.
 ## CM4. Transactional `store` / `load` state
 
 Scripts read initial state via `load(key)` and stage mutations via `store(key, value)` (deleting with
-`store(key, undefined)`). Staged writes are returned in `storeWrites` only when the script succeeds (`ok: true`); any
+`store(key, undefined)`). Staged writes are returned in `storeWrites` only when the script succeeds (`type: "succeeded"`); any
 thrown error, timeout, policy violation, or cancellation rolls back without emitting `storeWrites`.
 
 ## CM5. MCP <-> CodeMode bridge, unified `VibestApi` `tools.vibest.*`, HttpApi, and CLI

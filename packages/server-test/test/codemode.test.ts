@@ -120,9 +120,9 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          assert.strictEqual(execResult.ok, true)
+          assert.strictEqual(execResult.type, "succeeded")
 
-          if (execResult.ok) {
+          if (execResult.type === "succeeded") {
             assert.deepStrictEqual(execResult.value, { count: 1, tags: ["ALERT:Fix QuickJS"] })
             assert.strictEqual(execResult.calls.length, 2)
             assert.strictEqual(execResult.calls[0]?.path, "issues.list_issues")
@@ -136,9 +136,9 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          assert.strictEqual(hiddenResult.ok, false)
+          assert.strictEqual(hiddenResult.type, "failed")
 
-          if (!hiddenResult.ok) {
+          if (hiddenResult.type === "failed") {
             assert.include(hiddenResult.error.message, "not enabled for CodeMode")
           }
         } finally {
@@ -195,9 +195,9 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          assert.strictEqual(execResult.ok, true)
+          assert.strictEqual(execResult.type, "succeeded")
 
-          if (execResult.ok) {
+          if (execResult.type === "succeeded") {
             assert.strictEqual(execResult.value, 2)
           }
 
@@ -316,9 +316,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
           },
         })
 
-        assert.strictEqual(execResult.ok, true)
+        assert.strictEqual(execResult.type, "succeeded")
 
-        if (execResult.ok) {
+        if (execResult.type === "succeeded") {
           assert.deepStrictEqual(execResult.value, {
             sessionCount: 1,
             gotId: claimed.sessionId,
@@ -386,9 +386,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          assert.strictEqual(cmRes.ok, true)
+          assert.strictEqual(cmRes.type, "succeeded")
 
-          if (cmRes.ok) {
+          if (cmRes.type === "succeeded") {
             assert.deepStrictEqual(cmRes.value, { total: 1500, critical: [43, 1338] })
           }
 
@@ -410,9 +410,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          assert.strictEqual(unfilteredCm.ok, true)
+          assert.strictEqual(unfilteredCm.type, "succeeded")
 
-          if (unfilteredCm.ok) {
+          if (unfilteredCm.type === "succeeded") {
             assert.strictEqual(unfilteredCm.truncated, true)
             assert.isDefined(unfilteredCm.outputFile)
             const savedCm = fs.readFileSync(unfilteredCm.outputFile!, "utf8")
@@ -476,9 +476,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          assert.strictEqual(hyphenRes.ok, true)
+          assert.strictEqual(hyphenRes.type, "succeeded")
 
-          if (hyphenRes.ok) {
+          if (hyphenRes.type === "succeeded") {
             assert.strictEqual(hyphenRes.value, 2)
           }
 
@@ -490,9 +490,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          assert.strictEqual(deniedExternal.ok, false)
+          assert.strictEqual(deniedExternal.type, "failed")
 
-          if (!deniedExternal.ok) {
+          if (deniedExternal.type === "failed") {
             assert.include(deniedExternal.error.message, "not included in the allowed servers list")
           }
 
@@ -504,9 +504,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          assert.strictEqual(allowedBuiltin.ok, true)
+          assert.strictEqual(allowedBuiltin.type, "succeeded")
 
-          if (allowedBuiltin.ok) {
+          if (allowedBuiltin.type === "succeeded") {
             assert.deepStrictEqual(allowedBuiltin.value, ["docs-mcp"])
           }
         } finally {
@@ -531,7 +531,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           payload: { codeFile: "one.js" },
         })
 
-        assert.deepStrictEqual(ran.ok && ran.value, 1)
+        assert.deepStrictEqual(ran.type === "succeeded" && ran.value, 1)
 
         const missing = yield* Effect.flip(
           client["server.codemode"]["codemode.execute"]({ headers: {}, payload: { codeFile: "two.js" } }),

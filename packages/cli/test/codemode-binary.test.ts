@@ -64,8 +64,8 @@ describe("compiled vibest binary CodeMode", () => {
       })
 
       expect(execRun.status, execRun.stderr).toBe(0)
-      const parsed = JSON.parse(execRun.stdout) as { readonly ok: boolean; readonly value: number }
-      expect(parsed.ok).toBe(true)
+      const parsed = JSON.parse(execRun.stdout) as { readonly type: string; readonly value: number }
+      expect(parsed.type).toBe("succeeded")
       expect(parsed.value).toBe(42)
     } finally {
       stopIsolatedServer(vibestHome)
