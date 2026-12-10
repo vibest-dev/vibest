@@ -69,6 +69,14 @@
    - **R15 Environment.** An id variable ends `_ID`, a folder `_DIR` (`VIBEST_HOME` excepted), an executable `_PATH`;
      booleans are positive and read `1`/`0` through one parser.
    - **R16 Files.** A file's extension says its format; every `~/.vibest` name is declared in `Layout`.
+   - **R17 Simple, direct, extensible.** A name is the plain word for the thing, one word where one will do; never a
+     name taken from how the thing is implemented, drawn or stored, and never one that needs the code read to be
+     understood. A field whose content can come in more than one kind is an object discriminated by `type` (R5), never
+     a bare string or a boolean that would later have to change meaning: a new kind is a new member, and a client that
+     does not know a `type` falls back to what it knows (an automation's `trigger` is `at`, `every`, `cron` or
+     `event`; its `action` is `prompt` or `code`). A value that is one of several kinds is an enum, not a boolean.
+     Nothing is added for an extension nobody has asked for; the shape only must not have to break when one comes.
+     No tool can judge a name's plainness or foresee a second kind, so R17 is a review rule.
 
    Exception for the stable calls: `server.ping` and `server.stop` are frozen ([protocol-versioning.md](protocol-versioning.md)
    4), so `server.stop` keeps the error list it had at protocol 35, with `NoSuchSession` (`{ id, message }`) under that
