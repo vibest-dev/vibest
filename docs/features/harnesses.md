@@ -200,7 +200,9 @@ the argv (`-c hooks.<Event>=…`), and so does the trust of the session's folder
 about a new worktree; Codex's own config and its trusted-hook state are not changed. `--dangerously-bypass-hook-trust` means that in this launch every enabled hook that is not managed runs without review, vibest's and any other, including hooks a repository carries in its own `.codex` folder in the worktree. `--no-daemon` keeps the session out of
 Codex's shared background app server, so the hooks run in the pane with its `VIBEST_*` environment. The project folder and
 the scratchpad are added with `--add-dir`. Codex loads no vibest skills: a codex agent reads them with `vibest skill get
-<name>`. The session records its Codex session id at `SessionStart`. The execution completes at Codex's `Stop` with its last reply. `vibest interrupt` sends `Esc` and ends the execution interrupted once the runtime reports the pane no longer working, which is after Codex has left the turn, so a send right after it is typed as its own execution (Codex leaves its input box empty). A `vibest send` while it is idle is typed as the next execution. When its pane closes, the next send resumes the
+<name>`. The session records its Codex session id at `SessionStart`. The execution completes at Codex's `Stop` with its
+last reply and is interrupted at its `Interrupt` hook (`vibest interrupt` sends `Esc`; Codex leaves its input box
+empty). A `vibest send` while it is idle is typed as the next execution. When its pane closes, the next send resumes the
 same Codex session with `codex resume <id>`, history included. A shell command or an `apply_patch` vibest's guard refuses
 does not run, and the session goes on; when vibestd cannot be reached the call is refused. Prompts and turn ends of Codex's
 own subagents are not reported as the session's.
@@ -208,4 +210,4 @@ own subagents are not reported as the session's.
 Partial: Codex runs no hook when a model API error ends a turn (codex 0.175 runs `PostModelRequest` with
 `status: failed` per attempt, but nothing marks the last attempt, and no `Stop` follows). Such an execution ends `lost`
 once the runtime reports the pane idle and no execution-end hook came within 10 seconds; it carries vibest's text, not
-Codex's error, so a usage limit is not recognised. Partial too: an `Esc` a person presses in the pane ends the execution `lost` after that same wait, not interrupted; Codex's `Interrupt` hook is not used, because Codex runs it before its interface leaves the turn, and a message typed at that moment would run inside the ending turn without a prompt hook.
+Codex's error, so a usage limit is not recognised.

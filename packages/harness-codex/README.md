@@ -8,7 +8,7 @@ vibest's integration for [Codex](https://github.com/openai/codex) (`codex`), bui
   why, when vibestd cannot be reached or answers an error, and is registered with `onFailure = "block"`.
 - **the harness session id and readiness**: `SessionStart` posts its `session_id` and `POST /api/hook/codex/ready`.
 - **a typed prompt**: `UserPromptSubmit` posts to `POST /api/hook/codex/prompt`.
-- **the execution end**: `Stop` (the last reply) posts to `POST /api/hook/codex/execution-end`. No hook reports an interrupt: Codex runs `Interrupt` before its interface leaves the turn, so text typed at that hook would land in the dying turn; `vibest interrupt` is confirmed when the runtime reports the pane no longer working.
+- **the execution end**: `Stop` (the last reply) and `Interrupt` (Esc) post to `POST /api/hook/codex/execution-end`.
 - **subagents are left out**: a Codex subagent's hooks carry `agent_id`; vibestd ignores its prompts and ends, and a
   subagent's turn end is `SubagentStop`, which is not registered.
 

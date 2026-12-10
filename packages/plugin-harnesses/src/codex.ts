@@ -31,6 +31,7 @@ const HOOKS = {
   UserPromptSubmit: "prompt",
   PreToolUse: "guard",
   Stop: "stop",
+  Interrupt: "stop",
 } as const
 
 export const codexHooks = (pluginDir: string) =>
@@ -53,9 +54,14 @@ export const codexExecutionEnd = (event: Schema.JsonObject) => {
     ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
   }
 
-  if (event.hook_event_name !== "Stop") return undefined
-
-  return { reply: text(event.last_assistant_message) ?? "", ...at }
+  switch (event.hook_event_name) {
+    case "Stop":
+      return { reply: text(event.last_assistant_message) ?? "", ...at }
+    case "Interrupt":
+      return { reply: "", interrupted: true, ...at }
+    default:
+      return undefined
+  }
 }
 
 const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/m
