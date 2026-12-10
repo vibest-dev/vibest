@@ -1,6 +1,7 @@
-import type { WatchEvent, WatchSession } from "@vibest/protocol/schemas"
+import type { WatchEvent } from "@vibest/protocol/schemas"
 import type { ActionBy } from "@vibest/schema/guided-error"
 import type { Project } from "@vibest/schema/project"
+import type { Session } from "@vibest/schema/session"
 
 import { harnessChanged, withoutHarnessList } from "./harness-list.ts"
 import {
@@ -19,7 +20,7 @@ type EventOf = { readonly [T in Type]: Extract<WatchEvent, { readonly type: T }>
 
 type WireMachine = EventOf["machine.updated"]["machine"]
 
-type WireTerminal = WatchSession["terminal"]
+type WireTerminal = Session.Info["terminal"]
 
 type Handlers = { readonly [T in Type]: (state: WatchedState, event: EventOf[T], now: number) => WatchedState }
 
@@ -63,14 +64,20 @@ const herdrAddress = (t: WireTerminal, sessionMachine: string | undefined): stri
   return machine === undefined || address.includes("/") ? address : `${machine}/${address}`
 }
 
-const branchOf = (git: WatchSession["git"]): string =>
+const branchOf = (git: Session.Status["git"]): string =>
   (git?.branch ?? "")
     .split("\n")
     .map((line) => line.split("=").at(-1) ?? "")
     .filter((branch) => branch !== "")
     .join(", ")
 
-const session = (s: WatchSession): VibestSession => ({
+const UNOBSERVED: Pick<VibestSession, "status" | "branch" | "finished"> = {
+  status: "unknown",
+  branch: "",
+  finished: null,
+}
+
+const session = (s: Session.Info, before: VibestSession | undefined): VibestSession => ({
   id: s.sessionId,
   projectId: s.projectId,
   machine: s.machine ?? LOCAL,
@@ -78,13 +85,23 @@ const session = (s: WatchSession): VibestSession => ({
   name: s.title,
   agent: s.agent,
   harness: s.harness,
-  status: s.status,
-  branch: branchOf(s.git),
+  status: before?.status ?? UNOBSERVED.status,
+  branch: before?.branch ?? UNOBSERVED.branch,
   terminal: herdrAddress(s.terminal, s.machine),
-  lastActive: s.lastActiveAt,
-  finished: s.finishedTurns ?? null,
-  to: (s.to ?? []).map((ref) => ref.sessionId),
+  lastActive: s.activeAt,
+  finished: before?.finished ?? UNOBSERVED.finished,
+  to: s.to.map((ref) => ref.sessionId),
 })
+
+const observed = (s: VibestSession, status: Session.Status): VibestSession => ({
+  ...s,
+  status: status.status,
+  branch: branchOf(status.git),
+  finished: status.finishedTurns,
+})
+
+const withStatus = (sessions: readonly VibestSession[], status: Session.Status): VibestSession[] =>
+  sessions.map((s) => (same(status.sessionId, status.machine ?? LOCAL)(s) ? observed(s, status) : s))
 
 const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.status, why: m.why ?? "" })
 
@@ -104,7 +121,10 @@ const touched = (projects: readonly VibestProject[], id: string, where: string, 
 const apply: Handlers = {
   snapshot: (_state, event, now) => ({
     projects: event.projects.map((p) => project(p, now)),
-    sessions: event.sessions.map(session),
+    sessions: event.statuses.reduce(
+      withStatus,
+      event.sessions.map((s) => session(s, undefined)),
+    ),
     machines: event.machines.map(machine),
     harnesses: [],
     note: "",
@@ -116,9 +136,13 @@ const apply: Handlers = {
   "session.updated": (state, event, now) => ({
     ...state,
     projects: touched(state.projects, event.session.projectId, event.session.machine ?? LOCAL, now),
-    sessions: upsert(state.sessions, session(event.session)),
+    sessions: upsert(
+      state.sessions,
+      session(event.session, state.sessions.find(same(event.session.sessionId, event.session.machine ?? LOCAL))),
+    ),
   }),
-  "session.ended": (state, event, now) => ({
+  "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.status) }),
+  "session.removed": (state, event, now) => ({
     ...state,
     projects: touched(state.projects, event.projectId, event.machine ?? LOCAL, now),
     sessions: state.sessions.filter((s) => !same(event.sessionId, event.machine ?? LOCAL)(s)),

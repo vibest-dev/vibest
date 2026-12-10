@@ -7,10 +7,10 @@ import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
-import { EdgeMutual } from "@vibest/protocol/schemas"
 import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
+import { EdgeMutual } from "@vibest/schema/session"
 import { authed, FakeRuntime, makeRepository, projectOf, until } from "@vibest/testkit/fakes"
 import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, Option, Schema, Stream } from "effect"
@@ -81,6 +81,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["session.get", c["server.session"]["session.get"]({ params: { sessionId: id } })],
+        ["session.status", c["server.session"]["session.status"]({ params: { sessionId: id } })],
         ["inbox.subscribe", c["server.inbox"]["inbox.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["inbox.take", c["server.inbox"]["inbox.take"]({})],
         ["inbox.wait", c["server.inbox"]["inbox.wait"]({})],
@@ -453,7 +454,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       )
 
       assert.deepStrictEqual(sent, { sessionId: entry })
-      assert.strictEqual(got.sessionId, id)
+      assert.strictEqual(got.session.sessionId, id)
       assert.strictEqual(failureTag(stranger), "SessionNotFound")
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.text, /second/)
     }),

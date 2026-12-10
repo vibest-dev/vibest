@@ -468,7 +468,10 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["send", id8, "--", ask("mtwo")])
         await until("the second notice", () => s!.notices(id8, "mtwo") === 1, 120_000)
         expect(s.notices(id8, "mone") === 1, "the first notice repeated")
-        const result = JSON.parse(await s.okA(["result", id8])) as { sessionId: string; machine: string }
+
+        const result = (JSON.parse(await s.okA(["result", id8])) as { session: { sessionId: string; machine: string } })
+          .session
+
         expect(result.machine === "mb" && result.sessionId === id8, `result: ${JSON.stringify(result)}`)
         await s.okA(["read", id8])
         const listed = await s.listedOnA(id8)
@@ -891,7 +894,7 @@ const checks: ReadonlyArray<Check> = [
           `A's hc after the repair: ${JSON.stringify(await hcRows())}`,
         )
         expect((await s.hcA("machine", "rm", "mb")).code === 0, "hc machine rm mb")
-        const got = JSON.parse(await s.okA(["result", id8])) as Listed
+        const got = (JSON.parse(await s.okA(["result", id8])) as { session: Listed }).session
         expect(
           got.terminal?.target.address?.startsWith("mb/t") === true,
           `result after hc machine rm: ${JSON.stringify(got)}`,

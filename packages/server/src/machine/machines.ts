@@ -469,11 +469,9 @@ const make = Effect.gen(function* () {
     ),
   )
 
-  const viewSessions = <
-    R extends { readonly sessionId: string; readonly runtime: string; readonly terminal: Terminal | null },
-  >(
+  const viewTerminals = (
     name: string,
-    rows: ReadonlyArray<R>,
+    rows: ReadonlyArray<{ readonly sessionId: string; readonly terminal: Terminal | null }>,
   ) =>
     Effect.gen(function* () {
       const shown = rows.filter((row) => row.terminal !== null)
@@ -498,23 +496,29 @@ const make = Effect.gen(function* () {
         ),
       )
 
-      return rows.map((row): R => {
+      return rows.map((row) => {
         const found = row.terminal === null ? undefined : views.get(row.terminal.runtime)
         const target = found?.terminals.get(row.sessionId)
 
         return {
-          ...row,
-          machine: name,
           terminal:
             row.terminal === null
               ? null
               : target !== undefined
                 ? { runtime: row.terminal.runtime, target }
                 : { runtime: row.terminal.runtime, machine: name, target: row.terminal.target },
-          ...(target === undefined && found?.note !== undefined && { view: found.note }),
+          view: target === undefined ? found?.note : undefined,
         }
       })
     })
+
+  const viewSessions = <R extends { readonly sessionId: string; readonly terminal: Terminal | null }>(
+    name: string,
+    rows: ReadonlyArray<R>,
+  ) =>
+    Effect.map(viewTerminals(name, rows), (placed) =>
+      rows.map((row, i): R => ({ ...row, machine: name, terminal: placed[i]!.terminal })),
+    )
 
   const offers = (link: Link, op: string) =>
     link.offered.has(op)
@@ -648,6 +652,8 @@ const make = Effect.gen(function* () {
     known,
 
     viewSessions,
+
+    viewTerminals,
 
     listing,
 

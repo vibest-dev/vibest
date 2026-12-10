@@ -154,7 +154,7 @@ describe("vibest.sock", () => {
       assert.include(ambiguous.message, twinWithSameFirst20)
       assert.include("action" in ambiguous ? ambiguous.action : "", "Retry with more characters of the session id")
       assert.strictEqual(
-        (yield* c["server.session"]["session.get"]({ params: { sessionId: id.slice(0, 21) } })).sessionId,
+        (yield* c["server.session"]["session.get"]({ params: { sessionId: id.slice(0, 21) } })).session.sessionId,
         id,
       )
 
@@ -348,7 +348,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "List shows a long task cut and Get keeps it whole; execution is the newest one",
+    "List and Get show a long task cut to the same value; execution is the newest one",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -374,7 +374,7 @@ describe("vibest.sock", () => {
       const cut = `${"p".repeat(499)}…`
       assert.strictEqual(listed.get(id)!.task, cut)
       assert.deepInclude(listed.get(id)!.execution, { outcome: null, summary: "", endedAt: null })
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).task, prompt)
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).session.task, cut)
       yield* writeEnd(id, "pi", { reply: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -393,7 +393,7 @@ describe("vibest.sock", () => {
         cut,
         "a follow-up is not the task",
       )
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).task, prompt)
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).session.task, cut)
     }),
   )
 
@@ -731,7 +731,7 @@ describe("vibest.sock", () => {
         )
       }
 
-      assert.deepInclude(yield* b["server.session"]["session.get"]({ params: { sessionId: id } }), {
+      assert.deepInclude((yield* b["server.session"]["session.get"]({ params: { sessionId: id } })).session, {
         sessionId: id,
         agent: "general",
       })

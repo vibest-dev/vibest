@@ -78,8 +78,8 @@ func runRun(m *Matches) int {
 	return writeSerializedJSON(runOutput(ran))
 }
 
-func readAttachments(cwd string, files []string) ([]api.SessionRunRequestFilesItem, error) {
-	out := make([]api.SessionRunRequestFilesItem, 0, len(files))
+func readAttachments(cwd string, files []string) ([]api.SessionRunInputFilesItem, error) {
+	out := make([]api.SessionRunInputFilesItem, 0, len(files))
 	for _, file := range files {
 		resolved := resolveLexicalPath(cwd, file)
 		info, err := os.Stat(resolved)
@@ -96,7 +96,7 @@ func readAttachments(cwd string, files []string) ([]api.SessionRunRequestFilesIt
 		if err != nil {
 			return nil, errors.New("FileReadFailed: cannot read --file " + file + ": " + sock.OSErrorText(err))
 		}
-		out = append(out, api.SessionRunRequestFilesItem{Name: lossyString([]byte(filepath.Base(resolved))), Content: base64.StdEncoding.EncodeToString(data)})
+		out = append(out, api.SessionRunInputFilesItem{Name: lossyString([]byte(filepath.Base(resolved))), Content: base64.StdEncoding.EncodeToString(data)})
 	}
 	return out, nil
 }
@@ -125,8 +125,8 @@ func sessionRefs[T any](ids []string, item func(string) T) []T {
 	return out
 }
 
-func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) api.SessionRunRequest {
-	request := api.SessionRunRequest{
+func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) api.SessionRunInput {
+	request := api.SessionRunInput{
 		Title:             m.Optional("title"),
 		Prompt:            prompt,
 		Provider:          m.Optional("provider"),
@@ -142,14 +142,14 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFil
 		Machine:           m.Optional("machine"),
 		ProjectId:         m.Optional("project"),
 		IssueId:           m.Optional("issue"),
-		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunRequestFromItem {
-			return api.SessionRunRequestFromItem{SessionId: id}
+		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunInputFromItem {
+			return api.SessionRunInputFromItem{SessionId: id}
 		}),
-		To: sessionRefs(m.Values("to"), func(id string) api.SessionRunRequestToItem {
-			return api.SessionRunRequestToItem{SessionId: id}
+		To: sessionRefs(m.Values("to"), func(id string) api.SessionRunInputToItem {
+			return api.SessionRunInputToItem{SessionId: id}
 		}),
-		With: sessionRefs(m.Values("with"), func(id string) api.SessionRunRequestWithItem {
-			return api.SessionRunRequestWithItem{SessionId: id}
+		With: sessionRefs(m.Values("with"), func(id string) api.SessionRunInputWithItem {
+			return api.SessionRunInputWithItem{SessionId: id}
 		}),
 	}
 	if words := m.Values("words"); len(words) == 2 {
@@ -172,7 +172,7 @@ func runOutput(ran api.SessionRunResponse) *sock.Object {
 	return out
 }
 
-func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {
+func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {
 	var ran api.SessionRunResponse
 	if len(m.Values("words")) < 2 && isSingleWord(prompt) {
 		var choices api.HarnessListResponse

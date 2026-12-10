@@ -394,7 +394,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       await sleep(1_500)
       const first = (await listSessions())?.[0]
 
-      if (first?.status === "idle") {
+      if (first === undefined) continue
+      const status = await runVibest(["api", "session.status", "--session-id", first.sessionId], worldRoot)
+
+      if (status.code === 0 && ["idle", "done"].includes(JSON.parse(status.stdout).status)) {
         sessionId = first.sessionId
         break
       }
@@ -421,7 +424,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
       if (listed === undefined) continue
 
-      for (const session of listed) worktrees.add(session.worktree)
+      for (const session of listed) worktrees.add(session.directory)
       team = listed
 
       if (worldSettled(team, sessionId)) {

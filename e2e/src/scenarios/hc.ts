@@ -35,13 +35,14 @@ import {
 } from "../world.ts"
 import { project } from "./inbox.ts"
 
-type Entry = { sessionId: string; agent: string; status: string; execution: { outcome: string | null } | null }
+type Entry = { sessionId: string; agent: string; execution: { outcome: string | null } | null }
 
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
 
 type Watched = {
   type: string
-  sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
+  sessions: Array<Entry & { projectId: string }>
+  statuses: Array<{ sessionId: string; status: string; finishedTurns: number | null }>
 }
 
 type HcListed = { address: string; name?: string | null; state: string }
@@ -180,17 +181,18 @@ const checks: ReadonlyArray<Check> = [
           while (sampling) {
             const at = Date.now()
 
-            const listed = await w
-              .json<{ data: Array<Entry> }>(["ls"], { cwd: repo })
-              .then((l) => l.data)
-              .catch(() => [] as Array<Entry>)
-
+            const watched = (await vibestdWatch(w, repo).catch(() => undefined)) as Watched | undefined
             const end = Date.now()
 
-            for (const e of listed)
+            for (const e of watched?.statuses ?? [])
               samples.set(e.sessionId, [
                 ...(samples.get(e.sessionId) ?? []),
-                { at, end, status: e.status, outcome: e.execution?.outcome },
+                {
+                  at,
+                  end,
+                  status: e.status,
+                  outcome: watched!.sessions.find((s) => s.sessionId === e.sessionId)?.execution?.outcome,
+                },
               ])
             await Bun.sleep(100)
           }
@@ -529,7 +531,13 @@ const checks: ReadonlyArray<Check> = [
           return first!
         }
 
-        const subOf = (watched: Watched) => watched.sessions.find((s) => s.sessionId === sub)
+        const subOf = (watched: Watched) => {
+          const status = watched.statuses.find((s) => s.sessionId === sub)
+          const session = watched.sessions.find((s) => s.sessionId === sub)
+
+          return status === undefined || session === undefined ? undefined : { ...status, projectId: session.projectId }
+        }
+
         await until(
           "the subagent done in Watch after its execution",
           async () => {

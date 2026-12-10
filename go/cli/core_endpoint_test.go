@@ -81,7 +81,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		case c.args[1] == "ls":
 			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
 		case c.args[0] == "result":
-			replyBody, printed = `{"sessionId":"ses_a"}`, `{"sessionId":"ses_a","state":"idle"}`
+			replyBody, printed = `{"session":{"sessionId":"ses_a"},"reply":null}`, `{"session":{"sessionId":"ses_a"},"reply":null}`
 		case c.args[0] == "attention" && c.args[1] == "resolve":
 			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
 		}
@@ -150,10 +150,10 @@ func canonical(t *testing.T, path string) string {
 	return real
 }
 
-func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
+func TestLsDefaultAndAllFlagsPrintTheBodyAndSendCLIHeaders(t *testing.T) {
 	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&allProjects=true", "ls --all": "/api/session?stopped=false&allProjects=true", "ls --stopped": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
-		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","status":"working","startedAt":1,"exitedAt":null,"execution":{"executionId":3,"outcome":null}}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
+		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","state":"running","execution":{"executionId":3,"outcome":null}}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
 			t.Errorf("%s: %+v %s %s", args, out, req.Method, req.Route)
 		}
@@ -163,7 +163,7 @@ func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
 		if _, ok := req.Headers["vibest-session-id"]; ok {
 			t.Errorf("%s: session header", args)
 		}
-		if out.Stdout != "{\"data\":[{\"sessionId\":\"ses_1\",\"title\":\"Build feature\",\"agent\":\"general\",\"status\":\"working\",\"startedAt\":1,\"exitedAt\":null,\"execution\":{\"executionId\":3,\"outcome\":null},\"state\":\"running\"}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
+		if out.Stdout != "{\"data\":[{\"sessionId\":\"ses_1\",\"title\":\"Build feature\",\"agent\":\"general\",\"state\":\"running\",\"execution\":{\"executionId\":3,\"outcome\":null}}],\"cursor\":{},\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n" {
 			t.Errorf("%s: %s", args, out.Stdout)
 		}
 	}
@@ -195,10 +195,10 @@ func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	}
 }
 
-func TestResultAddsStateAndFormatsErrors(t *testing.T) {
+func TestResultPrintsTheBodyAndFormatsErrors(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.mockOne(t, []string{"result", "ses_abc"}, "200 OK", `{"sessionId":"ses_abc","title":"Check tests","agent":"general","exitReason":"stopped","reply":null}`)
-	if out.Code != 0 || req.Route != "/api/session/ses_abc" || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_abc\",\"title\":\"Check tests\",\"agent\":\"general\",\"exitReason\":\"stopped\",\"reply\":null,\"state\":\"stopped\"}\n" {
+	out, req := h.mockOne(t, []string{"result", "ses_abc"}, "200 OK", `{"session":{"sessionId":"ses_abc","state":"stopped"},"reply":null}`)
+	if out.Code != 0 || req.Route != "/api/session/ses_abc" || out.Stderr != "" || out.Stdout != "{\"session\":{\"sessionId\":\"ses_abc\",\"state\":\"stopped\"},\"reply\":null}\n" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
 	status, body, want := contractError(t, "AmbiguousSession")

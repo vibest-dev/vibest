@@ -100,7 +100,7 @@ updated to a one-second interval keeps its id and fires on the new interval.
 ## AUTO11. An agent run waits for a slot and starts once
 
 A `{ type: "run", agent }` delivery runs one new session with the deterministic request id of its run, so it starts the same way
-`vibest run` does: with no free slot the session waits (`vibest ls` shows `waiting for a slot`), and a vibestd restart
+`vibest run` does: with no free slot the session waits (`vibest ls` shows its state as `waiting`), and a vibestd restart
 neither loses it nor runs the automation again. A run whose start is refused (an unknown agent, for example) pauses the
 automation with the reason in `lastOutput` and leaves no session. Working means one session waits for a slot after
 `run-now` with the only slot taken, it is still the one session after vibestd restarts, and a refused run pauses the
