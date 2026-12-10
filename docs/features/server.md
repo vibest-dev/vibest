@@ -49,8 +49,8 @@ blocker.
 
 ## D9. Update from the registry
 
-`vibest upgrade` from npm's registry finds a newer published release, asks before installing it, and after the
-confirmation the running vibestd is replaced by the new version.
+`vibest upgrade` from npm's registry finds a newer published release and installs it without asking first: the person
+asked for the upgrade. The running vibestd is then replaced by the new version.
 
 ## D11. Stopping is bounded
 
