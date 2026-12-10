@@ -176,7 +176,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   ],
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
   harnessSessionIdOf: agyConversation,
-  prompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
   executionEnd: agyExecutionEnd,
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),

@@ -95,10 +95,9 @@ export interface HarnessDefinition {
   readonly prompt?: (
     event: HarnessEvent,
   ) =>
-    | { readonly text: string }
     | { readonly executionId: number }
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true }
-    | { readonly activity: true }
+    | { readonly text?: string }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
 }

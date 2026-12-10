@@ -89,7 +89,7 @@ export const AGY: HarnessDefinition = {
       ...(error !== "" && { failure: error }),
     }
   },
-  prompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
 }
 
 export const GROK: HarnessDefinition = {
