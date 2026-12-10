@@ -252,4 +252,59 @@ describe("Automation targets", () => {
         }).pipe(Effect.provide(harness.layer))
       }),
   )
+  it.effect(
+    "a code automation whose agent target lost its creating session is told the steps that work, and following them makes it run again",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeHarness({
+          missing: [SESSION_ID],
+          executeCode: () =>
+            Effect.succeed({
+              ok: true,
+              value: { send: { prompt: "from the gate" } },
+              logs: [],
+              calls: [],
+              storeWrites: { set: {}, delete: [] },
+            }),
+        })
+
+        yield* Effect.gen(function* () {
+          const automation = yield* Automation.Service
+          const bus = yield* Bus.Service
+
+          yield* twoProjects
+
+          const created = yield* automation.create({
+            name: "gate",
+            projectId: PROJECT_ID,
+            sessionId: SESSION_ID,
+            trigger: { type: "every", every: "1 hour" },
+            action: { type: "code", code: "return { send: { prompt: 'from the gate' } }", to: { agent: "general" } },
+          })
+
+          yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
+          const paused = yield* automation.runNow(created.automationId)
+
+          assert.strictEqual(paused.status, "paused")
+          const notice = harness.ran[0]!.prompt
+
+          assert.include(notice, `vibest automation update ${created.automationId} --to <session>`)
+          assert.include(notice, `vibest automation resume ${created.automationId}`)
+          assert.notInclude(notice, "--code-file")
+
+          yield* automation.update(created.automationId, { to: { sessionId: OTHER } })
+          yield* automation.resume(created.automationId)
+          const ran = yield* automation.runNow(created.automationId)
+
+          assert.strictEqual(ran.status, "active")
+          assert.strictEqual(ran.lastOutcome, "fired")
+          assert.deepStrictEqual(harness.sent.at(-1), {
+            id: OTHER,
+            message: "from the gate",
+            request: `aut:${created.automationId}:1:send`,
+            sender: { type: "session", sessionId: SESSION_ID },
+          })
+        }).pipe(Effect.provide(harness.layer))
+      }),
+  )
 })

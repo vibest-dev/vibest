@@ -29,21 +29,26 @@ const repairSteps = (id: string) =>
     `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
   ].join("\n")
 
-const retargetSteps = (id: string) =>
+const targetSteps = (id: string) =>
   [
-    `- Its prompt, target and last output: vibest automation get ${id}`,
-    `- Give it a target it may send to, then resume it: vibest automation update ${id} --to <session> (or --to-agent <agent>), then vibest automation resume ${id}`,
-    `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
+    `- Its target and last output: vibest automation get ${id}`,
+    `- Point it at a session of this project, then resume it: vibest automation update ${id} --to <session>, then vibest automation resume ${id}`,
+    `- Or remove it, and create it again from a living session if it is still wanted: vibest automation remove ${id}`,
   ].join("\n")
 
-export const pausedText = (info: Automation.Info, reason: string): string =>
-  [
-    `Automation "${info.name}" (${info.automationId}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until ${info.action.type === "code" ? "its script is fixed" : "it is resumed"}:`,
+export type Cause = "run" | "target"
+
+export const pausedText = (info: Automation.Info, reason: string, cause: Cause = "run"): string => {
+  const script = cause === "run" && info.action.type === "code"
+
+  return [
+    `Automation "${info.name}" (${info.automationId}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until ${script ? "its script is fixed" : "it has a target it can reach and is resumed"}:`,
     reason,
     "",
     "To repair it:",
-    info.action.type === "code" ? repairSteps(info.automationId) : retargetSteps(info.automationId),
+    script ? repairSteps(info.automationId) : targetSteps(info.automationId),
   ].join("\n")
+}
 
 export interface Deps {
   readonly sessions: Session.Interface
@@ -60,8 +65,8 @@ export interface Project {
 
 export const make =
   ({ sessions, attention, projectOf, entryOf, projectOfSession }: Deps) =>
-  (info: Automation.Info, reason: string, at: number): Effect.Effect<void> => {
-    const text = pausedText(info, reason)
+  (info: Automation.Info, reason: string, at: number, cause: Cause = "run"): Effect.Effect<void> => {
+    const text = pausedText(info, reason, cause)
 
     const askUser = projectOf(info).pipe(
       Effect.flatMap((project) =>

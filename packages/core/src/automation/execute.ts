@@ -1,6 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
-import type { ProjectNotFound } from "@vibest/schema/project"
 import { Clock, Effect, Option, Result } from "effect"
 
 import type { AgentMcpScope } from "../agent/mcp-scope.ts"
@@ -9,6 +8,7 @@ import type { Session } from "../session.ts"
 import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
+import type { AutomationNotice } from "./notice.ts"
 import { followingSlot, isFinished } from "./schedule.ts"
 import { type AutomationRow, parseEventPosition, type SettlePatch, toInfo } from "./sql.ts"
 import type { AutomationStore } from "./store.ts"
@@ -25,11 +25,16 @@ const deliverySummary = (sessionId: string, created: boolean): string =>
 
 export interface ExecuteDeps {
   readonly store: AutomationStore.Interface
-  readonly notifyPaused: (info: Automation.Info, reason: string, at: number) => Effect.Effect<void>
+  readonly notifyPaused: (
+    info: Automation.Info,
+    reason: string,
+    at: number,
+    cause: AutomationNotice.Cause,
+  ) => Effect.Effect<void>
   readonly codemode: CodeMode.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
-  readonly folderOf: (info: Automation.Info) => Effect.Effect<string, ProjectNotFound>
+  readonly folderOf: (info: Automation.Info) => Effect.Effect<string, Automation.InvalidError>
   readonly checkTarget: (
     creator: string | undefined,
     projectId: string,
@@ -61,6 +66,7 @@ export const createExecutor = ({
     now: number,
     reason: string,
     extra?: Pick<SettlePatch, "failures" | "lastRunAt">,
+    cause: AutomationNotice.Cause = "run",
   ) {
     const wasPaused = (yield* store.getRow(row.id))?.status === "paused"
 
@@ -81,7 +87,7 @@ export const createExecutor = ({
     if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
     const info = toInfo(paused)
 
-    yield* notifyPaused(info, reason, now)
+    yield* notifyPaused(info, reason, now, cause)
   })
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
@@ -121,9 +127,7 @@ export const createExecutor = ({
       return { summary: deliverySummary(resolved.sessionId, false), messageId }
     }
 
-    const root = yield* folderOf(info).pipe(
-      Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })),
-    )
+    const root = yield* folderOf(info)
 
     const ran = yield* sessions
       .run({
@@ -173,6 +177,7 @@ export const createExecutor = ({
     now: number,
     outcome: Extract<AutomationCode.Outcome, { readonly ok: false }>,
     manual: boolean,
+    cause: AutomationNotice.Cause = "run",
   ) {
     const ended = yield* Clock.currentTimeMillis
     const strikes = row.failures + 1
@@ -180,7 +185,7 @@ export const createExecutor = ({
     const formatOutput = (prefix = "") => AutomationCode.boundedOutput(prefix + reason)
 
     if (info.trigger.type === "event") {
-      yield* pauseWith(row, now, formatOutput(), { failures: strikes, lastRunAt: now })
+      yield* pauseWith(row, now, formatOutput(), { failures: strikes, lastRunAt: now }, cause)
 
       return
     }
@@ -204,10 +209,13 @@ export const createExecutor = ({
       return
     }
 
-    yield* pauseWith(row, ended, formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `), {
-      failures: strikes,
-      lastRunAt: now,
-    })
+    yield* pauseWith(
+      row,
+      ended,
+      formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `),
+      { failures: strikes, lastRunAt: now },
+      cause,
+    )
   })
 
   const executeRow = Effect.fn("Automation.executeRow")(function* (
@@ -257,7 +265,7 @@ export const createExecutor = ({
       const delivered = yield* Effect.result(deliverPrompt(info, promptText, info.action.to, run, false))
 
       if (Result.isFailure(delivered)) {
-        yield* pauseWith(row, now, delivered.failure.message, { lastRunAt: now })
+        yield* pauseWith(row, now, delivered.failure.message, { lastRunAt: now }, "target")
 
         return
       }
@@ -321,6 +329,7 @@ export const createExecutor = ({
             invalid: true,
           },
           options?.manual === true,
+          "target",
         )
 
         return

@@ -162,12 +162,14 @@ export const make = Effect.gen(function* () {
   })
 
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
-    const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
+    const directory = info.sessionId === undefined ? undefined : yield* sessionStore.sessionDirectory(info.sessionId)
 
-    const worktree =
-      creator === undefined || archived(creator) ? undefined : yield* sessionStore.sessionDirectory(creator.id)
+    if (directory === undefined)
+      return yield* new Automation.InvalidError({
+        message: `The session that created this automation (${info.sessionId}) records no folder to start a run in`,
+      })
 
-    return worktree || (yield* projectOfAutomation(info)).directory
+    return directory
   })
 
   const { pauseWith, executeRow } = createExecutor({
