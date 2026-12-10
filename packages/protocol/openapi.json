@@ -19767,7 +19767,7 @@
                                           }
                                         ]
                                       },
-                                      "parentId": {
+                                      "parentSessionId": {
                                         "anyOf": [
                                           {
                                             "type": "string"
@@ -19847,7 +19847,7 @@
                                       "lastActiveAt",
                                       "task",
                                       "execution",
-                                      "parentId",
+                                      "parentSessionId",
                                       "finishedAt",
                                       "to"
                                     ],
@@ -20591,7 +20591,7 @@
                                         }
                                       ]
                                     },
-                                    "parentId": {
+                                    "parentSessionId": {
                                       "anyOf": [
                                         {
                                           "type": "string"
@@ -20671,7 +20671,7 @@
                                     "lastActiveAt",
                                     "task",
                                     "execution",
-                                    "parentId",
+                                    "parentSessionId",
                                     "finishedAt",
                                     "to"
                                   ],

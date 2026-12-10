@@ -209,7 +209,7 @@ export type SessionEdge = typeof SessionEdge.Type
 
 export const WatchSession = Schema.Struct({
   ...SessionInfo.fields,
-  parentId: Schema.NullOr(Schema.String),
+  parentSessionId: Schema.NullOr(Schema.String),
   finishedAt: Schema.NullOr(Schema.Number),
   to: Schema.Array(SessionRef),
 })

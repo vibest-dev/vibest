@@ -198,7 +198,7 @@ export const sessionListing = (deps: {
           Effect.map(seenAt(info.terminal), (seen): WatchSession => ({
             ...info,
             status: unseenDone(info.status, seen),
-            parentId: parents.get(info.sessionId) ?? null,
+            parentSessionId: parents.get(info.sessionId) ?? null,
             finishedAt: seen?.finished ?? null,
             to: resolveEdgeRefs(edges.get(info.sessionId) ?? [], machineByRemote),
           })),

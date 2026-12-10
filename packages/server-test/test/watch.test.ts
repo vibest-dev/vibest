@@ -89,7 +89,7 @@ describe("Watch", () => {
         },
       ])
       assert.deepStrictEqual(
-        snapshot.sessions.map((s) => [s.sessionId, s.agent, s.parentId]),
+        snapshot.sessions.map((s) => [s.sessionId, s.agent, s.parentSessionId]),
         [[entryId, "coordinator", null]],
       )
 
@@ -102,7 +102,7 @@ describe("Watch", () => {
           Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.execution?.outcome === null,
       )
 
-      assert.strictEqual(ran.session.parentId, entryId)
+      assert.strictEqual(ran.session.parentSessionId, entryId)
       assert.strictEqual(ran.session.projectId, project)
       assert.strictEqual(ran.session.task, "do it")
 

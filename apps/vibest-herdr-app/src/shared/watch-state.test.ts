@@ -20,7 +20,7 @@ const PROJECT = `{"id":"p1","directory":"/r","activity":"working","repositories"
 
 const SESSION = (status: string) =>
   `{"id":"s1","name":"entry","agent":"general","harness":"pi","status":"${status}","projectId":"p1",` +
-  `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"git":{"branch":"main"},"lastActiveAt":5,"parentId":null}`
+  `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"git":{"branch":"main"},"lastActiveAt":5,"parentSessionId":null}`
 
 describe("applyFrame", () => {
   const snap = step(
@@ -43,7 +43,7 @@ describe("applyFrame", () => {
   })
 
   it("prefixes a remote session's terminal with its machine, and drops other runtimes", () => {
-    const remote = SESSION("idle").replace('"parentId":null', '"parentId":null,"machine":"mac-mini"')
+    const remote = SESSION("idle").replace('"parentSessionId":null', '"parentSessionId":null,"machine":"mac-mini"')
     const rex = SESSION("idle").replace('"runtime":"hc"', '"runtime":"rex"')
 
     const state = step(

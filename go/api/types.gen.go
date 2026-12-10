@@ -8998,35 +8998,35 @@ func (v *WatchSubscribeEventSnapshotSessionsItemToItem) UnmarshalJSON(data []byt
 }
 
 type WatchSubscribeEventSnapshotSessionsItem struct {
-	SessionId      string                                             `json:"sessionId"`
-	Title          string                                             `json:"title"`
-	Agent          string                                             `json:"agent"`
-	Issues         []string                                           `json:"issues"`
-	Harness        string                                             `json:"harness"`
-	Provider       *string                                            `json:"provider" vibest:"nullable"`
-	Model          *string                                            `json:"model" vibest:"nullable"`
-	Status         WatchSubscribeEventSnapshotSessionsItemStatus      `json:"status"`
-	StartedAt      *Float                                             `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                                             `json:"exitedAt" vibest:"nullable"`
-	ExitReason     *WatchSubscribeEventSnapshotSessionsItemExitReason `json:"exitReason" vibest:"nullable"`
-	Waiting        bool                                               `json:"waiting"`
-	ArchivedAt     *Float                                             `json:"archivedAt" vibest:"nullable"`
-	ProjectId      string                                             `json:"projectId"`
-	Runtime        string                                             `json:"runtime"`
-	Terminal       *WatchSubscribeEventSnapshotSessionsItemTerminal   `json:"terminal" vibest:"nullable"`
-	Worktree       string                                             `json:"worktree"`
-	RepositoryRoot *string                                            `json:"repositoryRoot" vibest:"nullable"`
-	Git            *WatchSubscribeEventSnapshotSessionsItemGit        `json:"git" vibest:"nullable"`
-	Routing        *WatchSubscribeEventSnapshotSessionsItemRouting    `json:"routing,omitzero"`
-	CreatedAt      Float                                              `json:"createdAt"`
-	LastActiveAt   Float                                              `json:"lastActiveAt"`
-	Task           *string                                            `json:"task" vibest:"nullable"`
-	Execution      *WatchSubscribeEventSnapshotSessionsItemExecution  `json:"execution" vibest:"nullable"`
-	Machine        *string                                            `json:"machine,omitzero"`
-	View           *string                                            `json:"view,omitzero"`
-	ParentId       *string                                            `json:"parentId" vibest:"nullable"`
-	FinishedAt     *Float                                             `json:"finishedAt" vibest:"nullable"`
-	To             []WatchSubscribeEventSnapshotSessionsItemToItem    `json:"to"`
+	SessionId       string                                             `json:"sessionId"`
+	Title           string                                             `json:"title"`
+	Agent           string                                             `json:"agent"`
+	Issues          []string                                           `json:"issues"`
+	Harness         string                                             `json:"harness"`
+	Provider        *string                                            `json:"provider" vibest:"nullable"`
+	Model           *string                                            `json:"model" vibest:"nullable"`
+	Status          WatchSubscribeEventSnapshotSessionsItemStatus      `json:"status"`
+	StartedAt       *Float                                             `json:"startedAt" vibest:"nullable"`
+	ExitedAt        *Float                                             `json:"exitedAt" vibest:"nullable"`
+	ExitReason      *WatchSubscribeEventSnapshotSessionsItemExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting         bool                                               `json:"waiting"`
+	ArchivedAt      *Float                                             `json:"archivedAt" vibest:"nullable"`
+	ProjectId       string                                             `json:"projectId"`
+	Runtime         string                                             `json:"runtime"`
+	Terminal        *WatchSubscribeEventSnapshotSessionsItemTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree        string                                             `json:"worktree"`
+	RepositoryRoot  *string                                            `json:"repositoryRoot" vibest:"nullable"`
+	Git             *WatchSubscribeEventSnapshotSessionsItemGit        `json:"git" vibest:"nullable"`
+	Routing         *WatchSubscribeEventSnapshotSessionsItemRouting    `json:"routing,omitzero"`
+	CreatedAt       Float                                              `json:"createdAt"`
+	LastActiveAt    Float                                              `json:"lastActiveAt"`
+	Task            *string                                            `json:"task" vibest:"nullable"`
+	Execution       *WatchSubscribeEventSnapshotSessionsItemExecution  `json:"execution" vibest:"nullable"`
+	Machine         *string                                            `json:"machine,omitzero"`
+	View            *string                                            `json:"view,omitzero"`
+	ParentSessionId *string                                            `json:"parentSessionId" vibest:"nullable"`
+	FinishedAt      *Float                                             `json:"finishedAt" vibest:"nullable"`
+	To              []WatchSubscribeEventSnapshotSessionsItemToItem    `json:"to"`
 }
 
 func (v WatchSubscribeEventSnapshotSessionsItem) MarshalJSON() ([]byte, error) {
@@ -9320,35 +9320,35 @@ func (v *WatchSubscribeEventSessionSessionToItem) UnmarshalJSON(data []byte) err
 }
 
 type WatchSubscribeEventSessionSession struct {
-	SessionId      string                                       `json:"sessionId"`
-	Title          string                                       `json:"title"`
-	Agent          string                                       `json:"agent"`
-	Issues         []string                                     `json:"issues"`
-	Harness        string                                       `json:"harness"`
-	Provider       *string                                      `json:"provider" vibest:"nullable"`
-	Model          *string                                      `json:"model" vibest:"nullable"`
-	Status         WatchSubscribeEventSessionSessionStatus      `json:"status"`
-	StartedAt      *Float                                       `json:"startedAt" vibest:"nullable"`
-	ExitedAt       *Float                                       `json:"exitedAt" vibest:"nullable"`
-	ExitReason     *WatchSubscribeEventSessionSessionExitReason `json:"exitReason" vibest:"nullable"`
-	Waiting        bool                                         `json:"waiting"`
-	ArchivedAt     *Float                                       `json:"archivedAt" vibest:"nullable"`
-	ProjectId      string                                       `json:"projectId"`
-	Runtime        string                                       `json:"runtime"`
-	Terminal       *WatchSubscribeEventSessionSessionTerminal   `json:"terminal" vibest:"nullable"`
-	Worktree       string                                       `json:"worktree"`
-	RepositoryRoot *string                                      `json:"repositoryRoot" vibest:"nullable"`
-	Git            *WatchSubscribeEventSessionSessionGit        `json:"git" vibest:"nullable"`
-	Routing        *WatchSubscribeEventSessionSessionRouting    `json:"routing,omitzero"`
-	CreatedAt      Float                                        `json:"createdAt"`
-	LastActiveAt   Float                                        `json:"lastActiveAt"`
-	Task           *string                                      `json:"task" vibest:"nullable"`
-	Execution      *WatchSubscribeEventSessionSessionExecution  `json:"execution" vibest:"nullable"`
-	Machine        *string                                      `json:"machine,omitzero"`
-	View           *string                                      `json:"view,omitzero"`
-	ParentId       *string                                      `json:"parentId" vibest:"nullable"`
-	FinishedAt     *Float                                       `json:"finishedAt" vibest:"nullable"`
-	To             []WatchSubscribeEventSessionSessionToItem    `json:"to"`
+	SessionId       string                                       `json:"sessionId"`
+	Title           string                                       `json:"title"`
+	Agent           string                                       `json:"agent"`
+	Issues          []string                                     `json:"issues"`
+	Harness         string                                       `json:"harness"`
+	Provider        *string                                      `json:"provider" vibest:"nullable"`
+	Model           *string                                      `json:"model" vibest:"nullable"`
+	Status          WatchSubscribeEventSessionSessionStatus      `json:"status"`
+	StartedAt       *Float                                       `json:"startedAt" vibest:"nullable"`
+	ExitedAt        *Float                                       `json:"exitedAt" vibest:"nullable"`
+	ExitReason      *WatchSubscribeEventSessionSessionExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting         bool                                         `json:"waiting"`
+	ArchivedAt      *Float                                       `json:"archivedAt" vibest:"nullable"`
+	ProjectId       string                                       `json:"projectId"`
+	Runtime         string                                       `json:"runtime"`
+	Terminal        *WatchSubscribeEventSessionSessionTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree        string                                       `json:"worktree"`
+	RepositoryRoot  *string                                      `json:"repositoryRoot" vibest:"nullable"`
+	Git             *WatchSubscribeEventSessionSessionGit        `json:"git" vibest:"nullable"`
+	Routing         *WatchSubscribeEventSessionSessionRouting    `json:"routing,omitzero"`
+	CreatedAt       Float                                        `json:"createdAt"`
+	LastActiveAt    Float                                        `json:"lastActiveAt"`
+	Task            *string                                      `json:"task" vibest:"nullable"`
+	Execution       *WatchSubscribeEventSessionSessionExecution  `json:"execution" vibest:"nullable"`
+	Machine         *string                                      `json:"machine,omitzero"`
+	View            *string                                      `json:"view,omitzero"`
+	ParentSessionId *string                                      `json:"parentSessionId" vibest:"nullable"`
+	FinishedAt      *Float                                       `json:"finishedAt" vibest:"nullable"`
+	To              []WatchSubscribeEventSessionSessionToItem    `json:"to"`
 }
 
 func (v WatchSubscribeEventSessionSession) MarshalJSON() ([]byte, error) {

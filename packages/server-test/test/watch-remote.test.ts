@@ -91,7 +91,7 @@ const remoteSession = (sessionId: string, projectId: string, name: string) => ({
   lastActiveAt: 1000,
   task: null,
   execution: null,
-  parentId: null,
+  parentSessionId: null,
   finishedAt: null,
   to: [],
 })

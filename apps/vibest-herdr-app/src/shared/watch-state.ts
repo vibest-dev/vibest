@@ -74,7 +74,7 @@ const session = (s: WatchSession): VibestSession => ({
   id: s.sessionId,
   projectId: s.projectId,
   machine: s.machine ?? LOCAL,
-  parentId: s.parentId,
+  parentId: s.parentSessionId,
   name: s.title,
   agent: s.agent,
   harness: s.harness,
