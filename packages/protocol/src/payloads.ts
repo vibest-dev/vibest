@@ -24,10 +24,6 @@ export const HandoffSuccess = Schema.Struct({
   message: Schema.String,
 })
 
-export const AttentionReplyBody = Schema.Struct({
-  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
-})
-
 export const RemoteRun = Schema.Struct({
   agent: Schema.optional(Schema.String),
   title: Schema.String,

@@ -1,6 +1,4 @@
-contract agent.outdated
 contract event.subscribe
-contract hook.guard
 contract issue.get
 contract remote.link
 contract remote.run
@@ -15,28 +13,9 @@ contract session.send
 contract session.stop
 contract session.unlink
 contract watch.subscribe
-entity-in-schema packages/protocol/src/groups/agent.ts agent.list
-entity-in-schema packages/protocol/src/groups/agent.ts agent.outdated
-entity-in-schema packages/protocol/src/groups/agent.ts agent.restart
-entity-in-schema packages/protocol/src/groups/attention.ts attention.reply
 entity-in-schema packages/protocol/src/groups/event.ts event.subscribe
-entity-in-schema packages/protocol/src/groups/generate.ts DecisionRequest
-entity-in-schema packages/protocol/src/groups/generate.ts experimental.generate.decisions
-entity-in-schema packages/protocol/src/groups/harness.ts harness.install
-entity-in-schema packages/protocol/src/groups/hook.ts hook.executionEnd
-entity-in-schema packages/protocol/src/groups/hook.ts hook.guard
-entity-in-schema packages/protocol/src/groups/hook.ts hook.prompt
-entity-in-schema packages/protocol/src/groups/inbox.ts inbox.take
-entity-in-schema packages/protocol/src/groups/integration.ts integration.connectKey
-entity-in-schema packages/protocol/src/groups/integration.ts integration.oauthComplete
 entity-in-schema packages/protocol/src/groups/issue.ts IssueDetail
 entity-in-schema packages/protocol/src/groups/issue.ts issue.get
-entity-in-schema packages/protocol/src/groups/mcp.ts mcp.call
-entity-in-schema packages/protocol/src/groups/mcp.ts mcp.read
-entity-in-schema packages/protocol/src/groups/mcp.ts mcp.search
-entity-in-schema packages/protocol/src/groups/mcp.ts mcp.tools
-entity-in-schema packages/protocol/src/groups/project.ts project.clone
-entity-in-schema packages/protocol/src/groups/project.ts project.search
 entity-in-schema packages/protocol/src/groups/remote.ts RemoteEdge
 entity-in-schema packages/protocol/src/groups/remote.ts remote.ack
 entity-in-schema packages/protocol/src/groups/remote.ts remote.link
@@ -53,7 +32,6 @@ entity-in-schema packages/protocol/src/groups/session.ts session.send
 entity-in-schema packages/protocol/src/groups/session.ts session.stop
 entity-in-schema packages/protocol/src/groups/session.ts session.unlink
 entity-in-schema packages/protocol/src/groups/watch.ts watch.subscribe
-entity-in-schema packages/protocol/src/payloads.ts AttentionReplyBody
 entity-in-schema packages/protocol/src/payloads.ts HandoffSuccess
 entity-in-schema packages/protocol/src/payloads.ts RemoteRun
 entity-in-schema packages/protocol/src/payloads.ts RunSuccess
