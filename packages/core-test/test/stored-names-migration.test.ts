@@ -86,7 +86,7 @@ const seedBeforeStoredNames = Effect.gen(function* () {
     yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)
       ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
     yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-      VALUES (${`evt_${index}`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
+      VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
         ${type}, ${JSON.stringify(data)})`
   }
 

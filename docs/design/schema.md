@@ -62,7 +62,7 @@ A Project is found by realpath, never by a remote or a key. `projectRoot` of the
 or the parent directory of a multi-repository project (a plain directory whose direct children are repositories). The
 project is the one whose `directory` is that realpath, else the one with a repository at that path (a repository of
 a multi-repository project belongs to it). Not found: a new project, with an id that never changes. Two clones of one
-remote are two projects. `remote_url` is `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. A directory
+remote are two projects. A repository's `identity` is stored as `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. A directory
 with no project is a new project, always. A checkout that moved is moved only by the user's command
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
@@ -103,12 +103,12 @@ column name does not say:
   `evt_` + an ascending Identifier minted by the Bus; `seq` counts 1, 2, … within the aggregate; `type` is the
   versioned `<name>.<version>` (`session.created.1`).
 - `project.directory` is the realpath of the project root, null when imported with none known.
-  `project_repository.remote_url` is `remote.origin.url` as git prints it, not identity.
+  `project_repository.identity` is `remote.origin.url` as git prints it; matching normalizes it when it compares.
 - `session.parent_session_id` is the session that created it (null: the user); its notices go there while it lives.
-  `origin_remote_id`, `origin_project_id` and `origin_session_id` name the vibestd, project and session (that project's entry
+  `origin_machine_id`, `origin_project_id` and `origin_session_id` name the vibestd, project and session (that project's entry
   session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --fresh`.
   Its latest execution is its highest execution id.
-- `session_edge` is the directed messaging graph; `to_remote_id` is `''` for a local session.
+- `session_edge` is the directed messaging graph; `to_machine_id` is `''` for a local session.
 - `process.routing` is the plugins' decision record; `terminal` is null until placed; `harness_session_id` is the one
   it resumes, then the one it reports.
 - `execution` ids are allocated per session before start evidence: `started_at` is null until then and on an end-only

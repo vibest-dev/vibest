@@ -111,7 +111,7 @@ manages it. Items marked planned are not built.
   to_session_id)` graph projected from `session.linked` and `session.unlinked` facts: every run links `parent <-> child`
   and any `--from`, `--to`, or `--with` targets in the same transaction, and `vibest session link` / `unlink` add or
   remove mutual, directed, or chained edges at runtime.
-- **User-opened root sessions** (`parent_session_id IS NULL AND origin_remote_id IS NULL`): bare `vibest` reopens the most
+- **User-opened root sessions** (`parent_session_id IS NULL AND origin_machine_id IS NULL`): bare `vibest` reopens the most
   recent live or resumable user-opened session of the project (or starts a new `coordinator` session when none exists or
   `--fresh` is passed); `vibest <id>` reopens a specific session. There is no `project.entry_session_id` pointer, and no
   message falls back to a root session.

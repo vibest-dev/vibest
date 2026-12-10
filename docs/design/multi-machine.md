@@ -190,7 +190,7 @@ files, the runtime kind, the request id, and `start`, where the session runs: ei
 multi-repository project (`folder`, its folder name inside A's project, `repository`, `identity`, `commit`). A
 multi-repository project is just a folder holding several git repositories, on both machines. B finds the one project
 whose repositories are exactly that set, one to one, no extra and no missing repository. Within each project B
-first pairs every entry with a checkout whose `remote_url` equals `repository`, then pairs the entries left with a
+first pairs every entry with a checkout whose stored `identity` (the raw URL) equals `repository`, then pairs the entries left with a
 remaining checkout of the same repository identity as `identity`; another project's URL spelling never decides for
 this one. A repository no project of B holds is refused naming it ("<B> has no checkout of <url>: … run vibest
 project add …"); no project of exactly that set and several such projects are refused, the second listing them with
@@ -247,12 +247,12 @@ Which remote a checkout is known by is chosen the same way on both machines (`Gi
 `url.<base>.insteadOf` applies) has a network form (not a local path or a `file://` URL): the remote the GitHub CLI marked as default (`remote.<name>.gh-resolved`, only when present),
 then `upstream`, then `origin`, then the others by name. A reads it from each checkout when it runs
 `vibest run --machine`, B from each checkout of its projects when it answers, so a remote added or changed after
-`vibest project add` counts; `remote_url` is recorded with the same choice. A checkout with no such remote is
+`vibest project add` counts; the stored `identity` is recorded with the same choice. A checkout with no such remote is
 refused for remote runs, naming it ("<dir> has no remote with a network URL"), on A; on B it matches nothing. The rule
 is the same for every host: GitHub, GitLab with nested groups, Bitbucket, Gitea or a self-hosted server.
 
 The same repository is often cloned with different URLs on two machines (`git@github-me:o/r.git` on A,
-`https://github.com/o/r` on B), so B does not match `remote_url` as a string alone. The repository identity
+`https://github.com/o/r` on B), so B does not match the raw URL as a string alone. The repository identity
 (`packages/core/src/repository-url.ts`) is the host in lower case and the `owner/repo` path, without scheme, user,
 port, a leading `~/` or `/`, a trailing `/` and a trailing `.git`: `github.com/o/r` for all of `git@github.com:o/r.git`,
 `ssh://git@github.com:22/o/r`, `https://github.com/o/r.git` and `https://GitHub.com/o/r`. The host of an ssh form
@@ -263,7 +263,7 @@ on the machine that reads it: A resolves its own remote, B the remotes of its ow
 looked up, nor a bracketed IPv6 host or a one-letter host (a Windows path such as `C:/src/r`): those have no identity. A sends both the raw URL
 and the identity; B pairs checkouts whose raw URL equals A's before it pairs by identity (see "B: agents for
 another machine"; `ssh -G` runs on B for its checkouts at once), and every `NoProject`
-message names A's raw URL. `remote_url` is stored unchanged.
+message names A's raw URL. The raw URL is stored unchanged as `identity`.
 
 Known limits of the identity: the user and a leading `/` or `~/` are dropped from ssh paths, so on a self-hosted plain
 ssh server two different repositories (`alice@h:r` and `bob@h:r`, or `h:/srv/r` and `h:~/r`) get one identity; the
@@ -274,7 +274,7 @@ their case; either gives `NoProject`.
 ## A: remote sessions
 
 `vibest run --machine <name>` (a session, the entry session included) needs the machine connected: one that is not is
-refused at once and nothing is written. A pins `start` from the project: its one repository's `remote_url`, its
+refused at once and nothing is written. A pins `start` from the project: its one repository's raw URL, its
 repository identity and its `HEAD` (`Git.head`); a project whose folder holds two or more repositories sends one such
 entry per repository folder, with its folder name, and a folder holding one checkout sends that checkout as the
 single-repository form; the folder is read at each run (not from A's database, so a repository cloned beside a running
@@ -454,7 +454,7 @@ holds only its edges to it and issue references by address, and asks B for every
 CREATE TABLE machine (             -- A: another machine's vibestd this one dials
   name         TEXT PRIMARY KEY,   -- what --machine takes; the first part of an address racknerd/<id>
   target       TEXT NOT NULL,      -- ssh target; never a password
-  remote_id    TEXT NOT NULL UNIQUE CHECK (length(remote_id) = 36),  -- B's identity id at machine add; never changed
+  machine_id   TEXT NOT NULL UNIQUE CHECK (length(machine_id) = 36),  -- B's identity id at machine add; never changed
   connected_at INTEGER NOT NULL,   -- last successful connect (the add is the first; machine.connected)
   created_at   INTEGER NOT NULL
 ) STRICT;
@@ -469,15 +469,15 @@ CREATE TABLE remote (              -- B: a vibestd that dials this one
 CREATE TABLE outbox (              -- B: what this vibestd delivers, or delivered, to a remote
   id         TEXT PRIMARY KEY CHECK (length(id) = 36),  -- random UUIDv4; the dedupe key on A (inbox.transfer_id)
   seq        INTEGER NOT NULL,     -- its remote.outbox.queued in the remote's aggregate: the order it is sent in
-  remote_id  TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
   session_id TEXT NOT NULL,        -- the session that sends it
   recipient  TEXT,                 -- the session on the remote that receives it; null in rows from before it existed (then the sender's origin_session)
-  kind       TEXT NOT NULL CHECK (kind IN ('send', 'notice')),
-  content    TEXT NOT NULL,        -- the text, rendered on A by kind
+  type       TEXT NOT NULL CHECK (type IN ('send', 'notice')),
+  content    TEXT NOT NULL,        -- the text, rendered on A by type
   created_at INTEGER NOT NULL,
   acked_at   INTEGER               -- its remote.outbox.acked; null: still to deliver
 ) STRICT;
-CREATE INDEX outbox_remote ON outbox (remote_id, seq) WHERE acked_at IS NULL;
+CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL;
 CREATE INDEX outbox_session ON outbox (session_id);
 ```
 
