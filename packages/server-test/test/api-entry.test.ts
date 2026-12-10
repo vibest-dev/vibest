@@ -240,7 +240,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "Launch passes VIBEST_PROJECT_ID and VIBEST_SESSION_ID to open and calls rt.present with session and projectId",
+    "Launch passes the project id and VIBEST_SESSION_ID to open and calls rt.present with session and projectId",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
@@ -261,7 +261,7 @@ describe("vibest.sock", () => {
       const opens = yield* herdr.callsTo("open")
       const lastOpen = opens.at(-1)
       assert.isDefined(lastOpen)
-      assert.strictEqual(lastOpen?.env.VIBEST_PROJECT_ID, projectId)
+      assert.strictEqual(lastOpen?.projectId, projectId)
       assert.strictEqual(lastOpen?.env.VIBEST_SESSION_ID, opened.sessionId)
 
       const presents = yield* herdr.callsTo("present")

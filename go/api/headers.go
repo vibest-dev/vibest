@@ -32,10 +32,9 @@ func UserHeaders(projectID *string) CallerHeaders {
 	return headers
 }
 
-func SessionHeaders(sessionID string, projectID *string) CallerHeaders {
+func SessionHeaders(sessionID string) CallerHeaders {
 	headers := ProtocolOnly()
 	headers.SessionID = &sessionID
-	headers.ProjectID = projectID
 	return headers
 }
 

@@ -233,7 +233,6 @@ describe("pi-vibest", () => {
 
         const s = yield* session({
           VIBEST_SESSION_ID: coord.sessionId,
-          VIBEST_PROJECT_ID: coord.projectId,
           VIBEST_CLI_PATH: "/nonexistent-vibest-fixture",
         })
 
@@ -287,7 +286,6 @@ describe("pi-vibest", () => {
 
         const s = yield* session({
           VIBEST_SESSION_ID: id,
-          VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
           VIBEST_EXECUTION_ID: "3",
         })
@@ -323,7 +321,6 @@ describe("pi-vibest", () => {
 
         const s = yield* session({
           VIBEST_SESSION_ID: id,
-          VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
         })
 
@@ -372,7 +369,6 @@ describe("pi-vibest", () => {
 
         const s = yield* session({
           VIBEST_SESSION_ID: coord.sessionId,
-          VIBEST_PROJECT_ID: coord.projectId,
           VIBEST_CLI_PATH: "vibest",
         })
 
@@ -465,7 +461,6 @@ describe("pi-vibest", () => {
 
       const s = yield* session({
         VIBEST_SESSION_ID: coord.sessionId,
-        VIBEST_PROJECT_ID: coord.projectId,
         VIBEST_CLI_PATH: "/opt/vibest/bin/vibest",
       })
 
@@ -567,7 +562,6 @@ describe("pi-vibest", () => {
 
       const coordinator = yield* session({
         VIBEST_SESSION_ID: coord.sessionId,
-        VIBEST_PROJECT_ID: coord.projectId,
         VIBEST_CLI_PATH: "vibest",
       })
 
@@ -597,7 +591,6 @@ describe("pi-vibest", () => {
 
       const s = yield* session({
         VIBEST_SESSION_ID: id,
-        VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(processId),
         VIBEST_EXECUTION_ID: String(first),
         VIBEST_CLI_PATH: "vibest",
@@ -675,7 +668,6 @@ describe("pi-vibest", () => {
 
       const s2 = yield* session({
         VIBEST_SESSION_ID: id2,
-        VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(process2),
         VIBEST_EXECUTION_ID: String(initial),
         VIBEST_CLI_PATH: "vibest",
@@ -728,7 +720,6 @@ describe("pi-vibest", () => {
 
       const env = {
         VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_PROJECT_ID: launched.projectId,
         VIBEST_CLI_PATH: "vibest",
       }
 
@@ -740,7 +731,7 @@ describe("pi-vibest", () => {
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("rpc", "s-rpc"))
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("print", "s-print"))
       yield* TestClock.withLive(Effect.sleep("300 millis"))
-      assert.isNull(yield* saved)
+      assert.strictEqual(yield* saved, "s-startup")
       const s1 = `s1:${launched.sessionId}`
       yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
       yield* until(saved, (id) => id === s1)
@@ -840,7 +831,6 @@ describe("pi-vibest", () => {
 
       const s = yield* session({
         VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_PROJECT_ID: launched.projectId,
         VIBEST_CLI_PATH: "vibest",
         VIBEST_HOME: home,
       })
