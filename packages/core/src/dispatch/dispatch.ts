@@ -332,7 +332,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: { id: input.machine.id },
+          machine: input.machine.id,
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
@@ -350,7 +350,7 @@ export const make = Effect.gen(function* () {
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
-      const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
+      const target = input.machine.id === decision.machine ? input.machine.target : undefined
       const runtimeKind = rt.id
 
       if (splitFrom !== undefined) {

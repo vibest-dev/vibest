@@ -411,7 +411,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           harness: "pi",
           provider: undefined,
           model: undefined,
-          machine: { id: "local" },
+          machine: "local",
           runtime: undefined,
           parentRuntime: undefined,
           machines: [],

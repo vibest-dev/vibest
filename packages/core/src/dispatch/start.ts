@@ -88,16 +88,13 @@ export const make = Effect.gen(function* () {
     harnesses.all.map((adapter) => adapter.id),
   )
 
-  const chosenRuntime = (decision: {
-    readonly machine: { readonly id: string }
-    readonly runtime: string | undefined
-  }) =>
+  const chosenRuntime = (decision: { readonly machine: string; readonly runtime: string | undefined }) =>
     Effect.gen(function* () {
       if (decision.runtime === undefined) {
         const machines = yield* machinesListing
 
         const list = machines[0]!.runtimes
-          .map((runtime) => `${runtime.kind}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
+          .map((runtime) => `${runtime.runtime}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
           .join("; ")
 
         return yield* new NoRuntime({

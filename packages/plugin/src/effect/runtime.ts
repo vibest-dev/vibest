@@ -18,7 +18,7 @@ export type Terminal = TerminalTarget
 export type TerminalSchema<T> = Schema.Codec<T, TerminalTarget>
 
 export interface Remote {
-  readonly id: string
+  readonly machine: string
   readonly target: string
   readonly link: Readonly<Record<string, string>>
 }

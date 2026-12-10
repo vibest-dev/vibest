@@ -55,7 +55,7 @@ export interface SubscriptionReport {
 }
 
 interface MachineRuntime {
-  readonly kind: string
+  readonly runtime: string
   readonly status: "online" | "offline" | "blocked"
   readonly reason?: string | undefined
 }
@@ -72,7 +72,7 @@ interface MachineRuntimeThere extends MachineRuntime {
 export interface MachineEvent {
   readonly name: string
   readonly target: string
-  readonly vibestd: string
+  readonly machineId: string
   readonly runtimes: ReadonlyArray<MachineRuntimeThere>
 }
 
@@ -111,7 +111,7 @@ export interface SessionStartBefore extends SessionContext {
   harness: string | undefined
   provider: string | undefined
   model: string | undefined
-  machine: { readonly id: string }
+  machine: string
   runtime: string | undefined
   readonly parentRuntime: string | undefined
   readonly machines: ReadonlyArray<MachineInfo>

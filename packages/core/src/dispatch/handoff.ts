@@ -99,7 +99,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: { id: "local" },
+          machine: "local",
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
           machines: yield* machinesListing,
@@ -115,10 +115,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           },
         })
 
-        if (decision.machine.id !== "local")
+        if (decision.machine !== "local")
           return yield* new HandoffRefused({
             sessionId: id,
-            message: `a placement plugin chose ${decision.machine.id}, and a handoff to another machine is not supported yet`,
+            message: `a placement plugin chose ${decision.machine}, and a handoff to another machine is not supported yet`,
           })
 
         if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: [] })

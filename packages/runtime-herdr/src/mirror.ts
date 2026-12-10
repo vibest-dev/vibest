@@ -19,7 +19,7 @@ export const older = (version: string, than: string) => {
   return false
 }
 
-const herdrThere = (event: Event) => event.runtimes.find((r) => r.kind === KIND)
+const herdrThere = (event: Event) => event.runtimes.find((r) => r.runtime === KIND)
 
 const addArgs = (event: Event, session: string) => [
   "machine",

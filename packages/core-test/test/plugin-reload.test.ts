@@ -153,7 +153,7 @@ describe("plugins: activation", () => {
           yield* h.activate([candidate("slow", "1", slow)])
 
           const connecting = yield* Effect.forkChild(
-            h.service.machine("connect", { name: "mb", target: "b-host", vibestd: "b-id", runtimes: [] }),
+            h.service.machine("connect", { name: "mb", target: "b-host", machineId: "b-id", runtimes: [] }),
           )
 
           yield* Deferred.await(entered)

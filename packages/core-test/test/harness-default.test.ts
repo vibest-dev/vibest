@@ -15,7 +15,7 @@ const event = (harness: string | undefined, claude: boolean) => ({
   harness,
   provider: undefined,
   model: undefined,
-  machine: { id: "local" },
+  machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
   machines: [],

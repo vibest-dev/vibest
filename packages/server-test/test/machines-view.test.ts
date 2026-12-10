@@ -32,7 +32,7 @@ const side = (id: string): Side => ({
 
 const unused = () => Effect.die(new Error("not used in this test"))
 
-const coreOf = (event: MachineEvent) => event.runtimes.find((r) => r.kind === "view")?.link?.core
+const coreOf = (event: MachineEvent) => event.runtimes.find((r) => r.runtime === "view")?.link?.core
 
 const viewPlugin = (s: Side) =>
   Plugin.define({
@@ -151,9 +151,9 @@ describe("another machine's terminals here", () => {
         const { A, b, a, added } = yield* pair()
         assert.lengthOf(A.connects, 1)
         const event = A.connects[0]!
-        assert.deepStrictEqual([event.name, event.target, event.vibestd], ["mb", "b-host", b.id])
+        assert.deepStrictEqual([event.name, event.target, event.machineId], ["mb", "b-host", b.id])
         assert.deepStrictEqual(
-          event.runtimes.map((r) => [r.kind, r.status, r.link]),
+          event.runtimes.map((r) => [r.runtime, r.status, r.link]),
           [
             ["herdr", "online", undefined],
             ["view", "online", { core: "core-b" }],
@@ -351,7 +351,7 @@ describe("another machine's terminals here", () => {
         assert.deepStrictEqual(row!.notes, [], "the last connect left no note")
         const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
         assert.lengthOf(A.removes, 1)
-        assert.deepStrictEqual(A.removes[0]!.runtimes.find((r) => r.kind === "view")?.link, { core: "core-b" })
+        assert.deepStrictEqual(A.removes[0]!.runtimes.find((r) => r.runtime === "view")?.link, { core: "core-b" })
         assert.strictEqual(A.mirror.size, 0)
         assert.lengthOf(removed.notes, 1)
         assert.strictEqual(removed.notes[0]!.plugin, "crasher")

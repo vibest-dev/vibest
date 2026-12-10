@@ -244,7 +244,7 @@ describe("plugins: start hook", () => {
           ]),
         )).start(event)
 
-        assert.deepInclude(untyped, { prompt: "p", machine: { id: "local" }, model: "m" })
+        assert.deepInclude(untyped, { prompt: "p", machine: "local", model: "m" })
         assert.deepStrictEqual(untyped.trace.at(-1)!.changes, [{ field: "model", to: "m" }])
       }),
   )

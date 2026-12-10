@@ -171,7 +171,7 @@ const make = Effect.gen(function* () {
         provider: input.provider,
         model: input.model,
         harnesses: yield* withHarness(startableOptions),
-        machine: { id: input.machine },
+        machine: input.machine,
         runtime: input.runtime,
         parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
         machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),

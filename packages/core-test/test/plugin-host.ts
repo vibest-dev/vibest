@@ -23,7 +23,7 @@ export const event = {
   harness: undefined,
   provider: undefined,
   model: undefined,
-  machine: { id: "local" },
+  machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
   machines: [],

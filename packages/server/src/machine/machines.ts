@@ -118,6 +118,9 @@ const make = Effect.gen(function* () {
   const lock = yield* KeyedMutex.make<string>()
   const changes = yield* PubSub.unbounded<MachineChange>()
 
+  const pluginRuntimes = (runtimes: ReadonlyArray<RuntimeThere>) =>
+    runtimes.map(({ kind, ...rest }) => ({ runtime: kind, ...rest }))
+
   const heard = (name: string, runtimes: ReadonlyArray<RuntimeThere> | undefined) =>
     Effect.map(Clock.currentTimeMillis, (at) => void there.set(name, { runtimes: runtimes ?? [], at }))
 
@@ -125,7 +128,12 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const fired = yield* plugins.machine(
         hook,
-        { name: row.name, target: row.target, vibestd: row.remoteId, runtimes: there.get(row.name)?.runtimes ?? [] },
+        {
+          name: row.name,
+          target: row.target,
+          machineId: row.remoteId,
+          runtimes: pluginRuntimes(there.get(row.name)?.runtimes ?? []),
+        },
         runtime,
       )
 
@@ -177,7 +185,7 @@ const make = Effect.gen(function* () {
                     : `${kind} on ${name} is ${reported.status}${reported.reason ? ` (${reported.reason})` : ""}`,
             }
 
-          const look = locate({ id: name, target: row.target, link: reported.link }, sessions).pipe(
+          const look = locate({ machine: name, target: row.target, link: reported.link }, sessions).pipe(
             Effect.catchCause((cause) =>
               Effect.succeed({
                 missing: false,

@@ -300,7 +300,7 @@ export const machinesListing = Effect.fn("Runtimes.machinesListing")(
         {
           machine: "local",
           runtimes: rows.map(({ runtime, status }) => ({
-            kind: runtime.id,
+            runtime: runtime.id,
             status: status.status,
             ...("reason" in status && { reason: status.reason }),
           })),

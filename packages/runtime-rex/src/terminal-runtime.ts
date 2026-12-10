@@ -789,19 +789,19 @@ export const make = (deps: {
             ? {
                 missing: false,
                 terminals: NONE,
-                note: `no Rex host here is ${remote.id}; add it with rex hosts to open its terminals`,
+                note: `no Rex host here is ${remote.machine}; add it with rex hosts to open its terminals`,
               }
             : {
                 missing: false,
                 terminals: NONE,
                 as: host.label,
-                note: `${remote.id}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
+                note: `${remote.machine}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
               }
         }),
         Effect.orElseSucceed(() => ({
           missing: false,
           terminals: NONE,
-          note: `Rex here cannot look for ${remote.id}`,
+          note: `Rex here cannot look for ${remote.machine}`,
         })),
       )
 
