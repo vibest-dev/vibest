@@ -97,7 +97,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         Effect.gen(function* () {
           const page = yield* pageRequest(query)
 
-          return pageReply(yield* projectStore.pageProjects(query.all === true, page))
+          return pageReply(yield* projectStore.pageProjects(query.archived === true, page))
         }),
       )
       .handle("project.create", ({ payload: { directory, from } }) =>

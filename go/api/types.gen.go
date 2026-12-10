@@ -5846,23 +5846,23 @@ func (v *AgentRestartRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AttentionListQueryAll string
+type AttentionListQueryResolved string
 
-const AttentionListQueryAllTrue AttentionListQueryAll = "true"
-const AttentionListQueryAllFalse AttentionListQueryAll = "false"
+const AttentionListQueryResolvedTrue AttentionListQueryResolved = "true"
+const AttentionListQueryResolvedFalse AttentionListQueryResolved = "false"
 
-func (v AttentionListQueryAll) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AttentionListQueryAll", variants: []string{"true", "false"}}
+func (v AttentionListQueryResolved) serdeEnum() serdeEnum {
+	return serdeEnum{name: "AttentionListQueryResolved", variants: []string{"true", "false"}}
 }
 
-func (v *AttentionListQueryAll) UnmarshalJSON(data []byte) error {
+func (v *AttentionListQueryResolved) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type AttentionListQuery struct {
-	All    *AttentionListQueryAll `json:"all,omitzero"`
-	Limit  *string                `json:"limit,omitzero"`
-	Cursor *string                `json:"cursor,omitzero"`
+	Resolved *AttentionListQueryResolved `json:"resolved,omitzero"`
+	Limit    *string                     `json:"limit,omitzero"`
+	Cursor   *string                     `json:"cursor,omitzero"`
 }
 
 func (v AttentionListQuery) MarshalJSON() ([]byte, error) {
@@ -6629,23 +6629,23 @@ type McpSearchResponse = McpToolPage
 
 type PluginListResponse = PluginPage
 
-type ProjectListQueryAll string
+type ProjectListQueryArchived string
 
-const ProjectListQueryAllTrue ProjectListQueryAll = "true"
-const ProjectListQueryAllFalse ProjectListQueryAll = "false"
+const ProjectListQueryArchivedTrue ProjectListQueryArchived = "true"
+const ProjectListQueryArchivedFalse ProjectListQueryArchived = "false"
 
-func (v ProjectListQueryAll) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectListQueryAll", variants: []string{"true", "false"}}
+func (v ProjectListQueryArchived) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ProjectListQueryArchived", variants: []string{"true", "false"}}
 }
 
-func (v *ProjectListQueryAll) UnmarshalJSON(data []byte) error {
+func (v *ProjectListQueryArchived) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type ProjectListQuery struct {
-	All    *ProjectListQueryAll `json:"all,omitzero"`
-	Limit  *string              `json:"limit,omitzero"`
-	Cursor *string              `json:"cursor,omitzero"`
+	Archived *ProjectListQueryArchived `json:"archived,omitzero"`
+	Limit    *string                   `json:"limit,omitzero"`
+	Cursor   *string                   `json:"cursor,omitzero"`
 }
 
 func (v ProjectListQuery) MarshalJSON() ([]byte, error) {
@@ -7514,25 +7514,25 @@ func (v *SessionListQueryStopped) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionListQueryAll string
+type SessionListQueryAllProjects string
 
-const SessionListQueryAllTrue SessionListQueryAll = "true"
-const SessionListQueryAllFalse SessionListQueryAll = "false"
+const SessionListQueryAllProjectsTrue SessionListQueryAllProjects = "true"
+const SessionListQueryAllProjectsFalse SessionListQueryAllProjects = "false"
 
-func (v SessionListQueryAll) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionListQueryAll", variants: []string{"true", "false"}}
+func (v SessionListQueryAllProjects) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionListQueryAllProjects", variants: []string{"true", "false"}}
 }
 
-func (v *SessionListQueryAll) UnmarshalJSON(data []byte) error {
+func (v *SessionListQueryAllProjects) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionListQuery struct {
-	Stopped *SessionListQueryStopped `json:"stopped,omitzero"`
-	All     *SessionListQueryAll     `json:"all,omitzero"`
-	IssueId *string                  `json:"issueId,omitzero"`
-	Limit   *string                  `json:"limit,omitzero"`
-	Cursor  *string                  `json:"cursor,omitzero"`
+	Stopped     *SessionListQueryStopped     `json:"stopped,omitzero"`
+	AllProjects *SessionListQueryAllProjects `json:"allProjects,omitzero"`
+	IssueId     *string                      `json:"issueId,omitzero"`
+	Limit       *string                      `json:"limit,omitzero"`
+	Cursor      *string                      `json:"cursor,omitzero"`
 }
 
 func (v SessionListQuery) MarshalJSON() ([]byte, error) {

@@ -18,7 +18,7 @@ const openProject = (repo: string) =>
 
 const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], archived: boolean) =>
   cli["server.project"]
-    ["project.list"]({ query: { all: archived } })
+    ["project.list"]({ query: { archived } })
     .pipe(Effect.map((rows) => rows.data.map((row) => [row.id, row.archivedAt === null])))
 
 const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Exit<A, E>) =>

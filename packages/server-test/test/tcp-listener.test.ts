@@ -538,7 +538,7 @@ describe("the TCP listener", () => {
           )
 
         assert.notInclude(yield* listed(""), other.projectId)
-        assert.include(yield* listed("?all=true"), other.projectId)
+        assert.include(yield* listed("?archived=true"), other.projectId)
       }),
     ).pipe(Effect.provide(servedWithListener())),
   )

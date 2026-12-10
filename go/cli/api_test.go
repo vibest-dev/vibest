@@ -47,11 +47,11 @@ func TestApiRepeatsArrayFlagsAndMergesDataUnderFlags(t *testing.T) {
 }
 
 func TestApiPutsQueryFieldsInTheQuery(t *testing.T) {
-	got := apiCase(t, "api", "session.list", "--all", "--limit", "5")
+	got := apiCase(t, "api", "session.list", "--all-projects", "--limit", "5")
 	if got.code != 0 {
 		t.Fatalf("exit %d: %s", got.code, got.stderr)
 	}
-	if request := lastRequest(t, got); request[0] != "GET" || request[1] != "/api/session?all=true&limit=5" {
+	if request := lastRequest(t, got); request[0] != "GET" || request[1] != "/api/session?allProjects=true&limit=5" {
 		t.Fatalf("request %v", request)
 	}
 }

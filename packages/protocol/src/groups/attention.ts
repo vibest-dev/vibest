@@ -83,7 +83,10 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
-    query: { all: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }), ...PageQuery },
+    query: {
+      resolved: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }),
+      ...PageQuery,
+    },
     success: Page("AttentionPage", Attention.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
@@ -93,7 +96,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         output: "page",
         about:
           "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-        fields: { all: { help: "Resolved items too", default: false }, ...PAGE_FIELDS },
+        fields: { resolved: { name: "all", help: "Resolved items too", default: false }, ...PAGE_FIELDS },
       },
     }),
   ),

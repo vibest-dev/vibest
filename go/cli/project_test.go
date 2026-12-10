@@ -173,7 +173,7 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
-	if req.Route != "/api/project?all=true" {
+	if req.Route != "/api/project?archived=true" {
 		t.Fatalf("route %q", req.Route)
 	}
 	if h.sentinelRan() {

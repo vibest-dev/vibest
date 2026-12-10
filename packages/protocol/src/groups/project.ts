@@ -73,7 +73,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
   }).pipe(described("Archive project", "user")),
   HttpApiEndpoint.get("project.list", "/api/project", {
-    query: Schema.Struct({ all: Schema.optional(BooleanFromQuery), ...PageQuery }),
+    query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page(
       "ProjectPage",
       Schema.Struct({ id: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),

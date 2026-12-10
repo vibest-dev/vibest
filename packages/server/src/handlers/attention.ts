@@ -59,7 +59,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
           const project = yield* readProject("attention.list")
           const page = yield* pageRequest(query)
 
-          const rows = yield* attention.list(project?.id, query.all === true, page)
+          const rows = yield* attention.list(project?.id, query.resolved === true, page)
 
           return pageReply(pageOf(rows, page.limit, (item) => [item.updatedAt, item.id]))
         }),

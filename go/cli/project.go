@@ -80,7 +80,7 @@ func projectLs(m *Matches) int {
 	if refusedToAgent("project ls") {
 		return 1
 	}
-	route := buildQuery("/api/project", queryParam{"all", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
+	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
 	return executeGetJSONLine(route, expectPage)
 }
 

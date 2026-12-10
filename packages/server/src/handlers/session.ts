@@ -329,10 +329,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     }
 
     return handlers
-      .handle("session.list", ({ query: { stopped, all, issueId: issue, limit, cursor } }) =>
+      .handle("session.list", ({ query: { stopped, allProjects, issueId: issue, limit, cursor } }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest({ limit, cursor })
-          const reached = yield* listScope(all)
+          const reached = yield* listScope(allProjects)
 
           if (issue !== undefined) {
             const away = yield* remoteService.list(reached, true)

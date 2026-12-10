@@ -58,7 +58,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		body   string
 	}{
 		{[]string{"ls"}, "GET", "/api/session?stopped=false", ""},
-		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&all=true", ""},
+		{[]string{"ls", "-a"}, "GET", "/api/session?stopped=false&allProjects=true", ""},
 		{[]string{"ls", "--stopped"}, "GET", "/api/session?stopped=true", ""},
 		{[]string{"ls", "--issue", "I-2"}, "GET", "/api/session?stopped=false&issueId=I-2", ""},
 		{[]string{"result", "ses_a"}, "GET", "/api/session/ses_a", ""},
@@ -151,7 +151,7 @@ func canonical(t *testing.T, path string) string {
 }
 
 func TestLsDefaultAndAllFlagsAddStateAndSendCLIHeaders(t *testing.T) {
-	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&all=true", "ls --all": "/api/session?stopped=false&all=true", "ls --stopped": "/api/session?stopped=true"} {
+	for args, route := range map[string]string{"ls": "/api/session?stopped=false", "ls -a": "/api/session?stopped=false&allProjects=true", "ls --all": "/api/session?stopped=false&allProjects=true", "ls --stopped": "/api/session?stopped=true"} {
 		h := newHarness(t, false)
 		out, req := h.mockOne(t, strings.Fields(args), "200 OK", `{"data":[{"sessionId":"ses_1","title":"Build feature","agent":"general","status":"working","startedAt":1,"exitedAt":null,"execution":{"executionId":3,"outcome":null}}],"cursor":{},"machines":[{"name":"mini","state":"connected"}]}`)
 		if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || req.Method != "GET" || req.Route != route {
@@ -362,8 +362,8 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 	list := "[" + item + "]"
 	page := `{"data":` + list + `,"cursor":{}}`
 	checks := []struct{ cmd, method, route, body, resp string }{
-		{"attention ls", "GET", "/api/attention?all=false", "", page},
-		{"attention ls --all", "GET", "/api/attention?all=true", "", page},
+		{"attention ls", "GET", "/api/attention?resolved=false", "", page},
+		{"attention ls --all", "GET", "/api/attention?resolved=true", "", page},
 		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issueId":"35"}`, item},
 		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
 		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, page},
