@@ -278,6 +278,7 @@ describe("pi-vibest", () => {
         const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
         const project = yield* projectOf("r")
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
+        const launch = (yield* sessionStore.startExecution(id, 1)).execution
         yield* Layer.build(
           Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
         )
@@ -289,7 +290,7 @@ describe("pi-vibest", () => {
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
-          VIBEST_EXECUTION_ID: "3",
+          VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
         })
 
         const interrupt = (execution: number) =>
@@ -297,14 +298,14 @@ describe("pi-vibest", () => {
 
         yield* s.emit("session_start", { reason: "startup" }, ctx)
         yield* TestClock.withLive(Effect.sleep("300 millis"))
-        yield* interrupt(3)
+        yield* interrupt(launch)
         assert.strictEqual(aborts, 0, "the launch execution's turn has not started")
         idle = false
         yield* s.emit("message_start", { message: { role: "user", content: "the launch task" } }, ctx)
         assert.strictEqual(aborts, 1, "aborted as its turn starts")
-        yield* interrupt(3)
+        yield* interrupt(launch)
         assert.strictEqual(aborts, 1, "once")
-        yield* interrupt(4)
+        yield* interrupt(launch + 1)
         yield* s.emit("message_start", { message: { role: "assistant", content: "" } }, ctx)
         assert.strictEqual(aborts, 1, "not another execution")
       }).pipe(Effect.scoped, Effect.provide(pulling())),
@@ -559,6 +560,7 @@ describe("pi-vibest", () => {
         VIBEST_CLI_PATH: "vibest",
       })
 
+      yield* s.emit("session_start", { reason: "startup" }, { mode: "rpc" })
       yield* s.emit("input", { type: "input", text: "hello from the pane", source: "interactive" })
       assert.deepStrictEqual(yield* messages(), [{ input: "hello from the pane", inbox: null }])
       yield* s.emit("input", { type: "input", text: "vibest handed this over", source: "extension" })
@@ -571,6 +573,7 @@ describe("pi-vibest", () => {
         VIBEST_CLI_PATH: "vibest",
       })
 
+      yield* coordinator.emit("session_start", { reason: "startup" }, { mode: "rpc" })
       yield* coordinator.emit("input", { type: "input", text: "the normal conversation", source: "interactive" })
       assert.deepStrictEqual(
         yield* sql<{
@@ -584,7 +587,7 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "VIBEST_EXECUTION_ID binds the first turn once and is cleared after settle or replaced by inbox pull",
+    "the launch execution named by the ready answer binds the first turn once and is cleared after settle; a closed one is not named and an inbox pull binds its own",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
@@ -599,7 +602,6 @@ describe("pi-vibest", () => {
         VIBEST_SESSION_ID: id,
         VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(processId),
-        VIBEST_EXECUTION_ID: String(first),
         VIBEST_CLI_PATH: "vibest",
       })
 
@@ -677,7 +679,6 @@ describe("pi-vibest", () => {
         VIBEST_SESSION_ID: id2,
         VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(process2),
-        VIBEST_EXECUTION_ID: String(initial),
         VIBEST_CLI_PATH: "vibest",
       })
 

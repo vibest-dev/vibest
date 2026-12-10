@@ -1,5 +1,5 @@
 import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
-import { formatDelivery, parseExecution, type Taken } from "@vibest/schema/session"
+import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
@@ -22,14 +22,7 @@ type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly 
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
-type Env =
-  | "VIBEST_SESSION_ID"
-  | "VIBEST_PROJECT_ID"
-  | "VIBEST_HARNESS"
-  | "VIBEST_HOME"
-  | "VIBEST_PROCESS_ID"
-  | "VIBEST_EXECUTION_ID"
-  | "HOME"
+type Env = "VIBEST_SESSION_ID" | "VIBEST_PROJECT_ID" | "VIBEST_HARNESS" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
 
 function nativeHost($: EngineInterface) {
   return {
@@ -45,8 +38,6 @@ function nativeHost($: EngineInterface) {
           return $.env.get("VIBEST_HOME")
         case "VIBEST_PROCESS_ID":
           return $.env.get("VIBEST_PROCESS_ID")
-        case "VIBEST_EXECUTION_ID":
-          return $.env.get("VIBEST_EXECUTION_ID")
         case "HOME":
           return $.env.get("HOME")
       }
@@ -139,18 +130,50 @@ export function register(on: On) {
   let retyped: Taken | undefined
   let initialPending: number | undefined
   let initialBoundRead = false
+  let launched: Promise<number | undefined> | undefined
+  let binding: Promise<void> | undefined
   let interruptFor: number | undefined
   let abortedFor: number | undefined
 
-  const ensureInitialBound = async (host: Host) => {
-    if (initialBoundRead) return
-    initialBoundRead = true
-    const initial = parseExecution(await host.env("VIBEST_EXECUTION_ID").catch(() => undefined))
+  const learned = (body: Json | undefined) => {
+    const current = member(body, "process")
 
-    if (bound === undefined && initial !== undefined) {
-      bound = initial
-      initialPending = initial
-    }
+    if (Predicate.isNumber(current)) processId = String(current)
+    const execution = member(body, "executionId")
+
+    return Predicate.isNumber(execution) ? execution : undefined
+  }
+
+  const announce = async (host: Host) => {
+    if (!(await identity(host).catch(() => undefined))) return undefined
+    const pid = await host.claudeCodePid().catch(() => undefined)
+    const body = pid === undefined ? {} : { pid }
+
+    try {
+      const r = await post(host, READY_ROUTE, body, REPORT_TRY_MS)
+
+      if (r.status === 200) return learned(r.body)
+
+      if (r.status < 500) return undefined
+    } catch {}
+
+    host.after(RETRY_MS, () => void report(host, READY_ROUTE, body, learned))
+
+    return undefined
+  }
+
+  const ensureInitialBound = async () => {
+    if (launched === undefined) return
+    binding ??= launched.then((initial) => {
+      if (initialBoundRead) return
+      initialBoundRead = true
+
+      if (bound === undefined && initial !== undefined) {
+        bound = initial
+        initialPending = initial
+      }
+    })
+    await binding
   }
 
   const identity = async (host: Host) => {
@@ -367,16 +390,11 @@ export function register(on: On) {
 
   on("session.start", async ($, e, next) => {
     const host = nativeHost($)
-    await ensureInitialBound(host)
+    const ready = announce(host)
+    launched ??= ready
+    await ensureInitialBound()
 
     if (await identity(host).catch(() => undefined)) {
-      const pid = await host.claudeCodePid().catch(() => undefined)
-      void report(host, READY_ROUTE, pid === undefined ? {} : { pid }, (body) => {
-        const current = member(body, "process")
-
-        if (Predicate.isNumber(current)) processId = String(current)
-      })
-
       if (bound !== undefined)
         void report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: bound })
     }
@@ -453,7 +471,7 @@ export function register(on: On) {
       )
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
-      await ensureInitialBound(host)
+      await ensureInitialBound()
       initialPending = undefined
 
       if (who) {
@@ -508,7 +526,7 @@ export function register(on: On) {
         return next(entered)
       }
 
-      await ensureInitialBound(host)
+      await ensureInitialBound()
 
       if ((event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId !== undefined) {
         const typed = { text: event.text, origin: event.origin.kind, over: event.turnId }

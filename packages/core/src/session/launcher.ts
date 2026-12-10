@@ -7,7 +7,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
-import { definitionIn, withExecution, withProcess, type Launch } from "../agent/launch.ts"
+import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
 import { AttentionStore } from "../attention/store.ts"
 import {
@@ -273,17 +273,12 @@ export const make = Effect.gen(function* () {
   ) {
     const { launch: base, conversation } = yield* launchOf(session, first?.text, caller)
     const execution = yield* Ref.make<number | undefined>(undefined)
-    let openedId: number | undefined
-    const launch = (process: number | undefined) => withExecution(withProcess(base, process), openedId)
+    const launch = (process: number | undefined) => withProcess(base, process)
 
     const beforeStart =
       first === undefined
         ? Effect.void
-        : Effect.flatMap(openFirst(session.id, first.onHandover), (opened) =>
-            Effect.sync(() => {
-              openedId = opened
-            }).pipe(Effect.andThen(Ref.set(execution, opened))),
-          )
+        : Effect.flatMap(openFirst(session.id, first.onHandover), (opened) => Ref.set(execution, opened))
 
     const deliver = (h: Runtime, row: SessionRow, terminal: Terminal) =>
       Effect.flatMap(Ref.get(execution), (opened) =>

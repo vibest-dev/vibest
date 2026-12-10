@@ -49,7 +49,7 @@ const SESSION = {
 
 const WORKER = { ...SESSION, VIBEST_SESSION_ID: "w1" }
 
-const host = (env: Record<string, string> = SESSION) => {
+const host = (env: Record<string, string> = SESSION, launch?: number) => {
   const hooks: Record<string, Function> = {}
   const catches: Record<string, Function> = {}
 
@@ -80,7 +80,11 @@ const host = (env: Record<string, string> = SESSION) => {
       fetch: async (url: string, init: { socketPath: string; headers: Record<string, string>; body: string }) => {
         const request = { url, socketPath: init.socketPath, headers: init.headers, body: JSON.parse(init.body) }
         requests.push(request)
-        const a = await state.answer(request)
+
+        const a =
+          launch !== undefined && url.endsWith("/api/hook/ready")
+            ? { status: 200, body: { executionId: launch } }
+            : await state.answer(request)
 
         if (a instanceof Error) throw a
 
@@ -243,7 +247,7 @@ describe("Claude plugin interrupt", () => {
   })
 
   it("an interrupt for the launch execution that arrives before its turn starts aborts that turn when it starts", async () => {
-    const h = host({ ...SESSION, VIBEST_EXECUTION_ID: "9" })
+    const h = host(SESSION, 9)
     const vibestd = interrupting(h, [])
     await h.start()
     vibestd.interrupt = 9
@@ -323,8 +327,8 @@ describe("Claude plugin requests", () => {
     assert.lengthOf(h.paths(), 2, "taken: no more tries")
   })
 
-  it("VIBEST_EXECUTION_ID starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
-    const h = host({ ...WORKER, VIBEST_EXECUTION_ID: "7" })
+  it("the launch execution named by the ready answer starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
+    const h = host(WORKER, 7)
     const takes = [batch(12, [{ sender: { type: "vibest" }, message: "pulled" }], "pulled")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
@@ -363,7 +367,7 @@ describe("Claude plugin requests", () => {
       },
     ])
 
-    const launchArgv = host({ ...WORKER, VIBEST_EXECUTION_ID: "9" })
+    const launchArgv = host(WORKER, 9)
     await launchArgv.start()
     await launchArgv.prompt("initial launch argv prompt", { kind: "composer" })
     await launchArgv.executionComplete({ reason: "answer", answer: "turn 1 answer" })
@@ -383,7 +387,7 @@ describe("Claude plugin requests", () => {
       ],
     )
 
-    const userPrompted = host({ ...WORKER, VIBEST_EXECUTION_ID: "11" })
+    const userPrompted = host(WORKER, 11)
     await userPrompted.start()
     await userPrompted.prompt("initial launch argv prompt", { kind: "composer" })
     await userPrompted.prompt("typed by user", { kind: "composer" })

@@ -702,6 +702,16 @@ export const make = Effect.gen(function* () {
       }).pipe(Effect.orDie),
     ),
 
+    launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>
+      sql<{ id: number }>`SELECT e.id FROM execution e
+        WHERE e.session_id = ${id} AND e.owner = 1 AND e.started_at IS NULL AND e.typed IS NULL
+          AND e.process_id = ${process}
+          AND NOT EXISTS (SELECT 1 FROM execution x WHERE x.session_id = ${id} AND x.process_id = ${process} AND x.id < e.id)`.pipe(
+        Effect.map((rows) => rows[0]?.id),
+        Effect.orDie,
+      ),
+    ),
+
     executionWasAccepted: Effect.fn("SessionStore.executionWasAccepted")((id: string, execution: number) =>
       sql<{ ok: number }>`SELECT 1 AS ok FROM execution
         WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'succeeded')`.pipe(

@@ -65,9 +65,6 @@ const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
   process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS_ID: String(process) } }
 
-export const withExecution = (launch: Launch, execution: number | undefined): Launch =>
-  execution === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_EXECUTION_ID: String(execution) } }
-
 export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input: {
   readonly harness: HarnessId
   readonly agent: string
@@ -83,7 +80,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
       readonly harnessSessionId: string | null
       readonly projectId: string
       readonly process?: number | undefined
-      readonly execution?: number | undefined
       readonly firstInput?: string | undefined
     },
     E,
@@ -148,7 +144,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     VIBEST_PROJECT_DIR: layout.project(saved.projectId),
     VIBEST_SCRATCHPAD_DIR: scratchpadDir,
     ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
-    ...(saved.execution !== undefined && { VIBEST_EXECUTION_ID: String(saved.execution) }),
   }
 
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))
