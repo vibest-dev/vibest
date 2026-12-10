@@ -10,6 +10,69 @@ import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
 
 describe("Automation targets", () => {
   it.effect(
+    "an automation whose creator is archived pauses with a notice that says it cannot be repaired and gives remove and create",
+    () =>
+      Effect.gen(function* () {
+        const OTHER = "ses_000000000002SessionOtherAA"
+        const harness = makeHarness({ missing: [SESSION_ID] })
+
+        yield* Effect.gen(function* () {
+          const automation = yield* Automation.Service
+          const bus = yield* Bus.Service
+
+          yield* bus.transaction(
+            Effect.all([
+              bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/a", repositories: [] }),
+              bus.publish(SessionEvent.Created, {
+                sessionId: SESSION_ID,
+                project: PROJECT_ID,
+                agent: "lead",
+                name: "lead",
+                directory: "/tmp/worktree",
+                harness: "claude",
+                runtime: "herdr",
+              }),
+              bus.publish(SessionEvent.Created, {
+                sessionId: OTHER,
+                project: PROJECT_ID,
+                agent: "general",
+                name: "other",
+                directory: "/tmp/other",
+                harness: "claude",
+                runtime: "herdr",
+              }),
+            ]),
+          )
+
+          const created = yield* automation.create({
+            name: "nightly check",
+            projectId: PROJECT_ID,
+            sessionId: SESSION_ID,
+            trigger: { type: "every", every: "1 hour" },
+            action: { type: "prompt", prompt: "check it", to: { sessionId: OTHER } },
+          })
+
+          yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
+          const paused = yield* automation.runNow(created.id)
+
+          assert.strictEqual(paused.status, "paused")
+          assert.deepStrictEqual(
+            harness.sent.map((s) => s.id),
+            [OTHER],
+          )
+          const notice = harness.sent[0]!.message
+
+          assert.include(notice, "cannot be repaired")
+          assert.include(notice, `vibest automation remove ${created.id}`)
+          assert.include(
+            notice,
+            `vibest automation create 'nightly check' --every '1 hour' --prompt 'check it' --to ${OTHER}`,
+          )
+          assert.notInclude(notice, "automation resume")
+        }).pipe(Effect.provide(harness.layer))
+      }),
+  )
+  it.effect(
     "a paused code automation tells its live creator only, and its target session when the creator is gone",
     () =>
       Effect.gen(function* () {
@@ -174,10 +237,10 @@ describe("Automation targets", () => {
       }),
   )
   it.effect(
-    "an agent run starts in the creating session's worktree; once that session is archived the automation pauses instead of running as it",
+    "an agent run starts in the creating session's worktree; once that session is archived the automation pauses instead of running as it, and its notice starts no session",
     () =>
       Effect.gen(function* () {
-        const harness = makeHarness()
+        const harness = makeHarness({ missing: [SESSION_ID] })
 
         yield* Effect.gen(function* () {
           const automation = yield* Automation.Service
@@ -219,6 +282,7 @@ describe("Automation targets", () => {
           )
           assert.strictEqual(paused.status, "paused")
           assert.include(paused.lastOutput ?? "", "was archived")
+          assert.deepStrictEqual(harness.sent, [])
         }).pipe(Effect.provide(harness.layer))
       }),
   )

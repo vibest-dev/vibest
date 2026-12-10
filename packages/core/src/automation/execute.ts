@@ -25,7 +25,7 @@ const deliverySummary = (sessionId: string, created: boolean): string =>
 
 export interface ExecuteDeps {
   readonly store: AutomationStore.Interface
-  readonly notifyPaused: (info: Automation.Info, reason: string, at: number) => Effect.Effect<void>
+  readonly notifyPaused: (info: Automation.Info, reason: string, at: number, orphaned?: boolean) => Effect.Effect<void>
   readonly codemode: CodeMode.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
@@ -57,6 +57,7 @@ export const createExecutor = ({
     now: number,
     reason: string,
     extra?: Pick<SettlePatch, "failures" | "lastRunAt">,
+    orphaned = false,
   ) {
     const wasPaused = (yield* store.getRow(row.id))?.status === "paused"
 
@@ -77,7 +78,7 @@ export const createExecutor = ({
     if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
     const info = toInfo(paused)
 
-    yield* notifyPaused(info, reason, now)
+    yield* notifyPaused(info, reason, now, orphaned)
   })
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
@@ -232,8 +233,9 @@ export const createExecutor = ({
       yield* pauseWith(
         row,
         now,
-        `Its creating session ${info.sessionId} was archived; an automation acts only as the one who created it, so only the user can change it now`,
+        `Its creating session ${info.sessionId} was archived; an automation acts only as the one who created it, so it cannot run again`,
         { lastRunAt: now },
+        true,
       )
 
       return

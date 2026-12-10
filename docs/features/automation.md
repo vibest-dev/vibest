@@ -70,8 +70,8 @@ output, `vibest automation update <id> --code-file <file>`, or `vibest automatio
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
 (2) only when the creator cannot be reached, the automation's target, to pass on to the user, who alone can change it
 then (AUTO12): a target session (`--to`) of the automation's project that is not archived receives the notice (a target
-in another project, left from before targets were checked, never does), and a target agent (`--agent`) is started the way a trigger starts it, under the project's entry
-session, with the notice as its task; (3) only when neither can take it (no creator, the target session archived, gone or in another project,
+in another project, left from before targets were checked, never does), and a target agent (`--agent`) of a code automation is started the way a trigger starts it, under the project's entry
+session, with the notice as its task (a prompt automation's notice never starts a session); (3) only when neither can take it (no creator, the target session archived, gone or in another project,
 or no entry session to start the agent under), an item in the user's attention queue of the automation's project, so the
 user can hand it to a session. The automation stays paused in every case, so the target is activated once per pause, not
 on every failure, and a manual run of an automation that is already paused tells no one again; transient failures keep their backoff and reach this path only when they pause the automation.
@@ -118,6 +118,8 @@ the user, as a `vibest send` from the CLI is. An `--to-agent` target starts a se
 is updated (refused with `AutomationInvalidError` and nothing saved), and again by every delivery, because a target can be
 archived or unlinked in between; a refused delivery pauses the automation and its creator gets the notice of AUTO10. An
 automation whose creating session is archived neither delivers nor runs its script as that session: its next run pauses
-it, and the notice goes on as AUTO10 says for an unreachable creator.
+it, and the notice goes on as AUTO10 says for an unreachable creator. That notice says the automation cannot be
+repaired (no update or resume makes it run again) and gives the one remedy: `vibest automation remove <id>` and the
+`vibest automation create` command that makes it again, from a live session or as the user.
 Only vibest's own notices about an automation (paused, failed) come from vibest. Working means a session's automation
 with a target in another project is refused at create, and none is recorded.

@@ -384,7 +384,7 @@ const checks: ReadonlyArray<Check> = [
           row<{ recipient: string; content: string }>(
             w,
             "SELECT recipient_session_id AS recipient, content FROM inbox WHERE content LIKE ?",
-            `%automation update ${id}%`,
+            `%automation remove ${id}%`,
           )
 
         await until("the target session to receive the notice", () => inbox(toSession) !== undefined, 30_000)
@@ -416,7 +416,7 @@ const checks: ReadonlyArray<Check> = [
           )
 
         const told = () =>
-          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation update aut_%'")!
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation remove aut_%'")!
             .n
 
         const before = {

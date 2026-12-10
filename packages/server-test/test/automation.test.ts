@@ -528,7 +528,8 @@ describe("vibestd /api/automation endpoints", () => {
 
         const sent = yield* sql<{ n: number }>`
           SELECT count(*) AS n FROM inbox
-          WHERE recipient_session_id = ${target.sessionId} AND content LIKE '%from the creator%'
+          WHERE recipient_session_id = ${target.sessionId} AND sender_type = 'session'
+            AND content LIKE '%from the creator%'
         `
 
         assert.strictEqual(sent[0]!.n, 0)
