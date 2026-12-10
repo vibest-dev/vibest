@@ -1,6 +1,9 @@
 import { PIPE_BASE } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
+import { Address } from "@vibest/core/machine/address"
+import type { Link } from "@vibest/core/machine/link"
+import { Machines } from "@vibest/core/machine/machines"
 import { onMachine } from "@vibest/core/project/info"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
@@ -14,21 +17,11 @@ import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibes
 import { Project } from "@vibest/schema/project"
 import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
 import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
-import {
-  HttpBody,
-  HttpClientRequest,
-  type HttpClientResponse,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http"
+import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as Headers from "effect/http/Headers"
 
 import { checkProtocol, reader, resolveCaller, userProject } from "../gates.ts"
 import { Requests } from "../requests.ts"
-import { Address } from "./address.ts"
-import type { Link } from "./line.ts"
-import { Machines } from "./machines.ts"
 
 export * as Forward from "./forward.ts"
 
@@ -144,8 +137,7 @@ const make = (callerOf: CallerOf) =>
       const answer = (
         name: string,
         method: string,
-        response: HttpClientResponse.HttpClientResponse,
-        link: Link,
+        response: Link.Answer,
         get: Effect.Effect<Session.Info | undefined>,
       ) =>
         Effect.gen(function* () {
@@ -154,7 +146,7 @@ const make = (callerOf: CallerOf) =>
 
           if (contentType !== undefined && STREAMED.test(contentType))
             return HttpServerResponse.stream(
-              link.stream(response.stream).pipe(
+              response.stream.pipe(
                 Stream.decodeText,
                 Stream.splitLines,
                 Stream.mapEffect((line) => localize(line)),
@@ -164,7 +156,7 @@ const make = (callerOf: CallerOf) =>
               { status: response.status, contentType },
             )
 
-          const text = yield* link.call(response.text)
+          const text = yield* response.text
 
           const shown =
             response.status !== 200
@@ -296,23 +288,21 @@ const make = (callerOf: CallerOf) =>
               : HttpClientRequest.setBody(HttpBody.uint8Array(new Uint8Array(body), request.headers["content-type"])),
           )
 
-          const response = yield* link.call(link.http.execute(outgoing))
+          const response = yield* link.forward(outgoing)
 
           const get = link
-            .call(
-              link.http.execute(
-                HttpClientRequest.get(`${PIPE_BASE}/api/session/${id}`).pipe(HttpClientRequest.setHeaders(headers)),
-              ),
+            .forward(
+              HttpClientRequest.get(`${PIPE_BASE}/api/session/${id}`).pipe(HttpClientRequest.setHeaders(headers)),
             )
             .pipe(
-              Effect.flatMap((row) => (row.status === 200 ? link.call(row.json) : Effect.succeed(undefined))),
+              Effect.flatMap((row) => (row.status === 200 ? row.json : Effect.succeed(undefined))),
               Effect.flatMap((row) =>
                 row === undefined ? Effect.succeed(undefined) : Effect.map(decodeResult(row), (got) => got.session),
               ),
               Effect.orElseSucceed(() => undefined),
             )
 
-          return yield* answer(at.machine, method, response, link, get)
+          return yield* answer(at.machine, method, response, get)
         })
 
       return (effect) =>

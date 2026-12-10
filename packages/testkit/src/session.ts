@@ -19,6 +19,7 @@ import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Link } from "@vibest/core/machine/link"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
@@ -387,6 +388,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Plugins.node.replace(plugins),
       RepositoryUrl.node.replace(defaultSsh),
       Line.machineTransportNode.replace(defaultTransport),
+      Link.node.replace(Line.node),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {

@@ -1,6 +1,7 @@
-import type { SessionStore } from "@vibest/core/session/store"
 import { address } from "@vibest/schema/id"
 import { Effect } from "effect"
+
+import type { SessionStore } from "../session/store.ts"
 
 export * as Address from "./address.ts"
 

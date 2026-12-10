@@ -1,17 +1,3 @@
-import { callerKind } from "@vibest/core/caller"
-import { PlatformNode } from "@vibest/core/effect/platform"
-import { Identity } from "@vibest/core/identity"
-import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
-import { cloneDestination } from "@vibest/core/project/clone"
-import { listProjectRepositories } from "@vibest/core/project/create"
-import { locateProject, resolveProject } from "@vibest/core/project/identity"
-import { RepositoryUrl, repositoryIdentity } from "@vibest/core/project/repository-url"
-import { ProjectStore } from "@vibest/core/project/store"
-import type { RemoteScope } from "@vibest/core/remote/sql"
-import { Runtimes } from "@vibest/core/runtime/registry"
-import { defaultSessionName } from "@vibest/core/session"
-import { SessionStore } from "@vibest/core/session/store"
-import { Git } from "@vibest/core/worktree/git"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { type Machine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
@@ -22,6 +8,20 @@ import type { SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Stream } from "effect"
 
+import { callerKind } from "../caller.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { Identity } from "../identity.ts"
+import { PluginLoader, pluginLoaderNode } from "../plugin/sources.ts"
+import { cloneDestination } from "../project/clone.ts"
+import { listProjectRepositories } from "../project/create.ts"
+import { locateProject, resolveProject } from "../project/identity.ts"
+import { RepositoryUrl, repositoryIdentity } from "../project/repository-url.ts"
+import { ProjectStore } from "../project/store.ts"
+import type { RemoteScope } from "../remote/sql.ts"
+import { Runtimes } from "../runtime/registry.ts"
+import { defaultSessionName } from "../session.ts"
+import { SessionStore } from "../session/store.ts"
+import { Git } from "../worktree/git.ts"
 import { Address } from "./address.ts"
 import { Machines } from "./machines.ts"
 
@@ -134,7 +134,7 @@ const make = Effect.gen(function* () {
   )
 
   const edgesTo = (method: "remote.link" | "remote.unlink") => (machine: string, edges: ReadonlyArray<Session.Edge>) =>
-    machines.ask(machine, method, (client) => client["server.remote"][method]({ payload: { edges } }))
+    machines.ask(machine, method, (link) => (method === "remote.link" ? link.link(edges) : link.unlink(edges)))
 
   return {
     remove: Effect.fn("Remote.remove")((name: string) => machines.remove(name)),
@@ -193,19 +193,10 @@ const make = Effect.gen(function* () {
                 let cursor = page?.cursor
 
                 while (true) {
-                  const got = yield* machines.ask(
-                    info.name,
-                    "session.list",
-                    (client) =>
-                      client["server.session"]["session.list"]({
-                        headers: {},
-                        query: {
-                          ...(stopped !== undefined && { stopped }),
-                          limit: page?.limit ?? MAX_LIMIT,
-                          ...(cursor !== undefined && { cursor }),
-                        },
-                      }),
-                    { projectId: scope.id },
+                  const asked = cursor
+
+                  const got = yield* machines.ask(info.name, "session.list", (link) =>
+                    link.sessions({ stopped, limit: page?.limit ?? MAX_LIMIT, cursor: asked }, { projectId: scope.id }),
                   )
 
                   rows.push(...got.data)
@@ -241,16 +232,11 @@ const make = Effect.gen(function* () {
       let cursor: string | undefined
 
       do {
+        const asked = cursor
+
         const page = yield* machines
-          .ask(
-            machine,
-            "session.list",
-            (client) =>
-              client["server.session"]["session.list"]({
-                headers: {},
-                query: { limit: MAX_LIMIT, ...(cursor !== undefined && { cursor }) },
-              }),
-            { projectId: project },
+          .ask(machine, "session.list", (link) =>
+            link.sessions({ limit: MAX_LIMIT, cursor: asked }, { projectId: project }),
           )
           .pipe(
             Effect.catchTags({
@@ -293,25 +279,22 @@ const make = Effect.gen(function* () {
           ? undefined
           : yield* machines.ensure(machine, runtime, new Map(), true)
 
-      const ran = yield* machines.ask(
-        machine,
-        "remote.run",
-        (client) =>
-          client["server.remote"]["remote.run"]({
-            payload: {
-              ...(input.agent !== undefined && { agent: input.agent }),
-              title: input.title ?? defaultSessionName(input.prompt),
-              ...(input.harness !== undefined && { harness: input.harness }),
-              ...(input.provider !== undefined && { provider: input.provider }),
-              ...(input.model !== undefined && { model: input.model }),
-              ...(runtime !== undefined && { runtime }),
-              start,
-              prompt: input.prompt,
-              ...(input.files !== undefined && { files: input.files }),
-              requestId: input.requestId ?? randomId(),
-            },
-          }),
-        { projectId: from.project, sessionId: from.session },
+      const ran = yield* machines.ask(machine, "remote.run", (link) =>
+        link.run(
+          {
+            ...(input.agent !== undefined && { agent: input.agent }),
+            title: input.title ?? defaultSessionName(input.prompt),
+            ...(input.harness !== undefined && { harness: input.harness }),
+            ...(input.provider !== undefined && { provider: input.provider }),
+            ...(input.model !== undefined && { model: input.model }),
+            ...(runtime !== undefined && { runtime }),
+            start,
+            prompt: input.prompt,
+            ...(input.files !== undefined && { files: input.files }),
+            requestId: input.requestId ?? randomId(),
+          },
+          { projectId: from.project, sessionId: from.session },
+        ),
       )
 
       return {

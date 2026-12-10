@@ -14,6 +14,9 @@ import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Integrations } from "@vibest/core/integration/integration"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Inbound } from "@vibest/core/machine/inbound"
+import { Machines } from "@vibest/core/machine/machines"
+import { Remote } from "@vibest/core/machine/remote"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
@@ -45,11 +48,8 @@ import { LayerNode } from "@vibest/util/layer-node"
 
 import { EventFeed } from "./event-feed.ts"
 import * as Listing from "./listing.ts"
-import { Inbound } from "./machine/inbound.ts"
 import { Load } from "./machine/load.ts"
-import { Machines } from "./machine/machines.ts"
 import { Relay } from "./machine/relay.ts"
-import { Remote } from "./machine/remote.ts"
 
 export const services = LayerNode.group([
   Bus.node,
