@@ -105,8 +105,8 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 		t.Fatalf("create request %+v", req)
 	}
 
-	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x"}`)
-	configWant(t, out, 0, "{\"projectId\":\"prj_12345678\",\"directory\":\"/x\"}\n", "")
+	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x","archivedAt":null,"repositories":[]}`)
+	configWant(t, out, 0, `{"projectId":"prj_12345678","directory":"/x","archivedAt":null,"repositories":[]}`+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/project/location" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
 		t.Fatalf("add request %+v", req)
 	}
@@ -170,7 +170,7 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	refused := h.run(t, []string{"project", "ls"}, "VIBEST_SESSION_ID=ses_blocked")
 	configWant(t, refused, 1, "", userOnlyRefusal("project ls", "ses_blocked")+"\n")
 
-	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
+	list := `{"data":[{"projectId":"prj_1","directory":"/tmp/repo","archivedAt":null,"repositories":[]}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
 	if req.Route != "/api/project?archived=true" {

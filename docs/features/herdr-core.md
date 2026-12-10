@@ -35,8 +35,8 @@ shell, the exit is recorded and its creator told.
 
 ## S36. Unwatched execution ends
 
-A session execution that ended while nobody watched shows as done, for the session and its project; once it is seen, it is
-idle.
+A session execution that ended while nobody watched shows as done; once it is seen, it is idle. The desktop shows a
+project as the loudest of its sessions, so the project shows as done too.
 
 ## S68. A terminal belongs to its harness run
 

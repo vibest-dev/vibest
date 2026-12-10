@@ -1,29 +1,59 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionId } from "./id.ts"
+import { MachineName, ProjectId, SessionId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
 import { SessionNotFound } from "./session.ts"
 
+export * as Project from "./project.ts"
+
 export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
 export type ProjectKind = typeof ProjectKind.Type
 
-export const ProjectInfoResult = Schema.Struct({
+export const Repository = Schema.Struct({
+  path: Schema.String,
+  identity: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ProjectRepository" })
+
+export type Repository = typeof Repository.Type
+
+export const Info = Schema.Struct({
+  projectId: ProjectId,
+  directory: Schema.String,
+  archivedAt: Schema.NullOr(Schema.Number),
+  repositories: Schema.Array(Repository),
+  machine: Schema.optional(MachineName),
+}).annotate({ identifier: "ProjectInfo" })
+
+export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: Schema.Struct({ type: Schema.tag("project.updated"), project: Info }),
+  Removed: Schema.Struct({
+    type: Schema.tag("project.removed"),
+    projectId: ProjectId,
+    machine: Schema.optional(MachineName),
+  }),
+}
+
+export const Folder = Schema.Struct({
   directory: Schema.String,
   preferences: Schema.String,
   notes: Schema.String,
   memory: Schema.String,
   artifacts: Schema.String,
-})
+}).annotate({ identifier: "ProjectFolder" })
+
+export type Folder = typeof Folder.Type
+
+export const AddInput = Schema.Struct({ directory: LocalPath }).annotate({ identifier: "ProjectAddInput" })
+
+export type AddInput = typeof AddInput.Type
 
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })
-
-export const ProjectStatus = Schema.Literals(["blocked", "done", "working", "idle"])
-
-export type ProjectStatus = typeof ProjectStatus.Type
 
 export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",

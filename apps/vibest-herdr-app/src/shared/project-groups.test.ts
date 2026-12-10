@@ -10,7 +10,6 @@ const base: VibestProject = {
   id: "x",
   machine: LOCAL,
   directory: "/a/b",
-  activity: "idle",
   repositories: [],
   changedAt: 0,
 }
