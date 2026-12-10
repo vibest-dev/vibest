@@ -1,7 +1,7 @@
 import { Duration, Option, Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { generatedId, SessionId } from "./id.ts"
+import { generatedId, SessionId, SessionReference } from "./id.ts"
 
 export * as Automation from "./automation.ts"
 
@@ -94,7 +94,7 @@ export const Trigger = Schema.Union([AtTrigger, EveryTrigger, CronTrigger, Event
 export type Trigger = typeof Trigger.Type
 
 export const SessionTarget = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: SessionReference,
 }).annotate({ identifier: "AutomationTargetSession" })
 
 export type SessionTarget = typeof SessionTarget.Type

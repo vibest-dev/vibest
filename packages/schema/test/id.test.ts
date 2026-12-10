@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Path, Schema } from "effect"
 
+import { Automation } from "../src/automation.ts"
 import { MachineName, ProjectId, SessionId } from "../src/id.ts"
 import { Layout } from "../src/layout.ts"
 
@@ -39,6 +40,19 @@ describe("ids are the whole generated form", () => {
     assert.isTrue(Schema.is(MachineName)("rack-nerd_1.b"))
 
     for (const name of ["..", ".", "", "a/b", "/abs"]) assert.isFalse(Schema.is(MachineName)(name), name)
+  })
+})
+
+describe("an automation's session target is a reference", () => {
+  const decode = Schema.decodeUnknownSync(Automation.Action)
+
+  it("a stored unique prefix still decodes, and a path never does", () => {
+    assert.deepStrictEqual(decode({ type: "prompt", prompt: "p", to: { sessionId: "ses_ab12" } }).to, {
+      sessionId: "ses_ab12",
+    })
+
+    for (const sessionId of ["ses_/..", "../ses_ab12", "ses_ab/../x"])
+      assert.throws(() => decode({ type: "prompt", prompt: "p", to: { sessionId } }))
   })
 })
 

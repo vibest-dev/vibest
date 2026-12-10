@@ -22,6 +22,10 @@ export const SessionId = Schema.String.check(
 
 export type SessionId = typeof SessionId.Type
 
+export const SessionReference = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses_[0-9A-Za-z]{1,26}$`, "u")),
+)
+
 export const MachineName = Schema.String.check(Schema.isPattern(MachineNamePattern))
 
 export type MachineName = typeof MachineName.Type
