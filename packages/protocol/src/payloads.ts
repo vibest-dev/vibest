@@ -3,6 +3,7 @@ import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
+import { Delivery } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
 import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -108,10 +109,10 @@ export const LaunchSuccess = Schema.Struct({
 })
 
 export const SendBody = Schema.Struct({
-  message: Schema.String,
+  text: Schema.String,
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
-  steer: Schema.optional(Schema.Boolean),
+  delivery: Schema.optional(Delivery),
 })
 
 export type SendBody = typeof SendBody.Type

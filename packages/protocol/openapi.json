@@ -5057,7 +5057,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": {
+                    "text": {
                       "type": "string"
                     },
                     "requestId": {
@@ -5107,10 +5107,14 @@
                         }
                       ]
                     },
-                    "steer": {
+                    "delivery": {
                       "anyOf": [
                         {
-                          "type": "boolean"
+                          "type": "string",
+                          "enum": [
+                            "steer",
+                            "queue"
+                          ]
                         },
                         {
                           "type": "null"
@@ -5119,7 +5123,7 @@
                     }
                   },
                   "required": [
-                    "message"
+                    "text"
                   ],
                   "additionalProperties": false
                 }
@@ -5133,18 +5137,22 @@
             "about": "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
             "args": [
               "sessionId",
-              "message"
+              "text"
             ],
             "fields": {
               "sessionId": {
                 "name": "id",
                 "help": "A session id (ses_…), or a unique prefix of one"
               },
-              "message": {
+              "text": {
                 "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
                 "stdin": true
               },
-              "steer": "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session"
+              "delivery": {
+                "name": "steer",
+                "flag": "steer",
+                "help": "Send delivery steer: interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session. Without it the delivery is queue"
+              }
             },
             "hide": [
               "actor"
@@ -7159,13 +7167,13 @@
                                 }
                               ]
                             },
-                            "message": {
+                            "text": {
                               "type": "string"
                             }
                           },
                           "required": [
                             "sender",
-                            "message"
+                            "text"
                           ],
                           "additionalProperties": false
                         }
@@ -17533,7 +17541,7 @@
                                 "notice"
                               ]
                             },
-                            "content": {
+                            "text": {
                               "type": "string"
                             },
                             "actor": {
@@ -17587,7 +17595,7 @@
                             "sessionId",
                             "recipientSessionId",
                             "type",
-                            "content"
+                            "text"
                           ],
                           "additionalProperties": false
                         }

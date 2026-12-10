@@ -6,6 +6,7 @@ export interface CliField {
   readonly integer?: boolean
   readonly nonEmpty?: boolean
   readonly default?: string | boolean | ReadonlyArray<string>
+  readonly flag?: string
 }
 
 export interface Cli {

@@ -622,7 +622,7 @@ const checks: ReadonlyArray<Check> = [
 
         const send = async () => {
           const reply = await vibestd(w, p.repo, "POST", `/api/session/${sub}/send`, {
-            message,
+            text: message,
             requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d",
           })
 

@@ -262,12 +262,15 @@ const endpoints = HttpApiGroup.make("server.session").add(
           brief: "Queue a message for a session",
           about:
             "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
-          args: ["sessionId", "message"],
+          args: ["sessionId", "text"],
           fields: {
             sessionId: SESSION_ID,
-            message: { help: TEXT_HELP, stdin: true },
-            steer:
-              "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
+            text: { help: TEXT_HELP, stdin: true },
+            delivery: {
+              name: "steer",
+              flag: "steer",
+              help: "Send delivery steer: interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session. Without it the delivery is queue",
+            },
           },
           hide: ["actor"],
           output: "queued",

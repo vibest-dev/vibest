@@ -50,7 +50,7 @@ export const make = Effect.gen(function* () {
         undefined,
         "it exited",
       )
-      const lost = unsigned.map((r) => r.message).join("\n\n")
+      const lost = unsigned.map((r) => r.text).join("\n\n")
 
       const text = (how: string) =>
         `${sessionLabel(session)} (${harnessIdOf(session)}) exited${failed.how}${how}${failed.output}${lost === "" ? "" : `\n\nNot delivered:\n\n${lost}`}`

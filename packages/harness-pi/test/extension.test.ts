@@ -193,7 +193,7 @@ const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
 describe("pi-vibest", () => {
   it("a delivered message renders its header; a message without detail is left to Pi", () => {
     const shown = vibestMessage({
-      details: { detail: [{ sender: { type: "vibest" }, message: "w1 exited." }] },
+      details: { detail: [{ sender: { type: "vibest" }, text: "w1 exited." }] },
     })
 
     if (shown === undefined) throw new Error("renderer returned nothing")
@@ -259,7 +259,7 @@ describe("pi-vibest", () => {
           display: true,
           details: {
             ids: idsOf(s.messages[0]!.message),
-            detail: [{ sender: { type: "vibest" }, message: "survives the gap" }],
+            detail: [{ sender: { type: "vibest" }, text: "survives the gap" }],
           },
         })
         assert.deepStrictEqual(notes, [])
@@ -440,7 +440,7 @@ describe("pi-vibest", () => {
         yield* TestClock.withLive(Effect.sleep("3 seconds"))
         assert.deepStrictEqual(yield* contents, [noticeEnvelope("first"), noticeEnvelope("second")])
         assert.deepStrictEqual(
-          (yield* entryPending(sessionStore, inboxStore, yield* projectOf("r"))).map((r) => r.message),
+          (yield* entryPending(sessionStore, inboxStore, yield* projectOf("r"))).map((r) => r.text),
           [noticeEnvelope("after shutdown")],
         )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
