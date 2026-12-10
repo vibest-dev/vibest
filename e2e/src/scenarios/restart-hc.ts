@@ -120,9 +120,13 @@ const checks: ReadonlyArray<Check> = [
 
         expect(restarted(sub), `the subagent ${sub} was not restarted: ${out}`)
 
-        const statuses = async () =>
-          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: repo })).data.filter(
-            (s) => s.sessionId === before.id || s.sessionId === sub,
+        const statuses = () =>
+          Promise.all(
+            [before.id, sub].map((id) =>
+              w.json<{ sessionId: string; status: string }>(["api", "session.status", "--session-id", id], {
+                cwd: repo,
+              }),
+            ),
           )
 
         await until(

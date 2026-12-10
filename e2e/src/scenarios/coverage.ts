@@ -849,9 +849,7 @@ const exits: ReadonlyArray<Check> = [
         await until("the subagent is held", () => p.model.held() > 0, 60_000)
 
         const statusOf = async () =>
-          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
-            (s) => s.sessionId === sub,
-          )?.status
+          (await w.json<{ status: string }>(["api", "session.status", "--session-id", sub], { cwd: p.repo })).status
 
         const before = await statusOf()
         expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)

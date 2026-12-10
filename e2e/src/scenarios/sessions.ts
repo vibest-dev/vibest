@@ -35,11 +35,9 @@ type Listed = {
   harness: string
   provider: string | null
   model: string | null
-  status: string
-  exitedAt: number | null
+  state: string
   terminal: { runtime: string; target: { session?: string; pane?: string } } | null
-  worktree: string
-  git: ListedGit | null
+  directory: string
   execution: { outcome: string | null; summary: string } | null
 }
 
@@ -59,13 +57,20 @@ const ls = async (w: World, p: Project, all = false) =>
 
 const resultOf = (w: World, p: Project, id: string) =>
   w.json<{
-    sessionId: string
-    status: string
+    session: { sessionId: string }
     reply: { executionId: number; outcome: string; text: string | null } | null
   }>(["result", id], {
     cwd: p.repo,
     env: p.env,
   })
+
+const gitOf = async (w: World, p: Project, id: string) =>
+  (
+    await w.json<{ git: ListedGit | null }>(["api", "session.status", "--session-id", id], {
+      cwd: p.repo,
+      env: p.env,
+    })
+  ).git
 
 const answered = async (w: World, p: Project, id: string, task: string) =>
   until(
@@ -201,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
             entry.terminal?.target.session === session,
           `ls: ${JSON.stringify(entry)}`,
         )
-        const worktree = await fs.realpath(entry!.worktree)
+        const worktree = await fs.realpath(entry!.directory)
         expect(worktree !== p.repo && !worktree.startsWith(`${p.repo}/`), `worktree ${worktree}`)
         expect(
           (await git(w, p.repo, "worktree", "list", "--porcelain")).includes(`worktree ${worktree}`),
@@ -224,7 +229,7 @@ const checks: ReadonlyArray<Check> = [
         const both = (await ls(w, p)).find((e) => e.sessionId === b)
         expect(
           both !== undefined &&
-            (await fs.realpath(both.worktree)) === worktree &&
+            (await fs.realpath(both.directory)) === worktree &&
             both.terminal?.target.session === session &&
             both.terminal?.target.pane !== entry!.terminal?.target.pane,
           `both: ${JSON.stringify(both)}, first: ${JSON.stringify(entry)}`,
@@ -238,7 +243,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S5",
     title:
-      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest ls --stopped lists it, exited",
+      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that session's git status unknown and the other complete; after archive only vibest ls --stopped lists it, archived",
     run: async (w) => {
       const p = await piProject(w, "s5")
 
@@ -247,7 +252,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's execution at the model", () => p.model.held() > 0, 60_000)
         const before = await resultOf(w, p, a)
         expect(
-          before.sessionId === a && before.reply === null,
+          before.session.sessionId === a && before.reply === null,
           `result before the execution ended: ${JSON.stringify(before)}`,
         )
         p.model.release()
@@ -293,27 +298,29 @@ const checks: ReadonlyArray<Check> = [
         const keptBefore = (await ls(w, p)).find((e) => e.sessionId === keptId)
         expect(
           sub !== undefined &&
-            sub.worktree !== "" &&
-            keptBefore?.worktree !== undefined &&
-            sub.worktree !== keptBefore.worktree,
-          `worktrees: ${sub?.worktree} ${keptBefore?.worktree}`,
+            sub.directory !== "" &&
+            keptBefore?.directory !== undefined &&
+            sub.directory !== keptBefore.directory,
+          `worktrees: ${sub?.directory} ${keptBefore?.directory}`,
         )
-        await fs.rm(sub!.worktree, { recursive: true, force: true })
+        await fs.rm(sub!.directory, { recursive: true, force: true })
         const afterGone = await ls(w, p)
-        const marked = afterGone.find((e) => e.sessionId === a)
         const kept = afterGone.find((e) => e.sessionId === keptId)
+        const markedGit = await gitOf(w, p, a)
+        const keptGit = await gitOf(w, p, keptId)
         expect(
           afterGone.some((e) => e.agent === "coordinator") &&
-            marked?.git?.unknown === "git cannot read it" &&
-            kept?.git?.saved === true &&
-            kept.git.unknown === undefined &&
-            kept.execution?.summary.includes("done-s5kept") === true,
-          `ls after the worktree was removed: ${JSON.stringify(afterGone)}`,
+            afterGone.some((e) => e.sessionId === a) &&
+            markedGit?.unknown === "git cannot read it" &&
+            keptGit?.saved === true &&
+            keptGit.unknown === undefined &&
+            kept?.execution?.summary.includes("done-s5kept") === true,
+          `ls after the worktree was removed: ${JSON.stringify(afterGone)}, git ${JSON.stringify([markedGit, keptGit])}`,
         )
         await archive(w, p, a)
         expect(!(await ls(w, p)).some((e) => e.sessionId === a), "ls still lists the archived subagent")
         const gone = (await ls(w, p, true)).find((e) => e.sessionId === a)
-        expect(gone !== undefined && gone.exitedAt !== null, `ls --stopped: ${JSON.stringify(gone)}`)
+        expect(gone !== undefined && gone.state === "archived", `ls --stopped: ${JSON.stringify(gone)}`)
       } finally {
         await p.close()
       }
@@ -334,7 +341,7 @@ const checks: ReadonlyArray<Check> = [
           await answered(w, p, id, task)
           await until(`${task} idle`, () => p.idle(id), 30_000)
 
-          return { id, worktree: (await ls(w, p)).find((e) => e.sessionId === id)!.worktree }
+          return { id, worktree: (await ls(w, p)).find((e) => e.sessionId === id)!.directory }
         }
 
         const clean = await ready("clean")
@@ -459,12 +466,12 @@ const checks: ReadonlyArray<Check> = [
         const [one, two] = [...started.matchAll(/"sessionId":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
         expect(one !== undefined && two !== undefined, `two runs: ${started}`)
 
-        const listed = async () => (await ls(w, p)) as Array<Listed & { state: string; runtime: string }>
+        const listed = async () => (await ls(w, p)) as Array<Listed & { runtime: string }>
         const rowOf = async (id: string) => (await listed()).find((r) => r.sessionId === id)
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
         await until(
           "the second subagent to wait to start",
-          async () => (await rowOf(two!))?.state === "waiting for a slot",
+          async () => (await rowOf(two!))?.state === "waiting",
           30_000,
         )
         const waiting = (await rowOf(two!))!
@@ -478,10 +485,7 @@ const checks: ReadonlyArray<Check> = [
         p.model.releaseOne()
         await answered(w, p, one!, "one")
         await Bun.sleep(3_000)
-        expect(
-          (await rowOf(two!))?.state === "waiting for a slot",
-          "the second subagent started while the first still ran",
-        )
+        expect((await rowOf(two!))?.state === "waiting", "the second subagent started while the first still ran")
         expect(p.model.asked("two") === 0, "the second subagent's task reached the model while the first still ran")
 
         await w.ok(["archive", one!], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
@@ -524,9 +528,7 @@ const checks: ReadonlyArray<Check> = [
         const two = await sub("two")
         await until(
           "the second subagent to wait to start",
-          async () =>
-            ((await ls(w, p)) as Array<Listed & { state: string }>).find((r) => r.sessionId === two)?.state ===
-            "waiting for a slot",
+          async () => ((await ls(w, p)) as Array<Listed>).find((r) => r.sessionId === two)?.state === "waiting",
           30_000,
         )
         await w.ok(["archive", two], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
