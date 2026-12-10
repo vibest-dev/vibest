@@ -25,18 +25,27 @@ const linuxFootprint = () => {
 
 const footprint = () => (process.platform === "linux" ? linuxFootprint() : Bun.unsafe.memoryFootprint()!)
 
-const measure = (ask: Ask) => {
+const measure = async (ask: Ask) => {
   const natural = { footprint: footprint(), heap: heapStats().heapSize }
   Bun.gc(true)
   Bun.gc(true)
   const stats = heapStats()
 
   if (ask.snapshot) fs.writeFileSync(ask.snapshot, JSON.stringify(Bun.generateHeapSnapshot()))
+  const collected = { footprint: footprint(), rss: process.memoryUsage.rss() }
+  let settled = { footprint: collected.footprint, heapCapacity: heapStats().heapCapacity, tries: 0 }
 
-  return { natural, footprint: footprint(), rss: process.memoryUsage.rss(), stats }
+  for (let last = Infinity; Math.abs(settled.footprint - last) > 262_144 && settled.tries < 10;) {
+    last = settled.footprint
+    await Bun.sleep(500)
+    Bun.gc(true)
+    settled = { footprint: footprint(), heapCapacity: heapStats().heapCapacity, tries: settled.tries + 1 }
+  }
+
+  return { natural, ...collected, stats, settled }
 }
 
-type Answer = ReturnType<typeof measure> | { readonly error: string }
+type Answer = Awaited<ReturnType<typeof measure>> | { readonly error: string }
 
 const answer = (out: string, body: Answer) => {
   fs.writeFileSync(`${out}.tmp`, JSON.stringify({ at: Date.now(), ...body }))
@@ -44,14 +53,14 @@ const answer = (out: string, body: Answer) => {
 }
 
 if (dir)
-  process.on("SIGUSR2", () => {
+  process.on("SIGUSR2", async () => {
     const request = path.join(dir, `${process.pid}.request`)
     const ask: Ask = fs.existsSync(request) ? JSON.parse(fs.readFileSync(request, "utf8")) : {}
     fs.rmSync(request, { force: true })
     const out = path.join(dir, `${process.pid}.json`)
 
     try {
-      answer(out, measure(ask))
+      answer(out, await measure(ask))
     } catch (error) {
       if (!(error instanceof NoSmapsField)) throw error
       answer(out, { error: error.message })

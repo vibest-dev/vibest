@@ -4,6 +4,7 @@ import { noPayloadSql } from "./event/no-payload-sql.mjs"
 import { projectorWrites } from "./event/projector-writes.mjs"
 import { sqlBoundary } from "./event/sql-boundary.mjs"
 import { coreNoNode } from "./imports/core-no-node.mjs"
+import { machineTransport } from "./imports/machine-transport.mjs"
 import { nodeImportStyle } from "./imports/node-import-style.mjs"
 import { packageImports } from "./imports/package-imports.mjs"
 import { actorName } from "./naming/actor-name.mjs"
@@ -35,6 +36,7 @@ export default {
     "no-src-tests": noSrcTests,
     "package-imports": packageImports,
     "core-no-node": coreNoNode,
+    "machine-transport": machineTransport,
     "id-suffix": idSuffix,
     "not-found-tag": notFoundTag,
     "error-tag": errorTag,
