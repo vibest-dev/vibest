@@ -139,7 +139,7 @@ func TestApiSearchListsTheOperationsMatchingEveryWord(t *testing.T) {
 	}
 	got = apiCase(t, "api", "--search", "secret")
 	lines := strings.Split(strings.TrimSuffix(got.stdout, "\n"), "\n")
-	if got.code != 0 || len(lines) != len(searchOperations("secret")) || !strings.Contains(got.stdout, "\nsecret.read      Read a file with placeholders\n") {
+	if got.code != 0 || len(lines) != len(searchOperations("secret")) || !strings.Contains(got.stdout, "\nsecret.readFile   Read a file with placeholders\n") {
 		t.Fatalf("got %+v", got)
 	}
 	got = apiCase(t, "api", "--search", "no such words")

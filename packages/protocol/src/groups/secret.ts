@@ -42,7 +42,7 @@ const endpoints = HttpApiGroup.make("server.secret").add(
       description: "Return a stored secret value or the active key of auth/<integration>; the user only.",
     }),
   ),
-  HttpApiEndpoint.post("secret.read", "/api/secret/read", {
+  HttpApiEndpoint.post("secret.readFile", "/api/secret/file/read", {
     payload: Schema.Struct({ path: LocalPath }),
     success: Schema.Struct({ content: Schema.String }),
     error: [Forbidden, InvalidRequest, ServiceUnavailable],
@@ -52,7 +52,7 @@ const endpoints = HttpApiGroup.make("server.secret").add(
         "Read a file with stored values replaced by <vibest-secret:NAME> and unvaulted secret-like values by <vibest-secret:UNVAULTED:sha256:HASH>.",
     }),
   ),
-  HttpApiEndpoint.post("secret.write", "/api/secret/write", {
+  HttpApiEndpoint.post("secret.writeFile", "/api/secret/file/write", {
     payload: Schema.Struct({ path: LocalPath, content: Schema.String }),
     success: Schema.Struct({ restored: Schema.Number }),
     error: [Forbidden, InvalidRequest, ServiceUnavailable],

@@ -102,8 +102,8 @@ var EndpointRemoteRun = Endpoint{ID: "remote.run", Method: "POST", Path: "/api/r
 var EndpointRemoteUnlink = Endpoint{ID: "remote.unlink", Method: "POST", Path: "/api/remote/unlink", SSE: false}
 var EndpointRuntimeDoctor = Endpoint{ID: "runtime.doctor", Method: "POST", Path: "/api/runtime/doctor", SSE: false}
 var EndpointSecretList = Endpoint{ID: "secret.list", Method: "GET", Path: "/api/secret", SSE: false}
-var EndpointSecretRead = Endpoint{ID: "secret.read", Method: "POST", Path: "/api/secret/read", SSE: false}
-var EndpointSecretWrite = Endpoint{ID: "secret.write", Method: "POST", Path: "/api/secret/write", SSE: false}
+var EndpointSecretReadFile = Endpoint{ID: "secret.readFile", Method: "POST", Path: "/api/secret/file/read", SSE: false}
+var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", Path: "/api/secret/file/write", SSE: false}
 var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false}
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false}
 var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false}
@@ -212,8 +212,8 @@ var AllEndpoints = []Endpoint{
 	EndpointRemoteUnlink,
 	EndpointRuntimeDoctor,
 	EndpointSecretList,
-	EndpointSecretRead,
-	EndpointSecretWrite,
+	EndpointSecretReadFile,
+	EndpointSecretWriteFile,
 	EndpointSecretSet,
 	EndpointSecretRemove,
 	EndpointSecretReveal,
@@ -7318,52 +7318,52 @@ type RuntimeDoctorResponse = RuntimeDoctorPage
 
 type SecretListResponse = SecretPage
 
-type SecretReadRequest struct {
+type SecretReadFileRequest struct {
 	Path string `json:"path"`
 }
 
-func (v SecretReadRequest) MarshalJSON() ([]byte, error) {
+func (v SecretReadFileRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretReadRequest) UnmarshalJSON(data []byte) error {
+func (v *SecretReadFileRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SecretReadResponse struct {
+type SecretReadFileResponse struct {
 	Content string `json:"content"`
 }
 
-func (v SecretReadResponse) MarshalJSON() ([]byte, error) {
+func (v SecretReadFileResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretReadResponse) UnmarshalJSON(data []byte) error {
+func (v *SecretReadFileResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SecretWriteRequest struct {
+type SecretWriteFileRequest struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 }
 
-func (v SecretWriteRequest) MarshalJSON() ([]byte, error) {
+func (v SecretWriteFileRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretWriteRequest) UnmarshalJSON(data []byte) error {
+func (v *SecretWriteFileRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SecretWriteResponse struct {
+type SecretWriteFileResponse struct {
 	Restored Float `json:"restored"`
 }
 
-func (v SecretWriteResponse) MarshalJSON() ([]byte, error) {
+func (v SecretWriteFileResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretWriteResponse) UnmarshalJSON(data []byte) error {
+func (v *SecretWriteFileResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

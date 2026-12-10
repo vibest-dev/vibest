@@ -27,7 +27,7 @@ export const SecretHandler = HttpApiBuilder.group(VibestApi, "server.secret", (h
           Effect.map((value) => ({ value })),
         ),
       )
-      .handle("secret.read", ({ payload }) => Effect.map(secrets.read(payload.path), (content) => ({ content })))
-      .handle("secret.write", ({ payload }) => secrets.write(payload.path, payload.content))
+      .handle("secret.readFile", ({ payload }) => Effect.map(secrets.read(payload.path), (content) => ({ content })))
+      .handle("secret.writeFile", ({ payload }) => secrets.write(payload.path, payload.content))
   }),
 )

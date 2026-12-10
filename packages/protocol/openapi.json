@@ -103,8 +103,8 @@
     "secret.set": "user",
     "secret.remove": "user",
     "secret.reveal": "user",
-    "secret.read": "agent",
-    "secret.write": "agent",
+    "secret.readFile": "agent",
+    "secret.writeFile": "agent",
     "experimental.generate.decisions": "agent",
     "issue.create": "agent",
     "issue.update": "agent",
@@ -14364,12 +14364,12 @@
           "summary": "Reveal secret"
         }
       },
-      "/api/secret/read": {
+      "/api/secret/file/read": {
         "post": {
           "tags": [
             "secret"
           ],
-          "operationId": "secret.read",
+          "operationId": "secret.readFile",
           "parameters": [],
           "security": [],
           "responses": {
@@ -14501,12 +14501,12 @@
           }
         }
       },
-      "/api/secret/write": {
+      "/api/secret/file/write": {
         "post": {
           "tags": [
             "secret"
           ],
-          "operationId": "secret.write",
+          "operationId": "secret.writeFile",
           "parameters": [],
           "security": [],
           "responses": {

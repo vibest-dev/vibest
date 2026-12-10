@@ -447,7 +447,7 @@ func secretReadRun(path string) error {
 	if err != nil {
 		return err
 	}
-	read, err := requestJSON("POST", "/api/secret/read", sock.NewObject().Set("path", resolved))
+	read, err := requestJSON("POST", "/api/secret/file/read", sock.NewObject().Set("path", resolved))
 	if err != nil {
 		return err
 	}
@@ -473,7 +473,7 @@ func secretWriteRun(path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	written, err := requestJSON("POST", "/api/secret/write", sock.NewObject().Set("path", resolved).Set("content", content))
+	written, err := requestJSON("POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content))
 	if err != nil {
 		return err
 	}
