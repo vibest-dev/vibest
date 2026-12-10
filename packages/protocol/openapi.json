@@ -10728,7 +10728,7 @@
           "operationId": "mcp.search",
           "parameters": [
             {
-              "name": "q",
+              "name": "query",
               "in": "query",
               "schema": {
                 "type": "string"

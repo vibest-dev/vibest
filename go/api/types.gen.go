@@ -6571,7 +6571,7 @@ func (v *McpToolsQuery) UnmarshalJSON(data []byte) error {
 type McpToolsResponse = McpToolPage
 
 type McpSearchQuery struct {
-	Q string `json:"q"`
+	Query string `json:"query"`
 }
 
 func (v McpSearchQuery) MarshalJSON() ([]byte, error) {

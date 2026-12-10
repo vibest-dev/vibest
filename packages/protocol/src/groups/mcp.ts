@@ -46,7 +46,7 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
     error: [Forbidden, Mcp.McpServerNotFound],
   }).pipe(described("List MCP tools", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.search", "/api/mcp/tool/search", {
-    query: { q: Schema.String },
+    query: { query: Schema.String },
     success: ToolPage,
   }).pipe(described("Search MCP tools", "agent", { codemode: "offered" })),
   HttpApiEndpoint.get("mcp.describe", "/api/mcp/server/:server/tool/:tool", {

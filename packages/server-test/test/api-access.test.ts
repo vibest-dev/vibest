@@ -149,7 +149,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["mcp.connect", c["server.mcp"]["mcp.connect"]({ params: { server: "demo" } })],
         ["mcp.disconnect", c["server.mcp"]["mcp.disconnect"]({ params: { server: "demo" } })],
         ["mcp.tools", c["server.mcp"]["mcp.tools"]({ query: {} })],
-        ["mcp.search", c["server.mcp"]["mcp.search"]({ query: { q: "x" } })],
+        ["mcp.search", c["server.mcp"]["mcp.search"]({ query: { query: "x" } })],
         ["mcp.describe", c["server.mcp"]["mcp.describe"]({ params: { server: "demo", tool: "t" } })],
         ["mcp.call", c["server.mcp"]["mcp.call"]({ params: { server: "demo", tool: "t" }, payload: {} })],
         ["mcp.events", c["server.mcp"]["mcp.events"]({ params: { server: "demo" } })],

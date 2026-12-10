@@ -129,7 +129,7 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.strictEqual(connected.status.status, "connected")
           assert.strictEqual(connected.toolCount, 2)
 
-          const { data: found } = yield* client["server.mcp"]["mcp.search"]({ query: { q: "greet" } })
+          const { data: found } = yield* client["server.mcp"]["mcp.search"]({ query: { query: "greet" } })
           assert.strictEqual(found.length, 1)
           assert.strictEqual(found[0]?.name, "greet")
           assert.strictEqual(found[0]?.signature, "{ name: string; }")

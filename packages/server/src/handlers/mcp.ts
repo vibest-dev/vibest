@@ -53,7 +53,7 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
       .handle("mcp.search", ({ query }) =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
-          const hits = yield* mcp.search(query.q)
+          const hits = yield* mcp.search(query.query)
 
           return pageReply({
             data: Option.isSome(scope) ? hits.filter((hit) => scope.value.allowed.has(hit.server)) : hits,

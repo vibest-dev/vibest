@@ -154,7 +154,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 
 	out, req = h.configCall(t, []string{"mcp", "search", "read"}, "200 OK", `{"data":[],"cursor":{}}`)
 	configWant(t, out, 0, "[]\n", "")
-	if req.Route != "/api/mcp/tool/search?q=read" {
+	if req.Route != "/api/mcp/tool/search?query=read" {
 		t.Fatalf("search route %q", req.Route)
 	}
 

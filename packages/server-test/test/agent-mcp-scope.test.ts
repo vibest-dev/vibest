@@ -171,7 +171,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             ["alpha.ping"],
           )
 
-          const { data: searched } = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { q: "ping" } })
+          const { data: searched } = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { query: "ping" } })
           assert.deepStrictEqual(
             searched.map((t) => t.server),
             ["alpha"],
