@@ -58,7 +58,9 @@ exactly the rules of a local call: an endpoint only the user calls admits a forw
 session; an endpoint only a session calls refuses a forwarded user, and a forwarded session too, since that session runs
 on A, not on B. A session `X` reaches
 on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
-sends them is signed with `X`; `user` reaches every session A's project started there. This
+sends them is signed with `X`; `user` reaches every session A's project started there. A session list the user asks
+for with no project (`session.list` through the machine header, as a client reads B's lists after B's relayed
+`server.connected`) lists every session on B: the same rows B's stream sends A. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.
 
 `Remote.Hello { id, name, callsMe }` answers B's `{ id, name, version, kind?, runtimes? }` and upserts the `remote` row with `id` and `name`

@@ -25,9 +25,11 @@ import {
 } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { EventStream } from "@vibest/schema/event-stream"
+import { MACHINE_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { HarnessInfo } from "@vibest/schema/session"
+import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
@@ -298,6 +300,51 @@ describe("the event stream with remote machines", () => {
         )
 
         assert.strictEqual(added.data.session.projectId, bProject)
+
+        const aStarted = newSessionId()
+        const aChild = newSessionId()
+
+        const insert = (id: string, options: Parameters<SessionStore.Interface["insertSession"]>[2]) =>
+          b.run(
+            Effect.flatMap(SessionStore.Service, (sessionStore) =>
+              sessionStore.insertSession(
+                {
+                  id,
+                  agent: "general",
+                  harnessId: "pi",
+                  harnessSessionId: null,
+                  name: id,
+                  runtime: "herdr",
+                  terminal: { id: `b/${id}` },
+                  status: "idle",
+                  startedAt: 1000,
+                  createdAt: 1000,
+                  lastActiveAt: 1000,
+                  executionState: "none",
+                  executionPromptedAt: 1000,
+                  provider: null,
+                  model: null,
+                  exitedAt: null,
+                },
+                bProject,
+                { cwd: bRepo, ...options },
+              ),
+            ),
+          )
+
+        yield* insert(aStarted, { origin: { machineId: a.id, projectId: "prj_000000000001AStartedThere0" } })
+        yield* insert(aChild, { parentSessionId: aStarted })
+
+        const forwarded = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ query: { allProjects: true }, headers: {} }),
+          { ...cliHeaders(), [MACHINE_HEADER]: "box2", [PROTOCOL_HEADER]: String(PROTOCOL) },
+        )
+
+        assert.deepStrictEqual(
+          forwarded.data.map((session) => session.sessionId).sort(),
+          [bEntry.sessionId, bSub, aStarted, aChild].map((id) => `box2/${id}`).sort(),
+        )
+        assert.isTrue(forwarded.data.every((session) => session.machine === "box2"))
 
         yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
 

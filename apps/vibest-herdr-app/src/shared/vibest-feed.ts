@@ -67,6 +67,7 @@ export class VibestFeed {
   state: WatchedState
   written = NOTHING_PUBLISHED
   run = 0
+  order: ListOrder | null = null
 
   constructor(
     readonly host: FeedHost,
@@ -124,7 +125,7 @@ export class VibestFeed {
     cx.spawn(async (task) => {
       const lists = await this.host.lists(read.machine).catch((): null => null)
 
-      if (run !== this.run || !order.current(read)) return
+      if (run !== this.run || order !== this.order || !order.current(read)) return
 
       if (lists === null) {
         task.timer.after(RETRY_MS, (again) => this.read(again, run, order, read))
@@ -152,6 +153,8 @@ export class VibestFeed {
     )
 
     const order = new ListOrder()
+
+    this.order = order
 
     try {
       for (;;) {
