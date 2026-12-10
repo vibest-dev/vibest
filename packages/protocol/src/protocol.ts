@@ -39,7 +39,7 @@ export const protocolMismatch = (
       : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${MISMATCH_ACTION} to restart this agent on it`,
 })
 
-export const GENERATION = 18
+export const GENERATION = 19
 
 export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
   identifier: "ProjectHeaders",

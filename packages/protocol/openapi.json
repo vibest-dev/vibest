@@ -1,6 +1,6 @@
 {
   "protocol": 49,
-  "generation": 18,
+  "generation": 19,
   "capabilities": {
     "http": true,
     "requests": true,
