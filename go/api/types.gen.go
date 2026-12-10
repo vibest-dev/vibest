@@ -6112,7 +6112,8 @@ func (v *HookReadyRequest) UnmarshalJSON(data []byte) error {
 }
 
 type HookReadyResponse struct {
-	ProcessId *Float `json:"processId,omitzero"`
+	ProcessId   *Float `json:"processId,omitzero"`
+	ExecutionId *Float `json:"executionId,omitzero"`
 }
 
 func (v HookReadyResponse) MarshalJSON() ([]byte, error) {

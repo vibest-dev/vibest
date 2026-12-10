@@ -632,7 +632,6 @@ describe.concurrent("Session", () => {
         [["succeeded", true]],
       )
       const [open] = yield* herdr.callsTo("open")
-      assert.strictEqual(open!.env.VIBEST_EXECUTION_ID, "1")
       assert.include(open!.argv.slice(-2).join(" "), "--first")
       assert.include(open!.argv.at(-1)!, "do it")
       assert.isFalse((yield* herdr.callsTo("send")).some((call) => call.text !== undefined))

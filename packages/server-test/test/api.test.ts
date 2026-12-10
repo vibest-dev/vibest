@@ -12,7 +12,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { authed, FakeRuntime, makeRepository, projectOf, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
-import { Cause, Effect, Exit, Fiber, FileSystem, Path } from "effect"
+import { Cause, Effect, Exit, Fiber, FileSystem, Path, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -289,6 +289,61 @@ describe("vibest.sock", () => {
       assert.strictEqual(execution?.reply, "grok said this")
       const reply = (yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).reply
       assert.deepInclude(reply, { outcome: "succeeded", text: "grok said this", failure: null })
+    }),
+  )
+
+  test(
+    "a Turn 1 reported as typed while the launch execution is open completes that execution once, with the reply its creator reads",
+    Effect.gen(function* () {
+      const raw = yield* client
+      const sessionStore = yield* SessionStore.Service
+      const sql = yield* SqlClient.SqlClient
+      const herdr = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const spawner = yield* asEntry(raw, repo)
+      const parent = (yield* sessionStore.latestRoot(yield* projectOf(repo)))!.id
+      yield* Ref.set(herdr.onStarted, () => Effect.void)
+
+      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
+      })
+
+      yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+      const launch = (yield* sessionStore.openExecution(id))!
+      const process = (yield* sessionStore.currentProcessId(id))!
+      const headers = { ...protocolHeaders(), "vibest-session-id": `${id};process=${process}` }
+
+      const pi = (hook: "hook.prompt" | "hook.executionEnd", body: string) =>
+        withHeaders(raw["server.hook"][hook]({ params: { harness: "pi" }, payload: body }), headers)
+
+      yield* withHeaders(
+        raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: 4242 } }),
+        headers,
+      )
+      assert.deepStrictEqual(yield* pi("hook.prompt", JSON.stringify({ type: "input", text: "work" })), {
+        executionId: launch,
+      })
+      yield* pi("hook.executionEnd", JSON.stringify({ type: "execution.end", reply: "the child's answer" }))
+      yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "succeeded")
+
+      assert.deepStrictEqual(
+        yield* sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply
+          FROM execution WHERE session_id = ${id}`,
+        [{ id: launch, outcome: "succeeded", reply: "the child's answer" }],
+      )
+      assert.deepStrictEqual(
+        yield* sql<{ status: string; execution: number | null }>`SELECT status, recipient_execution_id AS execution
+          FROM inbox WHERE recipient_session_id = ${id}`,
+        [{ status: "delivered", execution: launch }],
+        "the task is delivered once, into the launch execution",
+      )
+      assert.deepStrictEqual(
+        yield* sql<{ n: number }>`SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ${parent}`,
+        [{ n: 0 }],
+        "no lost or not-started notice reaches the creator; an execution end sends nothing",
+      )
+      const read = (yield* spawner["server.session"]["session.get"]({ params: { sessionId: id } })).reply
+      assert.deepInclude(read, { outcome: "succeeded", text: "the child's answer", failure: null })
     }),
   )
 
