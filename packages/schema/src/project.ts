@@ -1,11 +1,13 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionId } from "./id.ts"
+import { ProjectId, SessionId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
 import { SessionNotFound } from "./session.ts"
+
+export * as Project from "./project.ts"
 
 export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
@@ -51,6 +53,51 @@ export const CloneStep = Schema.Union([
   Schema.Struct({ progress: Schema.String }),
   Schema.Struct({ projectId: Schema.String, directory: Schema.String }),
 ])
+
+export const CreateInput = Schema.Struct({ directory: LocalPath, repositories: Schema.Array(LocalPath) }).annotate({
+  identifier: "ProjectCreateInput",
+})
+
+export const Created = Schema.Struct({
+  directory: Schema.String,
+  folders: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      source: Schema.String,
+      path: Schema.String,
+      branch: Schema.String,
+      url: Schema.optional(Schema.String),
+      uncommitted: Schema.Array(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "ProjectCreated" })
+
+export type Created = typeof Created.Type
+
+export const MoveInput = Schema.Struct({ from: LocalPath, to: LocalPath }).annotate({ identifier: "ProjectMoveInput" })
+
+export const Moved = Schema.Struct({
+  projectId: ProjectId,
+  from: Schema.String,
+  to: Schema.String,
+  repaired: Schema.Array(Schema.String),
+  manual: Schema.Array(Schema.String),
+}).annotate({ identifier: "ProjectMoved" })
+
+export type Moved = typeof Moved.Type
+
+export const ArchiveInput = Schema.Struct({ force: Schema.optional(Schema.Boolean) }).annotate({
+  identifier: "ProjectArchiveInput",
+})
+
+export const Archived = Schema.Struct({
+  projectId: ProjectId,
+  archivedSessionIds: Schema.Array(SessionId),
+  keptWorktrees: Schema.Array(Schema.String),
+  pausedAutomationIds: Schema.Array(Schema.String),
+}).annotate({ identifier: "ProjectArchived" })
+
+export type Archived = typeof Archived.Type
 
 export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
   "ProjectCreateFailed",

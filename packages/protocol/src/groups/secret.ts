@@ -1,7 +1,6 @@
 import { InvalidRequest } from "@vibest/schema/error"
-import { LocalPath } from "@vibest/schema/local-path"
 import { ServiceUnavailable } from "@vibest/schema/provider"
-import { Info, Name, SecretNotFound } from "@vibest/schema/secret"
+import { Secret } from "@vibest/schema/secret"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -14,7 +13,7 @@ const nameParam = { secret: Schema.String }
 
 const endpoints = HttpApiGroup.make("server.secret").add(
   HttpApiEndpoint.get("secret.list", "/api/secret", {
-    success: Page("SecretPage", Info),
+    success: Page("SecretPage", Secret.Info),
     error: [Forbidden, ServiceUnavailable],
   }).pipe(
     described("List secrets", "agent", {
@@ -23,28 +22,28 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     }),
   ),
   HttpApiEndpoint.put("secret.set", "/api/secret/:secret", {
-    params: { secret: Name },
-    payload: Schema.Struct({ value: Schema.String, description: Schema.optional(Schema.String) }),
+    params: { secret: Secret.Name },
+    payload: Secret.SetInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, ServiceUnavailable],
   }).pipe(described("Set secret", "user", { description: "Store or replace a secret value." })),
   HttpApiEndpoint.delete("secret.remove", "/api/secret/:secret", {
     params: nameParam,
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, SecretNotFound, ServiceUnavailable],
+    error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
   }).pipe(described("Remove secret", "user", { description: "Remove a stored secret." })),
   HttpApiEndpoint.get("secret.reveal", "/api/secret/:secret/value", {
     params: nameParam,
-    success: Schema.Struct({ value: Schema.String }),
-    error: [Forbidden, SecretNotFound, ServiceUnavailable],
+    success: Secret.Revealed,
+    error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
   }).pipe(
     described("Reveal secret", "user", {
       description: "Return a stored secret value or the active key of auth/<integration>; the user only.",
     }),
   ),
   HttpApiEndpoint.post("secret.readFile", "/api/secret/file/read", {
-    payload: Schema.Struct({ path: LocalPath }),
-    success: Schema.Struct({ content: Schema.String }),
+    payload: Secret.FileReadInput,
+    success: Secret.FileRead,
     error: [Forbidden, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("Read a file with placeholders", "agent", {
@@ -53,8 +52,8 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     }),
   ),
   HttpApiEndpoint.post("secret.writeFile", "/api/secret/file/write", {
-    payload: Schema.Struct({ path: LocalPath, content: Schema.String }),
-    success: Schema.Struct({ restored: Schema.Number }),
+    payload: Secret.FileWriteInput,
+    success: Secret.FileWritten,
     error: [Forbidden, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("Write a file restoring placeholders", "agent", {

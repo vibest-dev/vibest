@@ -1,6 +1,9 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
+import { LocalPath } from "./local-path.ts"
+
+export * as Secret from "./secret.ts"
 
 export const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 
@@ -22,6 +25,22 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "SecretInfo" })
 
 export type Info = typeof Info.Type
+
+export const SetInput = Schema.Struct({ value: Schema.String, description: Schema.optional(Schema.String) }).annotate({
+  identifier: "SecretSetInput",
+})
+
+export const Revealed = Schema.Struct({ value: Schema.String }).annotate({ identifier: "SecretRevealed" })
+
+export const FileReadInput = Schema.Struct({ path: LocalPath }).annotate({ identifier: "SecretFileReadInput" })
+
+export const FileRead = Schema.Struct({ content: Schema.String }).annotate({ identifier: "SecretFileRead" })
+
+export const FileWriteInput = Schema.Struct({ path: LocalPath, content: Schema.String }).annotate({
+  identifier: "SecretFileWriteInput",
+})
+
+export const FileWritten = Schema.Struct({ restored: Schema.Number }).annotate({ identifier: "SecretFileWritten" })
 
 export class SecretNotFound extends GuidedError<SecretNotFound>()(
   "SecretNotFound",

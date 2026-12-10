@@ -131,7 +131,7 @@ func recognisedCallerEnv(key string) bool {
 	return false
 }
 
-func resolveRunning(running *api.SessionAttachResponseRunning, ui Ui) (*runningAction, error) {
+func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*runningAction, error) {
 	if running == nil {
 		return nil, nil
 	}

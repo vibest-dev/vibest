@@ -20,7 +20,7 @@ func samplePing(latest string) api.PingResult {
 		Instance: new("inst_1"),
 	}
 	if latest != "" {
-		ping.Update = &api.ServerPingResponseUpdate{Checked: new(api.Float(1)), Latest: new(latest)}
+		ping.Update = &api.ServerUpdate{Checked: new(api.Float(1)), Latest: new(latest)}
 	}
 	return ping
 }
@@ -52,7 +52,7 @@ func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
 }
 
 func TestResolveRunningHandlesMoveNewCancelEOFAndNonInteractive(t *testing.T) {
-	running := &api.SessionAttachResponseRunning{SessionId: "sess-1", Harness: "claude", Place: "herdr w1:p1", Runtime: "herdr", Target: map[string]string{"id": "w1:p1"}}
+	running := &api.EntryAttachedRunning{SessionId: "sess-1", Harness: "claude", Place: "herdr w1:p1", Runtime: "herdr", Target: map[string]string{"id": "w1:p1"}}
 	if action, err := resolveRunning(nil, newOnboardUI(false, "")); action != nil || err != nil {
 		t.Fatalf("none: %v %v", action, err)
 	}
