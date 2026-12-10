@@ -22,13 +22,13 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
     id: "opencode",
     name: "OpenCode",
     banner: ["┃", "┃  Build auto", "╹▀▀▀▀▀▀▀▀▀▀▀"],
-    note: "Supported, in OpenCode's standalone mode, with the models OpenCode itself lists.",
+    note: "Runs in OpenCode's standalone mode, with the models OpenCode itself lists.",
   },
   {
     id: "grok",
     name: "Grok Build",
     banner: ["╭──────────────────╮", "│ ❯                │", "╰─ always-approve ─╯"],
-    note: "Needs Grok Build 2.0 or newer.",
+    note: "Supported.",
   },
   {
     id: "agy",
@@ -94,7 +94,7 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
         </div>
         <div>
           <dt>Work waits for a slot.</dt>
-          <dd>Set a limit on running agents. Anything past it waits and starts on its own; nothing is refused.</dd>
+          <dd>Set a limit on running agents. Anything past it waits its turn and starts on its own.</dd>
         </div>
         <div>
           <dt>Restarts keep the conversation.</dt>
@@ -126,8 +126,7 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
       <ul>
         <li>Agents run with your full shell and no sandbox. Use it where you would let an agent work alone.</li>
         <li>You need herdr-app on herdr-core, herdr, or Rex as your terminal runtime.</li>
-        <li>Builds are for macOS on Apple silicon and Linux x64.</li>
-        <li>This is early software, made by one person. Interfaces still change.</li>
+        <li>Builds are for macOS and Linux, on arm64 and x64.</li>
       </ul>
     </section>
 
@@ -142,7 +141,7 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
       <nav aria-label="Site">
         <a href="/features/entry">Docs</a>
         <a href="https://github.com/vibest-dev/vibest">GitHub</a>
-        <a href="https://github.com/vibest-dev/vibest/blob/main/LICENSE">MIT License</a>
+        <a href="https://github.com/vibest-dev/vibest/blob/main/LICENSE">Apache-2.0 License</a>
       </nav>
     </footer>
   </div>
