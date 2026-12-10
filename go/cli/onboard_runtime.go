@@ -89,10 +89,10 @@ func attachCommand(argv []string, hc string) []string {
 	return out
 }
 
-func runtimeDoctor(client *api.Client) (api.RuntimeDoctorResponse, error) {
+func runtimeDoctor(client *api.Client) ([]api.RuntimeDoctorPageDataItem, error) {
 	var rows api.RuntimeDoctorResponse
 	err := client.PostJSON(api.EndpointRuntimeDoctor.Path, api.RuntimeDoctorRequest{Harnesses: []string{}}, &rows)
-	return rows, err
+	return rows.Data, err
 }
 
 func availableRuntimes(client *api.Client, env OnboardEnv) ([]string, error) {

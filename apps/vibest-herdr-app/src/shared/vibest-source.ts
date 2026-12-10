@@ -156,7 +156,7 @@ export const replyAttention = async (projectId: string, ref: string, message: st
 }
 
 export const resolveAttention = async (projectId: string, id: string): Promise<void> => {
-  await call<VibestAttention[]>("POST", "/api/attention/resolve", { id }, LOCAL, projectId)
+  await call<{ readonly data: VibestAttention[] }>("POST", "/api/attention/resolve", { id }, LOCAL, projectId)
 }
 
 export interface ProjectSnapshot {

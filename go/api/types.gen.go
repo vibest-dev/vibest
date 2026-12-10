@@ -448,6 +448,19 @@ func (v *AttentionResolveInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type AttentionResolvePage struct {
+	Data   []AttentionInfo `json:"data"`
+	Cursor PageCursor      `json:"cursor"`
+}
+
+func (v AttentionResolvePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AttentionResolvePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AutomationActionPromptVariant struct {
 	Prompt string            `json:"prompt"`
 	To     *AutomationTarget `json:"to,omitzero"`
@@ -5063,6 +5076,50 @@ func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type RuntimeDoctorPageDataItemChecksItem struct {
+	Ok      bool    `json:"ok"`
+	Subject *string `json:"subject,omitzero"`
+	Text    string  `json:"text"`
+	Fix     *string `json:"fix,omitzero"`
+}
+
+func (v RuntimeDoctorPageDataItemChecksItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *RuntimeDoctorPageDataItemChecksItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type RuntimeDoctorPageDataItem struct {
+	Kind   string                                `json:"kind"`
+	Status string                                `json:"status"`
+	Reason *string                               `json:"reason,omitzero"`
+	Name   string                                `json:"name"`
+	Checks []RuntimeDoctorPageDataItemChecksItem `json:"checks"`
+}
+
+func (v RuntimeDoctorPageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *RuntimeDoctorPageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type RuntimeDoctorPage struct {
+	Data   []RuntimeDoctorPageDataItem `json:"data"`
+	Cursor PageCursor                  `json:"cursor"`
+}
+
+func (v RuntimeDoctorPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *RuntimeDoctorPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type RuntimeIncompatibleEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   string         `json:"message"`
@@ -5824,7 +5881,7 @@ type AttentionOpenResponse = AttentionInfo
 
 type AttentionResolveRequest = AttentionResolveInput
 
-type AttentionResolveResponse = []AttentionInfo
+type AttentionResolveResponse = AttentionResolvePage
 
 type AttentionReplyRequest struct {
 	Message string `json:"message"`
@@ -7271,38 +7328,7 @@ func (v *RuntimeDoctorRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RuntimeDoctorResponseItemChecksItem struct {
-	Ok      bool    `json:"ok"`
-	Subject *string `json:"subject,omitzero"`
-	Text    string  `json:"text"`
-	Fix     *string `json:"fix,omitzero"`
-}
-
-func (v RuntimeDoctorResponseItemChecksItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RuntimeDoctorResponseItemChecksItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RuntimeDoctorResponseItem struct {
-	Kind   string                                `json:"kind"`
-	Status string                                `json:"status"`
-	Reason *string                               `json:"reason,omitzero"`
-	Name   string                                `json:"name"`
-	Checks []RuntimeDoctorResponseItemChecksItem `json:"checks"`
-}
-
-func (v RuntimeDoctorResponseItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RuntimeDoctorResponseItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RuntimeDoctorResponse = []RuntimeDoctorResponseItem
+type RuntimeDoctorResponse = RuntimeDoctorPage
 
 type SecretListResponse = SecretPage
 

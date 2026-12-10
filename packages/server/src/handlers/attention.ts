@@ -51,7 +51,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
         Effect.gen(function* () {
           const project = yield* scope("attention.resolve")
 
-          return yield* attention.resolve(project.id, payload, yield* actor)
+          return pageReply({ data: yield* attention.resolve(project.id, payload, yield* actor) })
         }),
       )
       .handle("attention.list", ({ query }) =>

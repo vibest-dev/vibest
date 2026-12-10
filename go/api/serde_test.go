@@ -12,7 +12,6 @@ func TestDecodeErrorsMatchSerdeJSON(t *testing.T) {
 		"ServerPingResponse":    func() any { return new(ServerPingResponse) },
 		"MachineAddResponse":    func() any { return new(MachineAddResponse) },
 		"ProjectOpenResponse":   func() any { return new(ProjectOpenResponse) },
-		"RuntimeDoctorResponse": func() any { return new(RuntimeDoctorResponse) },
 		"HarnessSetupResponse":  func() any { return new(HarnessSetupResponse) },
 		"SessionAttachResponse": func() any { return new(SessionAttachResponse) },
 		"AutomationAction":      func() any { return new(AutomationAction) },

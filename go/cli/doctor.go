@@ -266,7 +266,7 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 
 func serverSections(home string, replies doctorReplies, width int) []doctorSection {
 	var sections []doctorSection
-	if replies.runtimes == nil || len(*replies.runtimes) == 0 {
+	if replies.runtimes == nil || len(replies.runtimes.Data) == 0 {
 		text := "none loaded; agents have nowhere to run"
 		if replies.runtimes == nil {
 			text = "vibestd did not list its runtimes"
@@ -274,7 +274,7 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		sections = append(sections, doctorSection{Title: "Runtimes (where agents run)", Findings: []update.Finding{doctorProblem(text, "")}})
 	}
 	if replies.runtimes != nil {
-		sections = append(sections, runtimeSections(*replies.runtimes, width)...)
+		sections = append(sections, runtimeSections(replies.runtimes.Data, width)...)
 	}
 	configPath := home + "/vibest.json"
 	if concurrency := replies.concurrency; concurrency != nil {
@@ -391,7 +391,7 @@ func doctorVerdict(findings []update.Finding) string {
 	return word + "."
 }
 
-func runtimeIsHealthy(row api.RuntimeDoctorResponseItem) bool {
+func runtimeIsHealthy(row api.RuntimeDoctorPageDataItem) bool {
 	if row.Status != "online" {
 		return false
 	}
@@ -403,7 +403,7 @@ func runtimeIsHealthy(row api.RuntimeDoctorResponseItem) bool {
 	return true
 }
 
-func runtimeSections(rows []api.RuntimeDoctorResponseItem, width int) []doctorSection {
+func runtimeSections(rows []api.RuntimeDoctorPageDataItem, width int) []doctorSection {
 	anyHealthy := false
 	for _, row := range rows {
 		anyHealthy = anyHealthy || runtimeIsHealthy(row)

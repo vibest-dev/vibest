@@ -9832,81 +9832,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "RuntimeDoctorPage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "string"
-                        },
-                        "reason": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "checks": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "ok": {
-                                "type": "boolean"
-                              },
-                              "subject": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "text": {
-                                "type": "string"
-                              },
-                              "fix": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              }
-                            },
-                            "required": [
-                              "ok",
-                              "text"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "status",
-                        "name",
-                        "checks"
-                      ],
-                      "additionalProperties": false
-                    }
+                    "$ref": "#/components/schemas/RuntimeDoctorPage"
                   }
                 }
               }
@@ -16028,14 +15958,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "AttentionResolvePage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/AttentionInfo"
-                    }
+                    "$ref": "#/components/schemas/AttentionResolvePage"
                   }
                 }
               }
@@ -16151,7 +16078,7 @@
           },
           "x-cli": {
             "command": "attention resolve",
-            "output": "array",
+            "output": "page",
             "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
             "args": [
               "id"
@@ -23204,6 +23131,25 @@
           ],
           "additionalProperties": false
         },
+        "AttentionResolvePage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AttentionInfo"
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
         "AttentionResolveInput": {
           "type": "object",
           "properties": {
@@ -28567,6 +28513,92 @@
                   "crashed",
                   "timedOut",
                   "refused"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "RuntimeDoctorPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "checks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "subject": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "fix": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "status",
+                  "name",
+                  "checks"
                 ],
                 "additionalProperties": false
               }

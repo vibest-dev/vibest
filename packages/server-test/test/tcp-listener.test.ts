@@ -355,7 +355,7 @@ describe("the TCP listener", () => {
 
         const resolved = yield* ask("POST", "/api/attention/resolve", { all: true })
         assert.strictEqual(resolved.status, 200, resolved.body)
-        assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
+        assert.lengthOf((JSON.parse(resolved.body) as { readonly data: ReadonlyArray<unknown> }).data, 1)
 
         const project = yield* ask("GET", "/api/project/current")
         assert.strictEqual(project.status, 200, project.body)

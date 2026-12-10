@@ -83,7 +83,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		case c.args[0] == "result":
 			replyBody, printed = `{"sessionId":"ses_a"}`, `{"sessionId":"ses_a","state":"idle"}`
 		case c.args[0] == "attention" && c.args[1] == "resolve":
-			replyBody, printed = "[]", "[]"
+			replyBody, printed = `{"data":[],"cursor":{}}`, `{"data":[],"cursor":{}}`
 		}
 		steps := []*mockStep{ok200(replyBody)}
 		if preflight {
@@ -366,8 +366,8 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 		{"attention ls --all", "GET", "/api/attention?all=true", "", page},
 		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issueId":"35"}`, item},
 		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
-		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, list},
-		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, list},
+		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, page},
+		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, page},
 	}
 	for _, c := range checks {
 		if got := checkOK(t, h, c.cmd, c.method, c.route, c.body, c.resp); got != c.resp+"\n" {

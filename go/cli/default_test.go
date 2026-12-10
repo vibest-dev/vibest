@@ -172,7 +172,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 			}
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"in":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
 		case method == "POST" && path == "/api/runtime/doctor":
-			return 200, `[{"kind":"hc","status":"online","name":"hc","checks":[]},{"kind":"rex","status":"online","name":"rex","checks":[]}]`
+			return 200, `{"data":[{"kind":"hc","status":"online","name":"hc","checks":[]},{"kind":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		case method == "GET" && path == "/api/harness":
 			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		case method == "POST" && path == "/api/session/launch":

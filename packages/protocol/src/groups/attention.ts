@@ -67,13 +67,13 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
     headers: ProjectHeaders,
     payload: Attention.ResolveInput,
-    success: Schema.Array(Attention.Info),
+    success: Page("AttentionResolvePage", Attention.Info),
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
   }).pipe(
     described("Resolve attention items", "agent", {
       cli: {
         command: "attention resolve",
-        output: "array",
+        output: "page",
         about:
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
         args: ["id"],
