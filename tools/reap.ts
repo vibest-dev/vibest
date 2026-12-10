@@ -12,6 +12,16 @@ export const commandOf = (pid: number) =>
 export const startedAt = (pid: number) =>
   childProcess.spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).stdout.trim()
 
+export const startedMs = (pid: number) =>
+  Date.parse(
+    `${childProcess
+      .spawnSync("ps", ["-p", String(pid), "-o", "lstart="], {
+        encoding: "utf8",
+        env: { ...process.env, TZ: "UTC", LC_ALL: "C" },
+      })
+      .stdout.trim()} UTC`,
+  )
+
 export const alive = (pid: number) => {
   try {
     process.kill(pid, 0)
@@ -216,7 +226,7 @@ const ownerPid = (name: string) => /^vibest-reap-(?:e2e-)?(\d+)$/.exec(name)?.[1
 
 const runEnded = (owner: number, file: string) => {
   if (!alive(owner)) return true
-  const ownerStarted = Date.parse(startedAt(owner))
+  const ownerStarted = startedMs(owner)
   const fileCreated = fs.statSync(file, { throwIfNoEntry: false })?.birthtimeMs
 
   return fileCreated !== undefined && ownerStarted > fileCreated + 1_000

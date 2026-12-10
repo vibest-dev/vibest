@@ -5,9 +5,10 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 
+import { note, startedMs } from "../../tools/reap.ts"
 import { DAY_MS, pathsNamed, sweepTargets } from "../src/runner/cleanup.ts"
-import { alive, removeExpiredWorlds } from "../src/world.ts"
-import { stopHcSocketsUnder, stopOwners, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
+import { alive, removeExpiredWorlds, removeWorldDir, World } from "../src/world.ts"
+import { environmentOf, stopHcSocketsUnder, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
 
 test("a kept world and its sessions are swept only once they are a day old", () => {
   const now = 10 * DAY_MS
@@ -133,36 +134,93 @@ test("the sweep removes an old world with its herdr sessions, and leaves a live 
   }
 }, 30_000)
 
-test("stopOwners terminates a detached process with zero open fds under root when its argv references root", async () => {
+test("a teardown ends the world's recorded processes and those carrying its environment, and no bystander whose command line names the world", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-owners-test-"))
+  const reapFile = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "vbe-owners-reap-")), "reap")
+  const previous = process.env.VIBEST_REAP_FILE
+  const log = path.join(root, "vibest", "vibestd.log")
+  await fs.mkdir(path.dirname(log))
+  await fs.writeFile(log, "")
+  await fs.writeFile(reapFile, "")
+  const { VIBEST_REAP_FILE: _, ...bystanderEnv } = process.env
 
-  const child = childProcess.spawn("/bin/sh", ["-c", `VIBEST_HOME=${root}/vibest sleep 60; :`], {
-    cwd: os.tmpdir(),
+  const bystander = childProcess.spawn("/bin/sh", ["-c", `tail -f ${log}; :`], {
+    cwd: root,
     detached: true,
     stdio: "ignore",
+    env: bystanderEnv,
   })
 
-  const killGroup = (pid: number) => {
-    try {
-      process.kill(-pid, "SIGKILL")
-    } catch (e) {
-      if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
-    }
-  }
+  const recorded = Bun.spawn(["sleep", "61"], { stdout: "ignore", stderr: "ignore" })
+
+  const orphanOf = (command: string) =>
+    Number(
+      childProcess
+        .spawnSync("/bin/sh", ["-c", `${command} >/dev/null 2>&1 & echo $!`, process.execPath], {
+          encoding: "utf8",
+          env: { ...bystanderEnv, VIBEST_HOME: path.join(root, "vibest") },
+        })
+        .stdout.trim(),
+    )
+
+  const orphan = orphanOf(`"$0" -e 'setTimeout(() => {}, 63_000)'`)
+  const platformOrphan = orphanOf("sleep 64")
 
   try {
-    expect(child.pid).toBeDefined()
-    expect(alive(child.pid!)).toBe(true)
+    expect(alive(orphan)).toBe(true)
+    expect(alive(platformOrphan)).toBe(true)
+    expect(await environmentOf(platformOrphan)).toEqual(process.platform === "linux" ? expect.any(Array) : undefined)
+    process.env.VIBEST_REAP_FILE = reapFile
+    note(recorded.pid, "sleep 61", root)
 
-    await stopOwners(root)
+    await removeWorldDir(root)
 
-    expect(alive(child.pid!)).toBe(false)
+    expect(alive(recorded.pid)).toBe(false)
+    expect(alive(orphan)).toBe(false)
+    expect(alive(platformOrphan)).toBe(process.platform !== "linux")
+    expect(alive(bystander.pid!)).toBe(true)
   } finally {
-    if (child.pid !== undefined && alive(child.pid)) killGroup(child.pid)
+    if (previous === undefined) delete process.env.VIBEST_REAP_FILE
+    else process.env.VIBEST_REAP_FILE = previous
 
+    if (alive(bystander.pid!)) process.kill(-bystander.pid!, "SIGKILL")
+
+    for (const pid of [orphan, platformOrphan]) if (alive(pid)) process.kill(pid, "SIGKILL")
+    recorded.kill()
     await fs.rm(root, { recursive: true, force: true })
+    await fs.rm(path.dirname(reapFile), { recursive: true, force: true })
   }
-}, 15_000)
+}, 30_000)
+
+test("World.stopServer signals the pid in vibestd.json only while it is the vibestd recorded there", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-reused-pid-"))
+  const file = path.join(home, "vibestd.json")
+  const other = Bun.spawn(["sleep", "62"], { stdout: "ignore", stderr: "ignore" })
+  const world = Object.assign(Object.create(World.prototype) as World, { vibestHome: home })
+
+  const record = (command: Array<string>, at: number) =>
+    fs.writeFile(
+      file,
+      JSON.stringify({ pid: other.pid, socket: path.join(home, "vibest.sock"), command, startedAt: at }),
+    )
+
+  try {
+    await record(["/opt/vibest/bin/vibest", "server"], Date.now())
+    await world.stopServer()
+    expect(alive(other.pid)).toBe(true)
+
+    await record(["sleep", "62"], Date.now() - 60 * 60 * 1000)
+    await world.stopServer()
+    expect(alive(other.pid)).toBe(true)
+
+    await record(["sleep", "62"], Date.now())
+    await world.stopServer()
+    expect(alive(other.pid)).toBe(false)
+  } finally {
+    other.kill()
+    await fs.rm(home, { recursive: true, force: true })
+  }
+}, 30_000)
 
 test("removeExpiredWorlds stops hc.sock inside expired worlds", async () => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-hc-cleanup-"))
@@ -274,3 +332,15 @@ test("a teardown and the sweep never follow a link out of a world", async () => 
     await fs.rm(outside, { recursive: true, force: true })
   }
 }, 30_000)
+
+test("startedMs reads a process's start time whatever the locale", () => {
+  const previous = process.env.LC_ALL
+  process.env.LC_ALL = "fr_FR.UTF-8"
+
+  try {
+    expect(Math.abs(startedMs(process.pid) - performance.timeOrigin)).toBeLessThan(5_000)
+  } finally {
+    if (previous === undefined) delete process.env.LC_ALL
+    else process.env.LC_ALL = previous
+  }
+})
