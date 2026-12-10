@@ -5,7 +5,7 @@ import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
-import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -24,6 +24,7 @@ import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
 import { Hooks } from "@vibest/core/plugin/hooks"
+import * as PluginContexts from "@vibest/core/plugin/host"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
@@ -146,36 +147,45 @@ export const pluginsHost = (
     ...added.map(candidateOf),
   ]
 
-  return LayerNode.make({
+  const activation = LayerNode.make({
+    name: "test/PluginActivation",
+    layer: Layer.effect(
+      Plugins.Activation,
+      Effect.map(makeHost(options.timeout === undefined ? {} : { timeout: options.timeout }), (host) => ({
+        host,
+        opened: host.holdNow(),
+      })),
+    ),
+    deps: [Agents.node, Hooks.node, Subscriptions.node],
+  })
+
+  const host = LayerNode.make({
     name: "test/Plugins",
-    layer: Layer.effectContext(
+    layer: Layer.effect(
+      PluginHost,
       Effect.gen(function* () {
-        const host = yield* makeHost(options.timeout === undefined ? {} : { timeout: options.timeout })
+        const { host, opened } = yield* Plugins.Activation
+        const bound = yield* PluginContexts.withContexts(host)
 
-        if (options.activateLate) {
-          const release = host.holdNow()
-          yield* host.activate(loaded).pipe(Effect.andThen(release), Effect.forkScoped)
-        } else yield* host.activate(loaded)
+        if (options.activateLate) yield* bound.activate(loaded).pipe(Effect.andThen(opened), Effect.forkScoped)
+        else yield* bound.activate(loaded).pipe(Effect.andThen(opened))
 
-        return Context.make(Plugins.Service, host.service).pipe(
-          Context.add(PluginHost, {
-            load: (added) => host.activate([...loaded, ...added.map(candidateOf)]),
-          }),
-        )
+        return { load: (added) => bound.activate([...loaded, ...added.map(candidateOf)]) }
       }),
     ),
     deps: [
+      activation,
       Agents.node,
       Archive.node,
       Bus.node,
       Database.node,
+      Dispatch.node,
       ProjectStore.node,
       SessionStore.node,
       InboxStore.node,
       RemoteStore.node,
       Harnesses.node,
       Hooks.node,
-      HandoffPort.node,
       Runtimes.node,
       Sends.node,
       SessionLive.node,
@@ -185,7 +195,17 @@ export const pluginsHost = (
       home,
     ],
   })
+
+  return { activation, host }
 }
+
+export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>
+  makeHost().pipe(
+    Effect.flatMap(PluginContexts.withContexts),
+    Effect.tap((host) => host.activate(candidates)),
+    Effect.map((host) => host.service),
+    Effect.provide(Hooks.layer),
+  )
 
 const readyOnStart = LayerNode.make({
   name: "test/IntegrationReadyOnStart",
@@ -364,7 +384,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       App.node,
       UpdateCheck.node,
       HeapDump.node,
-      plugins,
+      plugins.host,
       Agents.node,
       readyOnStart,
       startupReconciled,
@@ -382,7 +402,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
       VibestApiTools.httpConnectorNode.replace(platform),
       CodeMode.builtinToolsNode.replace(VibestApiTools.node),
-      Plugins.node.replace(plugins),
+      Plugins.activationNode.replace(plugins.activation),
+      PluginContexts.node.replace(plugins.host),
       RepositoryUrl.node.replace(defaultSsh),
       Line.machineTransportNode.replace(defaultTransport),
       Link.node.replace(Line.node),

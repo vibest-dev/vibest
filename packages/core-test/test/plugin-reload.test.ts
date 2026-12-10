@@ -12,6 +12,7 @@ import {
   RECHECK,
 } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
+import * as PluginHost from "@vibest/core/plugin/host"
 import { Plugin } from "@vibest/plugin/effect"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
@@ -632,6 +633,7 @@ describe("plugins: supervisor", () => {
       const entered = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
       yield* makeHost().pipe(
+        Effect.flatMap(PluginHost.withContexts),
         Effect.flatMap((h) =>
           Effect.gen(function* () {
             yield* h.activate([candidate("a", "1", logged("a", "a1"))])
