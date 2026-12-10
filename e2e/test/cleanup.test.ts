@@ -5,9 +5,17 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 
+import { note } from "../../tools/reap.ts"
 import { DAY_MS, pathsNamed, sweepTargets } from "../src/runner/cleanup.ts"
-import { alive, removeExpiredWorlds } from "../src/world.ts"
-import { stopHcSocketsUnder, stopOwners, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
+import { alive, removeExpiredWorlds, removeWorldDir } from "../src/world.ts"
+import {
+  endRecordedProcesses,
+  endVibestd,
+  recordedVibestd,
+  stopHcSocketsUnder,
+  stopRecordedServer,
+  stopSocketsUnder,
+} from "../src/world/teardown.ts"
 
 test("a kept world and its sessions are swept only once they are a day old", () => {
   const now = 10 * DAY_MS
@@ -133,34 +141,74 @@ test("the sweep removes an old world with its herdr sessions, and leaves a live 
   }
 }, 30_000)
 
-test("stopOwners terminates a detached process with zero open fds under root when its argv references root", async () => {
+test("a teardown ends the world's recorded processes and no bystander whose command line names the world", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-owners-test-"))
+  const reapFile = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "vbe-owners-reap-")), "reap")
+  const previous = process.env.VIBEST_REAP_FILE
+  const log = path.join(root, "vibest", "vibestd.log")
+  await fs.mkdir(path.dirname(log))
+  await fs.writeFile(log, "")
+  await fs.writeFile(reapFile, "")
+  const { VIBEST_REAP_FILE: _, ...bystanderEnv } = process.env
 
-  const child = childProcess.spawn("/bin/sh", ["-c", `VIBEST_HOME=${root}/vibest sleep 60; :`], {
-    cwd: os.tmpdir(),
+  const bystander = childProcess.spawn("/bin/sh", ["-c", `tail -f ${log}; :`], {
+    cwd: root,
     detached: true,
     stdio: "ignore",
+    env: bystanderEnv,
   })
 
-  const killGroup = (pid: number) => {
-    try {
-      process.kill(-pid, "SIGKILL")
-    } catch (e) {
-      if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
-    }
-  }
+  const recorded = Bun.spawn(["sleep", "61"], { stdout: "ignore", stderr: "ignore" })
 
   try {
-    expect(child.pid).toBeDefined()
-    expect(alive(child.pid!)).toBe(true)
+    process.env.VIBEST_REAP_FILE = reapFile
+    note(recorded.pid, "sleep 61", root)
 
-    await stopOwners(root)
+    await endRecordedProcesses(root)
+    await removeWorldDir(root)
 
-    expect(alive(child.pid!)).toBe(false)
+    expect(alive(recorded.pid)).toBe(false)
+    expect(alive(bystander.pid!)).toBe(true)
   } finally {
-    if (child.pid !== undefined && alive(child.pid)) killGroup(child.pid)
+    if (previous === undefined) delete process.env.VIBEST_REAP_FILE
+    else process.env.VIBEST_REAP_FILE = previous
 
+    if (alive(bystander.pid!)) process.kill(-bystander.pid!, "SIGKILL")
+    recorded.kill()
     await fs.rm(root, { recursive: true, force: true })
+    await fs.rm(path.dirname(reapFile), { recursive: true, force: true })
+  }
+}, 30_000)
+
+test("a world's vibestd.json naming a live process that is not that vibestd is never signalled", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-reused-pid-"))
+  const file = path.join(home, "vibestd.json")
+  const other = Bun.spawn(["sleep", "62"], { stdout: "ignore", stderr: "ignore" })
+
+  try {
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        pid: other.pid,
+        socket: path.join(home, "vibest.sock"),
+        command: ["/opt/vibest/bin/vibest", "server"],
+      }),
+    )
+    expect(await recordedVibestd(file)).toBeUndefined()
+    await stopRecordedServer(home)
+    expect(alive(other.pid)).toBe(true)
+
+    await fs.writeFile(
+      file,
+      JSON.stringify({ pid: other.pid, socket: path.join(home, "vibest.sock"), command: ["sleep", "62"] }),
+    )
+    const server = await recordedVibestd(file)
+    expect(server?.pid).toBe(other.pid)
+    await endVibestd(server!, 2_000)
+    expect(alive(other.pid)).toBe(false)
+  } finally {
+    other.kill()
+    await fs.rm(home, { recursive: true, force: true })
   }
 }, 15_000)
 

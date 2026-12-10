@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
 
-import { alive, commandOf, endOwned } from "../../../tools/reap.ts"
+import { alive, commandOf, endNoted, endOwned } from "../../../tools/reap.ts"
 import {
   DAY_MS,
   isWorldDirectoryName,
@@ -158,44 +158,51 @@ export const endHerdrSocket = async (sock: string, name: string) => {
   for (const pid of herdrServers(sock, name)) endOwned(pid, name)
 }
 
+export const recordedVibestd = async (file: string) => {
+  const text = await fs.readFile(file, "utf8").catch(() => "")
+  let parsed: { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
+
+  try {
+    parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
+  } catch {
+    return undefined
+  }
+
+  const marker = Array.isArray(parsed.command) ? parsed.command.filter(Predicate.isString).join(" ") : ""
+
+  if (!Predicate.isNumber(parsed.pid) || marker === "" || !alive(parsed.pid)) return undefined
+
+  if (!commandOf(parsed.pid).includes(marker)) return undefined
+
+  return { pid: parsed.pid, marker, socket: Predicate.isString(parsed.socket) ? parsed.socket : "" }
+}
+
+export const endVibestd = async (server: { pid: number; marker: string }, waitMs: number) => {
+  try {
+    process.kill(server.pid, "SIGTERM")
+  } catch (e) {
+    if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
+
+    return
+  }
+
+  for (const deadline = Date.now() + waitMs; alive(server.pid) && Date.now() < deadline;) await Bun.sleep(50)
+
+  if (alive(server.pid)) endOwned(server.pid, server.marker)
+}
+
 export const stopRecordedServer = async (root: string) => {
+  const realRoot = await fs.realpath(root).catch(() => root)
+  const under = (dir: string, target: string) => target === dir || target.startsWith(dir + path.sep)
+
   for (const file of [...(await pathsNamed(root, "vibestd.json")), ...(await pathsNamed(root, "vibestd.pid"))]) {
-    const text = await fs.readFile(file, "utf8").catch(() => "")
-    let pid: number | undefined
-    let socket = ""
-    let marker = ""
+    const server = await recordedVibestd(file)
 
-    try {
-      const parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
+    if (server === undefined || server.socket === "") continue
+    const realSocket = await fs.realpath(server.socket).catch(() => server.socket)
 
-      if (Predicate.isNumber(parsed.pid)) pid = parsed.pid
-
-      if (Predicate.isString(parsed.socket)) socket = parsed.socket
-
-      if (Array.isArray(parsed.command)) marker = parsed.command.filter(Predicate.isString).join(" ")
-    } catch {
-      continue
-    }
-
-    if (pid === undefined || socket === "" || !alive(pid)) continue
-    const realRoot = await fs.realpath(root).catch(() => root)
-    const realSocket = await fs.realpath(socket).catch(() => socket)
-    const under = (dir: string, target: string) => target === dir || target.startsWith(dir + path.sep)
-
-    if (![root, realRoot].some((dir) => [socket, realSocket].some((target) => under(dir, target)))) continue
-
-    if (marker === "" || !commandOf(pid).includes(marker)) continue
-
-    try {
-      process.kill(pid, "SIGTERM")
-    } catch (e) {
-      if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
-      continue
-    }
-
-    for (const deadline = Date.now() + 2_000; alive(pid) && Date.now() < deadline;) await Bun.sleep(50)
-
-    if (alive(pid)) endOwned(pid, marker)
+    if (![root, realRoot].some((dir) => [server.socket, realSocket].some((target) => under(dir, target)))) continue
+    await endVibestd(server, 2_000)
   }
 }
 
@@ -238,91 +245,10 @@ const worldDirExists = (root: string) =>
     () => false,
   )
 
-const rootsFor = async (root: string) => {
-  const realRoot = await fs.realpath(root).catch(() => root)
-  const prefixes = [...new Set([root, realRoot].map((dir) => (dir.endsWith(path.sep) ? dir : `${dir}${path.sep}`)))]
+export const endRecordedProcesses = async (root: string) => {
+  const file = process.env.VIBEST_REAP_FILE
 
-  return { realRoot, prefixes }
-}
-
-const lsofPids = (dir: string) =>
-  Bun.spawnSync(["lsof", "-t", "+D", dir], { stdout: "pipe", stderr: "ignore" })
-    .stdout.toString()
-    .split(/\s+/)
-    .map(Number)
-    .filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== process.pid)
-
-const psEntries = () => {
-  const args = ["ps", ...(process.getuid ? ["-u", String(process.getuid())] : ["-A"]), "-o", "pid=,pgid=,command="]
-  const out = Bun.spawnSync(args, { stdout: "pipe", stderr: "ignore" }).stdout.toString()
-  const entries = new Map<number, { pgid: number; command: string }>()
-
-  for (const line of out.split("\n")) {
-    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-
-    if (!match) continue
-    const pid = Number(match[1])
-    const pgid = Number(match[2])
-    const command = match[3] ?? ""
-
-    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) continue
-    entries.set(pid, { pgid, command })
-  }
-
-  return entries
-}
-
-const signalTarget = (pid: number, pgid: number | undefined, sig: NodeJS.Signals) => {
-  if (pgid === pid) {
-    try {
-      process.kill(-pid, sig)
-    } catch (e) {
-      if (!(e instanceof Error) || !("code" in e) || (e.code !== "ESRCH" && e.code !== "EPERM")) throw e
-    }
-  }
-
-  try {
-    process.kill(pid, sig)
-  } catch (e) {
-    if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
-  }
-}
-
-export const stopOwners = async (root: string) => {
-  const { realRoot, prefixes } = await rootsFor(root)
-  const fromReal = lsofPids(realRoot)
-  const lsofFound = new Set(fromReal.length > 0 || realRoot === root ? fromReal : lsofPids(root))
-  const entries = psEntries()
-  const doomed: Array<{ pid: number; pgid: number | undefined }> = []
-  const seen = new Set<number>()
-
-  for (const pid of lsofFound) {
-    const entry = entries.get(pid)
-    const command = entry?.command ?? Bun.spawnSync(["ps", "-p", String(pid), "-o", "command="]).stdout.toString()
-
-    if (!/(herdr|hc|vibest)/.test(command) || command.includes("e2e/src/")) continue
-    seen.add(pid)
-    doomed.push({ pid, pgid: entry?.pgid })
-  }
-
-  for (const [pid, entry] of entries) {
-    if (seen.has(pid) || entry.command.includes("e2e/src/")) continue
-
-    if (!prefixes.some((prefix) => entry.command.includes(prefix))) continue
-    seen.add(pid)
-    doomed.push({ pid, pgid: entry.pgid })
-  }
-
-  for (const target of doomed) signalTarget(target.pid, target.pgid, "SIGTERM")
-
-  const deadline = Date.now() + 2_000
-
-  while (doomed.some((target) => alive(target.pid)) && Date.now() < deadline) await Bun.sleep(50)
-
-  for (const target of doomed) {
-    if (!alive(target.pid)) continue
-    signalTarget(target.pid, target.pgid, "SIGKILL")
-  }
+  if (file !== undefined) await endNoted(file, root)
 }
 
 export const removeWorldDir = async (root: string) => {
@@ -332,7 +258,6 @@ export const removeWorldDir = async (root: string) => {
   while (Date.now() < deadline) {
     if (await worldDirExists(root)) {
       removed = true
-      await stopOwners(root)
       await fs.rm(root, { recursive: true, force: true }).catch(() => undefined)
       await Bun.sleep(200)
       continue

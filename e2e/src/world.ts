@@ -15,9 +15,11 @@ import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
+  endRecordedProcesses,
+  endVibestd,
   herdrServers,
+  recordedVibestd,
   stopHcSocketsUnder,
-  stopOwners,
   stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
@@ -500,15 +502,9 @@ export class World {
   }
 
   async stopServer() {
-    const pid = await this.serverPid()
+    const server = await recordedVibestd(path.join(this.vibestHome, "vibestd.json"))
 
-    if (pid !== undefined && alive(pid)) {
-      process.kill(pid, "SIGTERM")
-
-      for (const deadline = Date.now() + 10_000; alive(pid) && Date.now() < deadline;) await Bun.sleep(100)
-
-      if (alive(pid)) process.kill(pid, "SIGKILL")
-    }
+    if (server !== undefined) await endVibestd(server, 10_000)
   }
 
   async freshServer(options: Parameters<World["vibest"]>[1] = {}) {
@@ -770,7 +766,7 @@ export class World {
         ),
       )
       await step(() => this.killStarted())
-      await step(() => stopOwners(this.root))
+      await step(() => endRecordedProcesses(this.root))
       await step(() => until("this world's herdr servers to exit", exited, 10_000))
 
       for (const name of names) {
