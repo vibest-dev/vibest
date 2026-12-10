@@ -8,7 +8,7 @@ import { Predicate, type Schema } from "effect"
 
 import { alive, commandOf, note, startedAt } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
-import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
+import { removeStoppedSession, userConfigHome, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
@@ -21,7 +21,7 @@ import {
   stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
-import { keptForAModel } from "./world/user-env.ts"
+import { configWithoutHc, keptForAModel } from "./world/user-env.ts"
 
 export const checkout = path.resolve(import.meta.dirname, "../..")
 
@@ -89,9 +89,10 @@ export const buildVersion = (
 const shSingle = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 const shWord = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shSingle(s))
 
-const zshKeepingHistoryInTheWorld = async (dir: string) => {
+const shellsKeepingTheWorld = async (dir: string, configHome: string, userBashEnv: string | undefined) => {
   await fsPromises.mkdir(dir, { mode: 0o700 })
-  const first = `PATH=${shSingle(path.dirname(binary))}:$PATH\nexport PATH\n`
+  const bashEnv = path.join(dir, ".bash_env")
+  const first = `PATH=${shSingle(path.dirname(binary))}:$PATH\nexport PATH\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\nXDG_CONFIG_HOME=${shSingle(configHome)}\nexport XDG_CONFIG_HOME\n`
 
   const user = (file: string) =>
     `ZDOTDIR=$__vbe_user\n[[ -r $ZDOTDIR/${file} ]] && source $ZDOTDIR/${file}\nZDOTDIR=$__vbe_zdot\n${first}`
@@ -104,6 +105,12 @@ const zshKeepingHistoryInTheWorld = async (dir: string) => {
   await fsPromises.writeFile(path.join(dir, ".zprofile"), user(".zprofile"))
   await fsPromises.writeFile(path.join(dir, ".zshrc"), user(".zshrc") + history)
   await fsPromises.writeFile(path.join(dir, ".zlogin"), user(".zlogin") + history)
+  await fsPromises.writeFile(
+    bashEnv,
+    userBashEnv === undefined
+      ? ""
+      : `__vbe_path=$PATH\n__vbe_config=$XDG_CONFIG_HOME\n[ -r ${shSingle(userBashEnv)} ] && . ${shSingle(userBashEnv)}\nPATH=$__vbe_path\nexport PATH\nXDG_CONFIG_HOME=$__vbe_config\nexport XDG_CONFIG_HOME\nBASH_ENV=${shSingle(bashEnv)}\nexport BASH_ENV\n`,
+  )
 }
 
 export const releaseStandIn = () =>
@@ -156,6 +163,8 @@ export class World {
   readonly herdrSession: string
   readonly hcSocket: string
   readonly shellDir: string
+  readonly configHome: string
+  readonly herdrSessions: string
   readonly ownRuntimes = new Set<string>()
   private readonly entryModels: Array<{ readonly stop: () => void }> = []
   private readonly hcCores = new Map<string, number>()
@@ -171,6 +180,8 @@ export class World {
     this.herdrSession = path.basename(root)
     this.hcSocket = path.join(root, "hc.sock")
     this.shellDir = path.join(root, "shell")
+    this.configHome = path.join(root, "config")
+    this.herdrSessions = path.join(this.configHome, "herdr", "sessions")
     this.config = {
       pi: path.join(root, "pi-agent"),
       claude: path.join(root, "claude"),
@@ -180,6 +191,10 @@ export class World {
   }
 
   readonly redact: (text: string) => string
+
+  herdrSocket(session: string) {
+    return path.join(this.herdrSessions, session, "herdr.sock")
+  }
 
   writeEvidence(file: string, text: string) {
     return fsPromises.writeFile(file, this.redact(text))
@@ -197,7 +212,8 @@ export class World {
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
-    await zshKeepingHistoryInTheWorld(w.shellDir)
+    await shellsKeepingTheWorld(w.shellDir, w.configHome, login.BASH_ENV)
+    await configWithoutHc(w.configHome, userConfigHome(login))
     await w.sh(root, ["git", "init", "-q", "-b", "main", "--bare", w.origin])
     await w.sh(root, ["git", "init", "-q", "-b", "main", w.repository])
     await fsPromises.writeFile(path.join(w.repository, "README.md"), "# shop\n")
@@ -226,6 +242,8 @@ export class World {
         TMPDIR: path.join(this.root, "tmp"),
         HISTFILE: path.join(this.shellDir, ".bash_history"),
         ZDOTDIR: this.shellDir,
+        BASH_ENV: path.join(this.shellDir, ".bash_env"),
+        XDG_CONFIG_HOME: this.configHome,
         HC_SOCKET: this.hcSocket,
         GIT_AUTHOR_NAME: "vibest e2e",
         GIT_AUTHOR_EMAIL: "e2e@vibest.invalid",
@@ -573,7 +591,7 @@ export class World {
   }
 
   private async ensureHerdr(session: string, env: Record<string, string>) {
-    const socket = path.join(this.home, ".config", "herdr", "sessions", session, "herdr.sock")
+    const socket = this.herdrSocket(session)
 
     if (fs.existsSync(socket)) {
       this.noteHerdr(session, socket)
@@ -721,7 +739,7 @@ export class World {
       }
     }
 
-    const sessionsDir = herdrConfigSessions(this.home)
+    const sessionsDir = this.herdrSessions
 
     const run = (args: ReadonlyArray<string>, extra: Record<string, string | undefined> = {}) =>
       this.run(this.root, ["herdr", ...args], { timeoutMs: 20_000, env: extra })

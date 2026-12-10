@@ -7,7 +7,7 @@ import path from "node:path"
 
 import { DAY_MS, pathsNamed, sweepTargets } from "../src/runner/cleanup.ts"
 import { alive, removeExpiredWorlds } from "../src/world.ts"
-import { stopOwners } from "../src/world/teardown.ts"
+import { stopHcSocketsUnder, stopOwners, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
 
 test("a kept world and its sessions are swept only once they are a day old", () => {
   const now = 10 * DAY_MS
@@ -213,3 +213,64 @@ test("removeExpiredWorlds stops hc.sock inside expired worlds", async () => {
     await fs.rm(tmp, { recursive: true, force: true })
   }
 }, 15_000)
+
+test("a teardown and the sweep never follow a link out of a world", async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-link-cleanup-"))
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-link-outside-"))
+  const sessions = path.join(tmp, "sessions")
+  const world = path.join(tmp, "vbe-Link01")
+  const oldAt = new Date(Date.now() - 2 * DAY_MS)
+  const child = Bun.spawn(["sleep", "30"], { stdout: "ignore", stderr: "ignore" })
+  const herdrSock = path.join(outside, "herdr", "sessions", "vibest", "herdr.sock")
+  const hcSock = path.join(outside, "hc.sock")
+  const vibestdJson = path.join(outside, "vibest", "vibestd.json")
+
+  try {
+    await fs.mkdir(sessions)
+    await fs.mkdir(path.dirname(herdrSock), { recursive: true })
+    await fs.mkdir(path.dirname(vibestdJson), { recursive: true })
+    await fs.writeFile(herdrSock, "")
+    await fs.writeFile(hcSock, "")
+    await fs.writeFile(
+      vibestdJson,
+      JSON.stringify({
+        pid: child.pid,
+        socket: path.join(world, "config", "vibest", "vibest.sock"),
+        command: ["sleep"],
+      }),
+    )
+    await fs.mkdir(world)
+    await fs.symlink(outside, path.join(world, "config"))
+    await fs.utimes(world, oldAt, oldAt)
+
+    const ran: Array<string> = []
+
+    const record = async (args: ReadonlyArray<string>) => {
+      ran.push(args.join(" "))
+    }
+
+    expect(await pathsNamed(world, "herdr.sock")).toEqual([])
+    expect(await pathsNamed(world, "hc.sock")).toEqual([])
+    expect(await pathsNamed(world, "vibestd.json")).toEqual([])
+    await stopSocketsUnder(world, record)
+    await stopHcSocketsUnder(world, record)
+    await stopRecordedServer(world)
+    await removeExpiredWorlds({ tmpBase: tmp, sessionsDir: sessions, run: record, runHc: record })
+
+    expect(ran).toEqual([])
+    expect(alive(child.pid)).toBe(true)
+
+    for (const file of [herdrSock, hcSock, vibestdJson]) expect((await fs.stat(file)).isFile()).toBe(true)
+
+    expect(
+      await fs.lstat(world).then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(false)
+  } finally {
+    child.kill()
+    await fs.rm(tmp, { recursive: true, force: true })
+    await fs.rm(outside, { recursive: true, force: true })
+  }
+}, 30_000)

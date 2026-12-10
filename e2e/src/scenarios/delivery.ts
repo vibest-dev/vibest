@@ -350,7 +350,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const m = await piEntry(w, "send-killed", entryModel.url)
         session = m.session
         const entryId = entryIdOf(w)
-        const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+        const socket = w.herdrSocket(session)
         target = await runSub(w, m.repo, session, held.url, "pi-send-killed-b", ask("held"))
         await until("the subagent's execution held", () => held.held() > 0, 60_000)
         await w.ok(["send", entryId, "--", "send-now"], { cwd: m.repo })
@@ -778,7 +778,7 @@ const checks: ReadonlyArray<Check> = [
           stderr: "pipe",
         })
         note(server.pid, `herdr server --session ${stale}`, w.root)
-        const socket = path.join(w.home, ".config", "herdr", "sessions", stale, "herdr.sock")
+        const socket = w.herdrSocket(stale)
         await until(
           "the inherited herdr server",
           () =>
