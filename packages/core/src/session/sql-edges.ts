@@ -2,7 +2,7 @@ import type { Actor } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
-import { Effect, Predicate } from "effect"
+import { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
@@ -20,9 +20,9 @@ export interface RunLinks {
 }
 
 export type EdgeSpec<R = SessionRef> =
-  | { readonly _tag: "Mutual"; readonly sessions: ReadonlyArray<R> }
-  | { readonly _tag: "Directed"; readonly from: ReadonlyArray<R>; readonly to: ReadonlyArray<R> }
-  | { readonly _tag: "Chain"; readonly sessions: ReadonlyArray<R> }
+  | { readonly type: "mutual"; readonly sessions: ReadonlyArray<R> }
+  | { readonly type: "directed"; readonly from: ReadonlyArray<R>; readonly to: ReadonlyArray<R> }
+  | { readonly type: "chain"; readonly sessions: ReadonlyArray<R> }
 
 export const resolveEdgeRefs = (
   edges: ReadonlyArray<{ readonly id: string; readonly remote?: string }>,
@@ -65,7 +65,7 @@ export const expandEdgeSpec = <Ref, T, E1, E2, R>(
   Effect.gen(function* () {
     const raw: Array<readonly [T, T]> = []
 
-    if (Predicate.isTagged(spec, "Mutual")) {
+    if (spec.type === "mutual") {
       const resolved = yield* Effect.forEach(spec.sessions, resolve)
       const unique = new Map<string, T>()
 
@@ -79,7 +79,7 @@ export const expandEdgeSpec = <Ref, T, E1, E2, R>(
       return dedupePairs(raw, keyOf)
     }
 
-    if (Predicate.isTagged(spec, "Directed")) {
+    if (spec.type === "directed") {
       const from = yield* Effect.forEach(spec.from, resolve)
       const to = yield* Effect.forEach(spec.to, resolve)
 

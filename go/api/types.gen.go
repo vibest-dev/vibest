@@ -7847,17 +7847,17 @@ type SessionLinkRequestSpec struct {
 func (v SessionLinkRequestSpec) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.Mutual != nil:
-		return marshalTagged("_tag", "Mutual", v.Mutual)
+		return marshalTagged("type", "mutual", v.Mutual)
 	case v.Directed != nil:
-		return marshalTagged("_tag", "Directed", v.Directed)
+		return marshalTagged("type", "directed", v.Directed)
 	case v.Chain != nil:
-		return marshalTagged("_tag", "Chain", v.Chain)
+		return marshalTagged("type", "chain", v.Chain)
 	}
 	return nil, emptyEnum("SessionLinkRequestSpec")
 }
 
 func (v SessionLinkRequestSpec) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionLinkRequestSpec", tag: "_tag", variants: []string{"Mutual", "Directed", "Chain"}}
+	return serdeEnum{name: "SessionLinkRequestSpec", tag: "type", variants: []string{"mutual", "directed", "chain"}}
 }
 
 func (v *SessionLinkRequestSpec) UnmarshalJSON(data []byte) error {
@@ -8201,17 +8201,17 @@ type SessionUnlinkRequestSpec struct {
 func (v SessionUnlinkRequestSpec) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.Mutual != nil:
-		return marshalTagged("_tag", "Mutual", v.Mutual)
+		return marshalTagged("type", "mutual", v.Mutual)
 	case v.Directed != nil:
-		return marshalTagged("_tag", "Directed", v.Directed)
+		return marshalTagged("type", "directed", v.Directed)
 	case v.Chain != nil:
-		return marshalTagged("_tag", "Chain", v.Chain)
+		return marshalTagged("type", "chain", v.Chain)
 	}
 	return nil, emptyEnum("SessionUnlinkRequestSpec")
 }
 
 func (v SessionUnlinkRequestSpec) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionUnlinkRequestSpec", tag: "_tag", variants: []string{"Mutual", "Directed", "Chain"}}
+	return serdeEnum{name: "SessionUnlinkRequestSpec", tag: "type", variants: []string{"mutual", "directed", "chain"}}
 }
 
 func (v *SessionUnlinkRequestSpec) UnmarshalJSON(data []byte) error {

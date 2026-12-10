@@ -1,8 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
 import { dedupePairs, type EdgeSpec, expandEdgeSpec } from "@vibest/core/session/sql-edges"
-import { Data, Effect } from "effect"
+import { Effect } from "effect"
 
-const Spec = Data.taggedEnum<EdgeSpec<string>>()
+const Spec = {
+  Mutual: (spec: { readonly sessions: ReadonlyArray<string> }): EdgeSpec<string> => ({ type: "mutual", ...spec }),
+  Directed: (spec: { readonly from: ReadonlyArray<string>; readonly to: ReadonlyArray<string> }): EdgeSpec<string> => ({
+    type: "directed",
+    ...spec,
+  }),
+  Chain: (spec: { readonly sessions: ReadonlyArray<string> }): EdgeSpec<string> => ({ type: "chain", ...spec }),
+}
 
 const pairs = (spec: EdgeSpec<string>) =>
   expandEdgeSpec(

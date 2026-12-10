@@ -136,7 +136,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         const c = yield* Caller
 
         if (Predicate.isTagged(c, "Tcp")) {
-          const refs = Predicate.isTagged(spec, "Directed") ? [...spec.from, ...spec.to] : spec.sessions
+          const refs = spec.type === "directed" ? [...spec.from, ...spec.to] : spec.sessions
 
           if (refs.length === 0)
             return yield* new Forbidden({ method, message: `${method} needs at least one session` })

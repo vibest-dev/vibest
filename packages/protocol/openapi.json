@@ -6907,10 +6907,10 @@
                         {
                           "type": "object",
                           "properties": {
-                            "_tag": {
+                            "type": {
                               "type": "string",
                               "enum": [
-                                "Mutual"
+                                "mutual"
                               ]
                             },
                             "sessions": {
@@ -6942,7 +6942,7 @@
                             }
                           },
                           "required": [
-                            "_tag",
+                            "type",
                             "sessions"
                           ],
                           "additionalProperties": false
@@ -6950,10 +6950,10 @@
                         {
                           "type": "object",
                           "properties": {
-                            "_tag": {
+                            "type": {
                               "type": "string",
                               "enum": [
-                                "Directed"
+                                "directed"
                               ]
                             },
                             "from": {
@@ -7012,7 +7012,7 @@
                             }
                           },
                           "required": [
-                            "_tag",
+                            "type",
                             "from",
                             "to"
                           ],
@@ -7021,10 +7021,10 @@
                         {
                           "type": "object",
                           "properties": {
-                            "_tag": {
+                            "type": {
                               "type": "string",
                               "enum": [
-                                "Chain"
+                                "chain"
                               ]
                             },
                             "sessions": {
@@ -7056,7 +7056,7 @@
                             }
                           },
                           "required": [
-                            "_tag",
+                            "type",
                             "sessions"
                           ],
                           "additionalProperties": false
@@ -7290,10 +7290,10 @@
                         {
                           "type": "object",
                           "properties": {
-                            "_tag": {
+                            "type": {
                               "type": "string",
                               "enum": [
-                                "Mutual"
+                                "mutual"
                               ]
                             },
                             "sessions": {
@@ -7325,7 +7325,7 @@
                             }
                           },
                           "required": [
-                            "_tag",
+                            "type",
                             "sessions"
                           ],
                           "additionalProperties": false
@@ -7333,10 +7333,10 @@
                         {
                           "type": "object",
                           "properties": {
-                            "_tag": {
+                            "type": {
                               "type": "string",
                               "enum": [
-                                "Directed"
+                                "directed"
                               ]
                             },
                             "from": {
@@ -7395,7 +7395,7 @@
                             }
                           },
                           "required": [
-                            "_tag",
+                            "type",
                             "from",
                             "to"
                           ],
@@ -7404,10 +7404,10 @@
                         {
                           "type": "object",
                           "properties": {
-                            "_tag": {
+                            "type": {
                               "type": "string",
                               "enum": [
-                                "Chain"
+                                "chain"
                               ]
                             },
                             "sessions": {
@@ -7439,7 +7439,7 @@
                             }
                           },
                           "required": [
-                            "_tag",
+                            "type",
                             "sessions"
                           ],
                           "additionalProperties": false

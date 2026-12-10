@@ -20,6 +20,9 @@ const VERSION_SEGMENT = /^v[0-9]+$/
 
 const HTTP_STATUS = /^[1-5][0-9]{2}$/
 
+const isWatchType = ({ where, field }: { readonly where: string; readonly field: string }) =>
+  where.includes("(watch.subscribe)") && field === "type"
+
 describe("openapi patterns", () => {
   it("every endpoint uses a <group>.<action> identifier, prefixed experimental. under /api/experimental/, in a server.<domain> group, under /api/ with kebab-case segments", () => {
     const endpoints: Array<{
@@ -653,10 +656,10 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R10: enum values are snake_case", () => {
+  it("R10: enum values are snake_case; event types follow R11", () => {
     refuse(
       fields.flatMap(({ where, field, value }) =>
-        field === "_tag"
+        field === "_tag" || isWatchType({ where, field })
           ? []
           : pick(
               enumOf(value),
@@ -670,7 +673,7 @@ describe("naming rules R1 to R12", () => {
   })
 
   it("R11: a watch event type is lowercase words separated by dots", () => {
-    const watch = fields.filter(({ where, field }) => where.includes("(watch.subscribe)") && field === "type")
+    const watch = fields.filter(isWatchType)
 
     assert.isNotEmpty(watch, "the watch stream discriminates its events by type")
     refuse(
