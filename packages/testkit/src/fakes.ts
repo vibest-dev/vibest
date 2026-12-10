@@ -20,9 +20,9 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
+import { Server } from "@vibest/schema/server"
 import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { Effect, FileSystem, Layer, Option, Predicate, Schedule, type Schema, Stream } from "effect"
@@ -347,7 +347,7 @@ export const wire = Effect.gen(function* () {
 
 export const hostReplacements = [
   App.node.replace(Layer.succeed(App.Service, { version: VERSION })),
-  UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(NOT_CHECKED))),
+  UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(Server.NOT_CHECKED))),
 ]
 
 export const testLayer = (options: TestOptions = {}) => sessionFrom({ version: VERSION, ...options })

@@ -299,7 +299,9 @@ describe("one spelling per concept", () => {
 
       for (const field of fields)
         assert.isFalse(
-          RETIRED.has(field) && !(field === "session" && object.properties?.session?.$ref?.endsWith("/SessionInfo")),
+          RETIRED.has(field) &&
+            !FROZEN_FIELDS.has(`${name}.${field}`) &&
+            !(field === "session" && object.properties?.session?.$ref?.endsWith("/SessionInfo")),
           `${name}.${field} is a retired spelling (${RULES} section 4)`,
         )
 
@@ -366,8 +368,9 @@ describe("one spelling per concept", () => {
 const OPENCODE = /^(Credential|Connection|Generate|Integration|Model|Form|Money)\./
 
 const FROZEN_FIELDS = new Set([
-  "GET /api/server/ping (server.ping).remote",
-  "GET /api/server/ping (server.ping).update.checked",
+  "ServerInfo.remote",
+  "ServerUpdate.checked",
+  "ServerUpdate.latest",
   "NoSuchSessionEncoded.id",
   "ServerBusyEncoded.blockers.id",
 ])

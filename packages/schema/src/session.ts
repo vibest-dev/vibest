@@ -4,7 +4,7 @@ import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
 import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
 import { Routing } from "./plugin.ts"
-import { SessionRef, Terminal, TerminalTarget } from "./terminal.ts"
+import { SessionRef, Terminal } from "./terminal.ts"
 
 export * as Session from "./session.ts"
 
@@ -566,47 +566,6 @@ export const RunInput = Schema.Struct({
 }).annotate({ identifier: "SessionRunInput" })
 
 export type RunInput = typeof RunInput.Type
-
-export const LaunchInput = Schema.Struct({
-  sessionId: Schema.optional(Schema.String),
-  fresh: Schema.optional(Schema.Boolean),
-  move: Schema.optional(Schema.Boolean),
-  harness: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-  focus: Schema.optional(Schema.Boolean),
-  callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  runtimeSessionId: Schema.optional(Schema.String),
-  runtime: Schema.optional(Schema.String),
-}).annotate({ identifier: "SessionLaunchInput" })
-
-export type LaunchInput = typeof LaunchInput.Type
-
-export const AttachInput = Schema.Struct({
-  callerEnv: Schema.Record(Schema.String, Schema.String),
-  runtime: Schema.optional(Schema.String),
-  sessionId: Schema.optional(Schema.String),
-  fresh: Schema.optional(Schema.Boolean),
-  detach: Schema.optional(Schema.Boolean),
-  agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-}).annotate({ identifier: "SessionAttachInput" })
-
-export const ClaimInput = Schema.Struct({
-  sessionId: Schema.optional(Schema.String),
-  harness: Schema.optional(Schema.String),
-  agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-  fresh: Schema.Boolean,
-  move: Schema.optional(Schema.Boolean),
-  terminal: TerminalTarget,
-  runtime: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  pid: Schema.optional(Schema.Number),
-}).annotate({ identifier: "SessionClaimInput" })
 
 export const SendInput = Schema.Struct({
   text: Schema.String,

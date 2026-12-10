@@ -1,8 +1,8 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { MISMATCH_ACTION, protocolMismatch, sessionHeaders } from "@vibest/protocol/protocol"
-import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
+import type { Server } from "@vibest/schema/server"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
   Cause,
@@ -52,7 +52,7 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
   ].join(" ")
 }
 
-export const described = (version: string, identity: ServerIdentity) =>
+export const described = (version: string, identity: Server.Identity) =>
   `vibestd ${version || "unknown"} (pid ${identity.pid ?? "unknown"}, ${identity.command ? identity.command.map(shellQuote).join(" ") : "command unknown"})`
 
 export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()("IncompatibleServer", {
@@ -187,7 +187,9 @@ const pinged = (socket: string) =>
     Effect.flatMap((client) => Effect.map(client["server.server"]["server.ping"](), (ping) => ({ client, ping }))),
     Effect.timeout("1 second"),
     Effect.option,
-    Effect.catchDefect(() => Effect.succeed(Option.none<{ readonly client: VibestClient; readonly ping: Ping }>())),
+    Effect.catchDefect(() =>
+      Effect.succeed(Option.none<{ readonly client: VibestClient; readonly ping: Server.Info }>()),
+    ),
   )
 
 export const readPing = (socket: string) => pinged(socket).pipe(Effect.map(Option.map(({ ping }) => ping)))
@@ -220,7 +222,7 @@ export interface Needs {
 
 export const incompatibleServer = (
   socket: string,
-  ping: Ping,
+  ping: Server.Info,
   client: { readonly version: string; readonly command: ReadonlyArray<string> },
   needs?: Needs,
 ) => {
@@ -313,7 +315,7 @@ const withVibest =
   (version: string) =>
   <A, E, R>(
     claim: Claim,
-    f: (client: VibestClient, ping: Ping) => Effect.Effect<A, E, R>,
+    f: (client: VibestClient, ping: Server.Info) => Effect.Effect<A, E, R>,
     options?: { readonly start?: boolean; readonly needs?: Needs },
   ) =>
     Effect.gen(function* () {

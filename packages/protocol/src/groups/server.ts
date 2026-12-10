@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Server } from "@vibest/schema/server"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -12,20 +12,15 @@ import {
   StableSchemaErrorMiddleware,
 } from "../middleware.ts"
 import { Page } from "../page.ts"
-import { PingResult } from "../schemas.ts"
 
 const endpoints = HttpApiGroup.make("server.server").add(
   HttpApiEndpoint.get("server.ping", "/api/server/ping", {
-    success: PingResult,
+    success: Server.Info,
   })
     .middleware(StableSchemaErrorMiddleware)
     .pipe(described("Ping server", ["open", "remote"], { codemode: "offered", here: "process" })),
   HttpApiEndpoint.get("server.concurrency", "/api/server/concurrency", {
-    success: Schema.Struct({
-      max: Schema.NullOr(Schema.Number),
-      problems: Schema.Array(Schema.String),
-      unsupported: Schema.Array(Schema.String),
-    }),
+    success: Server.Concurrency,
   })
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
@@ -37,10 +32,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
       }),
     ),
   HttpApiEndpoint.get("server.requests", "/api/server/requests", {
-    success: Page(
-      "RequestCountPage",
-      Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
-    ),
+    success: Page("RequestCountPage", Server.RequestCount),
   })
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
@@ -48,8 +40,8 @@ const endpoints = HttpApiGroup.make("server.server").add(
     .middleware(SchemaErrorMiddleware)
     .pipe(described("Requests answered since vibestd started", "open")),
   HttpApiEndpoint.post("server.stop", "/api/server/stop", {
-    payload: Schema.Struct({ instance: Schema.String }),
-    success: Schema.Struct({ instance: Schema.String }),
+    payload: Server.StopInput,
+    success: Server.Stopped,
     error: [Forbidden, WrongInstance, ServerBusy, ServerStopping],
   })
     .middleware(StableCallerMiddleware)

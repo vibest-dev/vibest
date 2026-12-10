@@ -20,62 +20,6 @@ export const IntFromQuery = Schema.FiniteFromString.check(Schema.isInt())
 
 export const NonNegativeIntFromQuery = Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
 
-export const ServerIdentity = Schema.Struct({
-  pid: Schema.optional(Schema.Number),
-  instance: Schema.optional(Schema.String),
-  command: Schema.optional(Schema.Array(Schema.String)),
-  startedAt: Schema.optional(Schema.Number),
-})
-
-export type ServerIdentity = typeof ServerIdentity.Type
-
-export const RuntimeStatus = Schema.Struct({
-  kind: Schema.String,
-  status: Schema.String,
-  reason: Schema.optional(Schema.String),
-})
-
-export type RuntimeStatus = typeof RuntimeStatus.Type
-
-export const RuntimeDoctor = Schema.Struct({
-  runtime: Schema.String,
-  status: Schema.String,
-  reason: Schema.optional(Schema.String),
-  name: Schema.String,
-  checks: Schema.Array(
-    Schema.Struct({
-      ok: Schema.Boolean,
-      subject: Schema.optional(Schema.String),
-      message: Schema.String,
-      fix: Schema.optional(Schema.String),
-    }),
-  ),
-})
-
-export const UpdateStatus = Schema.Struct({
-  checked: Schema.NullOr(Schema.Number),
-  latest: Schema.NullOr(Schema.String),
-  checking: Schema.Boolean,
-})
-
-export type UpdateStatus = typeof UpdateStatus.Type
-
-export const NOT_CHECKED: UpdateStatus = { checked: null, latest: null, checking: false }
-
-export const PingResult = Schema.Struct({
-  protocol: Schema.optional(Schema.Number),
-  version: Schema.String,
-  machineKind: Schema.optional(MachineKind),
-  runtimes: Schema.optional(Schema.Array(RuntimeStatus)),
-  update: Schema.optional(UpdateStatus),
-  ...ServerIdentity.fields,
-  capabilities: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
-  generation: Schema.optional(Schema.Number),
-  remote: Schema.optional(Schema.Array(Schema.String)),
-})
-
-export type Ping = typeof PingResult.Type
-
 export const SessionEdge = Schema.Struct({
   from: SessionRef,
   to: SessionRef,

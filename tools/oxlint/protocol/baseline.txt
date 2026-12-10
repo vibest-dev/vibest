@@ -1,32 +1,16 @@
 contract agent.outdated
-contract debug.heapDump
 contract event.subscribe
 contract hook.guard
-contract hook.ready
 contract issue.get
 contract machine.add
 contract machine.remove
-contract project.archive
-contract project.create
-contract project.move
 contract remote.hello
 contract remote.link
 contract remote.run
 contract remote.unlink
-contract runtime.doctor
-contract secret.readFile
-contract secret.reveal
-contract secret.writeFile
-contract server.concurrency
-contract server.ping
-contract server.requests
-contract server.stop
 contract session.archive
-contract session.attach
-contract session.claim
 contract session.handoff
 contract session.interrupt
-contract session.launch
 contract session.link
 contract session.read
 contract session.run
@@ -38,7 +22,6 @@ entity-in-schema packages/protocol/src/groups/agent.ts agent.list
 entity-in-schema packages/protocol/src/groups/agent.ts agent.outdated
 entity-in-schema packages/protocol/src/groups/agent.ts agent.restart
 entity-in-schema packages/protocol/src/groups/attention.ts attention.reply
-entity-in-schema packages/protocol/src/groups/debug.ts debug.heapDump
 entity-in-schema packages/protocol/src/groups/event.ts event.subscribe
 entity-in-schema packages/protocol/src/groups/generate.ts DecisionRequest
 entity-in-schema packages/protocol/src/groups/generate.ts experimental.generate.decisions
@@ -46,7 +29,6 @@ entity-in-schema packages/protocol/src/groups/harness.ts harness.install
 entity-in-schema packages/protocol/src/groups/hook.ts hook.executionEnd
 entity-in-schema packages/protocol/src/groups/hook.ts hook.guard
 entity-in-schema packages/protocol/src/groups/hook.ts hook.prompt
-entity-in-schema packages/protocol/src/groups/hook.ts hook.ready
 entity-in-schema packages/protocol/src/groups/inbox.ts inbox.take
 entity-in-schema packages/protocol/src/groups/integration.ts integration.connectKey
 entity-in-schema packages/protocol/src/groups/integration.ts integration.oauthComplete
@@ -58,10 +40,7 @@ entity-in-schema packages/protocol/src/groups/mcp.ts mcp.call
 entity-in-schema packages/protocol/src/groups/mcp.ts mcp.read
 entity-in-schema packages/protocol/src/groups/mcp.ts mcp.search
 entity-in-schema packages/protocol/src/groups/mcp.ts mcp.tools
-entity-in-schema packages/protocol/src/groups/project.ts project.archive
 entity-in-schema packages/protocol/src/groups/project.ts project.clone
-entity-in-schema packages/protocol/src/groups/project.ts project.create
-entity-in-schema packages/protocol/src/groups/project.ts project.move
 entity-in-schema packages/protocol/src/groups/project.ts project.search
 entity-in-schema packages/protocol/src/groups/remote.ts RemoteEdge
 entity-in-schema packages/protocol/src/groups/remote.ts remote.ack
@@ -69,21 +48,9 @@ entity-in-schema packages/protocol/src/groups/remote.ts remote.hello
 entity-in-schema packages/protocol/src/groups/remote.ts remote.link
 entity-in-schema packages/protocol/src/groups/remote.ts remote.run
 entity-in-schema packages/protocol/src/groups/remote.ts remote.unlink
-entity-in-schema packages/protocol/src/groups/runtime.ts runtime.doctor
-entity-in-schema packages/protocol/src/groups/secret.ts secret.readFile
-entity-in-schema packages/protocol/src/groups/secret.ts secret.reveal
-entity-in-schema packages/protocol/src/groups/secret.ts secret.set
-entity-in-schema packages/protocol/src/groups/secret.ts secret.writeFile
-entity-in-schema packages/protocol/src/groups/server.ts server.concurrency
-entity-in-schema packages/protocol/src/groups/server.ts server.ping
-entity-in-schema packages/protocol/src/groups/server.ts server.requests
-entity-in-schema packages/protocol/src/groups/server.ts server.stop
 entity-in-schema packages/protocol/src/groups/session.ts session.archive
-entity-in-schema packages/protocol/src/groups/session.ts session.attach
-entity-in-schema packages/protocol/src/groups/session.ts session.claim
 entity-in-schema packages/protocol/src/groups/session.ts session.handoff
 entity-in-schema packages/protocol/src/groups/session.ts session.interrupt
-entity-in-schema packages/protocol/src/groups/session.ts session.launch
 entity-in-schema packages/protocol/src/groups/session.ts session.link
 entity-in-schema packages/protocol/src/groups/session.ts session.list
 entity-in-schema packages/protocol/src/groups/session.ts session.read
@@ -92,15 +59,10 @@ entity-in-schema packages/protocol/src/groups/session.ts session.send
 entity-in-schema packages/protocol/src/groups/session.ts session.stop
 entity-in-schema packages/protocol/src/groups/session.ts session.unlink
 entity-in-schema packages/protocol/src/groups/watch.ts watch.subscribe
-entity-in-schema packages/protocol/src/payloads.ts AttachSuccess
 entity-in-schema packages/protocol/src/payloads.ts AttentionReplyBody
-entity-in-schema packages/protocol/src/payloads.ts ClaimSuccess
 entity-in-schema packages/protocol/src/payloads.ts HandoffSuccess
-entity-in-schema packages/protocol/src/payloads.ts LaunchSuccess
 entity-in-schema packages/protocol/src/payloads.ts MachineAddBody
 entity-in-schema packages/protocol/src/payloads.ts MachineAddSuccess
-entity-in-schema packages/protocol/src/payloads.ts ProjectArchiveBody
-entity-in-schema packages/protocol/src/payloads.ts ProjectCreateSuccess
 entity-in-schema packages/protocol/src/payloads.ts RemoteHelloSuccess
 entity-in-schema packages/protocol/src/payloads.ts RemoteRun
 entity-in-schema packages/protocol/src/payloads.ts RunSuccess
@@ -110,7 +72,6 @@ entity-in-schema packages/protocol/src/schemas.ts RuntimeStatus
 entity-in-schema packages/protocol/src/schemas.ts ServerIdentity
 entity-in-schema packages/protocol/src/schemas.ts SessionEdge
 entity-in-schema packages/protocol/src/schemas.ts StoredEvent
-entity-in-schema packages/protocol/src/schemas.ts UpdateStatus
 entity-in-schema packages/protocol/src/schemas.ts WatchEvent
 no-entity-build packages/server/src/gates.ts declaredOf
 no-entity-build packages/server/src/handlers/watch.ts addressed
