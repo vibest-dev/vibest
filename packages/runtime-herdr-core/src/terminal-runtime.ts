@@ -216,8 +216,9 @@ export const make = (deps: {
         discard: true,
       })
 
-    const exited = (socket: string, core: Core, address: string) => {
+    const exited = (socket: string, core: Core, address: string, why?: unknown) => {
       core.busy.delete(address)
+      globalThis.console.error("DBG hc exited", address, JSON.stringify(why))
 
       return wake(core, address).pipe(
         Effect.andThen(PubSub.publish(events, { type: "exited", terminal: hcTerminal(socket, address, deps.socket) })),
@@ -258,7 +259,7 @@ export const make = (deps: {
         return Effect.void
       }
 
-      if (EXIT_EVENTS.has(type)) return exited(socket, core, terminal)
+      if (EXIT_EVENTS.has(type)) return exited(socket, core, terminal, type)
 
       if (type === "status") {
         const state = agentStateOf(decodeStatus(data).status)
@@ -294,7 +295,7 @@ export const make = (deps: {
             !atShell(t.pid, t.foreground)
               ? Effect.void
               : core.busy.has(terminal)
-                ? exited(socket, core, terminal)
+                ? exited(socket, core, terminal, { fg: foreground, t })
                 : wake(core, terminal),
           ),
           Effect.ignore,

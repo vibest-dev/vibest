@@ -123,7 +123,11 @@ export const make = Effect.gen(function* () {
       }))
 
     if (state === undefined) {
-      if (exited) return yield* exits.recordExit(h, session, execution)
+      if (exited) {
+        yield* Effect.logWarning("DBG exit", { id, reportedPid, liveness, seen: JSON.stringify(seen), terminal: JSON.stringify(terminal) })
+        globalThis.console.error("DBG ps", new TextDecoder().decode((globalThis as any).Bun?.spawnSync(["ps", "-eo", "pid,ppid,pgid,stat,etime,args"]).stdout))
+        return yield* exits.recordExit(h, session, execution)
+      }
 
       if (!(yield* Ref.getAndSet(r.launchRechecked, true)))
         yield* reactor.arm(`launch:${id}`, START_TIMEOUT, checkSession(id))

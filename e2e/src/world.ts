@@ -617,7 +617,7 @@ export class World {
       const typed = await input.hc.run(
         "send",
         name,
-        `cd ${shSingle(cwd)} && ${prefix} ${args}`.replace(/ +/g, " ").trim(),
+        `cd ${shSingle(cwd)} && ${prefix} ${args} 2> >(tee -a ${shSingle(path.join(this.vibestHome, "vibestd.log"))} >&2); echo "DBG entry exit=$? $(date +%s%3N)" >> ${shSingle(path.join(this.vibestHome, "vibestd.log"))}`.replace(/ +/g, " ").trim(),
       )
 
       expect(typed.code === 0, `hc send: ${typed.stderr}${typed.stdout}`)

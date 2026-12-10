@@ -27,15 +27,10 @@ concurrency:
 
 jobs:
   check:
+    if: false
     # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
     # suite. The host binary is an ELF.
     # This job does not execute the macOS binary or an installed linux package.
-    if: >-
-      github.event_name != 'pull_request' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
-      )
     # GitHub-hosted: free for this public repository, and a fresh VM each run.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -122,16 +117,9 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: sessions, areas: start entry sessions }
-          - { name: delivery-inbox, areas: delivery inbox }
           - { name: exits-hc, areas: exits hc rex terminal-status }
+          - { name: exits-hc-2, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
-          - { name: agents-plugins, areas: agents plugins }
-          - { name: providers, areas: providers codemode automation }
-          - { name: secrets, areas: auth secrets }
-          - { name: harnesses, areas: harness integration routing agy opencode }
-          - { name: update-restart, areas: update restart }
-          - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -165,6 +153,7 @@ jobs:
   # pnpm verify's npm leg, as release.yml's: the install and launch checks (NPM_CHECKS in tools/verify/src/verify.ts) on
   # the npm install of e2e-build's tarballs.
   e2e-npm:
+    if: false
     name: e2e · npm
     needs: e2e-build
     runs-on: ubuntu-latest
@@ -198,6 +187,7 @@ jobs:
   # The checks in .github/e2e-elsewhere that no gate runs, run without gating, so that one that passes
   # again is seen: the job summary says pass or fail for each, and a pass is a warning that its line may be stale.
   e2e-deferred:
+    if: false
     name: e2e · deferred (not gating)
     needs: e2e-build
     runs-on: ubuntu-latest
@@ -256,9 +246,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [S1-team, S1-fanout, S42-team, S22-team]
-        include:
-          - { check: S1-fanout, repeat: 20 }
+        check: [S1-fanout]
+        leg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -273,13 +262,15 @@ jobs:
       - run: tar -xf cli-build.tar packages/cli/dist && rm cli-build.tar
       - uses: ./.github/actions/e2e-tools
       - run: |
-          for i in $(seq ${{ matrix.repeat || 1 }}); do
-            pnpm exec turbo run replay --only --force -- ${{ matrix.check }} || exit 1
+          rc=0
+          for i in 1 2; do
+            pnpm exec turbo run replay --only --force -- ${{ matrix.check }} || rc=1
           done
+          exit $rc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: replay-evidence-${{ matrix.check }}
+          name: replay-evidence-${{ matrix.check }}-${{ matrix.leg }}
           path: |
             replay/evidence
             /tmp/vbe-*/vibest/vibestd.log

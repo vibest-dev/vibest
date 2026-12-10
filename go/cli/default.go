@@ -2,10 +2,12 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -307,6 +309,7 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 	if started.Routing != nil {
 		ui.WriteStderr("session: " + *started.Routing)
 	}
+	ui.WriteStderr(fmt.Sprintf("DBG claim ok pid=%d file=%s args=%v %d", os.Getpid(), started.Command.File, started.Command.Args, time.Now().UnixMilli()))
 	return entryOutcome{Exec: true, File: started.Command.File, Args: started.Command.Args, Env: started.Command.Env, Chdir: chdir}, nil
 }
 
