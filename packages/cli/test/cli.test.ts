@@ -20,7 +20,7 @@ describe("vibest CLI without vibestd", () => {
         const path = yield* Path.Path
         const home = yield* tempDirectory("vibest-cli-")
         const vibestHome = path.join(home, "vibest")
-        const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
+        const agent = { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
         const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
         assert.match(
@@ -135,7 +135,7 @@ describe("vibest run links and vibest session link/unlink", () => {
 
   type LinkCall = { method: "Session.Link" | "Session.Unlink"; spec: unknown }
 
-  const agentEnv = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
+  const agentEnv = { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
   const runId = "ses_11111111111111111111111111"
 
   const linkServer = () =>

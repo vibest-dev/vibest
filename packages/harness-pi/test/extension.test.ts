@@ -232,7 +232,6 @@ describe("pi-vibest", () => {
         const notes: Array<string> = []
 
         const s = yield* session({
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
           VIBEST_PROJECT_ID: coord.projectId,
           VIBEST_CLI_PATH: "/nonexistent-vibest-fixture",
@@ -287,7 +286,6 @@ describe("pi-vibest", () => {
         const ctx = { ...tuiStart, isIdle: () => idle, abort: () => void aborts++ }
 
         const s = yield* session({
-          VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
@@ -324,7 +322,6 @@ describe("pi-vibest", () => {
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
 
         const s = yield* session({
-          VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
           VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
@@ -374,7 +371,6 @@ describe("pi-vibest", () => {
         const notes: Array<string> = []
 
         const s = yield* session({
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
           VIBEST_PROJECT_ID: coord.projectId,
           VIBEST_CLI_PATH: "vibest",
@@ -428,20 +424,18 @@ describe("pi-vibest", () => {
   test(
     "Plain Pi, without VIBEST_SESSION_ID: no handlers but session_shutdown",
     Effect.gen(function* () {
-      for (const env of [{}, { VIBEST_AGENT: "general" }]) {
-        const s = yield* session(env)
-        assert.deepStrictEqual([...s.handlers.keys()], ["session_shutdown"])
-        assert.deepStrictEqual(s.renderers, [])
-        assert.deepStrictEqual(
-          yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
-          [],
-        )
-        assert.isFalse(
-          ["message_update", "tool_execution_end", "session_compact", "session_tree", "agent_start"].some((e) =>
-            s.handlers.has(e),
-          ),
-        )
-      }
+      const s = yield* session({})
+      assert.deepStrictEqual([...s.handlers.keys()], ["session_shutdown"])
+      assert.deepStrictEqual(s.renderers, [])
+      assert.deepStrictEqual(
+        yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
+        [],
+      )
+      assert.isFalse(
+        ["message_update", "tool_execution_end", "session_compact", "session_tree", "agent_start"].some((e) =>
+          s.handlers.has(e),
+        ),
+      )
     }),
   )
 
@@ -470,7 +464,6 @@ describe("pi-vibest", () => {
       yield* inboxStore.insertNoticeTo(coord.sessionId, "<agent-result>one</agent-result>")
 
       const s = yield* session({
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
         VIBEST_PROJECT_ID: coord.projectId,
         VIBEST_CLI_PATH: "/opt/vibest/bin/vibest",
@@ -562,7 +555,6 @@ describe("pi-vibest", () => {
         )
 
       const s = yield* session({
-        VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
         VIBEST_CLI_PATH: "vibest",
       })
@@ -574,7 +566,6 @@ describe("pi-vibest", () => {
       assert.deepStrictEqual(yield* messages(), [{ input: "hello from the pane\nagain", inbox: null }])
 
       const coordinator = yield* session({
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
         VIBEST_PROJECT_ID: coord.projectId,
         VIBEST_CLI_PATH: "vibest",
@@ -605,7 +596,6 @@ describe("pi-vibest", () => {
       yield* sessionStore.patchLive(id, { ready: 1 })
 
       const s = yield* session({
-        VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id,
         VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(processId),
@@ -684,7 +674,6 @@ describe("pi-vibest", () => {
       yield* sessionStore.patchLive(id2, { ready: 1 })
 
       const s2 = yield* session({
-        VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id2,
         VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(process2),
@@ -738,10 +727,8 @@ describe("pi-vibest", () => {
       const saved = savedSession(launched.sessionId)
 
       const env = {
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: launched.sessionId,
         VIBEST_PROJECT_ID: launched.projectId,
-        VIBEST_LAUNCH_PID: String(process.pid),
         VIBEST_CLI_PATH: "vibest",
       }
 
@@ -852,10 +839,8 @@ describe("pi-vibest", () => {
       const notes: Array<string> = []
 
       const s = yield* session({
-        VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: launched.sessionId,
         VIBEST_PROJECT_ID: launched.projectId,
-        VIBEST_LAUNCH_PID: String(process.pid),
         VIBEST_CLI_PATH: "vibest",
         VIBEST_HOME: home,
       })
@@ -900,9 +885,7 @@ describe("pi-vibest", () => {
 
       for (const home of [hanging, gone]) {
         const s = yield* session({
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: "L",
-          VIBEST_LAUNCH_PID: String(process.pid),
           VIBEST_CLI_PATH: "false",
           VIBEST_HOME: home,
         })

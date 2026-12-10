@@ -45,7 +45,7 @@ describe("vibest.guard shell rules", () => {
       "vibest send abcd1234-abcd-4abc-8abc-abcd1234abcd x",
       "vibest ls",
       "echo $VIBEST_SESSION_ID",
-      "env -u VIBEST_AGENT vibest ls",
+      "env -u VIBEST_HARNESS vibest ls",
       "vibest harness ls",
     ])
       assert.isUndefined(shellRefusal(command), command)
