@@ -31,7 +31,7 @@ func harnessModels(m *Matches) int {
 		if err != nil {
 			return dispatchAPIError(err)
 		}
-		return writeSerializedJSON(listed.Data)
+		return writeSerializedJSON(listed)
 	}
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
@@ -55,8 +55,6 @@ func harnessModels(m *Matches) int {
 		})
 	}
 	wg.Wait()
-	if listed == nil {
-		listed = []any{}
-	}
-	return writeSerializedJSON(listed)
+	writeJSONLine(listPage(listed))
+	return 0
 }

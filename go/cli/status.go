@@ -31,7 +31,7 @@ func updateNoticeLine(ping *sock.Object, currentVersion string, suppressSession,
 	if !ok || latest == "" || update.CompareVersions(currentVersion, latest) >= 0 {
 		return "", false
 	}
-	return "vibest " + latest + " is available (current: " + currentVersion + "); update with: vibest update", true
+	return "vibest " + latest + " is available (current: " + currentVersion + "); upgrade with: vibest upgrade", true
 }
 
 func isJSONNumber(value any) bool {
@@ -87,27 +87,46 @@ func clientCommand() []any {
 	return []any{"vibest"}
 }
 
-func buildStatusValue(socket, version string, command []any, ping *sock.Object, recordedPid any, load any) *sock.Object {
-	server := sock.NewObject().Set("status", "not running").Set("socket", socket)
+func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid any, load any) *sock.Object {
+	if ping == nil {
+		return sock.NewObject().Set("status", "stopped").Set("socket", socket).Set("log", log)
+	}
+	pingVersion, _ := member(ping, "version").(string)
+	server := sock.NewObject().
+		Set("status", "running").
+		Set("pid", member(ping, "pid")).
+		Set("instance", member(ping, "instance")).
+		Set("command", member(ping, "command")).
+		Set("startedAt", member(ping, "startedAt")).
+		Set("version", pingVersion).
+		Set("sameVersion", pingVersion == version).
+		Set("protocol", member(ping, "protocol")).
+		Set("machineKind", member(ping, "machineKind")).
+		Set("update", member(ping, "update")).
+		Set("socket", socket).
+		Set("log", log).
+		Set("recordedPid", recordedPid)
+	if load != nil {
+		server.Set("load", load)
+	}
+	return server
+}
+
+func probeVibestd(version string, withLoad bool) (*sock.Object, *sock.Object) {
+	home := sock.VibestHome()
+	socket := sock.SocketPathIn(home)
+	recordedPid := readRecordedPid(filepath.Join(home, "vibestd.pid"))
+	ping, _ := probePing(socket)
+	var load any
+	if ping != nil && withLoad {
+		load = fetchLoad(socket)
+	}
+	return ping, vibestdStatus(socket, sock.LogPathIn(home), version, ping, recordedPid, load)
+}
+
+func buildStatusValue(version string, command []any, ping, server *sock.Object) *sock.Object {
 	var runtimes any
 	if ping != nil {
-		pingVersion, _ := member(ping, "version").(string)
-		server = sock.NewObject().
-			Set("status", "running").
-			Set("pid", member(ping, "pid")).
-			Set("instance", member(ping, "instance")).
-			Set("command", member(ping, "command")).
-			Set("startedAt", member(ping, "startedAt")).
-			Set("version", pingVersion).
-			Set("sameVersion", pingVersion == version).
-			Set("protocol", member(ping, "protocol")).
-			Set("machineKind", member(ping, "machineKind")).
-			Set("update", member(ping, "update")).
-			Set("socket", socket).
-			Set("recordedPid", recordedPid)
-		if load != nil {
-			server.Set("load", load)
-		}
 		runtimes = member(ping, "runtimes")
 	}
 	return sock.NewObject().
@@ -117,19 +136,12 @@ func buildStatusValue(socket, version string, command []any, ping *sock.Object, 
 }
 
 func statusRun(m *Matches) int {
-	home := sock.VibestHome()
-	socket := sock.SocketPathIn(home)
-	recordedPid := readRecordedPid(filepath.Join(home, "vibestd.pid"))
-	ping, _ := probePing(socket)
+	ping, server := probeVibestd(Version, true)
 	_, isSession := sock.AgentSessionFromEnv()
 	_, noUpdateCheck := sock.NonEmptyEnv("VIBEST_NO_UPDATE_CHECK")
 	if notice, ok := updateNoticeLine(ping, Version, isSession, noUpdateCheck); ok {
 		WriteStderrLine(notice)
 	}
-	var load any
-	if ping != nil {
-		load = fetchLoad(socket)
-	}
-	writeJSONLine(buildStatusValue(socket, Version, clientCommand(), ping, recordedPid, load))
+	writeJSONLine(buildStatusValue(Version, clientCommand(), ping, server))
 	return 0
 }

@@ -48,7 +48,7 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
 
   return [
     `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
-    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it not running on ${socket}, then run: vibest server start`,
+    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it stopped on ${socket}, then run: vibest server start`,
   ].join(" ")
 }
 

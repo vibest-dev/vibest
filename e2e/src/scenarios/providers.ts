@@ -73,6 +73,27 @@ export const catalogServer = (decisionURL: string) => {
 
 export const UNREACHABLE = "http://127.0.0.1:9"
 
+type Integration = {
+  id: string
+  name: string
+  methods: Array<{ type: string }>
+  connections: Array<{ type: string; label?: string; name?: string }>
+}
+
+export const integrations = async (w: World) =>
+  (JSON.parse(await w.ok(["auth", "ls"])) as { data: Array<Integration> }).data
+
+export const authRows = async (w: World) =>
+  (await integrations(w))
+    .flatMap((i) =>
+      i.connections.length === 0
+        ? [`${i.name} ${i.id} not connected`]
+        : i.connections.map((c) =>
+            c.type === "credential" ? `${i.name} ${c.label} stored` : `${i.name} ${c.name} environment`,
+          ),
+    )
+    .join("\n")
+
 export const writeConfig = (w: World, config: Schema.JsonObject) =>
   fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify(config, null, 2))
 
@@ -208,8 +229,8 @@ const checks: ReadonlyArray<Check> = [
         await start(w, UNREACHABLE)
         await saveKey(w, "local")
 
-        const listed = await w.ok(["auth", "list"])
-        expect(/^Local judge\s+Local judge\s+stored$/m.test(listed), `auth list offline: ${listed}`)
+        const listed = await authRows(w)
+        expect(/^Local judge\s+Local judge\s+stored$/m.test(listed), `auth ls offline: ${listed}`)
         const reply = await decide(w, "local", "judge", [question])
         expect("result" in reply, `experimental.generate.decisions offline: ${JSON.stringify(reply)}`)
         expect(

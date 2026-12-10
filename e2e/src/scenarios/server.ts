@@ -101,13 +101,11 @@ const checks: ReadonlyArray<Check> = [
       {
         const stopped = await running(w)
         expect(
-          stopped.status === "not running" &&
-            stopped.socket.endsWith("vibest.sock") &&
-            stopped.log.endsWith("vibestd.log"),
+          stopped.status === "stopped" && stopped.socket.endsWith("vibest.sock") && stopped.log.endsWith("vibestd.log"),
           `server status before any start: ${JSON.stringify(stopped)}`,
         )
         const overall = await w.json<{ server: { status: string } }>(["status"])
-        expect(overall.server.status === "not running", `status before any start: ${JSON.stringify(overall)}`)
+        expect(overall.server.status === "stopped", `status before any start: ${JSON.stringify(overall)}`)
         expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
       }
 
@@ -208,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
         `server stop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`,
       )
       await until("the stopped vibestd exited", () => !alive(pid), 20_000)
-      expect((await running(w)).status === "not running", "server status still says running")
+      expect((await running(w)).status === "stopped", "server status still says running")
       const again = await w.vibest(["server", "stop"])
       expect(
         again.code === 0 && again.stdout.includes("not running"),

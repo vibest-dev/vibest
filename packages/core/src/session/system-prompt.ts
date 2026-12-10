@@ -316,7 +316,7 @@ const mcpServersFact = (servers: SystemPromptInput["mcpServers"]) => {
   const left = servers.length - shown.length
 
   return [
-    `Configured MCP servers in this workspace: ${shown.join(", ")}${left > 0 ? `, and ${left} more` : ""} (inspect tools with \`vibest mcp ls <server>\` or \`vibest mcp search <query>\`; batch multi-tool calls with \`vibest mcp exec\`).`,
+    `Configured MCP servers in this workspace: ${shown.join(", ")}${left > 0 ? `, and ${left} more` : ""} (inspect tools with \`vibest mcp get <server>\` or \`vibest mcp search <query>\`; batch multi-tool calls with \`vibest mcp exec\`).`,
   ]
 }
 

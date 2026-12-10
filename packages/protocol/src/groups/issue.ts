@@ -22,7 +22,7 @@ export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schem
 })
 
 const ISSUE_REF = {
-  name: "issue",
+  name: "id",
   help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
 }
 
