@@ -21,7 +21,10 @@ appending facts.
   `machine` table), and a `remote` (`machineId`: `remote.*`, including `remote.outbox.*`). Which aggregate field a type uses is defined by
   `durable: { aggregate: "<field>", version: 1 }` on `Event.durable`.
 - `kv`: key-value metadata table (holds `event_log`, a UUID created when the file is initialized).
-- `migration`: the ids of the incremental schema migrations applied to this file.
+- `migration`: the ids of the migrations applied to this file.
+- Not projected, and never touched by a rebuild: `event` and `event_sequence` (the ledger), `kv` (file metadata),
+  `migration` (bookkeeping) and `automation` (operational, written directly, [AUTO4](../features/automation.md)). Every
+  other table and index is the read model (`UNPROJECTED_TABLES` in `schema.sql.ts`).
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
   was delivered), `machine` and `remote` (other vibestds), `outbox` (notices waiting for another vibestd).
@@ -30,8 +33,8 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by an event migration at open,
-  in the transaction that also rebuilds the read model. Only the projectors and the import
+- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated or deleted from, except by a migration at open,
+  in the transaction that also rebuilds the read model. Only the projectors
   write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
 - `--env` values are never stored: not in the database, logs or telemetry. They reach the terminal only when it
@@ -120,19 +123,19 @@ column name does not say:
   partial `IN (...)` index is not used for `status = 'pending'`.
 - `attention.session_id` is the session that asked (its answer goes there); null is the user's own item.
 
-`machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
-triggers: the projectors keep the read model whole, and one live process and one open execution per session are
+`machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and the only
+triggers are `event_no_update` and `event_no_delete`, which keep the log append-only: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
 
 The session's `harness`, `provider`, `model`, `runtime` and `machine` are its current choice, projected from
-`session.created`: what the session runs, even before its first process. Migration `20261204000000_session_choice`
-added them, filling each `session.created` from the session's latest `process.started` (`harness` and `runtime` stay
-`''` for a session that never started) with `machine` `''`, and rewrote the process end reason `move` to `handoff`.
+`session.created`: what the session runs, even before its first process. A `session.created.1` without them is read
+by its previous decoder; migration `20261204000000_session_choice` rewrote the process end reason `move` to `handoff`
+and ended, with a notice, the sessions still waiting for a first process.
 
 ## Issues and attention
 
-Both are project facts (aggregate: the project id), added by migration `20261129000001_task_attention`
-under the name task and renamed to issue by `20261203000000_issue`.
+Both are project facts (aggregate: the project id); facts written under the name task were renamed to issue by
+migration `20261203000000_issue`.
 `project.issue.created` takes the next number in the project; `project.issue.updated` carries only the fields that
 changed. Issues sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
@@ -148,8 +151,7 @@ An inbox row is text for one recipient session (`recipient_session_id`); its id 
 its `session.inbox.enqueued` fact, so a row is named by both. A session's original delegation is the message
 named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
-message. `delivery` is `steer` only when `vibest send --steer` queued the row while an execution was open (migration
-`20261204000000_inbox_steer`); a pending steered row is delivered alone and before every other pending row except a
+message. `delivery` is `steer` only when `vibest send --steer` queued the row while an execution was open; a pending steered row is delivered alone and before every other pending row except a
 handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets the handoff input), newest steered row first.
 
 - The `session.inbox.enqueued` `sender` is one tagged value: `{type: "session", sessionId, agent?, title?, machine?}` (`machine` set
@@ -238,8 +240,9 @@ end, for example): it neither closes that execution nor opens another, and its r
 execution they decided about is still open, so an end the harness reported first is the one that stands.
 
 Changing event definitions or tables: durable events are versioned (`"<name>.<version>"`). Adding an optional field keeps
-the schema backward-compatible. Adding a table, column, or index uses an incremental migration in
-`packages/core/src/database/migration/`. `packages/schema/test/event.test.ts` covers event encoding, decoding, and
+the schema backward-compatible; a new version reads the old one through its `previous` decoder. A table, column or
+index changes only in `schema.sql.ts`: the next open rebuilds the read model from the log. A migration in
+`packages/core/src/database/migration/` is needed only when stored facts change shape and no decoder covers them. `packages/schema/test/event.test.ts` covers event encoding, decoding, and
 manifest round-trips.
 
 ## Database engine and domain stores
@@ -280,19 +283,26 @@ manifest round-trips.
 2. An empty file gets the current schema in one write transaction that checks again under the write lock (so of two
    empty opens at once one installs and the other sees it), with every built-in migration marked applied and a fresh
    `kv.event_log` UUID.
-3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
-   migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
-   `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it
-   back, trigger included.
+3. On reopen, one write transaction runs each unapplied migration in `migrations` in order with the `event_no_update`
+   and `event_no_delete` triggers lifted, records its id in `migration`, and restores the triggers. Then, when a
+   migration ran or the read model's tables and indexes differ from `PROJECTION_SCHEMA` (compared by their stored SQL),
+   the same transaction drops the read model and rebuilds it by replaying the log (`Bus.rebuild`). So the read model of an
+   opened file always equals a replay of its log, and its DDL lives only in `schema.sql.ts`. When nothing is pending
+   and the read model is current, opening reads the schema and returns. Any failure rolls all of it back, triggers
+   included. A rebuild of a synthetic log of 200,000 events (a 60 MB file) takes about 3.2 s on an M-series Mac
+   (`tools/bench/src/rebuild.ts`); it runs once per upgrade that changes the read model, not on every boot.
    After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
    symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
    not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
    old folder path uses the same folder. It runs on every open, so a crash between the commit and the rename is
    repaired next time; a failure is logged.
-4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
-   `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
-   backfills) and imports only `effect`, never the event schema (an oxlint rule on the folder). There are no down
-   migrations and `user_version` is not read.
+4. A migration is a module `packages/core/src/database/migration/<timestamp>-<name>.ts` with an `id` and an `up(tx)`,
+   added to `migrations` and its id to `KNOWN_MIGRATIONS`. It changes stored facts (`event`, `event_sequence`) whose
+   shape changed and no previous decoder reads, the log's own indexes and triggers, or the operational `automation`
+   table; it never writes the read model, which the rebuild after it produces (oxlint rule `vibest/migration-writes`).
+   It reads only facts, and the read model only where no earlier migration changed what it reads. Ids of migrations
+   whose work the rebuild now does stay in `KNOWN_MIGRATIONS`, so files that applied them open normally. There are
+   no down migrations and `user_version` is not read.
 5. `journal_mode = WAL` writes the header, so it is set only after the file is accepted: a refused file keeps its
    database and WAL bytes (its `-shm` may change). `synchronous = NORMAL` cannot corrupt a WAL database; a power loss
    may drop only the last commits, and it saves an fsync per commit.

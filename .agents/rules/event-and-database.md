@@ -8,4 +8,4 @@
    - Enforce `PRAGMA foreign_keys = ON`.
    - Restrict on-disk `vibest.db`, `vibest.db-wal`, and `vibest.db-shm` to owner-only `0o600` permissions on POSIX (`PRIVATE_FILE` in `database/database.ts`, applied in `platform-bun/src/bun.ts` after `inspectFile` accepts an existing database).
    - Maintain monotonic `event_sequence` and store `versionedType` (`<type>.<version>`) in the `event` table.
-   - Start up in O(1) without dropping or replaying projections on every boot; schema changes use strictly append-only incremental migrations (`packages/core/src/database/migration.ts`, recorded in the `migration` table).
+   - Start up without dropping or replaying projections on every boot: open rebuilds the read model from the log only when a migration ran or the projection DDL in `schema.sql.ts` changed. A migration (`packages/core/src/database/migration.ts`, recorded in the `migration` table) changes only stored facts whose shape no previous decoder reads; it never writes the read model.
