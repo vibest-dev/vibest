@@ -2,7 +2,7 @@ import { Schema, SchemaTransformation } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
-import { Delivery } from "./session.ts"
+import { Attachments, Delivery } from "./session.ts"
 
 export * as SessionEvent from "./session-event.ts"
 
@@ -22,6 +22,21 @@ export const SessionStart = Schema.Struct({
 })
 
 export type SessionStart = typeof SessionStart.Type
+
+export const RemoteRunInput = Schema.Struct({
+  agent: Schema.optional(Schema.String),
+  title: Schema.String,
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  runtime: Schema.optional(Schema.String),
+  start: SessionStart,
+  prompt: Schema.String,
+  files: Attachments,
+  requestId: Schema.String,
+}).annotate({ identifier: "SessionRemoteRunInput" })
+
+export type RemoteRunInput = typeof RemoteRunInput.Type
 
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 

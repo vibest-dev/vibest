@@ -344,7 +344,10 @@ describe("the TCP listener", () => {
 
         const got = yield* ask("GET", `/api/issue/${issue.number}`)
         assert.strictEqual(got.status, 200, got.body)
-        assert.strictEqual((JSON.parse(got.body) as { readonly issueId: string }).issueId, issue.issueId)
+        assert.strictEqual(
+          (JSON.parse(got.body) as { readonly issue: { readonly issueId: string } }).issue.issueId,
+          issue.issueId,
+        )
 
         const items = yield* ask("GET", "/api/attention")
         assert.strictEqual(items.status, 200, items.body)

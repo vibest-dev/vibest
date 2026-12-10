@@ -75,7 +75,7 @@ func runRun(m *Matches) int {
 	if !ok {
 		return 1
 	}
-	return writeSerializedJSON(runOutput(ran))
+	return writeSerializedJSON(ran)
 }
 
 func readAttachments(cwd string, files []string) ([]api.SessionRunInputFilesItem, error) {
@@ -159,17 +159,6 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFiles
 		request.Files = files
 	}
 	return request
-}
-
-func runOutput(ran api.SessionRunResponse) *sock.Object {
-	out := sock.NewObject().Set("sessionId", ran.SessionId)
-	if ran.Machine != nil {
-		out.Set("machine", *ran.Machine)
-	}
-	if len(ran.Notes) > 0 {
-		out.Set("notes", ran.Notes)
-	}
-	return out
 }
 
 func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {

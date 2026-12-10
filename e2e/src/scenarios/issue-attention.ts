@@ -7,7 +7,7 @@ type Issue = { issueId: string; number: number; status: string; sessions: Array<
 
 type Listed = { sessionId: string; state: string }
 
-type IssueDetail = Omit<Issue, "sessions"> & { sessions: Array<Listed> }
+type IssueResult = { issue: Issue; sessions: Array<Listed> }
 
 type Item = {
   attentionId: string
@@ -119,7 +119,7 @@ const checks: ReadonlyArray<Check> = [
         expect(linked.sessions.join() === [worker, entry].join(), `I-1 sessions: ${linked.sessions}`)
 
         const open = () => w.json<{ data: Array<Item> }>(["attention", "ls"], cwd).then((l) => l.data)
-        const issue = (n: string) => w.json<IssueDetail>(["issue", "get", n], cwd)
+        const issue = (n: string) => w.json<IssueResult>(["issue", "get", n], cwd)
         const onIssue = (await issue("1")).sessions
         const lsIssue = (await w.json<{ data: Array<Listed> }>(["ls", "--issue", "I-1"], cwd)).data
 
@@ -141,7 +141,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 5, 180_000)
-        expect((await issue("1")).status === "blocked", `I-1 is ${(await issue("1")).status}`)
+        expect((await issue("1")).issue.status === "blocked", `I-1 is ${(await issue("1")).issue.status}`)
         const [asked, ...more] = await open()
         expect(
           asked !== undefined &&
@@ -168,7 +168,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "the worker got the answer and closed I-1",
-          async () => (await issue("1")).status === "done",
+          async () => (await issue("1")).issue.status === "done",
           180_000,
         )
         expect(

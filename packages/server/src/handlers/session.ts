@@ -13,7 +13,6 @@ import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { type EndpointNotFound, Forbidden, type Unknown, type UnsupportedMediaType } from "@vibest/protocol/errors"
-import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
 import { parseAddress, SessionPrefix } from "@vibest/schema/id"
 import {
@@ -31,6 +30,7 @@ import {
   SessionLaunchFailed,
   NoCallingSession,
   RuntimeUnreachable,
+  type Session as SessionSchema,
 } from "@vibest/schema/session"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
@@ -268,27 +268,30 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       mode: "link" | "unlink",
     ) =>
       Effect.gen(function* () {
-        const localEdges: Array<RemoteEdge> = []
+        const localEdges: Array<{ from: string; to: string; machineId?: string }> = []
 
-        const remoteByMachine = new Map<string, Array<RemoteEdge>>()
+        const remoteByMachine = new Map<string, Array<SessionSchema.Edge>>()
 
-        const onMachine = (machine: string, edge: RemoteEdge) =>
+        const onMachine = (machine: string, edge: SessionSchema.Edge) =>
           remoteByMachine.set(machine, [...(remoteByMachine.get(machine) ?? []), edge])
+
+        const here = (ep: ResolvedEndpoint) => ({ sessionId: ep.id })
+        const away = (ep: ResolvedEndpoint) => ({ sessionId: ep.id, machineId: ep.remoteId })
 
         for (const [from, to] of pairs) {
           const sameMachine = from.local ? to.local : !to.local && to.machine === from.machine
 
           if (sameMachine) {
             if (from.local) localEdges.push({ from: from.id, to: to.id })
-            else onMachine(from.machine, { from: from.id, to: to.id })
+            else onMachine(from.machine, { from: here(from), to: here(to) })
             continue
           }
 
           if (from.local) localEdges.push({ from: from.id, to: to.id, machineId: to.remoteId })
-          else onMachine(from.machine, { from: from.id, to: to.id, machineId: to.remoteId })
+          else onMachine(from.machine, { from: here(from), to: away(to) })
 
           if (to.local) localEdges.push({ from: from.id, to: to.id })
-          else onMachine(to.machine, { from: from.id, to: to.id, incoming: true })
+          else onMachine(to.machine, { from: away(from), to: here(to) })
         }
 
         if (localEdges.length > 0)
@@ -504,9 +507,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               withEndpoints,
             )
 
-          const { decisions, trace, ...accepted } = ran
-
-          return { ...accepted, routing: { decisions, trace } }
+          return { sessionId: ran.sessionId }
         }),
       )
       .handle("session.launch", ({ payload: input }) =>
@@ -699,6 +700,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.handoff", ({ params: { sessionId: id }, payload }) =>
         managed("session.handoff", id).pipe(
           Effect.flatMap((resolved) => Effect.flatMap(actor, (acting) => sessions.handoff(resolved, payload, acting))),
+          Effect.map(({ sessionId, message }) => ({ sessionId, message })),
         ),
       )
       .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree } }) =>
@@ -712,7 +714,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               ),
             ),
           ),
-          Effect.map((out) => out ?? null),
         ),
       )
       .handle("session.link", ({ payload: { spec } }) =>

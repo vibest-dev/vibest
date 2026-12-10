@@ -6,7 +6,6 @@ import {
   Machine,
   MachineFailed,
   MachineIncompatible,
-  MachineNote,
   MachineUnavailable,
   NoCommit,
   NoProject,
@@ -32,7 +31,6 @@ import {
   AgentNotFound,
   Session,
 } from "@vibest/schema/session"
-import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -40,10 +38,9 @@ import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { InvalidCursor, Page, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
-import { HandoffSuccess, RunSuccess } from "../payloads.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery, SessionEdge } from "../schemas.ts"
+import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery } from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
@@ -68,11 +65,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       issueId: Schema.optional(Schema.String),
       ...PageQuery,
     }),
-    success: Schema.Struct({
-      data: Schema.Array(Session.Info),
-      cursor: PageCursor,
-      machines: Schema.Array(Machine.Info),
-    }).annotate({ identifier: "SessionPage" }),
+    success: Page("SessionPage", Session.Info, { machines: Schema.Array(Machine.Info) }),
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", "agent", {
@@ -133,11 +126,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
     params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
-    success: Schema.Struct({
-      text: Schema.String,
-      terminal: Schema.optional(Terminal),
-      view: Schema.optional(Schema.String),
-    }),
+    success: Session.Screen,
     error: [Forbidden, SessionNotFound, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
   }).pipe(
     described("Read session terminal", "owner", {
@@ -158,7 +147,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   ),
   HttpApiEndpoint.post("session.run", "/api/session/run", {
     payload: Session.RunInput,
-    success: RunSuccess,
+    success: Session.Ack,
     error: [
       InvalidCaller,
       Forbidden,
@@ -251,7 +240,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: Session.SendInput,
-    success: Schema.Struct({ ...SessionRef.fields, notes: Schema.optional(Schema.Array(MachineNote)) }),
+    success: Session.Ack,
     error: [...PROCESS_ERRORS],
   })
     .middleware(AdmissionMiddleware)
@@ -273,13 +262,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
             },
           },
           hide: ["actor"],
-          output: "queued",
+          output: "object",
         },
       }),
     ),
   HttpApiEndpoint.post("session.interrupt", "/api/session/:sessionId/interrupt", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
+    success: Session.Ack,
     error: [...PROCESS_ERRORS],
   })
     .middleware(AdmissionMiddleware)
@@ -297,7 +286,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.stop", "/api/session/:sessionId/stop", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
+    success: Session.Ack,
     error: [...PROCESS_ERRORS],
   })
     .middleware(AdmissionMiddleware)
@@ -315,7 +304,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
     params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
     payload: Session.HandoffInput,
-    success: HandoffSuccess,
+    success: Session.Ack,
     error: [
       ...PROCESS_ERRORS,
       ExecutionAllocationFailed,
@@ -352,7 +341,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.archive", "/api/session/:sessionId/archive", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: Session.ArchiveInput,
-    success: Schema.NullOr(ArchiveOutcome),
+    success: ArchiveOutcome,
     error: [...PROCESS_ERRORS],
   })
     .middleware(AdmissionMiddleware)
@@ -374,7 +363,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.link", "/api/session/link", {
     headers: ProjectHeaders,
     payload: Session.LinkInput,
-    success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
+    success: Session.Edges,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)
@@ -382,7 +371,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
     headers: ProjectHeaders,
     payload: Session.LinkInput,
-    success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
+    success: Session.Edges,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
     .middleware(AdmissionMiddleware)

@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
 import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
+import { MachineNote } from "./machine.ts"
 import { Routing } from "./plugin.ts"
 import { SessionRef, Terminal } from "./terminal.ts"
 
@@ -630,3 +631,39 @@ export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain]).pipe
 export type EdgeSpec = typeof EdgeSpec.Type
 
 export const LinkInput = Schema.Struct({ spec: EdgeSpec }).annotate({ identifier: "SessionLinkInput" })
+
+export const Ack = Schema.Struct({
+  sessionId: SessionId,
+  machine: Schema.optional(MachineName),
+  message: Schema.optional(Schema.String),
+  notes: Schema.optional(Schema.Array(MachineNote)),
+}).annotate({ identifier: "SessionAck" })
+
+export type Ack = typeof Ack.Type
+
+export const EdgeEnd = Schema.Struct({
+  ...SessionRef.fields,
+  machineId: Schema.optional(
+    Schema.String.annotate({
+      description: "Between machines: the id of the machine the session runs on, when it is not the machine called",
+    }),
+  ),
+}).annotate({ identifier: "SessionEdgeEnd" })
+
+export type EdgeEnd = typeof EdgeEnd.Type
+
+export const Edge = Schema.Struct({ from: EdgeEnd, to: EdgeEnd }).annotate({ identifier: "SessionEdge" })
+
+export type Edge = typeof Edge.Type
+
+export const Edges = Schema.Struct({ edges: Schema.Array(Edge) }).annotate({ identifier: "SessionEdges" })
+
+export type Edges = typeof Edges.Type
+
+export const Screen = Schema.Struct({
+  text: Schema.String,
+  terminal: Schema.optional(Terminal),
+  view: Schema.optional(Schema.String),
+}).annotate({ identifier: "SessionScreen" })
+
+export type Screen = typeof Screen.Type
