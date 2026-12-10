@@ -52,6 +52,7 @@ describe("topbarState", () => {
       sessionId: "ses_1",
       title: "Fallback",
       topLevel: true,
+      running: true,
     })
     tabs = activateProjectTab(tabs, "proj-vibest", {
       kind: "session",
@@ -59,6 +60,7 @@ describe("topbarState", () => {
       sessionId: "ses_sub",
       title: "Worker",
       topLevel: false,
+      running: true,
     })
 
     const state = topbarState({
@@ -81,7 +83,14 @@ describe("topbarState", () => {
         status: "working",
         active: false,
         closable: false,
-        entry: { kind: "session", machine: "local", sessionId: "ses_1", title: "Fallback", topLevel: true },
+        entry: {
+          kind: "session",
+          machine: "local",
+          sessionId: "ses_1",
+          title: "Fallback",
+          topLevel: true,
+          running: true,
+        },
       },
     ])
   })
@@ -93,6 +102,7 @@ describe("topbarState", () => {
       sessionId: "ses_1",
       title: "Main thread",
       topLevel: true,
+      running: true,
     })
 
     const state = topbarState({
@@ -140,6 +150,7 @@ describe("topbarState", () => {
         sessionId: "ses_1",
         title: "Main thread",
         topLevel: true,
+        running: true,
       }),
       activeProjectKey: "proj-vibest",
       hasActiveGroup: true,

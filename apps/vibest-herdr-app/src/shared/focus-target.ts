@@ -75,3 +75,36 @@ export const resolveFocusedVibestSession = (
 
   return null
 }
+
+export interface WatchedRoot {
+  readonly projectKey: string
+  readonly machine: string
+  readonly sessionId: string
+}
+
+interface WatchStep {
+  readonly watched: WatchedRoot | null
+  readonly exited: { readonly projectKey: string; readonly session: VibestSession } | null
+}
+
+export const watchRoot = (
+  watched: WatchedRoot | null,
+  sessions: readonly VibestSession[],
+  paneTerminals: ReadonlySet<string>,
+  focus: FocusedVibestSession | null,
+): WatchStep => {
+  if (watched !== null) {
+    const now = sessions.find((s) => s.machine === watched.machine && s.id === watched.sessionId)
+
+    if (now?.terminal === null) return { watched: null, exited: { projectKey: watched.projectKey, session: now } }
+
+    if (now?.terminal && !paneTerminals.has(now.terminal)) return { watched, exited: null }
+  }
+
+  const next =
+    focus !== null && focus.session.parentId === null
+      ? { projectKey: focus.group.key, machine: focus.session.machine, sessionId: focus.session.id }
+      : null
+
+  return { watched: next, exited: null }
+}

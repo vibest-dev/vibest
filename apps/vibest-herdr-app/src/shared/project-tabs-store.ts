@@ -70,6 +70,7 @@ export const sessionTabEntryFrom = (session: VibestSession): SessionTabEntry => 
   sessionId: session.id,
   title: session.name,
   topLevel: session.parentId === null,
+  running: session.terminal !== null,
 })
 
 export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabEntry): ProjectTabsState => {
@@ -139,17 +140,14 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   const liveSessions: LiveProjectSession[] = []
 
   for (const group of input.groups) {
-    const topIds = new Set(group.tops.map((s) => `${s.machine}:${s.id}`))
-
     for (const session of group.sessions) {
-      if (session.terminal === null) continue
-
       liveSessions.push({
         projectKey: group.key,
         machine: session.machine,
         sessionId: session.id,
         title: session.name,
-        isTop: topIds.has(`${session.machine}:${session.id}`),
+        isTop: session.parentId === null,
+        running: session.terminal !== null,
       })
     }
   }

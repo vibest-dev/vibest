@@ -1,12 +1,20 @@
 # vibest-herdr-app
 
-Vibest's own interface for [herdr-app](https://herdr.dev) **0.1.18**: a layout, two themes and the mods the layout
-places. A Projects sidebar lists vibest projects merged across machines, with their sessions; a top bar holds the
-project's tabs; the middle shows the shown tab's terminals or its reply feed; a right panel holds Overview, Agents,
-Issues, Notes, Changes and Files. A herdr space that holds no project conversation shows its own tabs and terminals
-instead.
+Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.18. Private: not published, not part of a release.
 
-Private: not published, not part of a release.
+## What it shows
+
+- **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
+  shows as one project.
+- **Spaces** under them: plain herdr spaces for quick terminals.
+- **Tabs** at the top: the project's conversations. A conversation keeps its tab after its agent stops; selecting it
+  shows the agent's replies with a note that it stopped. Closing the last tab opens the project's start page.
+- **The middle**: the conversation's terminal, its replies, or the start page where you pick a harness.
+- **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
+
+A machine that is not connected yet shows under the project list with a Connect action.
+
+All data comes from vibest. The interface never shows vibest's raw error text.
 
 ## Files
 
@@ -50,7 +58,8 @@ root (row, padding 0 4)
    │  │  └─ main (stack)   terminals, each card headed by vibest-pane | start (vibest-start) | feed (vibest-feed)
    │  └─ right-panel (column, 480 px, 364 to 900 px)
    │     ├─ right-tabs     vibest-panel-tabs
-   │     └─ right-stack    changes (shipped) | files (vibest-files) | agents (vibest-agents)
+   │     └─ right-body (row)
+   │        └─ right-stack changes (shipped) | files (vibest-files) | agents (vibest-agents)
    └─ space-view (column)  a herdr space
       ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
       └─ space-body        space-terminals: the shown tab's terminals, each card headed by vibest-pane
@@ -64,6 +73,13 @@ the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that
 start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
 Projects list also takes the queued project actions.
+
+A project tab lasts as long as its session, not its terminal (`project-tabs.ts`): vibest closes a session's terminal
+when its harness exits and keeps the session, so a stopped root conversation keeps its tab, which can be closed.
+Selecting a stopped tab shows `feed` with a note that the agent stopped; the shown stopped session is the herdr shared
+value `vibest.stopped-shown` (`stoppedRef` in `session-ui.ts`). When the conversation being watched stops, the top bar
+follows it into its feed (`focus-target.ts`); once the session reports a new terminal, the tab moves into it. Closing
+the last tab opens `start`.
 
 The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are
@@ -107,6 +123,15 @@ within about 15 seconds. Every request carries the protocol number the mods were
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
 answer is never shown. A machine whose harness list could not be read is asked again after 30 seconds, unless the
 stream reconnected or the owner stopped first.
+
+Every call to vibestd goes through `src/shared/vibest-api.ts`: it names each call by its operation id, and a route
+table gives the method and path, which typecheck holds equal to that endpoint in `@vibest/protocol` (`DefinedEndpoint`).
+A call's params, query, payload and answer take the endpoint's wire (encoded) types, and a call that leaves out the
+params or payload its endpoint needs does not typecheck. A call for a session or project on another machine names that
+machine. The mods cannot run the protocol's Effect
+client, so the types are type-only and the request is a plain `fetch` (`vibest-source.ts`); the `Watch` and event
+streams build their paths from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
+home.
 
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,

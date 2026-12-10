@@ -112,6 +112,7 @@ export const SIGNAL = {
   pendingLaunch: "vibest.pending-launch",
   newAction: "vibest.new-action",
   starting: "vibest.starting",
+  stoppedShown: "vibest.stopped-shown",
   panelFocus: "vibest.panel-focus",
   panelClosedAt: "vibest.panel-close-at",
   inspectorBadges: "vibest.inspector-badges",
