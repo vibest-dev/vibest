@@ -1,4 +1,3 @@
-import { ProjectId, SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
@@ -6,9 +5,9 @@ import {
   CloneRequest,
   CloneStep,
   ProjectArchiveRefused,
-  Project,
   ProjectCreateFailed,
   ProjectKind,
+  Project,
 } from "@vibest/schema/project"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused, NotInRepository } from "@vibest/schema/session"
@@ -19,7 +18,6 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
-import { ProjectArchiveBody, ProjectCreateSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
@@ -37,35 +35,24 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
   HttpApiEndpoint.post("project.create", "/api/project", {
-    payload: Schema.Struct({ directory: LocalPath, repositories: Schema.Array(LocalPath) }),
-    success: ProjectCreateSuccess,
+    payload: Project.CreateInput,
+    success: Project.Created,
     error: [Forbidden, ProjectCreateFailed],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
     .pipe(described("Create multi-repo project", "user")),
   HttpApiEndpoint.patch("project.move", "/api/project/location", {
-    payload: Schema.Struct({ from: LocalPath, to: LocalPath }),
-    success: Schema.Struct({
-      projectId: ProjectId,
-      from: Schema.String,
-      to: Schema.String,
-      repaired: Schema.Array(Schema.String),
-      manual: Schema.Array(Schema.String),
-    }),
+    payload: Project.MoveInput,
+    success: Project.Moved,
     error: [Forbidden, NotInRepository, ProjectMoveRefused],
   })
     .middleware(UserMiddleware)
     .pipe(described("Move project", "user")),
   HttpApiEndpoint.post("project.archive", "/api/project/:projectId/archive", {
     params: Schema.Struct({ projectId: Schema.String }),
-    payload: ProjectArchiveBody,
-    success: Schema.Struct({
-      projectId: ProjectId,
-      archivedSessionIds: Schema.Array(SessionId),
-      keptWorktrees: Schema.Array(Schema.String),
-      pausedAutomationIds: Schema.Array(Schema.String),
-    }),
+    payload: Project.ArchiveInput,
+    success: Project.Archived,
     error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
   }).pipe(described("Archive project", "user")),
   HttpApiEndpoint.get("project.list", "/api/project", {

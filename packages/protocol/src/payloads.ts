@@ -1,10 +1,10 @@
 import { SessionActor } from "@vibest/schema/event"
-import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
+import { MachineName, RequestId, SessionId } from "@vibest/schema/id"
 import { MachineNote } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { Delivery } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
-import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
+import { SessionRef } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 
 export const Attachments = Schema.optional(
@@ -80,33 +80,6 @@ export const HandoffSuccess = Schema.Struct({
   message: Schema.String,
 })
 
-export const LaunchPayload = Schema.Struct({
-  sessionId: Schema.optional(Schema.String),
-  fresh: Schema.optional(Schema.Boolean),
-  move: Schema.optional(Schema.Boolean),
-  harness: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-  focus: Schema.optional(Schema.Boolean),
-  callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  runtimeSessionId: Schema.optional(Schema.String),
-  runtime: Schema.optional(Schema.String),
-})
-
-export type LaunchPayload = typeof LaunchPayload.Type
-
-export const LaunchSuccess = Schema.Struct({
-  sessionId: SessionId,
-  projectId: ProjectId,
-  runtime: Schema.String,
-  terminal: TerminalTarget,
-  place: Schema.String,
-  attach: Schema.NullOr(Schema.Array(Schema.String)),
-  routingSummary: Schema.optional(Schema.String),
-})
-
 export const SendBody = Schema.Struct({
   text: Schema.String,
   requestId: Schema.optional(RequestId),
@@ -118,87 +91,8 @@ export type SendBody = typeof SendBody.Type
 
 export const SeenBody = Schema.Struct({ finishedTurns: Schema.Number })
 
-export const ProjectArchiveBody = Schema.Struct({ force: Schema.optional(Schema.Boolean) })
-
 export const AttentionReplyBody = Schema.Struct({
   message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
-})
-
-export const AttachPayload = Schema.Struct({
-  callerEnv: Schema.Record(Schema.String, Schema.String),
-  runtime: Schema.optional(Schema.String),
-  sessionId: Schema.optional(Schema.String),
-  fresh: Schema.optional(Schema.Boolean),
-  detach: Schema.optional(Schema.Boolean),
-  agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-})
-
-export const AttachSuccess = Schema.Struct({
-  projectId: ProjectId,
-  directory: Schema.String,
-  hasRoot: Schema.Boolean,
-  place: Schema.Union([
-    Schema.Struct({
-      type: Schema.Literal("terminal"),
-      runtime: Schema.String,
-      terminal: TerminalTarget,
-    }),
-    Schema.Struct({
-      type: Schema.Literal("launch"),
-      runtime: Schema.String,
-    }),
-  ]),
-  running: Schema.NullOr(
-    Schema.Struct({
-      sessionId: SessionId,
-      harness: Schema.String,
-      place: Schema.String,
-      runtime: Schema.String,
-      target: TerminalTarget,
-    }),
-  ),
-})
-
-export const ClaimPayload = Schema.Struct({
-  sessionId: Schema.optional(Schema.String),
-  harness: Schema.optional(Schema.String),
-  agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-  fresh: Schema.Boolean,
-  move: Schema.optional(Schema.Boolean),
-  terminal: TerminalTarget,
-  runtime: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  pid: Schema.optional(Schema.Number),
-})
-
-export const ClaimSuccess = Schema.Struct({
-  sessionId: SessionId,
-  harnessSessionId: Schema.NullOr(Schema.String),
-  projectId: ProjectId,
-  runtime: Schema.optional(Schema.String),
-  routingSummary: Schema.optional(Schema.String),
-  command: Schema.Struct({
-    file: Schema.String,
-    args: Schema.Array(Schema.String),
-    env: Schema.Record(Schema.String, Schema.String),
-  }),
-})
-
-export const ProjectCreateSuccess = Schema.Struct({
-  directory: Schema.String,
-  folders: Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      source: Schema.String,
-      path: Schema.String,
-      branch: Schema.String,
-      url: Schema.optional(Schema.String),
-      uncommitted: Schema.Array(Schema.String),
-    }),
-  ),
 })
 
 export const RemoteRun = Schema.Struct({

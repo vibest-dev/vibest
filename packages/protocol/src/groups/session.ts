@@ -1,4 +1,5 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
+import { Entry } from "@vibest/schema/entry"
 import { Issue } from "@vibest/schema/issue"
 import {
   Machine,
@@ -38,20 +39,7 @@ import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
-import {
-  AttachPayload,
-  AttachSuccess,
-  ClaimPayload,
-  ClaimSuccess,
-  HandoffPayload,
-  HandoffSuccess,
-  LaunchPayload,
-  LaunchSuccess,
-  SeenBody,
-  SendBody,
-  RunPayload,
-  RunSuccess,
-} from "../payloads.ts"
+import { HandoffPayload, HandoffSuccess, SeenBody, SendBody, RunPayload, RunSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
@@ -191,8 +179,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Run session", "agent")),
   HttpApiEndpoint.post("session.launch", "/api/session/launch", {
     headers: ProjectHeaders,
-    payload: LaunchPayload,
-    success: LaunchSuccess,
+    payload: Entry.LaunchInput,
+    success: Entry.Launched,
     error: [
       InvalidCaller,
       Forbidden,
@@ -210,8 +198,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", "user")),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
-    payload: AttachPayload,
-    success: AttachSuccess,
+    payload: Entry.AttachInput,
+    success: Entry.Attached,
     error: [
       InvalidCaller,
       Forbidden,
@@ -227,8 +215,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Find the entry session that bare vibest attaches this terminal to", "cli")),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
     headers: ProjectHeaders,
-    payload: ClaimPayload,
-    success: ClaimSuccess,
+    payload: Entry.ClaimInput,
+    success: Entry.Claimed,
     error: [
       InvalidCaller,
       Forbidden,
