@@ -112,7 +112,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
               path: folder.path,
               branch: folder.branch,
               uncommitted: [...folder.uncommitted],
-              ...(folder.origin !== undefined && { origin: folder.origin }),
+              ...(folder.url !== undefined && { url: folder.url }),
             })),
           }
         }),

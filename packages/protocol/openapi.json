@@ -1230,7 +1230,7 @@
                             "branch": {
                               "type": "string"
                             },
-                            "origin": {
+                            "url": {
                               "anyOf": [
                                 {
                                   "type": "string"

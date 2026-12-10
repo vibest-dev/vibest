@@ -187,7 +187,7 @@ export const ProjectCreateSuccess = Schema.Struct({
       source: Schema.String,
       path: Schema.String,
       branch: Schema.String,
-      origin: Schema.optional(Schema.String),
+      url: Schema.optional(Schema.String),
       uncommitted: Schema.Array(Schema.String),
     }),
   ),

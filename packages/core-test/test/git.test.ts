@@ -229,7 +229,7 @@ describe("git, the live layer: project copies", () => {
       const project = yield* createProject(directory, [app, path.join(sdk, ".")])
       assert.strictEqual(project.directory, directory)
       assert.deepStrictEqual(
-        project.folders.map((f) => [f.name, f.source, f.path, f.branch, f.origin]),
+        project.folders.map((f) => [f.name, f.source, f.path, f.branch, f.url]),
         [
           ["app", app, path.join(directory, "app"), "feature", "https://example.com/acme/app.git"],
           ["sdk", sdk, path.join(directory, "sdk"), "main", undefined],

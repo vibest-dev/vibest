@@ -6676,7 +6676,7 @@ type ProjectCreateResponseFoldersItem struct {
 	Source      string   `json:"source"`
 	Path        string   `json:"path"`
 	Branch      string   `json:"branch"`
-	Origin      *string  `json:"origin,omitzero"`
+	Url         *string  `json:"url,omitzero"`
 	Uncommitted []string `json:"uncommitted"`
 }
 
