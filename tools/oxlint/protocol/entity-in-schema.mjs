@@ -63,7 +63,11 @@ export const entityInSchema = {
       if (node.type === "Identifier" || node.type === "MemberExpression")
         return imported.has(rootName(node)) || EMPTY.has(node.type === "Identifier" ? node.name : node.property.name)
 
-      if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "Page")
+      if (
+        node.type === "CallExpression" &&
+        node.callee.type === "Identifier" &&
+        (node.callee.name === "Page" || node.callee.name === "PageWith")
+      )
         return node.arguments[1] !== undefined && fromSchema(node.arguments[1])
 
       return node.type === "CallExpression" && memberCall(node, "HttpApiSchema", new Set(["StreamSse"]))

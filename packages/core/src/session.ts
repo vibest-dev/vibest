@@ -173,10 +173,7 @@ export interface Interface {
   readonly archive: (
     id: string,
     options?: Archive.ArchiveOptions,
-  ) => Effect.Effect<
-    ArchiveOutcome | undefined,
-    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError
-  >
+  ) => Effect.Effect<ArchiveOutcome, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError>
   readonly stop: (
     id: string,
     actor: Actor,
