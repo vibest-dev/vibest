@@ -327,7 +327,7 @@ describe("multi-repository isolated workspace", () => {
       assert.strictEqual(view.git?.pushed, false)
       assert.strictEqual(view.git?.saved, true)
 
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
@@ -450,7 +450,7 @@ describe("multi-repository isolated workspace", () => {
         listed.map((session) => session.sessionId).sort(),
       )
 
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, alive: false }))

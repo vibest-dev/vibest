@@ -75,13 +75,6 @@ export const runInput = (repo: string, harness: HarnessId = "pi") =>
     } as const
   })
 
-export const claudeEnd = (reason: string) => ({
-  hook_event_name: "ExecutionComplete",
-  session_id: "c1",
-  reason,
-  last_assistant_message: "",
-})
-
 export const runWorking = (repo: string, harness: HarnessId = "pi") =>
   Effect.gen(function* () {
     const sessions = yield* Session.Service
@@ -107,7 +100,7 @@ export const idleSession = (repo: string) =>
     const w = yield* runWorking(repo, "pi")
     yield* herdr.endExecution(w.id)
     const open = yield* w.sessionStore.openExecution(w.id)
-    yield* writeEnd(w.id, "pi", { text: "status: completed", ...(open !== undefined && { execution: open }) })
+    yield* writeEnd(w.id, "pi", { reply: "status: completed", ...(open !== undefined && { executionId: open }) })
     yield* w.sessions.check(w.id)
     yield* settled
 

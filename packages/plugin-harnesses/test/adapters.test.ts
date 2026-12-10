@@ -323,60 +323,35 @@ describe("HarnessAdapter", () => {
     assert.deepStrictEqual(grok.guardAnswer!("no"), { decision: "deny", reason: "no" })
   })
 
-  it("claude reports every reason of the plugin's ExecutionComplete: answer as it is, aborted, refusal and error failed", () => {
-    const executionEnd = ADAPTERS.claude.executionEnd!
-
-    const answer = {
-      hook_event_name: "ExecutionComplete",
-      session_id: "c1",
-      reason: "answer",
-      last_assistant_message: "done",
+  it("claude and pi read the execution end vibest's integrations write: reply, interrupted over a failure, the execution", () => {
+    for (const end of [ADAPTERS.claude.executionEnd!, ADAPTERS.pi.executionEnd!]) {
+      assert.deepStrictEqual(end({ type: "execution.end", reply: "done", executionId: 7 }), {
+        reply: "done",
+        executionId: 7,
+      })
+      assert.deepStrictEqual(end({ type: "execution.end", reply: "", interrupted: true, failure: "aborted" }), {
+        reply: "",
+        interrupted: true,
+      })
+      assert.deepStrictEqual(end({ type: "execution.end", reply: "", failure: "refusal: cyber" }), {
+        reply: "",
+        failure: "refusal: cyber",
+      })
+      assert.isUndefined(end({ hook_event_name: "Stop", reply: "done" }))
     }
-
-    assert.deepStrictEqual(executionEnd(answer), { reply: "done" })
-    const aborted = { ...answer, reason: "aborted", last_assistant_message: "" }
-    assert.deepStrictEqual(executionEnd(aborted), { reply: "", interrupted: true })
-    const error = { ...answer, reason: "error", last_assistant_message: "" }
-    assert.deepStrictEqual(executionEnd(error), {
-      reply: "",
-      failure: "error: the execution ended on an API error",
-    })
-    assert.deepStrictEqual(executionEnd({ ...error, last_assistant_message: " API Error: 500 " }), {
-      reply: " API Error: 500 ",
-      failure: "error: the execution ended on an API error",
-    })
-    const refusal = { ...answer, reason: "refusal", refusal: { category: "cyber", explanation: "not that" } }
-    assert.deepStrictEqual(executionEnd(refusal), { reply: "done", failure: "refusal: cyber: not that" })
-    assert.deepStrictEqual(executionEnd({ ...refusal, refusal: { category: null, explanation: null } }), {
-      reply: "done",
-      failure: "refusal: the model refused to answer",
-    })
-
-    for (const name of ["Stop", "StopFailure", "SubagentStop"])
-      assert.isUndefined(executionEnd({ ...answer, hook_event_name: name }), name)
   })
 
-  it("claude reads a user prompt from the plugin's prompt.submit only when the person submitted it", () => {
-    const prompt = ADAPTERS.claude.prompt!
-    const typed = { hook_event_name: "PromptSubmit", text: "look here", origin: "composer" }
-    assert.deepStrictEqual(prompt(typed), { text: "look here" })
-    assert.deepStrictEqual(prompt({ ...typed, origin: "bridge" }), { text: "look here" })
-    assert.isUndefined(prompt({ ...typed, text: "  " }))
-
-    for (const origin of ["task-notification", "scheduled-trigger", "peer", "plugin", "sdk", "unclassified"])
-      assert.isUndefined(prompt({ ...typed, origin }), origin)
-    assert.isUndefined(prompt({ hook_event_name: typed.hook_event_name, text: typed.text }), "no origin")
-    assert.isUndefined(prompt({ hook_event_name: "UserPromptSubmit", prompt: "look here", source: "user" }))
-  })
-
-  it("claude and pi read the report of a taken batch as the execution it started, not as a typed prompt", () => {
-    assert.deepStrictEqual(
-      ADAPTERS.claude.prompt!({ hook_event_name: "PromptSubmit", origin: "vibest", execution: 7 }),
-      { executionId: 7 },
-    )
-    assert.isUndefined(ADAPTERS.claude.prompt!({ hook_event_name: "PromptSubmit", origin: "vibest" }))
-    assert.deepStrictEqual(ADAPTERS.pi.prompt!({ type: "accepted", execution: 7 }), { executionId: 7 })
-    assert.isUndefined(ADAPTERS.pi.prompt!({ type: "accepted" }))
+  it("claude and pi read a typed prompt and a taken batch's report as the execution it started", () => {
+    for (const prompt of [ADAPTERS.claude.prompt!, ADAPTERS.pi.prompt!]) {
+      assert.deepStrictEqual(prompt({ type: "input", text: "look here" }), { text: "look here" })
+      assert.isUndefined(prompt({ type: "input", text: "  " }))
+      assert.deepStrictEqual(prompt({ type: "accepted", executionId: 7 }), { executionId: 7 })
+      assert.deepStrictEqual(prompt({ type: "accepted", messageIds: [3, 4], refused: true }), {
+        messageIds: [3, 4],
+        refused: true,
+      })
+      assert.isUndefined(prompt({ type: "accepted" }))
+    }
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {

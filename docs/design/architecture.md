@@ -306,7 +306,7 @@ by `vibest interrupt`. Text the user types into a subagent's pane is recorded as
 opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
 `notice` (information, delivered with its next input, never a task it must act on).
 
-**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (Claude `last_assistant_message`, Pi `text`, agy the transcript step its `Stop` names) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
+**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (the `reply` of the `execution.end` body the Claude, Pi and OpenCode integrations write, agy the transcript step its `Stop` names) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
 
 The subagent's rules ask for a message whose first line is one sentence the recipient can relay, then the details, and an
 optional `## Remember`. The recipient gets it as:

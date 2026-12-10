@@ -1,5 +1,5 @@
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
-import type { Effect, Schema, Types } from "effect"
+import { type Effect, Predicate, type Schema, type Types } from "effect"
 
 import type { Transform } from "./registration.ts"
 
@@ -98,7 +98,7 @@ export interface HarnessDefinition {
   ) =>
     | { readonly text: string }
     | { readonly executionId: number }
-    | { readonly ids: ReadonlyArray<number>; readonly refused?: true }
+    | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true }
     | { readonly activity: true }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
@@ -130,3 +130,29 @@ export const harnessEnv = (
   input: LaunchInput,
   caller?: Readonly<Record<string, string>>,
 ) => ({ ...definition.launchEnv?.(input), ...caller, ...input.env })
+
+export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
+  if (event.type === "accepted") {
+    const messageIds = Array.isArray(event.messageIds) ? event.messageIds.filter(Predicate.isNumber) : []
+
+    if (messageIds.length > 0) return { messageIds, ...(event.refused === true && { refused: true as const }) }
+
+    return Predicate.isNumber(event.executionId) ? { executionId: event.executionId } : undefined
+  }
+
+  if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
+
+  return { text: event.text }
+}
+
+export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (event) => {
+  if (event.type !== "execution.end") return undefined
+
+  return {
+    reply: Predicate.isString(event.reply) ? event.reply : "",
+    ...(event.interrupted === true
+      ? { interrupted: true }
+      : Predicate.isString(event.failure) && event.failure !== "" && { failure: event.failure }),
+    ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
+  }
+}

@@ -63,7 +63,7 @@ describe.concurrent("Session", () => {
       const open = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(open), "open")
       assert.isNull(exitedAt(open))
-      yield* writeEnd(id, "pi", { text: "done again" })
+      yield* writeEnd(id, "pi", { reply: "done again" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")

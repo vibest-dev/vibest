@@ -295,7 +295,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(listed.get(id)!.task, cut)
       assert.deepInclude(listed.get(id)!.execution, { outcome: null, summary: "", endedAt: null })
       assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).task, prompt)
-      yield* writeEnd(id, "pi", { text: "\nfixed it\nand more" })
+      yield* writeEnd(id, "pi", { reply: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
 

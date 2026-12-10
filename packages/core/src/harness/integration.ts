@@ -91,9 +91,9 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
-    if ("ids" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.ids)
-      const execution = yield* sessionStore.acceptClaim(who.id, prompt.ids)
+    if ("messageIds" in prompt) {
+      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
+      const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       if (execution === undefined) return
       yield* sessionStore.setStatus(who.id, "working")

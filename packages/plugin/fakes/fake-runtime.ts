@@ -591,7 +591,7 @@ export class FakeRuntime extends Context.Service<
             "see",
             { terminal: terminal.id, finished },
             terminal.id,
-            mark(terminal.id, (now) => ({ ...now, seen: finished })),
+            mark(terminal.id, (now) => ({ ...now, seenTurn: finished })),
           ),
         attach: () => ["fake", "attach"],
         ...(!options.noFocus && {

@@ -26,7 +26,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
-  (`PromptSubmit` with `origin: "vibest"` and the row ids) before the prompt goes on, or, for a batch submitted over a
+  (`{ type: "accepted", messageIds }`, the body every vibest integration writes) before the prompt goes on, or, for a batch submitted over a
   running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
   names it. A
   `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
