@@ -7,6 +7,8 @@ const compile = (source: string) =>
   Effect.callback<AttentionUi.Compiled>((resume) => {
     const worker = new Worker(WORKER)
 
+    worker.addEventListener("close", () => Bun.gc(true))
+
     worker.onmessage = (event: MessageEvent<AttentionUi.Compiled>) => {
       worker.terminate()
       resume(Effect.succeed(event.data))
