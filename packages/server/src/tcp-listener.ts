@@ -1,5 +1,4 @@
 import { App } from "@vibest/core/app"
-import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, ProtocolRejected, ServerStopping, UnauthorizedError } from "@vibest/protocol/errors"
 import {
@@ -10,13 +9,11 @@ import {
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
 import { protocolMismatch } from "@vibest/protocol/protocol"
-import { ConfigFile } from "@vibest/schema/config-file"
 import { envFlag } from "@vibest/schema/env-flag"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, FileSystem, Layer, Option, Schema } from "effect"
+import { Context, Data, Effect, Layer, Option, Schema } from "effect"
 import { Hex } from "effect/encoding"
 import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -48,7 +45,6 @@ export type Endpoint = typeof Endpoint.Type
 
 export class Service extends Context.Service<Service, Option.Option<Endpoint>>()("vibest/TcpListener") {}
 
-const decodeConfig = Schema.decodeUnknownOption(Schema.Struct({ tcpListener: ConfigFile.fields.tcpListener }))
 const Callers = Data.taggedEnum<CallerIdentity>()
 
 declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }
@@ -71,27 +67,7 @@ const tokenMatches = (expected: Uint8Array, candidate: string | undefined): bool
   return diff === 0
 }
 
-const enabled = Effect.gen(function* () {
-  if (!(yield* envFlag("VIBEST_TCP_LISTENER", true))) return false
-
-  const layout = yield* Layout
-  const fs = yield* FileSystem.FileSystem
-  const loader = yield* PluginLoader
-
-  const text = yield* fs.readFileString(layout.config).pipe(Effect.option)
-
-  if (Option.isNone(text)) return true
-
-  const parsed = yield* Effect.try(() => loader.parseJsonc(text.value)).pipe(Effect.option)
-
-  if (Option.isNone(parsed)) return true
-
-  const decoded = decodeConfig(parsed.value)
-
-  if (Option.isSome(decoded) && decoded.value.tcpListener === false) return false
-
-  return true
-})
+const enabled = envFlag("VIBEST_TCP_LISTENER", true)
 
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
@@ -250,5 +226,5 @@ export const layer = listener.pipe(
 export const node = LayerNode.make({
   service: Service,
   layer: listener,
-  deps: [...handlerDeps, pluginLoaderNode, listenerLayer],
+  deps: [...handlerDeps, listenerLayer],
 })

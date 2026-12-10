@@ -18,13 +18,12 @@ import {
   SESSION_HEADER,
   USER_AGENT_HEADER,
 } from "@vibest/schema/headers"
-import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { makeRepository, testLayer, until } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
-import { ConfigProvider, Duration, Effect, Exit, FileSystem, Layer, Option, Predicate, Schema, Scope } from "effect"
+import { ConfigProvider, Duration, Effect, Exit, Layer, Option, Predicate, Schema, Scope } from "effect"
 
 const listenerDeps = Layer.merge(
   Layer.succeed(
@@ -586,30 +585,6 @@ describe("the TCP listener", () => {
         assert.match(noProject.body, /attention\.reply acts on a project/)
       }),
     ).pipe(Effect.provide(servedWithListener())),
-  )
-
-  it.live("returns Option.none() when disabled via vibest.json", () =>
-    Effect.gen(function* () {
-      const scope = yield* Scope.make()
-      const ctx = yield* Layer.buildWithScope(testProjectBase(), scope)
-      const layout = yield* Effect.provide(Layout, ctx)
-      const fsSvc = yield* Effect.provide(FileSystem.FileSystem, ctx)
-
-      yield* fsSvc.writeFileString(layout.config, JSON.stringify({ tcpListener: false }))
-
-      const listenerScope = yield* Scope.make()
-
-      const listenerCtx = yield* Layer.buildWithScope(
-        TcpListener.layer.pipe(Layer.provide(listenerDeps)),
-        listenerScope,
-      ).pipe(Effect.provide(ctx))
-
-      const endpoint = yield* Effect.provide(TcpListener.Service, listenerCtx)
-
-      assert.isTrue(Option.isNone(endpoint))
-      yield* Scope.close(listenerScope, Exit.void)
-      yield* Scope.close(scope, Exit.void)
-    }),
   )
 
   it.live("returns Option.none() when disabled via VIBEST_TCP_LISTENER=0", () =>
