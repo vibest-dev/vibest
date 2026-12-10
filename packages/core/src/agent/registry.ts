@@ -29,7 +29,7 @@ export const agentNotFound = (id: string, agents: Pick<AgentsDomain, "all" | "in
 
   return new AgentNotFound({
     agent: id,
-    known: agents.all.map(({ id, description }) => ({ id, description })),
+    known: agents.all.map(({ id, description }) => ({ agentId: id, description })),
     ...(rejected !== undefined && { invalid: `${rejected.source}: ${rejected.error}` }),
   })
 }

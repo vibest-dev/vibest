@@ -40,7 +40,7 @@ func transformAgentList(value any) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		stripNullFields(entry, "id")
+		stripNullFields(entry, "agentId")
 		invalid[i] = entry
 	}
 	return sock.NewObject().Set("agents", agents).Set("invalid", invalid), true

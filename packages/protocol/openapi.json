@@ -21910,7 +21910,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "agentId": {
                     "type": "string"
                   },
                   "description": {
@@ -21918,7 +21918,7 @@
                   }
                 },
                 "required": [
-                  "id",
+                  "agentId",
                   "description"
                 ],
                 "additionalProperties": false
@@ -28892,7 +28892,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "agentId": {
                     "type": "string"
                   },
                   "description": {
@@ -28962,7 +28962,7 @@
                   }
                 },
                 "required": [
-                  "id",
+                  "agentId",
                   "description",
                   "plugin",
                   "system"
@@ -28978,7 +28978,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "agentId": {
                     "anyOf": [
                       {
                         "type": "string"

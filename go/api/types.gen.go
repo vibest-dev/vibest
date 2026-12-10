@@ -242,7 +242,7 @@ var AllEndpoints = []Endpoint{
 }
 
 type AgentNotFoundEncodedKnownItem struct {
-	Id          string `json:"id"`
+	AgentId     string `json:"agentId"`
 	Description string `json:"description"`
 }
 
@@ -273,7 +273,7 @@ func (v *AgentNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AgentPageDataItem struct {
-	Id          string   `json:"id"`
+	AgentId     string   `json:"agentId"`
 	Description string   `json:"description"`
 	Plugin      string   `json:"plugin"`
 	Harness     *string  `json:"harness,omitzero"`
@@ -293,10 +293,10 @@ func (v *AgentPageDataItem) UnmarshalJSON(data []byte) error {
 }
 
 type AgentPageInvalidItem struct {
-	Id     *string `json:"id,omitzero"`
-	Source string  `json:"source"`
-	Error  string  `json:"error"`
-	Plugin string  `json:"plugin"`
+	AgentId *string `json:"agentId,omitzero"`
+	Source  string  `json:"source"`
+	Error   string  `json:"error"`
+	Plugin  string  `json:"plugin"`
 }
 
 func (v AgentPageInvalidItem) MarshalJSON() ([]byte, error) {

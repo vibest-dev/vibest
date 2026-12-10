@@ -236,7 +236,7 @@ export class AgentNotFound extends GuidedError<AgentNotFound>()(
   "AgentNotFound",
   {
     agent: Schema.String,
-    known: Schema.Array(Schema.Struct({ id: Schema.String, description: Schema.String })),
+    known: Schema.Array(Schema.Struct({ agentId: Schema.String, description: Schema.String })),
     invalid: Schema.optional(Schema.String),
   },
   404,
@@ -247,7 +247,7 @@ export class AgentNotFound extends GuidedError<AgentNotFound>()(
           action: `Fix the definition file of ${e.agent} as the message says, or use another agent (\`vibest agent ls\`).`,
         }
       : {
-          message: `no agent definition ${e.agent}; registered: ${e.known.map((d) => `${d.id} (${d.description})`).join("; ") || "none"}`,
+          message: `no agent definition ${e.agent}; registered: ${e.known.map((d) => `${d.agentId} (${d.description})`).join("; ") || "none"}`,
           action: "Use one of the registered agents.",
         },
 ) {}
@@ -423,7 +423,7 @@ export const HarnessSetup = Schema.Struct({
 export type HarnessSetup = typeof HarnessSetup.Type
 
 export const AgentEntry = Schema.Struct({
-  id: Schema.String,
+  agentId: Schema.String,
   description: Schema.String,
   plugin: Schema.String,
   harness: Schema.optional(Schema.String),
@@ -437,7 +437,7 @@ export const AgentEntry = Schema.Struct({
 export type AgentEntry = typeof AgentEntry.Type
 
 export const InvalidAgent = Schema.Struct({
-  id: Schema.optional(Schema.String),
+  agentId: Schema.optional(Schema.String),
   source: Schema.String,
   error: Schema.String,
   plugin: Schema.String,

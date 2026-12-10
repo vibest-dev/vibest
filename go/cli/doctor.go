@@ -451,13 +451,13 @@ func agentDefinitionFindings(listing *api.AgentListResponse) []update.Finding {
 	}
 	ids := make([]string, len(listing.Data))
 	for i, agent := range listing.Data {
-		ids[i] = agent.Id
+		ids[i] = agent.AgentId
 	}
 	findings := []update.Finding{doctorOK(strings.Join(ids, ", "))}
 	for _, invalid := range listing.Invalid {
 		name := invalid.Source
-		if invalid.Id != nil {
-			name = *invalid.Id
+		if invalid.AgentId != nil {
+			name = *invalid.AgentId
 		}
 		findings = append(findings, doctorProblem(name+": "+invalid.Error, "fix or remove "+invalid.Source))
 	}

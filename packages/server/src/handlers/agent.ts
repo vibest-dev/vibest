@@ -38,7 +38,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
                   }
 
                   return {
-                    id,
+                    agentId: id,
                     description,
                     plugin,
                     ...(harness !== undefined && { harness }),
@@ -51,7 +51,12 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
                 },
               ),
             }),
-            invalid: agents.invalid.map(({ id, source, error, plugin }) => ({ id, source, error, plugin })),
+            invalid: agents.invalid.map(({ id, source, error, plugin }) => ({
+              ...(id !== undefined && { agentId: id }),
+              source,
+              error,
+              plugin,
+            })),
           }
         }),
       )

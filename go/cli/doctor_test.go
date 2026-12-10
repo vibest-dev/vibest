@@ -91,7 +91,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 		"GET /api/harness/claude/model":                `{"data":[{"modelId":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
 		"POST /api/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}],"cursor":{}}`,
 		"GET /api/server/concurrency":                  `{"max":3,"problems":[],"unsupported":["rules with harness or agent are not supported yet"]}`,
-		"GET /api/agent":                               `{"data":[{"id":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"id":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
+		"GET /api/agent":                               `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"agentId":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
 		"GET /api/codemode/declarations?server=vibest": `{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}`,
 		"GET /api/plugin":                              `{"data":[{"pluginId":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{}}`,
 		"GET /api/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,

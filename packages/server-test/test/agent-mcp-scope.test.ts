@@ -116,7 +116,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           })
 
           const listedAgents = yield* cli["server.agent"]["agent.list"]()
-          const scopedInfo = listedAgents.data.find((a) => a.id === "scoped-alpha")
+          const scopedInfo = listedAgents.data.find((a) => a.agentId === "scoped-alpha")
           assert.isDefined(scopedInfo)
           assert.deepStrictEqual(scopedInfo!.mcpServers, ["alpha", "missing-srv", "off-srv"])
           assert.strictEqual(scopedInfo!.warnings?.length, 3)
@@ -124,7 +124,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.include(scopedInfo!.warnings![1], 'mcpServers entry "missing-srv" is not configured in vibest mcp')
           assert.include(scopedInfo!.warnings![2], 'mcpServers entry "off-srv" is disabled in vibest mcp')
 
-          const noMcpInfo = listedAgents.data.find((a) => a.id === "no-mcp")
+          const noMcpInfo = listedAgents.data.find((a) => a.agentId === "no-mcp")
           assert.deepStrictEqual(noMcpInfo?.mcpServers, [])
           assert.isUndefined(noMcpInfo?.warnings)
 
