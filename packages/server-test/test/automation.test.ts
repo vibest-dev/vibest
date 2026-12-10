@@ -220,8 +220,8 @@ describe("vibestd /api/automation endpoints", () => {
               tools.vibest.automation_list({}),
             ]);
             const detail = await tools.vibest.session_get({ sessionId: listed.data[0].sessionId });
-            console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
-            return { state: { id: detail.sessionId, autos: autos.data.length } };
+            console.log(JSON.stringify({ id: detail.session.sessionId, autos: autos.data.length }));
+            return { state: { id: detail.session.sessionId, autos: autos.data.length } };
           `,
         )
 

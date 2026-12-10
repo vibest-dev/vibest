@@ -28,6 +28,7 @@ import {
   RuntimeUnreachable,
   SessionBusy,
   AgentNotFound,
+  Session,
 } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -53,7 +54,7 @@ import {
   RunSuccess,
 } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
+import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge } from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
@@ -79,7 +80,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       ...PageQuery,
     }),
     success: Schema.Struct({
-      data: Schema.Array(SessionInfo),
+      data: Schema.Array(Session.Info),
       cursor: PageCursor,
       machines: Schema.Array(ListedMachine),
     }).annotate({ identifier: "SessionPage" }),
@@ -91,7 +92,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+          "Sessions that have not exited, as JSON: each session's agent, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. vibest result has the full task; vibest ls --issue lists the sessions on an issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -108,13 +109,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
           },
           ...PAGE_FIELDS,
         },
-        output: "sessions",
+        output: "page",
       },
     }),
   ),
   HttpApiEndpoint.get("session.get", "/api/session/:sessionId", {
     params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
-    success: SessionStatusInfo,
+    success: Session.Result,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
     described("Get session", "agent", {
@@ -123,13 +124,18 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "result",
         brief: "A session and its latest reply, as JSON",
         about:
-          "A session, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "A session and its latest reply, as JSON: { session, reply } (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
         args: ["sessionId"],
         fields: { sessionId: SESSION_ID },
-        output: "sessions",
+        output: "object",
       },
     }),
   ),
+  HttpApiEndpoint.get("session.status", "/api/session/:sessionId/status", {
+    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
+    success: Session.Status,
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
+  }).pipe(described("Get session status: the agent's observed status, finished turns and git state", "agent")),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
     params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),

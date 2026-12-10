@@ -1,6 +1,6 @@
 {
-  "protocol": 44,
-  "generation": 14,
+  "protocol": 45,
+  "generation": 15,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -26,6 +26,7 @@
     "project.clone": "agent",
     "session.list": "agent",
     "session.get": "agent",
+    "session.status": "agent",
     "session.read": "owner",
     "session.run": "agent",
     "session.launch": "user",
@@ -147,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "44"
+      "version": "45"
     },
     "paths": {
       "/api/project/location": {
@@ -2067,7 +2068,7 @@
           "x-cli": {
             "command": "ls",
             "brief": "List sessions that have not exited, as JSON",
-            "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+            "about": "Sessions that have not exited, as JSON: each session's agent, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. vibest result has the full task; vibest ls --issue lists the sessions on an issue",
             "fields": {
               "stopped": {
                 "help": "Include sessions that are not running, archived ones too",
@@ -2090,7 +2091,7 @@
                 "help": "Continue after the previous page: its cursor.next"
               }
             },
-            "output": "sessions"
+            "output": "page"
           }
         }
       },
@@ -2114,617 +2115,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionResult",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "agent": {
-                        "type": "string"
-                      },
-                      "issues": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "harness": {
-                        "type": "string"
-                      },
-                      "provider": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "model": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "status": {
-                        "type": "string",
-                        "enum": [
-                          "idle",
-                          "working",
-                          "blocked",
-                          "done",
-                          "unknown"
-                        ]
-                      },
-                      "startedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "exitedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "exitReason": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "exited",
-                              "restart",
-                              "handoff",
-                              "archived",
-                              "launch_failed",
-                              "superseded",
-                              "stopped"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "waiting": {
-                        "type": "boolean"
-                      },
-                      "archivedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "projectId": {
-                        "type": "string",
-                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "runtime": {
-                        "type": "string"
-                      },
-                      "terminal": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "runtime": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "machine": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "target": {
-                                "type": "object",
-                                "propertyNames": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "additionalProperties": {
-                                  "type": "string",
-                                  "minLength": 1
-                                }
-                              }
-                            },
-                            "required": [
-                              "runtime",
-                              "target"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "worktree": {
-                        "type": "string"
-                      },
-                      "repositoryRoot": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "git": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "branch": {
-                                "type": "string"
-                              },
-                              "pushed": {
-                                "type": "boolean"
-                              },
-                              "saved": {
-                                "type": "boolean"
-                              },
-                              "why": {
-                                "type": "string"
-                              },
-                              "unknown": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              }
-                            },
-                            "required": [
-                              "branch",
-                              "pushed",
-                              "saved",
-                              "why"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "routing": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "decisions": {
-                                "type": "object",
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
-                              },
-                              "trace": {
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "plugin": {
-                                      "type": "string"
-                                    },
-                                    "hook": {
-                                      "type": "string"
-                                    },
-                                    "outcome": {
-                                      "type": "string",
-                                      "enum": [
-                                        "ok",
-                                        "refused",
-                                        "crashed",
-                                        "timeout"
-                                      ]
-                                    },
-                                    "durationMs": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "changes": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "object",
-                                        "properties": {
-                                          "field": {
-                                            "type": "string"
-                                          },
-                                          "from": {
-                                            "anyOf": [
-                                              {},
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          },
-                                          "to": {
-                                            "anyOf": [
-                                              {},
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          },
-                                          "overwrote": {
-                                            "anyOf": [
-                                              {
-                                                "type": "string"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          }
-                                        },
-                                        "required": [
-                                          "field"
-                                        ],
-                                        "additionalProperties": false
-                                      }
-                                    },
-                                    "reason": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "error": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "plugin",
-                                    "hook",
-                                    "outcome",
-                                    "durationMs",
-                                    "changes"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              }
-                            },
-                            "required": [
-                              "decisions",
-                              "trace"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "createdAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          }
-                        ]
-                      },
-                      "lastActiveAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          }
-                        ]
-                      },
-                      "task": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "execution": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "executionId": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "outcome": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "succeeded",
-                                      "failed",
-                                      "interrupted",
-                                      "lost",
-                                      "not_started"
-                                    ]
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "summary": {
-                                "type": "string"
-                              },
-                              "endedAt": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              }
-                            },
-                            "required": [
-                              "executionId",
-                              "outcome",
-                              "summary",
-                              "endedAt"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "machine": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "view": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "reply": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "executionId": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "outcome": {
-                                "type": "string",
-                                "enum": [
-                                  "succeeded",
-                                  "failed",
-                                  "interrupted",
-                                  "lost",
-                                  "not_started"
-                                ]
-                              },
-                              "text": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "failure": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "endedAt": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              }
-                            },
-                            "required": [
-                              "executionId",
-                              "outcome",
-                              "text",
-                              "failure",
-                              "endedAt"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "sessionId",
-                      "title",
-                      "agent",
-                      "issues",
-                      "harness",
-                      "provider",
-                      "model",
-                      "status",
-                      "startedAt",
-                      "exitedAt",
-                      "exitReason",
-                      "waiting",
-                      "archivedAt",
-                      "projectId",
-                      "runtime",
-                      "terminal",
-                      "worktree",
-                      "repositoryRoot",
-                      "git",
-                      "createdAt",
-                      "lastActiveAt",
-                      "task",
-                      "execution"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionResult"
                   }
                 }
               }
@@ -2831,7 +2226,7 @@
           "x-cli": {
             "command": "result",
             "brief": "A session and its latest reply, as JSON",
-            "about": "A session, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+            "about": "A session and its latest reply, as JSON: { session, reply } (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
             "args": [
               "sessionId"
             ],
@@ -2841,8 +2236,138 @@
                 "help": "A session id (ses_…), or a unique prefix of one"
               }
             },
-            "output": "sessions"
+            "output": "object"
           }
+        }
+      },
+      "/api/session/{sessionId}/status": {
+        "get": {
+          "tags": [
+            "session"
+          ],
+          "operationId": "session.status",
+          "parameters": [
+            {
+              "name": "sessionId",
+              "in": "path",
+              "schema": {
+                "type": "string",
+                "description": "A session id (ses_…), or a unique prefix of one"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "SessionStatus",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SessionStatus"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequest",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "AmbiguousSession | MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AmbiguousSessionEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unknown",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Get session status: the agent's observed status, finished turns and git state"
         }
       },
       "/api/session/{sessionId}/read": {
@@ -14899,7 +14424,7 @@
           "summary": "Get one issue and its sessions",
           "x-cli": {
             "command": "issue get",
-            "output": "sessions",
+            "output": "object",
             "about": "One issue, with its sessions listed as vibest ls --issue lists them",
             "args": [
               "issueId"
@@ -18739,585 +18264,13 @@
                                 "sessions": {
                                   "type": "array",
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "sessionId": {
-                                        "type": "string",
-                                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                      },
-                                      "title": {
-                                        "type": "string"
-                                      },
-                                      "agent": {
-                                        "type": "string"
-                                      },
-                                      "issues": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "harness": {
-                                        "type": "string"
-                                      },
-                                      "provider": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "model": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "status": {
-                                        "type": "string",
-                                        "enum": [
-                                          "idle",
-                                          "working",
-                                          "blocked",
-                                          "done",
-                                          "unknown"
-                                        ]
-                                      },
-                                      "startedAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "exitedAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "exitReason": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "exited",
-                                              "restart",
-                                              "handoff",
-                                              "archived",
-                                              "launch_failed",
-                                              "superseded",
-                                              "stopped"
-                                            ]
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "waiting": {
-                                        "type": "boolean"
-                                      },
-                                      "archivedAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "projectId": {
-                                        "type": "string",
-                                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                      },
-                                      "runtime": {
-                                        "type": "string"
-                                      },
-                                      "terminal": {
-                                        "anyOf": [
-                                          {
-                                            "type": "object",
-                                            "properties": {
-                                              "runtime": {
-                                                "type": "string",
-                                                "minLength": 1
-                                              },
-                                              "machine": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "string",
-                                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              },
-                                              "target": {
-                                                "type": "object",
-                                                "propertyNames": {
-                                                  "type": "string",
-                                                  "minLength": 1
-                                                },
-                                                "additionalProperties": {
-                                                  "type": "string",
-                                                  "minLength": 1
-                                                }
-                                              }
-                                            },
-                                            "required": [
-                                              "runtime",
-                                              "target"
-                                            ],
-                                            "additionalProperties": false
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "worktree": {
-                                        "type": "string"
-                                      },
-                                      "repositoryRoot": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "git": {
-                                        "anyOf": [
-                                          {
-                                            "type": "object",
-                                            "properties": {
-                                              "branch": {
-                                                "type": "string"
-                                              },
-                                              "pushed": {
-                                                "type": "boolean"
-                                              },
-                                              "saved": {
-                                                "type": "boolean"
-                                              },
-                                              "why": {
-                                                "type": "string"
-                                              },
-                                              "unknown": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "string"
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "branch",
-                                              "pushed",
-                                              "saved",
-                                              "why"
-                                            ],
-                                            "additionalProperties": false
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "routing": {
-                                        "anyOf": [
-                                          {
-                                            "type": "object",
-                                            "properties": {
-                                              "decisions": {
-                                                "type": "object",
-                                                "additionalProperties": {
-                                                  "type": "string"
-                                                }
-                                              },
-                                              "trace": {
-                                                "type": "array",
-                                                "items": {
-                                                  "type": "object",
-                                                  "properties": {
-                                                    "plugin": {
-                                                      "type": "string"
-                                                    },
-                                                    "hook": {
-                                                      "type": "string"
-                                                    },
-                                                    "outcome": {
-                                                      "type": "string",
-                                                      "enum": [
-                                                        "ok",
-                                                        "refused",
-                                                        "crashed",
-                                                        "timeout"
-                                                      ]
-                                                    },
-                                                    "durationMs": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "number"
-                                                        },
-                                                        {
-                                                          "type": "string",
-                                                          "enum": [
-                                                            "Infinity",
-                                                            "-Infinity",
-                                                            "NaN"
-                                                          ]
-                                                        }
-                                                      ]
-                                                    },
-                                                    "changes": {
-                                                      "type": "array",
-                                                      "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                          "field": {
-                                                            "type": "string"
-                                                          },
-                                                          "from": {
-                                                            "anyOf": [
-                                                              {},
-                                                              {
-                                                                "type": "null"
-                                                              }
-                                                            ]
-                                                          },
-                                                          "to": {
-                                                            "anyOf": [
-                                                              {},
-                                                              {
-                                                                "type": "null"
-                                                              }
-                                                            ]
-                                                          },
-                                                          "overwrote": {
-                                                            "anyOf": [
-                                                              {
-                                                                "type": "string"
-                                                              },
-                                                              {
-                                                                "type": "null"
-                                                              }
-                                                            ]
-                                                          }
-                                                        },
-                                                        "required": [
-                                                          "field"
-                                                        ],
-                                                        "additionalProperties": false
-                                                      }
-                                                    },
-                                                    "reason": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "string"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    },
-                                                    "error": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "string"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "plugin",
-                                                    "hook",
-                                                    "outcome",
-                                                    "durationMs",
-                                                    "changes"
-                                                  ],
-                                                  "additionalProperties": false
-                                                }
-                                              }
-                                            },
-                                            "required": [
-                                              "decisions",
-                                              "trace"
-                                            ],
-                                            "additionalProperties": false
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "createdAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          }
-                                        ]
-                                      },
-                                      "lastActiveAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          }
-                                        ]
-                                      },
-                                      "task": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "execution": {
-                                        "anyOf": [
-                                          {
-                                            "type": "object",
-                                            "properties": {
-                                              "executionId": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "number"
-                                                  },
-                                                  {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "Infinity",
-                                                      "-Infinity",
-                                                      "NaN"
-                                                    ]
-                                                  }
-                                                ]
-                                              },
-                                              "outcome": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "succeeded",
-                                                      "failed",
-                                                      "interrupted",
-                                                      "lost",
-                                                      "not_started"
-                                                    ]
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              },
-                                              "summary": {
-                                                "type": "string"
-                                              },
-                                              "endedAt": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "number"
-                                                  },
-                                                  {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "Infinity",
-                                                      "-Infinity",
-                                                      "NaN"
-                                                    ]
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "executionId",
-                                              "outcome",
-                                              "summary",
-                                              "endedAt"
-                                            ],
-                                            "additionalProperties": false
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "machine": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "view": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "parentSessionId": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "finishedTurns": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "to": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "sessionId": {
-                                              "type": "string",
-                                              "minLength": 1
-                                            },
-                                            "machine": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string",
-                                                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "sessionId"
-                                          ],
-                                          "additionalProperties": false
-                                        }
-                                      }
-                                    },
-                                    "required": [
-                                      "sessionId",
-                                      "title",
-                                      "agent",
-                                      "issues",
-                                      "harness",
-                                      "provider",
-                                      "model",
-                                      "status",
-                                      "startedAt",
-                                      "exitedAt",
-                                      "exitReason",
-                                      "waiting",
-                                      "archivedAt",
-                                      "projectId",
-                                      "runtime",
-                                      "terminal",
-                                      "worktree",
-                                      "repositoryRoot",
-                                      "git",
-                                      "createdAt",
-                                      "lastActiveAt",
-                                      "task",
-                                      "execution",
-                                      "parentSessionId",
-                                      "finishedTurns",
-                                      "to"
-                                    ],
-                                    "additionalProperties": false
+                                    "$ref": "#/components/schemas/SessionInfo"
+                                  }
+                                },
+                                "statuses": {
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/SessionStatus"
                                   }
                                 },
                                 "machines": {
@@ -19415,6 +18368,7 @@
                                 "type",
                                 "projects",
                                 "sessions",
+                                "statuses",
                                 "machines"
                               ],
                               "additionalProperties": false
@@ -19564,585 +18518,7 @@
                                   ]
                                 },
                                 "session": {
-                                  "type": "object",
-                                  "properties": {
-                                    "sessionId": {
-                                      "type": "string",
-                                      "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                    },
-                                    "title": {
-                                      "type": "string"
-                                    },
-                                    "agent": {
-                                      "type": "string"
-                                    },
-                                    "issues": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "harness": {
-                                      "type": "string"
-                                    },
-                                    "provider": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "model": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "status": {
-                                      "type": "string",
-                                      "enum": [
-                                        "idle",
-                                        "working",
-                                        "blocked",
-                                        "done",
-                                        "unknown"
-                                      ]
-                                    },
-                                    "startedAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "exitedAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "exitReason": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "exited",
-                                            "restart",
-                                            "handoff",
-                                            "archived",
-                                            "launch_failed",
-                                            "superseded",
-                                            "stopped"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "waiting": {
-                                      "type": "boolean"
-                                    },
-                                    "archivedAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "projectId": {
-                                      "type": "string",
-                                      "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                    },
-                                    "runtime": {
-                                      "type": "string"
-                                    },
-                                    "terminal": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "runtime": {
-                                              "type": "string",
-                                              "minLength": 1
-                                            },
-                                            "machine": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string",
-                                                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            },
-                                            "target": {
-                                              "type": "object",
-                                              "propertyNames": {
-                                                "type": "string",
-                                                "minLength": 1
-                                              },
-                                              "additionalProperties": {
-                                                "type": "string",
-                                                "minLength": 1
-                                              }
-                                            }
-                                          },
-                                          "required": [
-                                            "runtime",
-                                            "target"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "worktree": {
-                                      "type": "string"
-                                    },
-                                    "repositoryRoot": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "git": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "branch": {
-                                              "type": "string"
-                                            },
-                                            "pushed": {
-                                              "type": "boolean"
-                                            },
-                                            "saved": {
-                                              "type": "boolean"
-                                            },
-                                            "why": {
-                                              "type": "string"
-                                            },
-                                            "unknown": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "branch",
-                                            "pushed",
-                                            "saved",
-                                            "why"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "routing": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "decisions": {
-                                              "type": "object",
-                                              "additionalProperties": {
-                                                "type": "string"
-                                              }
-                                            },
-                                            "trace": {
-                                              "type": "array",
-                                              "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                  "plugin": {
-                                                    "type": "string"
-                                                  },
-                                                  "hook": {
-                                                    "type": "string"
-                                                  },
-                                                  "outcome": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "ok",
-                                                      "refused",
-                                                      "crashed",
-                                                      "timeout"
-                                                    ]
-                                                  },
-                                                  "durationMs": {
-                                                    "anyOf": [
-                                                      {
-                                                        "type": "number"
-                                                      },
-                                                      {
-                                                        "type": "string",
-                                                        "enum": [
-                                                          "Infinity",
-                                                          "-Infinity",
-                                                          "NaN"
-                                                        ]
-                                                      }
-                                                    ]
-                                                  },
-                                                  "changes": {
-                                                    "type": "array",
-                                                    "items": {
-                                                      "type": "object",
-                                                      "properties": {
-                                                        "field": {
-                                                          "type": "string"
-                                                        },
-                                                        "from": {
-                                                          "anyOf": [
-                                                            {},
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        },
-                                                        "to": {
-                                                          "anyOf": [
-                                                            {},
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        },
-                                                        "overwrote": {
-                                                          "anyOf": [
-                                                            {
-                                                              "type": "string"
-                                                            },
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        }
-                                                      },
-                                                      "required": [
-                                                        "field"
-                                                      ],
-                                                      "additionalProperties": false
-                                                    }
-                                                  },
-                                                  "reason": {
-                                                    "anyOf": [
-                                                      {
-                                                        "type": "string"
-                                                      },
-                                                      {
-                                                        "type": "null"
-                                                      }
-                                                    ]
-                                                  },
-                                                  "error": {
-                                                    "anyOf": [
-                                                      {
-                                                        "type": "string"
-                                                      },
-                                                      {
-                                                        "type": "null"
-                                                      }
-                                                    ]
-                                                  }
-                                                },
-                                                "required": [
-                                                  "plugin",
-                                                  "hook",
-                                                  "outcome",
-                                                  "durationMs",
-                                                  "changes"
-                                                ],
-                                                "additionalProperties": false
-                                              }
-                                            }
-                                          },
-                                          "required": [
-                                            "decisions",
-                                            "trace"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "createdAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "lastActiveAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "task": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "execution": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "properties": {
-                                            "executionId": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "Infinity",
-                                                    "-Infinity",
-                                                    "NaN"
-                                                  ]
-                                                }
-                                              ]
-                                            },
-                                            "outcome": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "succeeded",
-                                                    "failed",
-                                                    "interrupted",
-                                                    "lost",
-                                                    "not_started"
-                                                  ]
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            },
-                                            "summary": {
-                                              "type": "string"
-                                            },
-                                            "endedAt": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "Infinity",
-                                                    "-Infinity",
-                                                    "NaN"
-                                                  ]
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "executionId",
-                                            "outcome",
-                                            "summary",
-                                            "endedAt"
-                                          ],
-                                          "additionalProperties": false
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "machine": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "view": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "parentSessionId": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "finishedTurns": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "to": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "object",
-                                        "properties": {
-                                          "sessionId": {
-                                            "type": "string",
-                                            "minLength": 1
-                                          },
-                                          "machine": {
-                                            "anyOf": [
-                                              {
-                                                "type": "string",
-                                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          }
-                                        },
-                                        "required": [
-                                          "sessionId"
-                                        ],
-                                        "additionalProperties": false
-                                      }
-                                    }
-                                  },
-                                  "required": [
-                                    "sessionId",
-                                    "title",
-                                    "agent",
-                                    "issues",
-                                    "harness",
-                                    "provider",
-                                    "model",
-                                    "status",
-                                    "startedAt",
-                                    "exitedAt",
-                                    "exitReason",
-                                    "waiting",
-                                    "archivedAt",
-                                    "projectId",
-                                    "runtime",
-                                    "terminal",
-                                    "worktree",
-                                    "repositoryRoot",
-                                    "git",
-                                    "createdAt",
-                                    "lastActiveAt",
-                                    "task",
-                                    "execution",
-                                    "parentSessionId",
-                                    "finishedTurns",
-                                    "to"
-                                  ],
-                                  "additionalProperties": false
+                                  "$ref": "#/components/schemas/SessionInfo"
                                 }
                               },
                               "required": [
@@ -20157,7 +18533,7 @@
                                 "type": {
                                   "type": "string",
                                   "enum": [
-                                    "session.ended"
+                                    "session.removed"
                                   ]
                                 },
                                 "sessionId": {
@@ -20184,6 +18560,25 @@
                                 "type",
                                 "sessionId",
                                 "projectId"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "session.status"
+                                  ]
+                                },
+                                "status": {
+                                  "$ref": "#/components/schemas/SessionStatus"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "status"
                               ],
                               "additionalProperties": false
                             },
@@ -22119,6 +20514,523 @@
             }
           ]
         },
+        "SessionStatus": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "machine": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "idle",
+                "working",
+                "blocked",
+                "done",
+                "unknown"
+              ]
+            },
+            "finishedTurns": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "git": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SessionGit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "status",
+            "finishedTurns",
+            "git"
+          ],
+          "additionalProperties": false
+        },
+        "SessionGit": {
+          "type": "object",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "pushed": {
+              "type": "boolean"
+            },
+            "saved": {
+              "type": "boolean"
+            },
+            "why": {
+              "type": "string"
+            },
+            "unknown": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "branch",
+            "pushed",
+            "saved",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        "SessionInfo": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "projectId": {
+              "type": "string",
+              "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "parentSessionId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string"
+            },
+            "harness": {
+              "type": "string"
+            },
+            "provider": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "runtime": {
+              "type": "string"
+            },
+            "routing": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "decisions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "trace": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "plugin": {
+                            "type": "string"
+                          },
+                          "hook": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "refused",
+                              "crashed",
+                              "timeout"
+                            ]
+                          },
+                          "durationMs": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "Infinity",
+                                  "-Infinity",
+                                  "NaN"
+                                ]
+                              }
+                            ]
+                          },
+                          "changes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "anyOf": [
+                                    {},
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "to": {
+                                  "anyOf": [
+                                    {},
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "overwrote": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "error": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "plugin",
+                          "hook",
+                          "outcome",
+                          "durationMs",
+                          "changes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "decisions",
+                    "trace"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "directory": {
+              "type": "string"
+            },
+            "terminal": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "runtime": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "target": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "runtime",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "machine": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "machine": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "sessionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "task": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "execution": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SessionExecution"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "$ref": "#/components/schemas/SessionState"
+            },
+            "createdAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "activeAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "projectId",
+            "parentSessionId",
+            "title",
+            "agent",
+            "harness",
+            "provider",
+            "model",
+            "runtime",
+            "directory",
+            "terminal",
+            "to",
+            "task",
+            "execution",
+            "state",
+            "createdAt",
+            "activeAt"
+          ],
+          "additionalProperties": false
+        },
+        "SessionState": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "running",
+            "idle",
+            "stopped",
+            "archived"
+          ]
+        },
+        "SessionExecution": {
+          "type": "object",
+          "properties": {
+            "executionId": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "outcome": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "succeeded",
+                    "failed",
+                    "interrupted",
+                    "lost",
+                    "not_started"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "summary": {
+              "type": "string"
+            },
+            "endedAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "executionId",
+            "outcome",
+            "summary",
+            "endedAt"
+          ],
+          "additionalProperties": false
+        },
         "AmbiguousSessionEncoded": {
           "type": "object",
           "properties": {
@@ -23594,527 +22506,7 @@
             "sessions": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "sessionId": {
-                    "type": "string",
-                    "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "agent": {
-                    "type": "string"
-                  },
-                  "issues": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "harness": {
-                    "type": "string"
-                  },
-                  "provider": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "model": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "idle",
-                      "working",
-                      "blocked",
-                      "done",
-                      "unknown"
-                    ]
-                  },
-                  "startedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "exitedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "exitReason": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "exited",
-                          "restart",
-                          "handoff",
-                          "archived",
-                          "launch_failed",
-                          "superseded",
-                          "stopped"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "waiting": {
-                    "type": "boolean"
-                  },
-                  "archivedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "projectId": {
-                    "type": "string",
-                    "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                  },
-                  "runtime": {
-                    "type": "string"
-                  },
-                  "terminal": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "runtime": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "machine": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "target": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          }
-                        },
-                        "required": [
-                          "runtime",
-                          "target"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "worktree": {
-                    "type": "string"
-                  },
-                  "repositoryRoot": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "git": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "branch": {
-                            "type": "string"
-                          },
-                          "pushed": {
-                            "type": "boolean"
-                          },
-                          "saved": {
-                            "type": "boolean"
-                          },
-                          "why": {
-                            "type": "string"
-                          },
-                          "unknown": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "branch",
-                          "pushed",
-                          "saved",
-                          "why"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "routing": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "decisions": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          },
-                          "trace": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "type": "string"
-                                },
-                                "hook": {
-                                  "type": "string"
-                                },
-                                "outcome": {
-                                  "type": "string",
-                                  "enum": [
-                                    "ok",
-                                    "refused",
-                                    "crashed",
-                                    "timeout"
-                                  ]
-                                },
-                                "durationMs": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "Infinity",
-                                        "-Infinity",
-                                        "NaN"
-                                      ]
-                                    }
-                                  ]
-                                },
-                                "changes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "field": {
-                                        "type": "string"
-                                      },
-                                      "from": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "to": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "overwrote": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "field"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "error": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "plugin",
-                                "hook",
-                                "outcome",
-                                "durationMs",
-                                "changes"
-                              ],
-                              "additionalProperties": false
-                            }
-                          }
-                        },
-                        "required": [
-                          "decisions",
-                          "trace"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "createdAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "lastActiveAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "task": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "execution": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "executionId": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "outcome": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "succeeded",
-                                  "failed",
-                                  "interrupted",
-                                  "lost",
-                                  "not_started"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "summary": {
-                            "type": "string"
-                          },
-                          "endedAt": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "executionId",
-                          "outcome",
-                          "summary",
-                          "endedAt"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "machine": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "view": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "sessionId",
-                  "title",
-                  "agent",
-                  "issues",
-                  "harness",
-                  "provider",
-                  "model",
-                  "status",
-                  "startedAt",
-                  "exitedAt",
-                  "exitReason",
-                  "waiting",
-                  "archivedAt",
-                  "projectId",
-                  "runtime",
-                  "terminal",
-                  "worktree",
-                  "repositoryRoot",
-                  "git",
-                  "createdAt",
-                  "lastActiveAt",
-                  "task",
-                  "execution"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/SessionInfo"
               }
             },
             "artifacts": {
@@ -29773,533 +28165,112 @@
           ],
           "additionalProperties": false
         },
+        "SessionResult": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/SessionInfo"
+            },
+            "reply": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SessionReply"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "session",
+            "reply"
+          ],
+          "additionalProperties": false
+        },
+        "SessionReply": {
+          "type": "object",
+          "properties": {
+            "executionId": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "succeeded",
+                "failed",
+                "interrupted",
+                "lost",
+                "not_started"
+              ]
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "failure": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "endedAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "executionId",
+            "outcome",
+            "text",
+            "failure",
+            "endedAt"
+          ],
+          "additionalProperties": false
+        },
         "SessionPage": {
           "type": "object",
           "properties": {
             "data": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "sessionId": {
-                    "type": "string",
-                    "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "agent": {
-                    "type": "string"
-                  },
-                  "issues": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "harness": {
-                    "type": "string"
-                  },
-                  "provider": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "model": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "idle",
-                      "working",
-                      "blocked",
-                      "done",
-                      "unknown"
-                    ]
-                  },
-                  "startedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "exitedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "exitReason": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "exited",
-                          "restart",
-                          "handoff",
-                          "archived",
-                          "launch_failed",
-                          "superseded",
-                          "stopped"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "waiting": {
-                    "type": "boolean"
-                  },
-                  "archivedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "projectId": {
-                    "type": "string",
-                    "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                  },
-                  "runtime": {
-                    "type": "string"
-                  },
-                  "terminal": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "runtime": {
-                            "type": "string",
-                            "minLength": 1
-                          },
-                          "machine": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "target": {
-                            "type": "object",
-                            "propertyNames": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "additionalProperties": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          }
-                        },
-                        "required": [
-                          "runtime",
-                          "target"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "worktree": {
-                    "type": "string"
-                  },
-                  "repositoryRoot": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "git": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "branch": {
-                            "type": "string"
-                          },
-                          "pushed": {
-                            "type": "boolean"
-                          },
-                          "saved": {
-                            "type": "boolean"
-                          },
-                          "why": {
-                            "type": "string"
-                          },
-                          "unknown": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "branch",
-                          "pushed",
-                          "saved",
-                          "why"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "routing": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "decisions": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          },
-                          "trace": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "type": "string"
-                                },
-                                "hook": {
-                                  "type": "string"
-                                },
-                                "outcome": {
-                                  "type": "string",
-                                  "enum": [
-                                    "ok",
-                                    "refused",
-                                    "crashed",
-                                    "timeout"
-                                  ]
-                                },
-                                "durationMs": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "Infinity",
-                                        "-Infinity",
-                                        "NaN"
-                                      ]
-                                    }
-                                  ]
-                                },
-                                "changes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "field": {
-                                        "type": "string"
-                                      },
-                                      "from": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "to": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "overwrote": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "field"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "error": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "plugin",
-                                "hook",
-                                "outcome",
-                                "durationMs",
-                                "changes"
-                              ],
-                              "additionalProperties": false
-                            }
-                          }
-                        },
-                        "required": [
-                          "decisions",
-                          "trace"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "createdAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "lastActiveAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "task": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "execution": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "executionId": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "outcome": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "succeeded",
-                                  "failed",
-                                  "interrupted",
-                                  "lost",
-                                  "not_started"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "summary": {
-                            "type": "string"
-                          },
-                          "endedAt": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "executionId",
-                          "outcome",
-                          "summary",
-                          "endedAt"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "machine": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "view": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "sessionId",
-                  "title",
-                  "agent",
-                  "issues",
-                  "harness",
-                  "provider",
-                  "model",
-                  "status",
-                  "startedAt",
-                  "exitedAt",
-                  "exitReason",
-                  "waiting",
-                  "archivedAt",
-                  "projectId",
-                  "runtime",
-                  "terminal",
-                  "worktree",
-                  "repositoryRoot",
-                  "git",
-                  "createdAt",
-                  "lastActiveAt",
-                  "task",
-                  "execution"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/SessionInfo"
               }
             },
             "cursor": {

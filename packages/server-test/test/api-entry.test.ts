@@ -78,24 +78,13 @@ describe("vibest.sock", () => {
         headers: {},
         payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: pane } },
       })
+      const [entry] = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data
+      assert.strictEqual(entry?.agent, "coordinator")
+      const status = c["server.session"]["session.status"]({ params: { sessionId: entry!.sessionId } })
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "working" }))
-      yield* until(
-        c["server.session"]["session.list"]({ headers: {}, query: {} }),
-        (list) => list.data[0]?.status === "working",
-      )
-      assert.deepInclude((yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data[0], {
-        agent: "coordinator",
-        status: "working",
-      })
+      yield* until(status, (got) => got.status === "working")
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "idle" }))
-      yield* until(
-        c["server.session"]["session.list"]({ headers: {}, query: {} }),
-        (list) => list.data[0]?.status === "idle",
-      )
-      assert.deepInclude((yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data[0], {
-        agent: "coordinator",
-        status: "idle",
-      })
+      yield* until(status, (got) => got.status === "idle")
     }),
     { statusEvents: true },
   )

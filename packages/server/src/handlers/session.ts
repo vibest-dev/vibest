@@ -376,19 +376,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.get", ({ params: { sessionId: id } }) =>
         Effect.gen(function* () {
           const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.get")).scope)
-          const row = yield* sessions.get(resolved)
 
-          const session = Listing.toInfo(
-            row,
-            (yield* sessionStore.sessionBriefs([resolved])).get(resolved),
-            (yield* sessionStore.waitQueue(resolved)).length > 0,
-            (yield* issueStore.refsOf([resolved])).get(resolved) ?? [],
-          )
+          return yield* sessions.result(resolved)
+        }),
+      )
+      .handle("session.status", ({ params: { sessionId: id } }) =>
+        Effect.gen(function* () {
+          const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.status")).scope)
 
-          return {
-            ...session,
-            reply: (yield* sessionStore.latestReply(resolved)) ?? null,
-          }
+          return yield* sessions.status(resolved)
         }),
       )
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>

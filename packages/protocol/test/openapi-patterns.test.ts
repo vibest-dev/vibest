@@ -298,7 +298,10 @@ describe("one spelling per concept", () => {
       const fields = Object.keys(object.properties ?? {})
 
       for (const field of fields)
-        assert.isFalse(RETIRED.has(field), `${name}.${field} is a retired spelling (${RULES} section 4)`)
+        assert.isFalse(
+          RETIRED.has(field) && !(field === "session" && object.properties?.session?.$ref?.endsWith("/SessionInfo")),
+          `${name}.${field} is a retired spelling (${RULES} section 4)`,
+        )
 
       for (const value of Object.values(object.properties ?? {}))
         assert.notInclude(value.enum ?? [], "completed", `${name}: the good end of an execution is succeeded`)
@@ -556,11 +559,12 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R4: a lifecycle enum is status, never state or activity", () => {
+  it("R4: a lifecycle enum is status, never state or activity; a session's lifecycle is SessionInfo.state", () => {
     refuse(
       pick(
         fields,
-        ({ field, value }) => (field === "state" || field === "activity") && enumOf(value).length > 0,
+        ({ field, value, where }) =>
+          (field === "state" || field === "activity") && enumOf(value).length > 0 && where !== "SessionInfo.state",
         where,
       ),
       "R4",

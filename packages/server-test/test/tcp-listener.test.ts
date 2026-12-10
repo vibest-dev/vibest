@@ -482,8 +482,11 @@ describe("the TCP listener", () => {
 
         assert.strictEqual(launched.projectId, opened.projectId)
 
-        const got = (yield* call("GET", `/api/session/${launched.sessionId}`)) as { readonly sessionId: string }
-        assert.strictEqual(got.sessionId, launched.sessionId)
+        const got = (yield* call("GET", `/api/session/${launched.sessionId}`)) as {
+          readonly session: { readonly sessionId: string }
+        }
+
+        assert.strictEqual(got.session.sessionId, launched.sessionId)
 
         const sent = (yield* call("POST", `/api/session/${launched.sessionId}/send`, {
           text: "hello over tcp",

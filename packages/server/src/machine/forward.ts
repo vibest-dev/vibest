@@ -1,18 +1,16 @@
 import { PIPE_BASE } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
-import { IssueStore } from "@vibest/core/issue/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { forwarded } from "@vibest/protocol/access"
 import { Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { peerHeaders } from "@vibest/protocol/protocol"
-import { SessionInfo } from "@vibest/protocol/schemas"
 import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
-import { HandoffRefused, SessionNotFound } from "@vibest/schema/session"
+import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
 import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
 import {
   HttpBody,
@@ -60,7 +58,7 @@ const refused = (e: Refusal) =>
 
 const decoded = Option.liftThrowable(decodeURIComponent)
 
-const decodeInfo = Schema.decodeUnknownEffect(SessionInfo)
+const decodeResult = Schema.decodeUnknownEffect(Session.Result)
 
 const addressed = (value: string) => {
   const found = ADDRESS.exec(value)
@@ -124,15 +122,11 @@ const make = (callerOf: CallerOf) =>
       const self = yield* Identity.Service
       const sessionStore = yield* SessionStore.Service
       const remoteStore = yield* RemoteStore.Service
-      const issueStore = yield* IssueStore.Service
       const { version } = yield* App.Service
 
-      const viewed = (name: string, row: SessionInfo) =>
-        Effect.map(machines.viewSessions(name, [row]), (rows) => rows[0]!)
-
-      const withTerminal = (name: string, text: string, row: SessionInfo | undefined) =>
+      const withTerminal = (name: string, text: string, row: Session.Info | undefined) =>
         Effect.gen(function* () {
-          const shown = row === undefined ? undefined : yield* viewed(name, row)
+          const shown = row === undefined ? undefined : (yield* machines.viewTerminals(name, [row]))[0]
 
           return JSON.stringify({
             ...JSON.parse(text),
@@ -146,7 +140,7 @@ const make = (callerOf: CallerOf) =>
         method: string,
         response: HttpClientResponse.HttpClientResponse,
         link: Link,
-        get: Effect.Effect<SessionInfo | undefined>,
+        get: Effect.Effect<Session.Info | undefined>,
       ) =>
         Effect.gen(function* () {
           const localize = Address.localizer(sessionStore, name)
@@ -171,9 +165,11 @@ const make = (callerOf: CallerOf) =>
               ? text
               : method === "session.get"
                 ? yield* got(name, text)
-                : method === "session.read"
-                  ? yield* withTerminal(name, text, yield* get)
-                  : text
+                : method === "session.status"
+                  ? JSON.stringify({ ...JSON.parse(text), machine: name })
+                  : method === "session.read"
+                    ? yield* withTerminal(name, text, yield* get)
+                    : text
 
           return HttpServerResponse.text(yield* localize(shown), {
             status: response.status,
@@ -183,11 +179,10 @@ const make = (callerOf: CallerOf) =>
 
       const got = (name: string, text: string) =>
         Effect.gen(function* () {
-          const raw = JSON.parse(text)
-          const shown = yield* viewed(name, yield* decodeInfo(raw).pipe(Effect.orDie))
-          const at = address(name, shown.sessionId)
+          const result = yield* decodeResult(JSON.parse(text)).pipe(Effect.orDie)
+          const [session] = yield* machines.viewSessions(name, [result.session])
 
-          return JSON.stringify({ ...raw, ...shown, issues: (yield* issueStore.refsOf([at])).get(at) ?? [] })
+          return JSON.stringify({ ...result, session })
         })
 
       const named = (id: string, raw: Uint8Array) =>
@@ -278,7 +273,9 @@ const make = (callerOf: CallerOf) =>
             )
             .pipe(
               Effect.flatMap((row) => (row.status === 200 ? link.call(row.json) : Effect.succeed(undefined))),
-              Effect.flatMap((row) => (row === undefined ? Effect.succeed(undefined) : decodeInfo(row))),
+              Effect.flatMap((row) =>
+                row === undefined ? Effect.succeed(undefined) : Effect.map(decodeResult(row), (got) => got.session),
+              ),
               Effect.orElseSucceed(() => undefined),
             )
 

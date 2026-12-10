@@ -81,6 +81,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["session.get", c["server.session"]["session.get"]({ params: { sessionId: id } })],
+        ["session.status", c["server.session"]["session.status"]({ params: { sessionId: id } })],
         ["inbox.subscribe", c["server.inbox"]["inbox.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["inbox.take", c["server.inbox"]["inbox.take"]({})],
         ["inbox.wait", c["server.inbox"]["inbox.wait"]({})],
@@ -453,7 +454,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       )
 
       assert.deepStrictEqual(sent, { sessionId: entry })
-      assert.strictEqual(got.sessionId, id)
+      assert.strictEqual(got.session.sessionId, id)
       assert.strictEqual(failureTag(stranger), "SessionNotFound")
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.text, /second/)
     }),

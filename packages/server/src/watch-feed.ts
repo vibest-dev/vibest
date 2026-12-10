@@ -41,20 +41,21 @@ export const watchFanout = () => {
       for (const watcher of failed) Queue.failCauseUnsafe(watcher, Cause.fail(new WatchLagged({ message })))
     })
 
-  const publish = (event: WatchEvent) =>
+  const publish = (...events: ReadonlyArray<WatchEvent>) =>
     Effect.sync(() => {
-      for (const watcher of watchers) {
-        if (Queue.offerUnsafe(watcher, event)) continue
-        watchers.delete(watcher)
-        Queue.failCauseUnsafe(
-          watcher,
-          Cause.fail(
-            new WatchLagged({
-              message: `Watch fell ${WATCH_BACKLOG} events behind; reconnect for a new Snapshot`,
-            }),
-          ),
-        )
-      }
+      for (const event of events)
+        for (const watcher of watchers) {
+          if (Queue.offerUnsafe(watcher, event)) continue
+          watchers.delete(watcher)
+          Queue.failCauseUnsafe(
+            watcher,
+            Cause.fail(
+              new WatchLagged({
+                message: `Watch fell ${WATCH_BACKLOG} events behind; reconnect for a new Snapshot`,
+              }),
+            ),
+          )
+        }
     })
 
   const subscribe = Effect.acquireRelease(
@@ -92,7 +93,7 @@ export const layer = Layer.effect(
         fanout.size === 0
           ? Effect.void
           : listing.watchDeltas(batch).pipe(
-              Effect.flatMap(Effect.forEach(fanout.publish, { discard: true })),
+              Effect.flatMap((events) => fanout.publish(...events)),
               Effect.catchCause((cause) =>
                 Cause.hasInterruptsOnly(cause)
                   ? Effect.failCause(cause)

@@ -3,9 +3,10 @@ import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
 import { peerHeaders } from "@vibest/protocol/protocol"
-import { type ProjectRow, type WatchEvent, type WatchSession } from "@vibest/protocol/schemas"
+import { type ProjectRow, type WatchEvent } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
 import type { ListedMachine } from "@vibest/schema/machine"
+import type { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Stream } from "effect"
 
@@ -23,7 +24,8 @@ interface Mirror {
   machine: ListedMachine
   link: Line.Link | undefined
   projects: Map<string, ProjectRow>
-  sessions: Map<string, WatchSession>
+  sessions: Map<string, Session.Info>
+  statuses: Map<string, Session.Status>
 }
 
 const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
@@ -50,12 +52,13 @@ const make = Effect.gen(function* () {
         const ended = Array.from(mirror.sessions.values())
         const removed = Array.from(mirror.projects.keys())
         mirror.sessions = new Map()
+        mirror.statuses = new Map()
         mirror.projects = new Map()
 
         for (const session of ended)
           yield* fanout.publish(
             Listing.watchEvent({
-              type: "session.ended",
+              type: "session.removed",
               sessionId: session.sessionId,
               projectId: session.projectId,
               machine: name,
@@ -67,14 +70,21 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const here = (session: WatchSession): WatchSession => ({
+  const here = (session: Session.Info): Session.Info => ({
     ...session,
     to: session.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
   })
 
-  const shown = (name: string, sessions: ReadonlyArray<WatchSession>) =>
+  const shown = (name: string, sessions: ReadonlyArray<Session.Info>) =>
     Effect.flatMap(machines.viewSessions(name, sessions), (rows) =>
       Address.localized(sessionStore, name, rows.map(here)),
+    )
+
+  const shownStatuses = (name: string, statuses: ReadonlyArray<Session.Status>) =>
+    Address.localized(
+      sessionStore,
+      name,
+      statuses.map((status) => ({ ...status, machine: name })),
     )
 
   const relayHarnesses = (name: string) =>
@@ -96,30 +106,33 @@ const make = Effect.gen(function* () {
   const applyRemoteEvent = (name: string, mirror: Mirror, event: WatchEvent) =>
     Match.value(event).pipe(
       Match.discriminatorsExhaustive("type")({
-        snapshot: ({ projects, sessions }) =>
+        snapshot: ({ projects, sessions, statuses }) =>
           Effect.gen(function* () {
             const mappedSessions = yield* shown(name, sessions)
+            const mappedStatuses = yield* shownStatuses(name, statuses)
 
             yield* Effect.uninterruptible(
               Effect.gen(function* () {
                 const nextProjects = new Map<string, ProjectRow>()
-                const nextSessions = new Map<string, WatchSession>()
+                const nextSessions = new Map<string, Session.Info>()
+                const nextStatuses = new Map(mappedStatuses.map((status) => [status.sessionId, status]))
 
                 for (const project of projects) nextProjects.set(project.projectId, { ...project, machine: name })
 
                 for (const session of mappedSessions) nextSessions.set(session.sessionId, session)
 
-                const ended: Array<WatchSession> = []
+                const ended: Array<Session.Info> = []
 
                 for (const [id, prev] of mirror.sessions) if (!nextSessions.has(id)) ended.push(prev)
                 const removed = Array.from(mirror.projects.keys()).filter((id) => !nextProjects.has(id))
                 mirror.projects = nextProjects
                 mirror.sessions = nextSessions
+                mirror.statuses = nextStatuses
 
                 for (const prev of ended)
                   yield* fanout.publish(
                     Listing.watchEvent({
-                      type: "session.ended",
+                      type: "session.removed",
                       sessionId: prev.sessionId,
                       projectId: prev.projectId,
                       machine: name,
@@ -134,6 +147,9 @@ const make = Effect.gen(function* () {
 
                 for (const session of nextSessions.values())
                   yield* fanout.publish(Listing.watchEvent({ type: "session.updated", session }))
+
+                for (const status of nextStatuses.values())
+                  yield* fanout.publish(Listing.watchEvent({ type: "session.status", status }))
               }),
             )
             yield* relayHarnesses(name)
@@ -152,17 +168,25 @@ const make = Effect.gen(function* () {
         "session.updated": ({ session }) =>
           Effect.gen(function* () {
             const [mapped] = yield* shown(name, [session])
-            const tagged: WatchSession = mapped!
+            const tagged: Session.Info = mapped!
             mirror.sessions.set(tagged.sessionId, tagged)
 
             return yield* fanout.publish(Listing.watchEvent({ type: "session.updated", session: tagged }))
           }),
-        "session.ended": ({ sessionId, projectId }) => {
+        "session.status": ({ status }) =>
+          Effect.gen(function* () {
+            const [tagged] = yield* shownStatuses(name, [status])
+            mirror.statuses.set(tagged!.sessionId, tagged!)
+
+            return yield* fanout.publish(Listing.watchEvent({ type: "session.status", status: tagged! }))
+          }),
+        "session.removed": ({ sessionId, projectId }) => {
           mirror.sessions.delete(address(name, sessionId))
+          mirror.statuses.delete(address(name, sessionId))
 
           return fanout.publish(
             Listing.watchEvent({
-              type: "session.ended",
+              type: "session.removed",
               sessionId: address(name, sessionId),
               projectId,
               machine: name,
@@ -203,6 +227,7 @@ const make = Effect.gen(function* () {
         link: undefined,
         projects: new Map(),
         sessions: new Map(),
+        statuses: new Map(),
       }
 
       const sameConnected =
@@ -262,16 +287,18 @@ const make = Effect.gen(function* () {
   return {
     snapshot: Effect.sync(() => {
       const projects: Array<ProjectRow> = []
-      const sessions: Array<WatchSession> = []
+      const sessions: Array<Session.Info> = []
+      const statuses: Array<Session.Status> = []
       const listedMachines: Array<ListedMachine> = []
 
       for (const mirror of mirrors.values()) {
         listedMachines.push(mirror.machine)
         projects.push(...mirror.projects.values())
         sessions.push(...mirror.sessions.values())
+        statuses.push(...mirror.statuses.values())
       }
 
-      return { projects, sessions, machines: listedMachines }
+      return { projects, sessions, statuses, machines: listedMachines }
     }),
     subscribe: fanout.subscribe,
   }

@@ -1,7 +1,6 @@
 import { callerKind } from "@vibest/core/caller"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
-import { IssueStore } from "@vibest/core/issue/store"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { cloneDestination } from "@vibest/core/project/clone"
 import { listProjectRepositories } from "@vibest/core/project/create"
@@ -15,12 +14,12 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RunPayload } from "@vibest/protocol/payloads"
-import type { SessionInfo } from "@vibest/protocol/schemas"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
+import type { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Stream } from "effect"
@@ -57,14 +56,13 @@ const LIST_BOUND = Duration.seconds(3)
 
 type Away = {
   readonly machine: ListedMachine
-  readonly sessions: ReadonlyArray<SessionInfo>
-  readonly end?: SessionInfo | undefined
+  readonly sessions: ReadonlyArray<Session.Info>
+  readonly end?: Session.Info | undefined
 }
 
 const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const sessionStore = yield* SessionStore.Service
-  const issueStore = yield* IssueStore.Service
   const machines = yield* Machines.Service
   const self = yield* Identity.Service
   const git = yield* Git.Service
@@ -82,13 +80,8 @@ const make = Effect.gen(function* () {
       Effect.provideService(Git.Service, git),
     )
 
-  const view = (name: string, rows: ReadonlyArray<SessionInfo>) =>
-    Effect.gen(function* () {
-      const shown = yield* Address.localized(sessionStore, name, yield* machines.viewSessions(name, rows))
-      const refs = yield* issueStore.refsOf(shown.map((row) => row.sessionId))
-
-      return shown.map((row) => ({ ...row, issues: refs.get(row.sessionId) ?? [] }))
-    })
+  const view = (name: string, rows: ReadonlyArray<Session.Info>) =>
+    Effect.flatMap(machines.viewSessions(name, rows), (shown) => Address.localized(sessionStore, name, shown))
 
   const pin = Effect.fn("Remote.pin")(
     function* (projectId: string) {
@@ -198,7 +191,7 @@ const make = Effect.gen(function* () {
           !Predicate.isTagged(scope, "Project")
             ? Effect.succeed({ machine: info, sessions: [] })
             : Effect.gen(function* () {
-                const rows: Array<SessionInfo> = []
+                const rows: Array<Session.Info> = []
                 let cursor = page?.cursor
 
                 while (true) {
@@ -224,7 +217,7 @@ const make = Effect.gen(function* () {
                 }
               }).pipe(
                 Effect.timeoutOption(LIST_BOUND),
-                Effect.orElseSucceed(() => Option.none<{ rows: Array<SessionInfo>; more: boolean }>()),
+                Effect.orElseSucceed(() => Option.none<{ rows: Array<Session.Info>; more: boolean }>()),
                 Effect.flatMap((got): Effect.Effect<Away> =>
                   Option.isNone(got)
                     ? Effect.succeed({ machine: info, sessions: [] })
@@ -246,7 +239,7 @@ const make = Effect.gen(function* () {
     }),
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {
-      const found: Array<SessionInfo> = []
+      const found: Array<Session.Info> = []
       let cursor: string | undefined
 
       do {
@@ -345,7 +338,6 @@ export const node = LayerNode.make({
   deps: [
     ProjectStore.node,
     SessionStore.node,
-    IssueStore.node,
     Git.node,
     Machines.node,
     Runtimes.node,
