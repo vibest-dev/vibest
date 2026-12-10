@@ -280,7 +280,7 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 		}
 	}
 	server := serveParity(t, filepath.Join(home, "vibest.sock"), version, c)
-	env := []string{"PATH=/usr/bin:/bin", "HOME=" + root, "VIBEST_HOME=" + home, "VIBEST_SERVER_EXEC=/usr/bin/false", "TERM=dumb", "NO_COLOR=1"}
+	env := []string{"PATH=/usr/bin:/bin", "HOME=" + root, "VIBEST_HOME=" + home, "VIBEST_SERVER_PATH=/usr/bin/false", "TERM=dumb", "NO_COLOR=1"}
 	if c.Agent {
 		env = append(env, "VIBEST_SESSION_ID=ses_caller")
 	}

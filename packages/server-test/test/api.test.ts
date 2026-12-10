@@ -295,7 +295,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(listed.get(id)!.task, cut)
       assert.deepInclude(listed.get(id)!.execution, { outcome: null, summary: "", endedAt: null })
       assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { sessionId: id } })).task, prompt)
-      yield* writeEnd(id, "pi", { text: "\nfixed it\nand more" })
+      yield* writeEnd(id, "pi", { reply: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
 
@@ -407,16 +407,16 @@ describe("vibest.sock", () => {
 
       const first = yield* enter("pi")
       assert.strictEqual(
-        first.command.env.VIBEST_PROCESS,
+        first.command.env.VIBEST_PROCESS_ID,
         String(yield* sessionStore.currentProcessId(first.sessionId)),
       )
       const second = yield* enter("claude")
       assert.strictEqual(second.sessionId, first.sessionId)
       assert.strictEqual(
-        second.command.env.VIBEST_PROCESS,
+        second.command.env.VIBEST_PROCESS_ID,
         String(yield* sessionStore.currentProcessId(first.sessionId)),
       )
-      assert.notStrictEqual(second.command.env.VIBEST_PROCESS, first.command.env.VIBEST_PROCESS)
+      assert.notStrictEqual(second.command.env.VIBEST_PROCESS_ID, first.command.env.VIBEST_PROCESS_ID)
     }),
   )
 

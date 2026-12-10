@@ -31,7 +31,9 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
           const cwd = fs.realpathSync(os.tmpdir())
 
           const open = (argv: ReadonlyArray<string>, vars: Record<string, string> = {}) =>
-            runtime.open({ project: cwd, cwd, launch: { argv, env: vars }, label: "harness" }).pipe(Effect.provide(env))
+            runtime
+              .open({ directory: cwd, cwd, launch: { argv, env: vars }, label: "harness" })
+              .pipe(Effect.provide(env))
 
           return Effect.gen(function* () {
             const shellsPastP9 = 10
@@ -42,9 +44,9 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
               VIBEST_SESSION_ID: "ab12cd34-5678-4abc-8def-0123456789ab",
             })
 
-            if (runtime.state !== undefined)
+            if (runtime.agentStatus !== undefined)
               yield* waitFor(
-                runtime.state(terminal).pipe(Effect.orElseSucceed(() => "not detected yet")),
+                runtime.agentStatus(terminal).pipe(Effect.orElseSucceed(() => "not detected yet")),
                 (state) => state === "idle",
                 "the started agent idle",
                 coldPiStartupAttempts,

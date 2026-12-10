@@ -140,7 +140,7 @@ const make = Effect.gen(function* () {
     if (!isNew && requested.named && requested.id !== current.agent)
       return Effect.fail(
         new SessionLaunchFailed({
-          message: `this session runs as ${current.agent}; add --new to start a new conversation as ${requested.id}`,
+          message: `this session runs as ${current.agent}; add --fresh to start a new conversation as ${requested.id}`,
         }),
       )
     const id = isNew ? requested.id : current.agent
@@ -161,7 +161,7 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
   }) =>
     Effect.gen(function* () {
-      const facts = { project: input.root, parentSessionId: undefined, prompt: "", files: [] }
+      const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
       const decision = yield* plugins.start({
@@ -171,7 +171,7 @@ const make = Effect.gen(function* () {
         provider: input.provider,
         model: input.model,
         harnesses: yield* withHarness(startableOptions),
-        machine: { id: input.machine },
+        machine: input.machine,
         runtime: input.runtime,
         parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
         machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),

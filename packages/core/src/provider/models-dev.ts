@@ -154,7 +154,7 @@ export const make = Effect.gen(function* () {
     }),
   )
 
-  const file = path.join(layout.home, "cache", CACHE_FILE)
+  const file = path.join(layout.cache, CACHE_FILE)
   const lock = Semaphore.makeUnsafe(1)
   const retryAt = yield* Ref.make(0)
 

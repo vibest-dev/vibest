@@ -182,10 +182,10 @@ const batch = (
 const ownSubmit = { kind: "plugin", name: "vibest" }
 
 const accepted = (r: Request) => {
-  const body = r.body as { ids?: ReadonlyArray<number>; refused?: boolean }
+  const body = r.body as { messageIds?: ReadonlyArray<number>; refused?: boolean }
 
-  return body.ids !== undefined && body.refused !== true
-    ? { status: 200, body: { executionId: body.ids[0] } }
+  return body.messageIds !== undefined && body.refused !== true
+    ? { status: 200, body: { executionId: body.messageIds[0] } }
     : undefined
 }
 
@@ -248,7 +248,7 @@ describe("Claude plugin interrupt", () => {
   })
 
   it("an interrupt for the launch execution that arrives before its turn starts aborts that turn when it starts", async () => {
-    const h = host({ ...SESSION, VIBEST_EXECUTION: "9" })
+    const h = host({ ...SESSION, VIBEST_EXECUTION_ID: "9" })
     const vibestd = interrupting(h, [])
     await h.start()
     vibestd.interrupt = 9
@@ -285,12 +285,38 @@ describe("Claude plugin requests", () => {
     ])
     const reported = h.requests.filter((r) => !r.url.endsWith("/wait"))
     assert.deepStrictEqual(reported[1]!.body, {
-      hook_event_name: "ExecutionComplete",
-      session_id: "c1",
-      reason: "answer",
-      last_assistant_message: "done",
+      type: "execution.end",
+      reply: "done",
     })
-    assert.deepStrictEqual(reported[2]!.body, { hook_event_name: "PromptSubmit", text: "next", origin: "composer" })
+    assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
+  })
+
+  it("an execution end is interrupted after an abort and names the failure of a refusal or an API error; only a person's prompt is reported", async () => {
+    const h = host(WORKER)
+    await h.start()
+    await h.executionComplete({ reason: "aborted", answer: "" })
+    await h.executionComplete({
+      reason: "refusal",
+      answer: "",
+      refusal: { category: "cyber", explanation: "not that" },
+    })
+    await h.executionComplete({ reason: "refusal", answer: "", refusal: { category: null, explanation: null } })
+    await h.executionComplete({ reason: "error", answer: " API Error: 500 " })
+    await h.prompt("a notification", { kind: "task-notification" })
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body),
+      [
+        { type: "execution.end", reply: "", interrupted: true },
+        { type: "execution.end", reply: "", failure: "refusal: cyber: not that" },
+        { type: "execution.end", reply: "", failure: "refusal: the model refused to answer" },
+        { type: "execution.end", reply: " API Error: 500 ", failure: "error: the execution ended on an API error" },
+      ],
+    )
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")),
+      0,
+    )
   })
 
   it("a report vibestd did not take is tried again later", async () => {
@@ -306,8 +332,8 @@ describe("Claude plugin requests", () => {
     assert.lengthOf(h.paths(), 2, "taken: no more tries")
   })
 
-  it("VIBEST_EXECUTION starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
-    const h = host({ ...WORKER, VIBEST_EXECUTION: "7" })
+  it("VIBEST_EXECUTION_ID starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
+    const h = host({ ...WORKER, VIBEST_EXECUTION_ID: "7" })
     const takes = [batch(12, [{ sender: { type: "vibest" }, message: "pulled" }], "pulled")]
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
@@ -319,7 +345,7 @@ describe("Claude plugin requests", () => {
     )
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
-      [{ hook_event_name: "PromptSubmit", origin: "vibest", execution: 7 }],
+      [{ type: "accepted", executionId: 7 }],
     )
     await h.executionComplete({ reason: "answer", answer: "first" })
     await h.executionComplete({ reason: "answer", answer: "second" })
@@ -331,50 +357,42 @@ describe("Claude plugin requests", () => {
     const ends = h.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body)
     assert.deepStrictEqual(ends, [
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "first",
-        execution: 7,
+        type: "execution.end",
+        reply: "first",
+        executionId: 7,
       },
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "second",
+        type: "execution.end",
+        reply: "second",
       },
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "from pull",
-        execution: 12,
+        type: "execution.end",
+        reply: "from pull",
+        executionId: 12,
       },
     ])
 
-    const launchArgv = host({ ...WORKER, VIBEST_EXECUTION: "9" })
+    const launchArgv = host({ ...WORKER, VIBEST_EXECUTION_ID: "9" })
     await launchArgv.start()
     await launchArgv.prompt("initial launch argv prompt", { kind: "composer" })
     await launchArgv.executionComplete({ reason: "answer", answer: "turn 1 answer" })
     await settle()
     assert.deepStrictEqual(
       launchArgv.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
-      [{ hook_event_name: "PromptSubmit", origin: "vibest", execution: 9 }],
+      [{ type: "accepted", executionId: 9 }],
     )
     assert.deepStrictEqual(
       launchArgv.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body),
       [
         {
-          hook_event_name: "ExecutionComplete",
-          session_id: "c1",
-          reason: "answer",
-          last_assistant_message: "turn 1 answer",
-          execution: 9,
+          type: "execution.end",
+          reply: "turn 1 answer",
+          executionId: 9,
         },
       ],
     )
 
-    const userPrompted = host({ ...WORKER, VIBEST_EXECUTION: "11" })
+    const userPrompted = host({ ...WORKER, VIBEST_EXECUTION_ID: "11" })
     await userPrompted.start()
     await userPrompted.prompt("initial launch argv prompt", { kind: "composer" })
     await userPrompted.prompt("typed by user", { kind: "composer" })
@@ -383,10 +401,8 @@ describe("Claude plugin requests", () => {
     const userEnds = userPrompted.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body)
     assert.deepStrictEqual(userEnds, [
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "user reply",
+        type: "execution.end",
+        reply: "user reply",
       },
     ])
   })
@@ -442,9 +458,8 @@ describe("Claude plugin inbox", () => {
     await settle()
     assert.deepStrictEqual((own as { context: string[] }).context, ["full A"])
     assert.deepStrictEqual(h.requests.at(-1)!.body, {
-      hook_event_name: "PromptSubmit",
-      origin: "vibest",
-      ids: [1],
+      type: "accepted",
+      messageIds: [1],
     })
     await h.turnStart(first, "t1")
     await h.tick()
@@ -456,11 +471,9 @@ describe("Claude plugin inbox", () => {
     await h.executionComplete({ reason: "answer", answer: "done" })
     await settle()
     assert.deepStrictEqual(h.requests.filter((r) => r.url.endsWith("/execution-end")).at(-1)?.body, {
-      hook_event_name: "ExecutionComplete",
-      session_id: "c1",
-      reason: "answer",
-      last_assistant_message: "done",
-      execution: 1,
+      type: "execution.end",
+      reply: "done",
+      executionId: 1,
     })
     await h.tick()
     await h.draw()
@@ -489,7 +502,7 @@ describe("Claude plugin inbox", () => {
     await h.turnStart("typed now", "t1")
     takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
     const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
-    assert.deepStrictEqual(prompts(), [{ hook_event_name: "PromptSubmit", text: "typed now", origin: "composer" }])
+    assert.deepStrictEqual(prompts(), [{ type: "input", text: "typed now" }])
     await h.hooks["prompt.submit"]!(
       h.$,
       { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
@@ -504,9 +517,8 @@ describe("Claude plugin inbox", () => {
     )
     await h.turnStart("queued over", "t2")
     assert.deepStrictEqual(prompts().at(-1), {
-      hook_event_name: "PromptSubmit",
+      type: "input",
       text: "queued over",
-      origin: "composer",
     })
     await h.tick()
     assert.lengthOf(
@@ -646,14 +658,12 @@ describe("Claude plugin inbox", () => {
     )
 
     assert.deepStrictEqual(reports, [
-      { hook_event_name: "PromptSubmit", text: "TYPED-ASK", origin: "composer" },
+      { type: "input", text: "TYPED-ASK" },
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "typed-answer",
+        type: "execution.end",
+        reply: "typed-answer",
       },
-      { hook_event_name: "PromptSubmit", origin: "vibest", ids: [5] },
+      { type: "accepted", messageIds: [5] },
     ])
   })
 
@@ -671,7 +681,7 @@ describe("Claude plugin inbox", () => {
     const refusals = h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt"))
     assert.deepStrictEqual(
       refusals.map((r) => r.body),
-      [{ hook_event_name: "PromptSubmit", origin: "vibest", ids: [1], refused: true }],
+      [{ type: "accepted", messageIds: [1], refused: true }],
     )
   })
 
@@ -691,10 +701,10 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
-        { hook_event_name: "PromptSubmit", origin: "vibest", ids: [1], refused: true },
-        { hook_event_name: "PromptSubmit", text: "an unrelated question", origin: "composer" },
-        { hook_event_name: "PromptSubmit", origin: "vibest", ids: [1] },
-        { hook_event_name: "PromptSubmit", text: "first", origin: "composer" },
+        { type: "accepted", messageIds: [1], refused: true },
+        { type: "input", text: "an unrelated question" },
+        { type: "accepted", messageIds: [1] },
+        { type: "input", text: "first" },
       ],
     )
   })
@@ -727,21 +737,17 @@ describe("Claude plugin inbox", () => {
     )
 
     assert.deepStrictEqual(reports, [
-      { hook_event_name: "PromptSubmit", origin: "vibest", ids: [5], refused: true },
-      { hook_event_name: "PromptSubmit", text: "QUESTION", origin: "composer" },
+      { type: "accepted", messageIds: [5], refused: true },
+      { type: "input", text: "QUESTION" },
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "typed-answer",
+        type: "execution.end",
+        reply: "typed-answer",
       },
-      { hook_event_name: "PromptSubmit", origin: "vibest", ids: [5] },
+      { type: "accepted", messageIds: [5] },
       {
-        hook_event_name: "ExecutionComplete",
-        session_id: "c1",
-        reason: "answer",
-        last_assistant_message: "batch-answer",
-        execution: 5,
+        type: "execution.end",
+        reply: "batch-answer",
+        executionId: 5,
       },
     ])
   })
@@ -764,11 +770,11 @@ describe("Claude plugin inbox", () => {
 
 describe("Claude plugin protocol mismatch", () => {
   const mismatch = {
-    error: "vibest was updated to 9.9.9; run vibest update to restart this agent on it",
+    error: "vibest was updated to 9.9.9; run vibest upgrade to restart this agent on it",
     protocol: 99,
     version: "9.9.9",
-    message: "vibest was updated to 9.9.9; run vibest update to restart this agent on it",
-    action: "vibest update",
+    message: "vibest was updated to 9.9.9; run vibest upgrade to restart this agent on it",
+    action: "vibest upgrade",
   }
 
   it("a 409 puts vibestd's message and action on the status line, takes on quietly, and clears once it goes through", async () => {

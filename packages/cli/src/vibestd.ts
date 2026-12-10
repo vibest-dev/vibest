@@ -62,12 +62,12 @@ const runForeground = () =>
       Effect.gen(function* () {
         const layout = yield* Layout
 
-        const harnesses = yield* Config.String("VIBEST_HARNESSES").pipe(Config.withDefault(""), Effect.orDie)
+        const harnesses = yield* Config.String("VIBEST_HARNESSES_DIR").pipe(Config.withDefault(""), Effect.orDie)
         const fs = yield* FileSystem.FileSystem
         const overridden = harnesses !== "" && (yield* fs.exists(harnesses).pipe(Effect.orElseSucceed(() => false)))
 
         if (harnesses && !overridden)
-          yield* Effect.logWarning(`ignoring VIBEST_HARNESSES=${harnesses}: the directory does not exist`)
+          yield* Effect.logWarning(`ignoring VIBEST_HARNESSES_DIR=${harnesses}: the directory does not exist`)
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)

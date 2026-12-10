@@ -39,7 +39,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
           "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
         fields: {
           status: "Filter by status: active, paused, or done",
-          sessionId: { name: "session", help: "Filter by creating session id" },
+          sessionId: { name: "session", help: "Only the automations this session created (ses_…)" },
           ...PAGE_FIELDS,
         },
       },

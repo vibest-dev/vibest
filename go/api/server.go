@@ -38,7 +38,7 @@ func CanonicalCurrentExe() (string, error) {
 }
 
 func VibestdExecOverride() (string, bool) {
-	return sock.NonEmptyEnv("VIBEST_SERVER_EXEC")
+	return sock.NonEmptyEnv("VIBEST_SERVER_PATH")
 }
 
 func isFile(path string) bool {
@@ -93,8 +93,8 @@ func ServerOptionsForExecutable(selfExe string) (ServerOptions, error) {
 		return ServerOptions{}, unavailable(sock.SocketPathIn(home), err.Error())
 	}
 	options := ServerOptionsForCommand(home, program, selfExe, nil)
-	if os.Getenv("VIBEST_CLI") == "" {
-		options.Env = append(options.Env, [2]string{"VIBEST_CLI", selfExe})
+	if os.Getenv("VIBEST_CLI_PATH") == "" {
+		options.Env = append(options.Env, [2]string{"VIBEST_CLI_PATH", selfExe})
 	}
 	return options, nil
 }

@@ -46,7 +46,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
   await runId(
     w,
-    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    ["pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
     { cwd: repo, timeoutMs: 90_000 },
   )
 
@@ -786,7 +786,7 @@ const checks: ReadonlyArray<Check> = [
           [
             "run",
             "pi",
-            "--session",
+            "--runtime-session",
             session,
             "--model",
             "no-such-model-e2e",

@@ -16,8 +16,8 @@ func sessionCommand() *Command {
 				Name:  "link",
 				About: "Add messaging links between sessions: positional ids for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
 				Args: []*Arg{
-					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "IDS", Action: Append, Min: 1, Max: Unbounded, Required: true},
-					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "TO", Action: Append},
+					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "id", Action: Append, Min: 1, Max: Unbounded, Required: true},
+					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
 					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
 				},
 				Run: sessionLink,
@@ -26,8 +26,8 @@ func sessionCommand() *Command {
 				Name:  "unlink",
 				About: "Remove messaging links between sessions: positional ids for all-to-all mutual links, --to for directed links, or --chain for a directed chain",
 				Args: []*Arg{
-					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "IDS", Action: Append, Min: 1, Max: Unbounded, Required: true},
-					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "TO", Action: Append},
+					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "id", Action: Append, Min: 1, Max: Unbounded, Required: true},
+					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
 					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
 				},
 				Run: sessionUnlink,
@@ -99,12 +99,12 @@ func transformEdgesResponse(value any) (any, bool) {
 
 func sessionLinks(route string, m *Matches) int {
 	if m.Flag("chain") && len(m.Values("to")) > 0 {
-		WriteStderrLine("EmptyInput: give --chain or --to, not both")
+		WriteStderrLine("InvalidInput: give --chain or --to, not both")
 		return 1
 	}
 	payload, ok := buildLinkSpec(m)
 	if !ok {
-		WriteStderrLine("EmptyInput: session id must not be empty")
+		WriteStderrLine("InvalidInput: session id must not be empty")
 		return 1
 	}
 	caller, ok := callerFromEnv()

@@ -19,7 +19,7 @@ func newFactsEnv(t *testing.T) factsEnv {
 }
 
 func (f factsEnv) run(t *testing.T, argv ...string) outcome {
-	env := []string{"PATH=/usr/bin:/bin", "HOME=" + f.home, "VIBEST_HOME=" + filepath.Join(f.home, "vibest"), "VIBEST_SERVER_EXEC=" + filepath.Join(f.home, "no-vibestd"), "TERM=xterm-256color"}
+	env := []string{"PATH=/usr/bin:/bin", "HOME=" + f.home, "VIBEST_HOME=" + filepath.Join(f.home, "vibest"), "VIBEST_SERVER_PATH=" + filepath.Join(f.home, "no-vibestd"), "TERM=xterm-256color"}
 	return invocation{bin: vibestBin, args: argv, env: env, dir: f.home}.run(t)
 }
 
@@ -65,7 +65,7 @@ func (p *pages) require(path []string, fact, what string) {
 	}
 }
 
-var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--file", "--from", "--to", "--with", "--issue", "--session"}
+var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--file", "--from", "--to", "--with", "--issue", "--runtime-session"}
 
 type openAPI map[string]any
 

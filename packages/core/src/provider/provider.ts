@@ -1,3 +1,4 @@
+import { ConfigFile } from "@vibest/schema/config-file"
 import { InvalidRequest } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, type Integration } from "@vibest/schema/provider"
@@ -9,8 +10,9 @@ import { ModelsDev } from "./models-dev.ts"
 
 export * as Provider from "./provider.ts"
 
-const ConfigFile = Schema.Struct({ providers: Schema.optional(Schema.Record(Schema.String, ConfigProvider.Info)) })
-const decodeConfig = Schema.decodeUnknownEffect(Schema.fromJsonString(ConfigFile))
+const decodeConfig = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ providers: ConfigFile.fields.providers })),
+)
 
 export type Configured = Readonly<Record<string, ConfigProvider.Info>>
 

@@ -48,7 +48,17 @@ try {
 
   const script = path.join(w.root, "stdio-mcp.mjs")
   await fs.writeFile(script, stdioMcpSource)
-  await w.ok(["mcp", "add", "demo", "--cwd", work.repo, "--", process.execPath, script, path.join(w.root, "mcp.pid")])
+  await w.ok([
+    "mcp",
+    "add",
+    "demo",
+    "--working-directory",
+    work.repo,
+    "--",
+    process.execPath,
+    script,
+    path.join(w.root, "mcp.pid"),
+  ])
 
   for (let i = 0; i < calls; i++)
     await w.ok(["mcp", "call", "demo", "echo", JSON.stringify({ text: "x".repeat(4096) })], { cwd: work.repo })

@@ -47,10 +47,10 @@ describe("vibest CLI without vibestd", () => {
         const sendMatch = /^\/api\/session\/([^/]+)\/send$/.exec(url.pathname)
 
         if (req.method === "POST" && sendMatch !== null) {
-          const body = JSON.parse((await readBody(req)) || "{}") as { request?: string }
+          const body = JSON.parse((await readBody(req)) || "{}") as { requestId?: string }
           sends.push({
             id: decodeURIComponent(sendMatch[1]!),
-            ...(body.request !== undefined && { request: body.request }),
+            ...(body.requestId !== undefined && { request: body.requestId }),
           })
           const out = answer(sends.length)
 
@@ -254,7 +254,7 @@ describe("vibest run links and vibest session link/unlink", () => {
 
         const bad = yield* d.run(["session", "link", "--chain", "a", "--to", "b"])
         assert.notStrictEqual(bad.code, 0, bad.stdout)
-        assert.include(bad.stderr, "EmptyInput: give --chain or --to, not both")
+        assert.include(bad.stderr, "InvalidInput: give --chain or --to, not both")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
   )

@@ -58,7 +58,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
         }
       case "needs_update":
         return {
-          action: `Ask the user to update ${e.machine} (\`vibest machine update ${e.machine}\`).`,
+          action: `Ask the user to update ${e.machine} (\`vibest machine upgrade ${e.machine}\`).`,
           actionBy: "user",
         }
       case "connecting":
@@ -80,7 +80,7 @@ export class MachineIncompatible extends GuidedError<MachineIncompatible>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to update the side the message names (\`vibest update\` here, \`vibest machine update ${e.machine}\` there).`,
+    action: `Ask the user to update the side the message names (\`vibest upgrade\` here, \`vibest machine upgrade ${e.machine}\` there).`,
     actionBy: "user",
   }),
 ) {}

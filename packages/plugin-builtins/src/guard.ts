@@ -195,7 +195,7 @@ const programsOf = (command: string): ReadonlyArray<Program> => {
   return changed ? all.map((p) => ({ ...p, identity: true })) : all
 }
 
-const VIBEST_CLI_VAR = /^\$(?:VIBEST_CLI|\{VIBEST_CLI[^}]*\})$/
+const VIBEST_CLI_VAR = /^\$(?:VIBEST_CLI(?:_PATH)?|\{VIBEST_CLI(?:_PATH)?(?:[:=?+-][^}]*)?\})$/
 
 const isVibestProgram = (word: string) => base(word) === "vibest" || VIBEST_CLI_VAR.test(word)
 

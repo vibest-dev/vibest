@@ -11,8 +11,6 @@ import { HostEnv, hostEnvNode } from "../runtime/registry.ts"
 
 export * as SecretStore from "./store.ts"
 
-export const FILE = "secrets.enc"
-export const KEY_FILE = "secrets.key"
 export const KEY_ENV = "VIBEST_SECRETS_KEY"
 
 const AAD = "vibest.secrets.v1"
@@ -43,17 +41,17 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const layout = yield* Layout
-  const file = path.join(layout.home, FILE)
+  const file = layout.secrets
 
   const unavailable = (cause: { readonly message: string }) =>
     new ServiceUnavailable({
-      message: `Saved secrets are unavailable: ${cause.message}. Restore ${KEY_FILE} or ${KEY_ENV}, or remove ${file} and sign in again.`,
+      message: `Saved secrets are unavailable: ${cause.message}. Restore ${layout.secretKey} or ${KEY_ENV}, or remove ${file} and sign in again.`,
       service: "secrets",
     })
 
   const sealedFile = yield* SealedFile.make({
     dataFile: file,
-    keyFile: path.join(layout.home, KEY_FILE),
+    keyFile: layout.secretKey,
     keyEnv: KEY_ENV,
   })
 

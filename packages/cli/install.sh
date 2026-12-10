@@ -9,8 +9,8 @@
 # Nothing outside these paths is written.
 #   VIBEST_DOWNLOAD_URL  the archives of one release, installed whatever the channel
 #   VIBEST_RELEASES_URL  where the releases are listed (default: https://github.com/vibest-dev/vibest/releases)
-#   VIBEST_INSTALL       instead of ~/.local/share/vibest
-#   VIBEST_BIN           instead of ~/.local/bin (remembered for later installs and `vibest update`)
+#   VIBEST_INSTALL_DIR   instead of ~/.local/share/vibest
+#   VIBEST_BIN_DIR       instead of ~/.local/bin (remembered for later installs and `vibest upgrade`)
 set -eu
 
 channel=stable
@@ -73,9 +73,9 @@ else
   fi
   url=$releases/download/v$release
 fi
-share=${VIBEST_INSTALL:-$HOME/.local/share/vibest}
-# The link directory an earlier install used, so `vibest update` (which sets only VIBEST_INSTALL) keeps it.
-bin=${VIBEST_BIN:-$(cat "$share/bin" 2>/dev/null || echo "$HOME/.local/bin")}
+share=${VIBEST_INSTALL_DIR:-$HOME/.local/share/vibest}
+# The link directory an earlier install used, so `vibest upgrade` (which sets only VIBEST_INSTALL_DIR) keeps it.
+bin=${VIBEST_BIN_DIR:-$(cat "$share/bin" 2>/dev/null || echo "$HOME/.local/bin")}
 
 
 archive=vibest-$target.tar.gz
@@ -158,12 +158,12 @@ if [ "$("$bin/vibest" --version 2>/dev/null)" != "vibest v$version" ]; then
 fi
 
 # Keep this version, the one installed before it, and any a running process can still execute: vibestd runs its
-# bin/vibest, and each agent reaches its version through its environment (VIBEST_CLI, the canonical path, and that bin
+# bin/vibest, and each agent reaches its version through its environment (VIBEST_CLI_PATH, the canonical path, and that bin
 # first on PATH) and loaded its harness plugin from there (a deleted --plugin-dir unloads Claude's hooks). ps axeww lists
 # each process's pid, arguments and environment, unabridged; it is trusted only when the marker in its own environment
 # shows in its output (a ps that prints no environment, such as busybox's, shows arguments only), and otherwise nothing
 # is removed. A version matches through the versions directory as given and as resolved (pwd -P). A download folder is
-# removed only when the pid its name holds is not in that list. vibest update follows the same rule (go/update/prune.go).
+# removed only when the pid its name holds is not in that list. vibest upgrade follows the same rule (go/update/prune.go).
 # ponytail: processes of this machine only; agents on a remote machine are not seen.
 marker="vibest-ps-$$-$(date +%s)-$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')"
 running=$(VIBEST_PS_MARKER=$marker ps axeww -o pid= -o command= 2>/dev/null || true)

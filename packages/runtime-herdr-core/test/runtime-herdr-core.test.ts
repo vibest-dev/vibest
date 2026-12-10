@@ -103,7 +103,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
       withRuntime((runtime) =>
         Effect.gen(function* () {
           const cwd = fs.realpathSync(root)
-          const input = { project: "/work/My Project", cwd, launch: { argv: [], env: {} }, label: "main" }
+          const input = { directory: "/work/My Project", cwd, launch: { argv: [], env: {} }, label: "main" }
           const opened = []
 
           for (const request of [
@@ -144,10 +144,10 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
       withRuntime((runtime, hc) =>
         Effect.gen(function* () {
           const cwd = fs.realpathSync(root)
-          const main = yield* runtime.open({ project: cwd, cwd, launch: { argv: [], env: {} }, label: "main" })
+          const main = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "main" })
 
           const child = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: ["cat"], env: {} },
             label: "child",
@@ -186,7 +186,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
           const marker = `keep${Math.random().toString(16).slice(2, 8)}`
 
           const terminal = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: { VBT_KEEP: marker } },
             label: "keep",
@@ -228,7 +228,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
           yield* Effect.sleep("300 millis")
 
           const terminal = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: ["sh", "-c", 'echo "ran-$VIBEST_HARNESS"; sleep 2'], env: { VIBEST_HARNESS: "vbt" } },
             label: "argv",
@@ -261,7 +261,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
             Effect.forkScoped,
           )
           yield* Effect.sleep("300 millis")
-          const main = yield* runtime.open({ project: cwd, cwd, launch: { argv: [], env: {} }, label: "main" })
+          const main = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "main" })
           const mainAddress = main["address"]!
           yield* hc.call("terminal.label", {
             terminal: mainAddress,
@@ -298,10 +298,10 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
       withRuntime((runtime, hc) =>
         Effect.gen(function* () {
           const cwd = fs.realpathSync(root)
-          const first = yield* runtime.open({ project: cwd, cwd, launch: { argv: [], env: {} }, label: "first" })
+          const first = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "first" })
 
           const sibling = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: {} },
             label: "sibling",
@@ -316,7 +316,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
           yield* runtime.close(first)
 
           const second = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: {} },
             label: "second",

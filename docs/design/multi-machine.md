@@ -18,7 +18,7 @@ Every machine runs its own vibestd. vibest mirrors herdr-core: each vibestd has 
   (`identity.json.<pid>.tmp`, fsynced) renamed over `identity.json`, so a reader sees the old file or the new one. A
   file that exists but does not parse, or has no valid UUID `id`, stops vibestd with "<path> is not a vibest identity
   file: move it aside and start again"; vibest never rewrites a file it cannot read.
-- It survives restarts and `vibest update`. Replacing `vibest.db` alone keeps the identity; deleting
+- It survives restarts and `vibest upgrade`. Replacing `vibest.db` alone keeps the identity; deleting
   `identity.json` gives a new one at the next start.
 - The host id is read by the platform layer (`packages/platform-bun/src/bun.ts`): on macOS `IOPlatformUUID` from
   `ioreg -rd1 -c IOPlatformExpertDevice` (the value hc stores); on Linux the first line of `/etc/machine-id`, else of
@@ -88,7 +88,7 @@ Exposure:
 
 `vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
 this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
-naming the older side: `run vibest machine update <name>`, `update this machine`, or `install one release on both
+naming the older side: `run vibest machine upgrade <name>`, `update this machine`, or `install one release on both
 machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
@@ -113,7 +113,7 @@ it starts and that vibestd's harnesses and runtimes find what a terminal finds. 
 update) read `PATH` the same way. herdr-core finds `hc` with `command -v` in a login shell plus `~/.local/bin`
 (machines.rs), because its only installer writes there; vibest is also installed with bun and npm, whose folders only
 the interactive shell has. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is
-"vibest is not installed on <name>" with the advice to install (`vibest machine update <name>`, or `vibest machine add
+"vibest is not installed on <name>" with the advice to install (`vibest machine upgrade <name>`, or `vibest machine add
 --install` when adding), a `needs_update` machine and `MachineIncompatible` at add, since installing is the same remedy
 as updating. A failed add answers the other states the machine would have as `MachineUnavailable` with `state`
 (`needs_login`, `unreachable`), and every `MachineUnavailable` carries the line's state when the call failed. A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
@@ -149,7 +149,7 @@ of a saved machine that wants one is `needs_login`.
 
 ### Updating B from A
 
-`vibest machine update <name>` (user only) follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
+`vibest machine upgrade <name>` (user only) follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
 156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
 does not answer, and B needs only ssh, sh, tar and curl, not a working vibest nor a network. In order:
@@ -159,7 +159,7 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
    failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
 2. A downloads this version's release archive for B's target with `update.DownloadAndVerify` (checked against the
-   release's `SHA256SUMS`, as `vibest update` does) and the release's `install.sh`. vibest is a version folder
+   release's `SHA256SUMS`, as `vibest upgrade` does) and the release's `install.sh`. vibest is a version folder
    (`bin/vibest`, `libexec/vibestd`, harness plugins), so what travels is that archive, never A's own files, even when
    B's platform is A's: the archive is what the published SHA-256 vouches for. A version with no published release (a
    development build; A reads `<release>/version` first) is refused before anything is sent: no published SHA-256
@@ -170,7 +170,7 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
    link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
    installs exactly the published bytes even if A's copy or the transfer were damaged.
-4. A third ssh call runs the new vibest's `vibest update` with `VIBEST_UPDATE_INSTALLED=<version>`, the variable a
+4. A third ssh call runs the new vibest's `vibest upgrade` with `VIBEST_UPDATE_INSTALLED=<version>`, the variable a
    package-manager handover already sets: it skips looking for a release and replaces B's vibestd the way a local
    update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
@@ -185,7 +185,7 @@ terminal add asks first, without one it fails naming `--install`.
 `remote.run` (`/api/remote/run`, remote caller, with `vibest-project-id` naming A's project) is the one call that
 creates a session for another machine. B makes the session under its own id and answers it; A shows it as
 `<B>/<id>` and keeps no row of it: the session belongs wholly to B, as a terminal belongs to the herdr-core that runs it.
-The call carries the session's agent (`--agent`, else the one A's `session.agent` hooks chose), name, prompt and
+The call carries the session's agent (`--agent`, else the one A's `session.agent.choose` hooks chose), name, prompt and
 files, the runtime kind, the request id, and `start`, where the session runs: either one repository
 (`repository`, `identity`, `commit`: a single-repository project) or `repositories`, one entry per repository of a
 multi-repository project (`folder`, its folder name inside A's project, `repository`, `identity`, `commit`). A
@@ -208,7 +208,7 @@ Then B checks every commit before creating anything (`Git.hasCommit`: `git cat-f
 a list, or a single repository inside a project folder, gets the multi-repository layout, one detached worktree per repository at A's commit under A's folder name, so paths in the task stay valid.
 Folder names that are not safe directory names, or repeat, are refused. B never clones, fetches or pulls. B learns a checkout with
 `vibest project add [dir]` (user only). The session is an ordinary B session with no parent and no report-to: it runs as
-the agent A's `session.agent` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
+the agent A's `session.agent.choose` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
 own restart, as it does a local session. Who started it is the `origin` of its `session.created` fact (remote,
 project, reportTo), kept in the session's `origin_*` columns (`reportTo` as `origin_session`): the session on A that
 ran `vibest run --machine`, carried as the forwarded `vibest-session-id`, or none when the caller is the user. A v1 `peer.start` event that did not decode was imported as a local session (the import counts it): its
@@ -229,11 +229,11 @@ session id); any other session is `SessionNotFound`, so the answer says nothing 
 
 ## Cloning a project
 
-`vibest project clone <url> [--machine <B>] [--dir <folder>]` (`Project.Clone`, the user or a session; a remote for its
+`vibest project clone <url> [--machine <B>] [--directory <folder>]` (`Project.Clone`, the user or a session; a remote for its
 own machine only) clones a repository and records it as a project, and is the only way vibest clones: `vibest run`
 never clones, fetches or pulls. Without `--machine` it runs in this vibestd; with it, A forwards the call to B over
 the machine's connection (a B whose `remote` list lacks `project.clone` is refused with the advice above). The
-machine that clones picks the folder: `--dir` (relative to its clone base, or absolute; the CLI makes a local one
+machine that clones picks the folder: `--directory` (relative to its clone base, or absolute; the CLI makes a local one
 absolute against its own directory), otherwise the repository name (the last path segment of the URL without `.git`)
 under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
 default `~/code`. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
@@ -280,7 +280,7 @@ refused at once and nothing is written. A pins `start` from the project: its one
 repository identity and its `HEAD` (`Git.head`); a project whose folder holds two or more repositories sends one such
 entry per repository folder, with its folder name, and a folder holding one checkout sends that checkout as the
 single-repository form; the folder is read at each run (not from A's database, so a repository cloned beside a running
-project is sent). A repository without a remote is refused on A, naming it. `--env` and `--session` are
+project is sent). A repository without a remote is refused on A, naming it. `--env` and `--runtime-session` are
 refused with it ("… is not sent to another machine"). `--worktree` is refused because the directory is on this machine, and `--split` because its pane is. The 1 MiB prompt limit is checked on A (`PromptTooLarge`).
 The caller's environment (`callerEnv`) is not forwarded: it names the caller's terminal on A (a pane id, a socket
 path), which means nothing on B. The CLI sends only the runtime variables in the contract (`CALLER_ENV_KEYS`), the same
@@ -354,8 +354,8 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   `link`, an opaque record from the runtime's optional `link()` member (hc: `{core: <B's hc core id>, session: <B's hc
   session, or "" when B's vibestd reached its core through HC_SOCKET>}`). A keeps the last list per machine in memory
   with its time.
-- **The hooks.** `machine.connect` ("make sure your runtime has this machine") and `machine.remove` ("make sure it
-  does not") carry `{name, target, vibestd, runtimes}` and return notes. `connect` fires inside `Machine.Add` after the row is
+- **The hooks.** `machine.connect.after` ("make sure your runtime has this machine") and `machine.remove.after` ("make sure it
+  does not") carry `{name, target, machineId, runtimes}` and return notes. `connect` fires inside `Machine.Add` after the row is
   stored (its notes go into the answer), at every reconnect and every connect after vibestd starts, after each plugin
   commit of the runtime registry for every connected machine (only to the hooks scoped to a runtime that commit added or
   replaced, plus unscoped ones), and at the moment of use (below, only to the hooks scoped to that runtime, plus

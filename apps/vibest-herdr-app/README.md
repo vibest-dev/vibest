@@ -103,7 +103,7 @@ The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a conne
 view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
 within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
 `@vibest/schema/version`, a constant-only module), never the one in
-`vibestd.pid`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
+`vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
 answer is never shown. A machine whose harness list could not be read is asked again after 30 seconds, unless the
 stream reconnected or the owner stopped first.

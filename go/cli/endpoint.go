@@ -296,12 +296,8 @@ func queued(path string, value any) (any, error) {
 		out.Set("machine", *sent.Machine)
 	}
 	out.Set("queued", true)
-	var notes []any
-	for _, note := range sent.Notes {
-		notes = append(notes, note.Message)
-	}
-	if len(notes) > 0 {
-		out.Set("notes", notes)
+	if len(sent.Notes) > 0 {
+		out.Set("notes", sent.Notes)
 	}
 	return out, nil
 }

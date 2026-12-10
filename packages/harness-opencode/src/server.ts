@@ -42,15 +42,15 @@ const decodeDelivered = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.A
 const decodeAccepted = Schema.decodeUnknownOption(Accepted)
 
 type Report =
-  | { readonly type: "accepted"; readonly ids: ReadonlyArray<number> }
-  | { readonly type: "accepted"; readonly execution: number }
+  | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
+  | { readonly type: "accepted"; readonly executionId: number }
   | { readonly type: "input"; readonly text: string }
   | {
-      readonly type: "execution_end"
-      readonly text: string
-      readonly error?: string
+      readonly type: "execution.end"
+      readonly reply: string
+      readonly failure?: string
       readonly interrupted?: true
-      readonly execution?: number
+      readonly executionId?: number
     }
 
 const conversationOf = (session: string) => session.replace(/^ses_/, "")
@@ -77,7 +77,7 @@ const envString = (name: string) =>
 
 const vibestCommand = Layer.effect(
   VibestCommand,
-  Config.String("VIBEST_CLI").pipe(
+  Config.String("VIBEST_CLI_PATH").pipe(
     Config.map((cli) => [cli]),
     Config.withDefault(["vibest"]),
   ),
@@ -101,8 +101,8 @@ const integration = (ctx: Context, sessionId: string) =>
       const scope = yield* Effect.scope
       const run = yield* FiberSet.makeRuntimePromise<Services>()
       const current = yield* Ref.make(Predicate.isString(ctx.options.session) ? ctx.options.session : undefined)
-      const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS"))
-      const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION")))
+      const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS_ID"))
+      const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION_ID")))
       const bound = yield* Ref.make<number | undefined>(undefined)
       const busy = yield* Ref.make(false)
       const asked = yield* Ref.make<number | undefined>(undefined)
@@ -227,7 +227,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (Option.isSome(delivered)) {
             yield* Ref.set(bound, undefined)
-            yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", ids: delivered.value.ids }))
+            yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", messageIds: delivered.value.ids }))
 
             return
           }
@@ -245,7 +245,7 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* Ref.set(bound, first)
             yield* Ref.set(busy, true)
             yield* pinLaunchModel(event.sessionID)
-            yield* report("hook.prompt", { type: "accepted", execution: first })
+            yield* report("hook.prompt", { type: "accepted", executionId: first })
             yield* settle
 
             return
@@ -266,14 +266,14 @@ const integration = (ctx: Context, sessionId: string) =>
           ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
 
           if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
-          const execution = yield* Ref.getAndSet(bound, undefined)
+          const executionId = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
           yield* report("hook.executionEnd", {
-            type: "execution_end",
-            text: lastReply(messages),
-            ...(event.type === "session.execution.failed" && { error: failureOf(event) }),
+            type: "execution.end",
+            reply: lastReply(messages),
+            ...(event.type === "session.execution.failed" && { failure: failureOf(event) }),
             ...(event.type === "session.execution.interrupted" && { interrupted: true }),
-            ...(execution !== undefined && { execution }),
+            ...(executionId !== undefined && { executionId }),
           })
           yield* Ref.set(busy, false)
           yield* takeNext

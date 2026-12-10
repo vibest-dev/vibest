@@ -17,7 +17,7 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to run \`vibest update\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
+    action: `Ask the user to run \`vibest upgrade\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
     actionBy: "user",
   }),
 ) {}

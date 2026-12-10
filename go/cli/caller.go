@@ -32,7 +32,7 @@ func callerFromEnv() (CallerContext, bool) {
 	sessionID, _ := sock.AgentSessionFromEnv()
 	projectID, _ := sock.NonEmptyEnv("VIBEST_PROJECT_ID")
 	harness, _ := sock.NonEmptyEnv("VIBEST_HARNESS")
-	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS")
+	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	caller := CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Process: process}
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())

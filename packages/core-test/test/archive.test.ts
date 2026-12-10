@@ -71,7 +71,7 @@ const workingSession = Effect.gen(function* () {
 const idleSession = Effect.gen(function* () {
   const w = yield* workingSession
   const { id, sessions, herdr } = w
-  yield* writeEnd(id, "pi", { text: "status: completed" })
+  yield* writeEnd(id, "pi", { reply: "status: completed" })
   yield* herdr.endExecution(id)
   yield* sessions.check(id)
 
@@ -166,7 +166,7 @@ describe.concurrent("vibest archive: process proof", () => {
       const worktreeDeletedOutsideVibest = (w: Effect.Success<typeof workingSession>) =>
         Effect.gen(function* () {
           yield* fs.remove(w.worktree, { recursive: true })
-          yield* writeEnd(w.id, "pi", { text: `result of ${w.id}` })
+          yield* writeEnd(w.id, "pi", { reply: `result of ${w.id}` })
           yield* w.herdr.endExecution(w.id)
           yield* w.sessions.check(w.id)
           yield* fs.writeFileString(w.rules, `rules of ${w.id}`)

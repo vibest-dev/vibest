@@ -4,7 +4,16 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { oauthMcpServer } from "../fixtures/oauth-mcp.ts"
 import { binary, expect, type World } from "../world.ts"
-import { catalogServer, decisionServer, FAKE_KEY, localProvider, start, writeConfig } from "./providers.ts"
+import {
+  authRows,
+  catalogServer,
+  decisionServer,
+  FAKE_KEY,
+  integrations,
+  localProvider,
+  start,
+  writeConfig,
+} from "./providers.ts"
 
 const startLogin = (w: World, target: string) => {
   const login = Bun.spawn([binary, "auth", "login", target], {
@@ -64,7 +73,7 @@ const mcpCall = (w: World) => w.vibest(["mcp", "call", "linear", "whoami", "{}"]
 const checks: ReadonlyArray<Check> = [
   {
     id: "AUTH1",
-    title: "vibest auth list shows every integration with its methods and connections, and no value",
+    title: "vibest auth ls shows every integration with its methods and connections, and no value",
     run: async (w) => {
       const decisions = decisionServer()
       const catalog = catalogServer(decisions.url)
@@ -73,39 +82,34 @@ const checks: ReadonlyArray<Check> = [
         await writeConfig(w, { providers: localProvider(decisions.url) })
         await start(w, catalog.url)
 
-        const before = await w.ok(["auth", "list"])
+        const before = await authRows(w)
         expect(
           /^Local judge\s+local\s+not connected$/m.test(before) &&
             /^TypeSafe\s+typesafe-ai\s+not connected$/m.test(before),
-          `auth list before any login: ${before}`,
+          `auth ls before any login: ${before}`,
         )
 
         const login = await w.tty(["auth", "login", "local"], `${FAKE_KEY}\n`)
         expect(login.code === 0, `auth login local: ${login.stdout}`)
 
-        const after = await w.ok(["auth", "list"])
+        const after = await authRows(w)
         expect(
           /^Local judge\s+Local judge\s+stored$/m.test(after) &&
             /^TypeSafe\s+typesafe-ai\s+not connected$/m.test(after),
-          `auth list after login: ${after}`,
+          `auth ls after login: ${after}`,
         )
 
-        const jsonText = await w.ok(["auth", "list", "--format", "json"])
-
-        const json = JSON.parse(jsonText) as Array<{
-          id: string
-          methods: Array<{ type: string }>
-          connections: Array<unknown>
-        }>
+        const json = await integrations(w)
+        const jsonText = JSON.stringify(json)
 
         const typesafe = json.find((i) => i.id === "typesafe-ai")
 
         expect(
           typesafe?.methods.map((m) => m.type).join(",") === "key,env" && typesafe.connections.length === 0,
-          `typesafe in auth list json: ${jsonText}`,
+          `typesafe in auth ls: ${jsonText}`,
         )
 
-        expect(!jsonText.includes(FAKE_KEY) && !after.includes(FAKE_KEY), "auth list carries no key")
+        expect(!jsonText.includes(FAKE_KEY) && !after.includes(FAKE_KEY), "auth ls carries no key")
       } finally {
         catalog.stop()
         decisions.stop()
@@ -115,7 +119,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "AUTH2",
     title:
-      "vibest auth login saves a key unechoed and encrypted; switch and logout behave as OpenCode; no listing shows a key",
+      "vibest auth login saves a key unechoed and encrypted; activate and remove behave as OpenCode; no listing shows a key",
     run: async (w) => {
       const decisions = decisionServer()
       const catalog = catalogServer(decisions.url)
@@ -147,22 +151,22 @@ const checks: ReadonlyArray<Check> = [
         expect((stat.mode & 0o777) === 0o600, `secrets.enc mode ${(stat.mode & 0o777).toString(8)}`)
         expect(!(await fs.readFile(sealed, "utf8")).includes(FAKE_KEY), "secrets.enc holds no plaintext key")
 
-        const listed = await w.ok(["auth", "list"])
-        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(listed), `auth list: ${listed}`)
+        const listed = await authRows(w)
+        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(listed), `auth ls: ${listed}`)
 
         const second = await w.tty(["auth", "login", "typesafe-ai"], `${FAKE_KEY}\n`)
         expect(second.code === 0, `second auth login: ${second.stdout}`)
-        const switched = await w.ok(["auth", "switch", "typesafe-ai", "TypeSafe"])
-        expect(switched.includes("Switched account for TypeSafe"), `switch: ${switched}`)
+        const switched = await w.ok(["auth", "activate", "typesafe-ai", "TypeSafe"])
+        expect(switched.includes("Activated account for TypeSafe"), `activate: ${switched}`)
 
-        const jsonText = await w.ok(["auth", "list", "--format", "json"])
-        const json = JSON.parse(jsonText) as Array<{ connections: Array<{ label: string }> }>
+        const json = await integrations(w)
+        const jsonText = JSON.stringify(json)
         expect(json[0]?.connections[0]?.label === "TypeSafe", `active first: ${jsonText}`)
 
         const credentials = JSON.stringify(await w.api("/api/credential"))
 
         for (const [where, text] of [
-          ["auth list --format json", jsonText],
+          ["auth ls", jsonText],
           ["credential.list", credentials],
         ] as const)
           expect(!text.includes(FAKE_KEY) && !text.includes('"value"'), `${where} carries no key: ${text}`)
@@ -170,12 +174,12 @@ const checks: ReadonlyArray<Check> = [
         const exported = await w.vibest(["auth", "export"])
         expect(exported.code !== 0 && !exported.stdout.includes(FAKE_KEY), `auth export is gone: ${exported.stdout}`)
 
-        const ambiguous = await w.vibest(["auth", "logout", "typesafe-ai"])
-        expect(ambiguous.code !== 0, "logout without a credential needs a terminal")
-        const out = await w.ok(["auth", "logout", "typesafe-ai", "TypeSafe 2"])
-        expect(out.includes("Removed account from TypeSafe"), `logout: ${out}`)
-        const left = await w.ok(["auth", "list"])
-        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(left) && !left.includes("TypeSafe 2"), `after logout: ${left}`)
+        const ambiguous = await w.vibest(["auth", "remove", "typesafe-ai"])
+        expect(ambiguous.code !== 0, "remove without a credential needs a terminal")
+        const out = await w.ok(["auth", "remove", "typesafe-ai", "TypeSafe 2"])
+        expect(out.includes("Removed account from TypeSafe"), `remove: ${out}`)
+        const left = await authRows(w)
+        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(left) && !left.includes("TypeSafe 2"), `after remove: ${left}`)
       } finally {
         catalog.stop()
         decisions.stop()
@@ -197,8 +201,8 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await w.freshServer()
-        const before = await w.ok(["auth", "list"])
-        expect(/^linear\s+mcp_[0-9a-f]{16}\s+not connected$/m.test(before), `auth list before sign-in: ${before}`)
+        const before = await authRows(w)
+        expect(/^linear\s+mcp_[0-9a-f]{16}\s+not connected$/m.test(before), `auth ls before sign-in: ${before}`)
 
         const signedOut = await mcpCall(w)
 
@@ -222,13 +226,13 @@ const checks: ReadonlyArray<Check> = [
           `call after sign-in: ${called.stdout}${called.stderr}`,
         )
 
-        const listed = await w.ok(["auth", "list"])
-        expect(/^linear\s+linear\s+stored$/m.test(listed) && !listed.includes("vbe-oauth"), `auth list: ${listed}`)
+        const listed = await authRows(w)
+        expect(/^linear\s+linear\s+stored$/m.test(listed) && !listed.includes("vbe-oauth"), `auth ls: ${listed}`)
 
         fake.revoke()
         const rejected = await mcpCall(w)
         expect(rejected.code !== 0, `a call with a revoked grant fails: ${rejected.stdout}`)
-        const afterReject = await w.ok(["auth", "list"])
+        const afterReject = await authRows(w)
         expect(
           /^linear\s+mcp_\S+\s+not connected$/m.test(afterReject),
           `a rejected refresh removes the login: ${afterReject}`,

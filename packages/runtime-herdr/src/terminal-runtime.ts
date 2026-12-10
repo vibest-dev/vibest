@@ -31,7 +31,7 @@ export const HerdrTerminal = Schema.Struct({
 
 export type HerdrTerminal = typeof HerdrTerminal.Type
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export type Terminal = HerdrTerminal
 
@@ -117,7 +117,7 @@ export const processStillRunning = (
   launchPending: boolean,
 ): boolean => launchPending || (info.foreground_processes ?? []).some((process) => process.pid !== info.shell_pid)
 
-const stateOf = (status: results.AgentStatus): AgentState => (status === "done" ? "idle" : status)
+const stateOf = (status: results.AgentStatus): AgentStatus => (status === "done" ? "idle" : status)
 
 const AgentStatus: Schema.Codec<results.AgentStatus> = Schema.Literals([
   "idle",
@@ -235,9 +235,9 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
 
                 if (frame.event === "pane.agent_status_changed" && data.agent_status)
                   return PubSub.publish(events, {
-                    type: "state",
+                    type: "status",
                     terminal: terminalOf(session, paneId, agentNameByPane.get(key)),
-                    state: stateOf(data.agent_status),
+                    status: stateOf(data.agent_status),
                   })
 
                 if (data.type === "pane_agent_detected" && data.pane_id === paneId && data.agent === null)
@@ -409,12 +409,12 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         const workspaceId =
           nearPane !== undefined
             ? nearPane.workspace_id
-            : ((yield* groupWorkspace(h, input.project)) ??
-              (yield* failWith(h.call("workspace.create", { cwd: input.project, focus: false, label: "project" })))
+            : ((yield* groupWorkspace(h, input.directory)) ??
+              (yield* failWith(h.call("workspace.create", { cwd: input.directory, focus: false, label: "project" })))
                 .workspace.workspace_id)
 
         const split = input.split === true && nearPane !== undefined
-        const { VIBEST_EXECUTION: _, ...shellEnv } = input.launch.env
+        const { VIBEST_EXECUTION_ID: _, ...shellEnv } = input.launch.env
 
         const paneId = split
           ? (yield* failWith(
@@ -648,7 +648,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         yield* failWith(h.call("pane.close", { pane_id: paneId })).pipe(Effect.asVoid)
       })
 
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["state"]> = (terminal) =>
+    const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["agentStatus"]> = (terminal) =>
       Effect.gen(function* () {
         const place = yield* at(terminal, "state")
         const h = yield* client(place.session)
@@ -669,9 +669,11 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         return found.detected || found.agent.interactive_ready ? stateOf(found.agent.agent_status) : "unknown"
       })
 
-    const session: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["session"]> = (terminal) =>
+    const harnessSessionId: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["harnessSessionId"]> = (
+      terminal,
+    ) =>
       Effect.gen(function* () {
-        const place = yield* at(terminal, "session")
+        const place = yield* at(terminal, "harnessSessionId")
         const h = yield* client(place.session)
         const found = yield* agentOfTerminal(h, place.paneId, place.name)
 
@@ -745,8 +747,8 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
       close,
       focus,
       run,
-      state,
-      session,
+      agentStatus,
+      harnessSessionId,
       events: RuntimeApi.eventsFrom(events),
       present,
       doctor,

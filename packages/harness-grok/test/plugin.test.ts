@@ -34,7 +34,7 @@ describe("@vibest/harness-grok", () => {
       const args = hook.args.map((arg) => arg.replace("$" + "{GROK_PLUGIN_ROOT}", dir))
 
       const child = childProcess.spawn(hook.command, args, {
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI: cli, TMPDIR: tmp, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI_PATH: cli, TMPDIR: tmp, ...env },
         stdio: ["pipe", "pipe", "inherit"],
       })
 
@@ -48,7 +48,7 @@ describe("@vibest/harness-grok", () => {
   const agent = {
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
     VIBEST_PROJECT_ID: "11111111-1111-4111-8111-111111111111",
-    VIBEST_PROCESS: "7",
+    VIBEST_PROCESS_ID: "7",
   }
 
   const event = (name: string, sessionId: string, extra: Readonly<Record<string, string>> = {}) =>
@@ -108,7 +108,7 @@ describe("@vibest/harness-grok", () => {
     })
 
     const missing = path.join(dir, "missing-vibest")
-    const failed = JSON.parse((await run("PreToolUse", { ...agent, VIBEST_CLI: missing }, "{}")).stdout)
+    const failed = JSON.parse((await run("PreToolUse", { ...agent, VIBEST_CLI_PATH: missing }, "{}")).stdout)
     assert.strictEqual(failed.decision, "deny")
     assert.include(failed.reason, missing)
 
@@ -129,7 +129,7 @@ describe("@vibest/harness-grok", () => {
   it("reports ready at SessionStart, then posts only its own session's prompts and turn ends, printing nothing", async () => {
     recorded.length = 0
     respond(() => ({ status: 204 }))
-    const env = { ...agent, VIBEST_PROCESS: "8" }
+    const env = { ...agent, VIBEST_PROCESS_ID: "8" }
     const prompt = event("UserPromptSubmit", "main", { prompt: "hi" })
     const stop = event("Stop", "main", { reason: "end_turn", lastAssistantMessage: "ok" })
 
@@ -152,6 +152,27 @@ describe("@vibest/harness-grok", () => {
         ["/api/hook/grok/execution-end", event("StopCancelled", "main", { cancelledBy: "user" })],
       ],
     )
+  })
+
+  it("in a pane started before VIBEST_PROCESS_ID, its own session is still told from a subagent's", async () => {
+    recorded.length = 0
+    respond(() => ({ status: 204 }))
+    const { VIBEST_PROCESS_ID: _, ...old } = agent
+    const env = { ...old, VIBEST_PROCESS: "9" }
+    const prompt = event("UserPromptSubmit", "old-main", { prompt: "hi" })
+
+    for (const [name, body] of [
+      ["SessionStart", event("SessionStart", "old-main", { source: "new" })],
+      ["UserPromptSubmit", event("UserPromptSubmit", "old-sub", { prompt: "sub task" })],
+      ["UserPromptSubmit", prompt],
+    ] as const)
+      assert.deepStrictEqual(await run(name, env, body), { code: 0, stdout: "" }, name)
+
+    assert.deepStrictEqual(
+      recorded.map((r) => r.path),
+      ["/api/hook/grok/ready", "/api/hook/grok/prompt"],
+    )
+    assert.isTrue(fs.existsSync(path.join(tmp, `vibest-${process.getuid!()}`, `grok-${agent.VIBEST_SESSION_ID}-9`)))
   })
 
   it("is a no-op outside a vibest session", async () => {

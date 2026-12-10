@@ -150,7 +150,7 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivering" }])
     yield* integration.prompt(
       { id: entryId, harness: "pulling-pi" },
-      JSON.stringify({ type: "accepted", ids: taken!.messageIds }),
+      JSON.stringify({ type: "accepted", messageIds: taken!.messageIds }),
     )
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivered" }])
   }),
@@ -173,7 +173,7 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivering" }])
     yield* integration.prompt(
       { id: entryId, harness: "pulling-pi" },
-      JSON.stringify({ type: "accepted", ids: taken!.messageIds }),
+      JSON.stringify({ type: "accepted", messageIds: taken!.messageIds }),
     )
     assert.deepStrictEqual(yield* inboxStatus(entryId, "one"), [{ status: "delivered" }])
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivered" }])

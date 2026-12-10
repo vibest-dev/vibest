@@ -169,7 +169,7 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       agents: agents.all,
-      mcpServers: yield* configuredMcpServers(layout.home, definition.mcpServers),
+      mcpServers: yield* configuredMcpServers(layout.mcpConfig, definition.mcpServers),
       board: yield* boardFor(session),
       ...(yield* projectText(layout.project(session.projectId))),
     } satisfies SystemPromptInput
@@ -189,7 +189,7 @@ export const make = Effect.gen(function* () {
   })
 
   const promptChangedNotice = (promptFile: string) =>
-    `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
+    `Your system prompt changed since this conversation began (for example after vibest upgrade). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
   const launchOf = Effect.fn("Launcher.launchOf")(function* (
     session: SessionRow,
@@ -202,7 +202,7 @@ export const make = Effect.gen(function* () {
     const pluginDir = yield* harness.plugin(adapter.id)
     const known = session.process?.harnessSessionId ?? null
     const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
-    const relaunched = adapter.ownSessionId && (session.process?.placedAt ?? null) !== null
+    const relaunched = adapter.ownHarnessSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : randomId()
     const env = { ...vibestEnv(session, input.board.own[0]?.issueId), ...(yield* cliEnv(vibest, adapter.id)) }
 
@@ -223,7 +223,7 @@ export const make = Effect.gen(function* () {
       yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
     const launchInput = {
-      worktree,
+      worktreeDir: worktree,
       projectDir: layout.project(session.projectId),
       scratchpadDir,
       systemPromptFile,
@@ -232,7 +232,7 @@ export const make = Effect.gen(function* () {
       harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
-      vibest,
+      vibestArgv: vibest,
       env,
     }
 
@@ -377,7 +377,7 @@ export const make = Effect.gen(function* () {
     target: string | undefined,
     session: SessionRow,
     input: {
-      readonly project: string
+      readonly directory: string
       readonly cwd: string
       readonly launch: (process: number | undefined) => Launch
       readonly near?: Terminal | undefined
@@ -402,7 +402,7 @@ export const make = Effect.gen(function* () {
     const launch = input.launch(started)
 
     const opening = h.open({
-      project: input.project,
+      directory: input.directory,
       cwd: input.cwd,
       launch,
       label: session.title.slice(0, 60),
@@ -478,7 +478,7 @@ export const make = Effect.gen(function* () {
       const terminal = yield* plan.starting(
         undoOnFailure(
           openTerminal(h, now.target, session, {
-            project: root,
+            directory: root,
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
@@ -501,7 +501,7 @@ export const make = Effect.gen(function* () {
       const plan = yield* launching(session)
 
       const terminal = yield* openTerminal(h, undefined, session, {
-        project: root,
+        directory: root,
         cwd,
         launch: plan.launch,
         candidate: process,

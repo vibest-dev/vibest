@@ -102,7 +102,7 @@ const checks: ReadonlyArray<Check> = [
 
         const worker = await runId(
           w,
-          ["pi", "--issue", "1", "--env", env, "--session", session, "--", "Work on I-1."],
+          ["pi", "--issue", "1", "--env", env, "--runtime-session", session, "--", "Work on I-1."],
           {
             cwd: repo,
             timeoutMs: 60_000,

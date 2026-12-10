@@ -173,13 +173,13 @@ func TestServerStatusReportsRunningAndStoppedVibestd(t *testing.T) {
 	log := filepath.Join(h.home, "vibestd.log")
 
 	stopped := h.run(t, []string{"server", "status"})
-	want := `{"status":"not running","socket":"` + h.sock + `","log":"` + log + `"}` + "\n"
+	want := `{"status":"stopped","socket":"` + h.sock + `","log":"` + log + `"}` + "\n"
 	if stopped.Code != 0 || stopped.Stdout != want || stopped.Stderr != "" {
 		t.Fatalf("stopped: %+v", stopped)
 	}
 
 	out, _ := h.mockOne(t, []string{"server", "status"}, "200 OK", `{"version":"1.2.3","pid":77,"instance":"inst_1"}`)
-	want = `{"status":"running","pid":77,"version":"1.2.3","socket":"` + h.sock + `","log":"` + log + `"}` + "\n"
+	want = `{"status":"running","pid":77,"instance":"inst_1","command":null,"startedAt":null,"version":"1.2.3","sameVersion":false,"protocol":null,"machineKind":null,"update":null,"socket":"` + h.sock + `","log":"` + log + `","recordedPid":null}` + "\n"
 	if out.Code != 0 || out.Stdout != want {
 		t.Fatalf("running: %+v", out)
 	}

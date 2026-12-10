@@ -63,7 +63,7 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
     const sessionStore = yield* SessionStore.Service
     const adapter = yield* (yield* Harnesses.Service).get(harness)
     const at = (yield* Clock.currentTimeMillis) + offsetMs
-    const named = payload.execution
+    const named = payload.executionId
 
     const bound = Predicate.isNumber(named) || harness !== "pi" ? named : yield* sessionStore.openExecution(id)
 
@@ -81,10 +81,10 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
         : harness === "grok" && payload.hook_event_name === undefined
           ? grokStop()
           : (harness === "pi" || harness.endsWith("-pi")) && payload.type === undefined
-            ? { type: "agent_settled", ...payload }
+            ? { type: "execution.end", ...payload }
             : payload
 
-    const body = Predicate.isNumber(bound) ? { ...withHook, execution: bound } : withHook
+    const body = Predicate.isNumber(bound) ? { ...withHook, executionId: bound } : withHook
     const observed = adapter.executionEnd?.(body)
 
     if (observed === undefined) return

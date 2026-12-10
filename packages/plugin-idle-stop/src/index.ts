@@ -9,7 +9,7 @@ const idleMinutesOf = (options: PluginOptions) =>
   Predicate.isNumber(options.idleMinutes) && options.idleMinutes > 0 ? options.idleMinutes : DEFAULT_IDLE_MINUTES
 
 const idleFor = (session: PluginSession, now: number, idle: Duration.Duration) =>
-  session.parentId !== null && !session.waiting && now - session.lastActive >= Duration.toMillis(idle)
+  session.parentId !== null && !session.waiting && now - session.lastActiveAt >= Duration.toMillis(idle)
 
 export default Plugin.define({
   id: ID,
@@ -21,11 +21,11 @@ export default Plugin.define({
       ctx.session.send({
         to: session.parentId!,
         message: `${session.title} (${session.sessionId}) was idle for ${minutes} minutes and was stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it.`,
-        request: `${ID}:${session.sessionId}:${session.lastActive}`,
+        request: `${ID}:${session.sessionId}:${session.lastActiveAt}`,
       })
 
     const stop = (session: PluginSession) =>
-      ctx.session.stop(session.sessionId, { idleSince: session.lastActive }).pipe(
+      ctx.session.stop(session.sessionId, { idleSinceAt: session.lastActiveAt }).pipe(
         Effect.flatMap((stopped) => (stopped ? tell(session) : Effect.void)),
         Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)),
       )

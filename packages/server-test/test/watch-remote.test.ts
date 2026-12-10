@@ -397,7 +397,7 @@ describe("Watch with remote machines", () => {
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
         assert.strictEqual(oldBox!.status, "needs_update")
-        assert.include(oldBox!.why ?? "", "which has no watch.subscribe; run vibest machine update old-box")
+        assert.include(oldBox!.why ?? "", "which has no watch.subscribe; run vibest machine upgrade old-box")
 
         const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
         net.route("old-host", mismatchRemote.socket)

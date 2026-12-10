@@ -167,7 +167,7 @@ const session = (
           yield* Ref.set(initialPending, undefined)
           yield* Ref.set(bound, undefined)
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
-          const exit = yield* prompt(headers, encodeJson({ type: "accepted", ids: details.value.ids }))
+          const exit = yield* prompt(headers, encodeJson({ type: "accepted", messageIds: details.value.ids }))
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
           if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)
@@ -181,14 +181,14 @@ const session = (
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
           if (initial !== undefined) {
-            const event = encodeJson({ type: "accepted", execution: initial })
+            const event = encodeJson({ type: "accepted", executionId: initial })
             yield* prompt(headers, event)
 
             return
           }
 
           yield* Ref.set(bound, undefined)
-          const event = encodeJson({ type: "input", text: e.text, source: e.source })
+          const event = encodeJson({ type: "input", text: e.text })
           const exit = yield* prompt(headers, event)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
@@ -202,15 +202,14 @@ const session = (
           const { text, error } = yield* Ref.get(reply)
           yield* Ref.set(initialPending, undefined)
           yield* interrupts.ended
-          const execution = yield* Ref.getAndSet(bound, undefined)
+          const executionId = yield* Ref.getAndSet(bound, undefined)
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
           const event = encodeJson({
-            type: "agent_settled",
-            text,
-            error,
-            aborted: e.aborted,
-            ...(execution !== undefined && { execution }),
+            type: "execution.end",
+            reply: text,
+            ...(e.aborted ? { interrupted: true } : error !== "" && { failure: error }),
+            ...(executionId !== undefined && { executionId }),
           })
 
           yield* hookCall(layout.socket, headers, (client) =>
@@ -392,10 +391,10 @@ export const extension = Layer.unwrap(
     const sessionId = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_SESSION_ID")))
 
     if (!sessionId) return Layer.empty
-    const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS"))))
+    const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS_ID"))))
 
     const initialExecution = parseExecution(
-      Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_EXECUTION"))),
+      Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_EXECUTION_ID"))),
     )
 
     const interrupts = yield* interruption(initialExecution)
@@ -414,7 +413,7 @@ export const extension = Layer.unwrap(
 
 const vibestCommand = Layer.effect(
   VibestCommand,
-  Config.String("VIBEST_CLI").pipe(
+  Config.String("VIBEST_CLI_PATH").pipe(
     Config.map((cli) => [cli]),
     Config.withDefault(["vibest"]),
   ),

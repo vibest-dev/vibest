@@ -33,13 +33,9 @@ func TestParsesSafeIntegersLikeJavascriptNumbers(t *testing.T) {
 	}
 }
 
-func TestTransformHarnessAndAgentListsMatchTypescriptJSON(t *testing.T) {
-	data, ok := harnessData(parsed(t, `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]}`))
-	if !ok || sock.JSON(data) != `[{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]` {
-		t.Errorf("harnesses: %s", sock.JSON(data))
-	}
+func TestTransformAgentListKeepsThePage(t *testing.T) {
 	agents, ok := transformAgentList(parsed(t, `{"data":[{"agentId":"general","description":"Does work","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"SECRET PROMPT"}],"invalid":[{"agentId":null,"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"agentId":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}`))
-	if !ok || sock.JSON(agents) != `{"agents":[{"agentId":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"agentId":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}]}` {
+	if !ok || sock.JSON(agents) != `{"data":[{"agentId":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"agentId":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}],"cursor":{}}` {
 		t.Errorf("agents: %s", sock.JSON(agents))
 	}
 }
@@ -63,7 +59,7 @@ func TestUnknownSkillErrorMatchesTypescriptFormat(t *testing.T) {
 
 func TestUpdateNoticeRespectsSuppressionAndVersionOrdering(t *testing.T) {
 	ping := parsed(t, `{"version":"0.1.0","update":{"checked":1,"latest":"0.2.0","checking":false}}`).(*sock.Object)
-	if got, ok := updateNoticeLine(ping, "0.1.0", false, false); !ok || got != "vibest 0.2.0 is available (current: 0.1.0); update with: vibest update" {
+	if got, ok := updateNoticeLine(ping, "0.1.0", false, false); !ok || got != "vibest 0.2.0 is available (current: 0.1.0); upgrade with: vibest upgrade" {
 		t.Error(got)
 	}
 	for _, c := range []struct {
@@ -78,14 +74,14 @@ func TestUpdateNoticeRespectsSuppressionAndVersionOrdering(t *testing.T) {
 
 func TestBuildStatusValuePreservesExactFieldOrderForStoppedAndRunning(t *testing.T) {
 	socket := "/tmp/vb/vibest.sock"
-	stopped := buildStatusValue(socket, "0.1.0", []any{"/usr/local/bin/vibest"}, nil, nil, nil)
-	if got := sock.JSON(stopped); got != `{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"not running","socket":"/tmp/vb/vibest.sock"},"runtimes":null}` {
+	stopped := buildStatusValue("0.1.0", []any{"/usr/local/bin/vibest"}, nil, vibestdStatus(socket, "/tmp/vb/vibestd.log", "0.1.0", nil, nil, nil))
+	if got := sock.JSON(stopped); got != `{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"stopped","socket":"/tmp/vb/vibest.sock","log":"/tmp/vb/vibestd.log"},"runtimes":null}` {
 		t.Error(got)
 	}
 	ping := parsed(t, `{"protocol":20,"version":"0.1.0","machineKind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":null,"latest":null,"checking":false},"pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000}`).(*sock.Object)
 	load := parsed(t, `{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}`)
-	running := buildStatusValue(socket, "0.1.0", []any{"/usr/local/bin/vibest"}, ping, parsed(t, "123"), load)
-	want := `{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"running","pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000,"version":"0.1.0","sameVersion":true,"protocol":20,"machineKind":"mac-mini","update":{"checked":null,"latest":null,"checking":false},"socket":"/tmp/vb/vibest.sock","recordedPid":123,"load":{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}},"runtimes":[{"kind":"hc","status":"online"}]}`
+	running := buildStatusValue("0.1.0", []any{"/usr/local/bin/vibest"}, ping, vibestdStatus(socket, "/tmp/vb/vibestd.log", "0.1.0", ping, parsed(t, "123"), load))
+	want := `{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"running","pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000,"version":"0.1.0","sameVersion":true,"protocol":20,"machineKind":"mac-mini","update":{"checked":null,"latest":null,"checking":false},"socket":"/tmp/vb/vibest.sock","log":"/tmp/vb/vibestd.log","recordedPid":123,"load":{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}},"runtimes":[{"kind":"hc","status":"online"}]}`
 	if got := sock.JSON(running); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

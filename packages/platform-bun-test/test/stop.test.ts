@@ -301,7 +301,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         )
 
       const open = (yield* (yield* SessionStore.Service).openExecution(id))!
-      const prompted = yield* piExtensionHook({ type: "accepted", execution: open })
+      const prompted = yield* piExtensionHook({ type: "accepted", executionId: open })
       assert.strictEqual(tagOf(yield* Fiber.join(prompted)), "success")
       assert.strictEqual(yield* joinAdvancingClock(stopping), "accepted")
       assert.isTrue(yield* (yield* SessionStore.Service).executionAccepted(id))
@@ -317,7 +317,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const drain = yield* Drain.Service
       yield* herdr.endExecution(worker)
-      yield* writeEnd(worker, "pi", { text: "status: completed" })
+      yield* writeEnd(worker, "pi", { reply: "status: completed" })
       yield* sessions.check(worker)
       yield* until(sessionStore.getSession(worker), (w) => (w ? executionStateOf(w) : undefined) === "succeeded")
       const leave = drain.track("held short operation")
@@ -354,7 +354,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       const held = yield* (yield* FakeProcesses).holdCwd()

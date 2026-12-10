@@ -143,7 +143,7 @@ export const opener = Effect.gen(function* () {
         Effect.fail(
           new MachineRejected({
             machine: name,
-            message: `${name} rejected it: ${message}; when ${name} runs another vibest release, updating one side (vibest update) may help`,
+            message: `${name} rejected it: ${message}; when ${name} runs another vibest release, updating one side (vibest upgrade) may help`,
             defect: false,
           }),
         )

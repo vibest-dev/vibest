@@ -33,7 +33,7 @@ export const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1)
 
   const folder = Effect.fn("HeapDump.folder")(function* () {
-    const dir = path.join(layout.home, "heap")
+    const dir = layout.heap
     yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 })
 
     const linked = yield* fs.readLink(dir).pipe(
@@ -59,7 +59,7 @@ export const make = Effect.gen(function* () {
       return file
     }
 
-    const dir = yield* folder().pipe(Effect.catchTag("PlatformError", failedAt(path.join(layout.home, "heap"))))
+    const dir = yield* folder().pipe(Effect.catchTag("PlatformError", failedAt(layout.heap)))
     const time = new Date(yield* Clock.currentTimeMillis).toISOString().replace(/[:.]/g, "")
 
     return path.join(dir, `vibestd-${time}.heapsnapshot`)

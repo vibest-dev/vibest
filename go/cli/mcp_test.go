@@ -29,7 +29,7 @@ func TestStripOptionalNullFieldsAcrossMcpLsPayloads(t *testing.T) {
 	}{
 		{transformServerList,
 			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
-			`[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}]`},
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}],"cursor":{}}`},
 		{transformToolInfo,
 			`{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}`,
 			`{"server":"fs","name":"read","description":"Read","signature":"read()","inputSchema":{}}`},
@@ -105,26 +105,25 @@ func TestTransformExecAndCallPreserveExplicitNullValues(t *testing.T) {
 	}
 }
 
-func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
+func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	for _, c := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"mcp", "ls", "--events", "--skills"}, "InvalidMcpConfig: Specify at most one of --events, --skills, or --types\n"},
-		{[]string{"mcp", "ls", "fs", "read", "--types"}, "InvalidMcpConfig: --types cannot be combined with a <tool> argument\n"},
-		{[]string{"mcp", "ls", "--events"}, "InvalidMcpConfig: --events and --skills require a <server> argument\n"},
+		{[]string{"mcp", "get", "fs", "--events", "--skills"}, "InvalidInput: Specify at most one of --events or --skills\n"},
+		{[]string{"mcp", "get", "fs", "read", "--events"}, "InvalidInput: --events and --skills cannot be combined with a <tool> argument\n"},
 	} {
 		configWant(t, h.run(t, c.args), 1, "", c.want)
 	}
 
-	types, req := h.mockOne(t, []string{"mcp", "ls", "--types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)
+	types, req := h.mockOne(t, []string{"mcp", "types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)
 	configWant(t, types, 0, "declare const x: number;\n", "")
 	if req.Route != "/api/codemode/declarations" {
 		t.Fatalf("route %q", req.Route)
 	}
 
-	inspect, requests := h.mockScript(t, []string{"mcp", "ls", "fs"},
+	inspect, requests := h.mockScript(t, []string{"mcp", "get", "fs"},
 		ok200(`{"data":[{"server":"fs","name":"read","title":null,"description":"Read file","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}],"cursor":{}}`),
 		reply("502 Bad Gateway", `{"_tag":"McpToolCallFailed","server":"fs","tool":"skills","message":"unsupported"}`),
 		ok200(`{"data":[{"name":"changed","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{}}`))
@@ -145,7 +144,7 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 
 func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--cwd", "/work", "--", "npx", "-y", "srv"}, "200 OK",
+	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--working-directory", "/work", "--", "npx", "-y", "srv"}, "200 OK",
 		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
 	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
 	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"cwd":"/work"}` {
@@ -153,7 +152,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"mcp", "search", "read"}, "200 OK", `{"data":[],"cursor":{}}`)
-	configWant(t, out, 0, "[]\n", "")
+	configWant(t, out, 0, `{"data":[],"cursor":{}}`+"\n", "")
 	if req.Route != "/api/mcp/tool/search?query=read" {
 		t.Fatalf("search route %q", req.Route)
 	}
@@ -174,7 +173,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	if err := os.WriteFile(script, []byte("return input.n + 1;"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, req = h.configCall(t, []string{"mcp", "exec", "--file", script, "--input", `{"n":41}`, "--server", "fs", "--timeout", "5000"}, "200 OK",
+	out, req = h.configCall(t, []string{"mcp", "exec", "--file", script, "--input", `{"n":41}`, "--server", "fs", "--timeout-ms", "5000"}, "200 OK",
 		`{"ok":true,"value":42,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`)
 	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/codemode/execute" {
 		t.Fatalf("exec %+v %+v", out, req)

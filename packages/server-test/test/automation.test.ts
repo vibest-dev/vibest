@@ -86,6 +86,7 @@ describe("vibestd /api/automation endpoints", () => {
           const run1 = yield* client["server.automation"]["automation.runNow"]({
             params: { automationId: created.automationId },
           })
+
           assert.strictEqual(run1.runCount, 1)
           assert.strictEqual(run1.status, "active")
           assert.deepStrictEqual(run1.state, { seen: 1 })
@@ -93,6 +94,7 @@ describe("vibestd /api/automation endpoints", () => {
           const run2 = yield* client["server.automation"]["automation.runNow"]({
             params: { automationId: created.automationId },
           })
+
           assert.strictEqual(run2.runCount, 2)
           assert.strictEqual(run2.status, "active")
           assert.deepStrictEqual(run2.state, { seen: 2 })
@@ -100,6 +102,7 @@ describe("vibestd /api/automation endpoints", () => {
           const run3 = yield* client["server.automation"]["automation.runNow"]({
             params: { automationId: created.automationId },
           })
+
           assert.strictEqual(run3.runCount, 3)
           assert.strictEqual(run3.status, "done")
           assert.deepStrictEqual(run3.state, { seen: 3 })
@@ -116,6 +119,7 @@ describe("vibestd /api/automation endpoints", () => {
           const paused = yield* client["server.automation"]["automation.pause"]({
             params: { automationId: second.automationId },
           })
+
           assert.strictEqual(paused.status, "paused")
 
           const resumed = yield* client["server.automation"]["automation.resume"]({

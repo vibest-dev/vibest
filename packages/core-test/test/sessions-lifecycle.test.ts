@@ -4,7 +4,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import {
-  claudeEnd,
   runWorking,
   idleSession,
   sessionWorktree,
@@ -28,7 +27,7 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "queued")
       const placed = (yield* herdr.callsTo("open")).length
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
-      yield* writeEnd(id, "pi", { text: "", error: "aborted", aborted: true })
+      yield* writeEnd(id, "pi", { reply: "", interrupted: true })
       yield* untilVirtual(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       assert.deepStrictEqual(
         (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.message),
@@ -50,7 +49,7 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "more work")
       const execution = yield* untilVirtual(sessionStore.openExecution(id), (open) => open !== undefined)
       yield* herdr.endExecution(id)
-      yield* writeEnd(id, "pi", { text: "done", execution: execution! })
+      yield* writeEnd(id, "pi", { reply: "done", executionId: execution! })
       yield* sessions.check(id)
       yield* untilVirtual(
         sessionStore.getSession(id),
@@ -122,7 +121,7 @@ describe.concurrent("Session", () => {
       Effect.gen(function* () {
         const herdr = yield* FakeRuntime
         const repo = yield* makeRepository
-        const aborted = harness === "claude" ? claudeEnd("aborted") : { text: "", error: "aborted", aborted: true }
+        const aborted = { type: "execution.end", reply: "", interrupted: true }
         const during = yield* runWorking(repo, harness)
         const held = yield* herdr.hold("send", during.id)
         const removing = yield* Effect.forkChild(during.sessions.archive(during.id))
@@ -164,7 +163,7 @@ describe.concurrent("Session", () => {
       )
       assert.strictEqual((yield* Effect.flip(Fiber.join(interrupting)))._tag, "SessionBusy")
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
-      yield* writeEnd(id, "claude", claudeEnd("aborted"))
+      yield* writeEnd(id, "claude", { type: "execution.end", reply: "", interrupted: true })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")

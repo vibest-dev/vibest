@@ -252,11 +252,11 @@ describe("Watch", () => {
 
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 2 } })
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 0 } })
-      assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finished: 1, seen: 0 })
+      assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 0 })
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 1 } })
       yield* next((e): e is WatchEvent => isSession("idle", 1)(e))
       yield* next((e): e is WatchEvent => isProject("idle")(e))
-      assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finished: 1, seen: 1 })
+      assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 1 })
       assert.strictEqual(
         (yield* Effect.flip(
           entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 1 } }),
@@ -301,7 +301,7 @@ describe("Watch", () => {
       yield* held.release()
       yield* Fiber.join(five)
       yield* Fiber.join(six)
-      assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finished: 6, seen: 6 })
+      assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 6, seenTurn: 6 })
     }),
   )
 

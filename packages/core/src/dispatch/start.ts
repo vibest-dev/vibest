@@ -64,7 +64,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const { harness, provider, model, runtime } = session.choice
       const conversation = (yield* sessionStore.conversationOf(session.id, harness, provider))?.conversation
-      const resume = conversation ?? (harnesses.find(harness)?.ownSessionId === true ? randomId() : undefined)
+      const resume = conversation ?? (harnesses.find(harness)?.ownHarnessSessionId === true ? randomId() : undefined)
 
       return {
         harness,
@@ -88,16 +88,13 @@ export const make = Effect.gen(function* () {
     harnesses.all.map((adapter) => adapter.id),
   )
 
-  const chosenRuntime = (decision: {
-    readonly machine: { readonly id: string }
-    readonly runtime: string | undefined
-  }) =>
+  const chosenRuntime = (decision: { readonly machine: string; readonly runtime: string | undefined }) =>
     Effect.gen(function* () {
       if (decision.runtime === undefined) {
         const machines = yield* machinesListing
 
         const list = machines[0]!.runtimes
-          .map((runtime) => `${runtime.kind}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
+          .map((runtime) => `${runtime.runtime}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
           .join("; ")
 
         return yield* new NoRuntime({

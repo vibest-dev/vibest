@@ -129,7 +129,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const s1 = yield* insertTopLevel(projectA, "first", repoA)
 
       const t1 = yield* openStarted(fake.runtime, undefined, s1, {
-        project: repoA,
+        directory: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -140,7 +140,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const s2 = yield* insertTopLevel(projectA, "second", repoA)
       yield* openStarted(fake.runtime, undefined, s2, {
-        project: repoA,
+        directory: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -154,7 +154,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const s3 = yield* insertTopLevel(projectA, "third", repoA)
       yield* openStarted(fake.runtime, undefined, s3, {
-        project: repoA,
+        directory: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -165,7 +165,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const sB = yield* insertTopLevel(projectB, "other-project", repoB)
       yield* openStarted(fake.runtime, undefined, sB, {
-        project: repoB,
+        directory: repoB,
         cwd: repoB,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -184,14 +184,14 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const s1 = yield* insertTopLevel(projectId, "first", repo)
       yield* openStarted(fake.runtime, undefined, s1, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
 
       const s2 = yield* insertTopLevel(projectId, "targeted", repo)
       yield* openStarted(fake.runtime, "other-session", s2, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -262,7 +262,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const creator = yield* insertTopLevel(projectId, "creator", repo)
 
       const creatorTerminal = yield* openStarted(fake.runtime, undefined, creator, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -276,7 +276,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const child = (yield* sessionStore.getSession(childId))!
 
       yield* openStarted(fake.runtime, undefined, child, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })

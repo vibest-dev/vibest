@@ -33,7 +33,7 @@ describe("SseResponse", () => {
 
   it("keeps the kind of a refused request, and never its message", () => {
     const sse = new SseResponse()
-    const refused = '{"_tag":"ProtocolRejected","message":"vibestd is older (0.0.1); run vibest update"}'
+    const refused = '{"_tag":"ProtocolRejected","message":"vibestd is older (0.0.1); run vibest upgrade"}'
 
     expect(sse.push(bytes(`HTTP/1.1 409 Conflict\r\n\r\n${refused}`))).toEqual([])
     expect(sse.status).toBe(409)

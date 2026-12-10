@@ -322,7 +322,7 @@ export class McpToolNotFound extends GuidedError<McpToolNotFound>()(
     message: Schema.String,
   },
   404,
-  (e) => ({ action: `Run \`vibest mcp ls ${e.server}\` and use a listed tool.` }),
+  (e) => ({ action: `Run \`vibest mcp get ${e.server}\` and use a listed tool.` }),
 ) {}
 
 export class ToolCallError extends GuidedError<ToolCallError>()(
@@ -334,7 +334,7 @@ export class ToolCallError extends GuidedError<ToolCallError>()(
   },
   502,
   (e) => ({
-    action: `Check the arguments against \`vibest mcp ls ${e.server} ${e.tool}\`; the tool may have run, so inspect its effect before retrying a write.`,
+    action: `Check the arguments against \`vibest mcp get ${e.server} ${e.tool}\`; the tool may have run, so inspect its effect before retrying a write.`,
   }),
 ) {}
 

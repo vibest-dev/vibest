@@ -94,7 +94,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const task = (yield* sessionStore.sessionRecord(id, Number.MAX_SAFE_INTEGER)).task
 
         const decision = yield* plugins.start({
-          project: root,
+          directory: root,
           agent: session.agent,
           parentSessionId: session.parentId ?? undefined,
           prompt: secrets.redact(task === undefined ? "" : unwrapped(task)),
@@ -105,7 +105,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: { id: "local" },
+          machine: "local",
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
           machines: yield* machinesListing,
@@ -121,10 +121,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           },
         })
 
-        if (decision.machine.id !== "local")
+        if (decision.machine !== "local")
           return yield* new HandoffRefused({
             sessionId: id,
-            message: `a placement plugin chose ${decision.machine.id}, and a handoff to another machine is not supported yet`,
+            message: `a placement plugin chose ${decision.machine}, and a handoff to another machine is not supported yet`,
           })
 
         if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: [] })

@@ -483,7 +483,7 @@ describe("machine add, ls and rm", () => {
           (r) => r[0]?.status === "needs_update",
         )
 
-        assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest machine update mb")
+        assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest machine upgrade mb")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

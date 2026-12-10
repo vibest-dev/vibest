@@ -136,7 +136,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const callbacks = yield* FiberSet.makeRuntime<never, void, never>()
   const locks = KeyedMutex.makeUnsafe<string>()
   const reconcileLock = Semaphore.makeUnsafe(1)
-  const configPath = path.join(layout.home, "mcp.json")
+  const configPath = layout.mcpConfig
   const heldEntries = new Map<string, ServerEntry>()
   const lastStatus = new Map<string, McpSchema.Status>()
 

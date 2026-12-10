@@ -16,14 +16,14 @@ func skillCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each built-in skill with its description, as JSON",
+				About: "Each built-in skill with its description, as JSON: {data, cursor}",
 				Run:   skillLs,
 			},
 			{
 				Name:  "get",
 				About: "Print a skill's SKILL.md as Markdown",
 				Args: []*Arg{
-					{ID: "name", Help: "A built-in skill, as vibest skill ls names it", ValueName: "NAME", Required: true},
+					{ID: "name", Help: "A built-in skill, as vibest skill ls names it", ValueName: "name", Required: true},
 				},
 				Run: skillGet,
 			},
@@ -36,7 +36,7 @@ func skillLs(m *Matches) int {
 	for i, skill := range skills.Builtin {
 		listed[i] = sock.NewObject().Set("name", skill.Name).Set("description", skill.Description)
 	}
-	writeJSONLine(listed)
+	writeJSONLine(listPage(listed))
 	return 0
 }
 

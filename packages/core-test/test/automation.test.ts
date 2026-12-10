@@ -377,15 +377,13 @@ describe("Automation core", () => {
           automation.update(created.automationId, { trigger: { type: "every", every: "3 hours" } }),
         )
 
-        const retargeted = yield* Effect.forkChild(
-          automation.update(created.automationId, { to: { agent: "general" } }),
-        )
+        const moved = yield* Effect.forkChild(automation.update(created.automationId, { to: { agent: "general" } }))
 
         yield* Effect.repeat(Effect.yieldNow, { times: 20 })
         yield* Deferred.succeed(release, undefined)
         yield* Fiber.join(run)
         yield* Fiber.join(retimed)
-        yield* Fiber.join(retargeted)
+        yield* Fiber.join(moved)
 
         const after = yield* automation.get(created.automationId)
 

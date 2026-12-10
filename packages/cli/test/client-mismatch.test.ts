@@ -91,7 +91,7 @@ describe("vibest.sock legacy and edge cases", () => {
       )
       assert.include(said, `vibest ${VERSION} (`)
       assert.include(said, "kill -TERM <pid>")
-      assert.include(said, "vibestd is older (0.0.0); run vibest update")
+      assert.include(said, "vibestd is older (0.0.0); run vibest upgrade")
       const olderBuildWithoutRuntimes = yield* serve({ protocol: 2, version: VERSION, runtimeSessions: [] })
 
       const olderRefused = yield* Effect.exit(
@@ -125,7 +125,7 @@ describe("vibest.sock legacy and edge cases", () => {
 
       assert.include(
         olderClient,
-        `older than vibestd 9.9.9 (pid unknown, command unknown) on ${newer.layout.socket}, which speaks protocol ${PROTOCOL + 1}. Run vibest update (again, if this was vibest update)`,
+        `older than vibestd 9.9.9 (pid unknown, command unknown) on ${newer.layout.socket}, which speaks protocol ${PROTOCOL + 1}. Run vibest upgrade (again, if this was vibest upgrade)`,
       )
       assert.include(olderClient, `To keep vibest ${VERSION} instead`)
       assert.include(olderClient, "kill -TERM <pid>")
@@ -141,7 +141,7 @@ describe("vibest.sock legacy and edge cases", () => {
 
       assert.strictEqual(failureTag(lackRefused), "IncompatibleServer")
       const lackSaid = String(Exit.isFailure(lackRefused) && Cause.pretty(lackRefused.cause))
-      assert.include(lackSaid, "vibestd is older (0.9.0); run vibest update")
+      assert.include(lackSaid, "vibestd is older (0.9.0); run vibest upgrade")
       assert.include(lackSaid, "has no harness.list")
       assert.include(lackSaid, "vibest server restart")
       assert.strictEqual(

@@ -254,7 +254,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.strictEqual(
           b.runs[0]!.agent,
           "general",
-          "A's session.agent hooks choose the agent of a session another session starts",
+          "A's session.agent.choose hooks choose the agent of a session another session starts",
         )
         yield* finish(b.db, onB(ran.sessionId), "General Agent completed")
         const [notice] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
@@ -395,7 +395,10 @@ describe("vibest run --machine and remote sessions", () => {
         )
 
       assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
-      assert.include((yield* run({ runtimeSessionId: "s1" })).message, "--session is not sent to another machine")
+      assert.include(
+        (yield* run({ runtimeSessionId: "s1" })).message,
+        "--runtime-session is not sent to another machine",
+      )
       assert.include(
         (yield* run({ worktreeSessionId: "ses_1" })).message,
         "--worktree does not go with --machine: the directory is on this machine",

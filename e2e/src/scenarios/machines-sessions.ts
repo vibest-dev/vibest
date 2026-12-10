@@ -222,7 +222,7 @@ const checks: ReadonlyArray<Check> = [
         const pidOfB = async () =>
           (
             JSON.parse(
-              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.pid"), "utf8").catch(() => "")) || "{}",
+              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.json"), "utf8").catch(() => "")) || "{}",
             ) as {
               pid?: number
             }

@@ -404,14 +404,14 @@ describe("subscription polls and the usage list over fake CLIs", () => {
         const subs = yield* Subscriptions.Service
         const plugins = yield* makePlugins([{ source: "see", revision: "-", options: {}, plugin }])
         yield* plugins.start({
-          project: "/r",
+          directory: "/r",
           agent: "general",
           parentSessionId: undefined,
           prompt: "go",
           harness: "pi",
           provider: undefined,
           model: undefined,
-          machine: { id: "local" },
+          machine: "local",
           runtime: undefined,
           parentRuntime: undefined,
           machines: [],

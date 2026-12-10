@@ -17,7 +17,7 @@ import { Taken } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Schema } from "effect"
 
-export const MISMATCH_ACTION = "vibest update"
+export const MISMATCH_ACTION = "vibest upgrade"
 
 export type ProtocolMismatch = {
   readonly protocol: number
@@ -74,7 +74,7 @@ export type SessionIdentity = {
   readonly projectId?: string | undefined
   readonly harnessSessionId?: string | undefined
   readonly harness?: string | undefined
-  readonly cwd?: string | undefined
+  readonly directory?: string | undefined
   readonly pluginVersion?: string | undefined
   readonly process?: string | undefined
 }
@@ -88,7 +88,7 @@ export const sessionHeaders = (who: SessionIdentity) => ({
   ...presentHeaders([
     [PROJECT_HEADER, who.projectId],
     [HARNESS_HEADER, who.harness === undefined ? undefined : harnessHeaderValue(who.harness, who.harnessSessionId)],
-    [DIRECTORY_HEADER, who.cwd === undefined ? undefined : encodeHeaderValue(who.cwd)],
+    [DIRECTORY_HEADER, who.directory === undefined ? undefined : encodeHeaderValue(who.directory)],
     [USER_AGENT_HEADER, userAgentOf(who.harness, who.pluginVersion)],
   ]),
 })

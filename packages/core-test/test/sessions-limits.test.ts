@@ -120,7 +120,7 @@ describe.concurrent("Session", () => {
         error: string,
       ) =>
         Effect.gen(function* () {
-          yield* writeEnd(id, "pi", { error })
+          yield* writeEnd(id, "pi", { failure: error })
           yield* herdr.endExecution(id)
           yield* sessions.check(id)
           const row = (yield* sessionStore.getSession(id))!

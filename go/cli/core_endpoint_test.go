@@ -125,7 +125,7 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 	}
 	h := newHarness(t, false)
 	out := h.run(t, []string{"send", "ses_1", "   "})
-	if out.Code != 1 || out.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
+	if out.Code != 1 || out.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
 		t.Errorf("%+v", out)
 	}
 }
@@ -136,7 +136,7 @@ func TestServerErrorsAndProtocolMismatchesReachStderr(t *testing.T) {
 		t.Errorf("%+v", missing.out)
 	}
 	newer := callEndpoint(t, []string{"send", "ses_1", "hi"}, nil, ok200(`{"protocol":999,"version":"9.0.0"}`))
-	if newer.out.Code != 1 || !strings.HasPrefix(newer.out.Stderr, "IncompatibleServer: ") || !strings.Contains(newer.out.Stderr, "vibest update") {
+	if newer.out.Code != 1 || !strings.HasPrefix(newer.out.Stderr, "IncompatibleServer: ") || !strings.Contains(newer.out.Stderr, "vibest upgrade") {
 		t.Errorf("%+v", newer.out)
 	}
 }
@@ -180,7 +180,7 @@ func pingProtocolText() string {
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
-	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS=7")
+	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS_ID=7")
 	req := server.one(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)
@@ -237,11 +237,11 @@ func TestUnreachableServerReportsServerUnavailableForAgentAndFailedAutostartForC
 func TestProtocolMismatch426And409ReportIncompatibleServerNatively(t *testing.T) {
 	for _, c := range []struct{ status, body, version string }{
 		{"426 Upgrade Required", `{"message":"upgrade"}`, "unknown"},
-		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}`, "9.0.0"},
+		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`, "9.0.0"},
 	} {
 		h := newHarness(t, true)
 		out, _ := h.mockOne(t, []string{"ls", "-a"}, c.status, c.body)
-		if out.Code != 1 || out.Stdout != "" || !strings.HasPrefix(out.Stderr, "IncompatibleServer: ") || !strings.Contains(out.Stderr, c.version) || !strings.Contains(out.Stderr, "vibest update") {
+		if out.Code != 1 || out.Stdout != "" || !strings.HasPrefix(out.Stderr, "IncompatibleServer: ") || !strings.Contains(out.Stderr, c.version) || !strings.Contains(out.Stderr, "vibest upgrade") {
 			t.Errorf("%s: %+v", c.status, out)
 		}
 	}
@@ -282,7 +282,7 @@ func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *te
 		t.Errorf("chain: %+v %+v", out, req)
 	}
 	both := h.run(t, []string{"session", "link", "--chain", "--to", "ses_2", "ses_1"})
-	if both.Code != 1 || both.Stderr != "EmptyInput: give --chain or --to, not both\n" {
+	if both.Code != 1 || both.Stderr != "InvalidInput: give --chain or --to, not both\n" {
 		t.Errorf("both: %+v", both)
 	}
 	eof, _ := h.mockScript(t, []string{"session", "link", "ses_1", "ses_2"}, nil)
@@ -375,7 +375,7 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 		}
 	}
 	blank := h.run(t, []string{"attention", "reply", "att_1", "   "})
-	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
+	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
 		t.Errorf("%+v", blank)
 	}
 }
@@ -390,7 +390,7 @@ func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
 		t.Errorf("%+v %+v", out, req)
 	}
 	blank := h.cmd("attention", "reply", "att_1", "-").input([]byte("   \n\t")).run(t)
-	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
+	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
 		t.Errorf("%+v", blank)
 	}
 }
@@ -399,11 +399,11 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	h := newHarness(t, false)
 	data := `[{"harnessId":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
 	out, req := h.mockOne(t, []string{"harness", "ls", "--machine", "mini"}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
-	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != data+"\n" {
+	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
 	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"agentId":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
-	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"agents\":[{\"agentId\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}]}\n" {
+	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"data\":[{\"agentId\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}],\"cursor\":{}}\n" {
 		t.Error(got)
 	}
 }
@@ -448,7 +448,7 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 
 	for _, c := range []struct{ status, body, version string }{
 		{"426 Upgrade Required", `{"message":"upgrade"}`, "unknown"},
-		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"issue.create","callerProtocol":"20"}`, "9.0.0"},
+		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest upgrade","method":"issue.create","callerProtocol":"20"}`, "9.0.0"},
 	} {
 		out, _ := h.mockOne(t, []string{"issue", "create", "hello"}, c.status, c.body)
 		if out.Code != 1 || out.Stdout != "" || !strings.HasPrefix(out.Stderr, "IncompatibleServer: ") || !strings.Contains(out.Stderr, c.version) || h.sentinelRan() {
@@ -527,7 +527,7 @@ func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	empty := h.run(t, []string{"send", "ses_1", "   "})
-	if empty.Code != 1 || empty.Stdout != "" || empty.Stderr != "EmptyInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
+	if empty.Code != 1 || empty.Stdout != "" || empty.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" {
 		t.Errorf("%+v", empty)
 	}
 	_ = os.Remove(h.sock)
@@ -610,7 +610,7 @@ func TestProtocolMismatchAndInvalidFlagsAreHandledNativelyBeforeMutation(t *test
 		step *mockStep
 	}{
 		{[]string{"stop", "ses_1"}, reply("426 Upgrade Required", `{"message":"upgrade"}`)},
-		{[]string{"stop", "ses_1"}, reply("409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"session.stop","callerProtocol":"20"}`)},
+		{[]string{"stop", "ses_1"}, reply("409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest upgrade","method":"session.stop","callerProtocol":"20"}`)},
 		{[]string{"send", "ses_1", "hello"}, ok200(`{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}`)},
 	} {
 		mismatch := newHarness(t, false)

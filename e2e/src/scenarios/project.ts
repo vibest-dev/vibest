@@ -106,7 +106,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(info.memory, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
         const run = async (args: ReadonlyArray<string>) =>
-          await runId(w, [...args, "--session", session, "--", "Work in the project folder."], {
+          await runId(w, [...args, "--runtime-session", session, "--", "Work in the project folder."], {
             cwd: repo,
             timeoutMs: 60_000,
           })
@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
-        const id = await runId(w, ["pi", "--session", session, "--env", pi, "--", ask("p7")], {
+        const id = await runId(w, ["pi", "--runtime-session", session, "--env", pi, "--", ask("p7")], {
           cwd: old,
           timeoutMs: 90_000,
         })

@@ -15,7 +15,7 @@ import { Harness } from "../../core/src/harness.ts"
 const plain: HarnessPlugin.HarnessDefinition = {
   id: "plain",
   binary: "sh",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",
@@ -44,7 +44,7 @@ const pluginDirWith = (overrideExists: boolean) => {
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
-          VIBEST_HARNESSES: configured,
+          VIBEST_HARNESSES_DIR: configured,
           PATH: process.env.PATH ?? "",
         }),
       ),
@@ -93,14 +93,14 @@ describe("harness plugin folder", () => {
       }),
   )
 
-  it.effect("a VIBEST_HARNESSES that does not exist falls back to the embedded plugins", () =>
+  it.effect("a VIBEST_HARNESSES_DIR that does not exist falls back to the embedded plugins", () =>
     Effect.gen(function* () {
       const { dir, embedded } = yield* pluginDirWith(false)
       assert.strictEqual(fs.realpathSync(dir), fs.realpathSync(path.join(embedded, "plain")))
     }),
   )
 
-  it.effect("an existing VIBEST_HARNESSES overrides the embedded plugins", () =>
+  it.effect("an existing VIBEST_HARNESSES_DIR overrides the embedded plugins", () =>
     Effect.gen(function* () {
       const { dir, explicit } = yield* pluginDirWith(true)
       assert.strictEqual(fs.realpathSync(dir), fs.realpathSync(path.join(explicit, "plain")))

@@ -223,7 +223,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	socket := filepath.Join(dir, "vibest.sock")
 	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), SuppressUpdateNotice: true, Pid: 1}
 	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
-	if err == nil || !strings.Contains(err.Error(), "--session work names a runtime's session") {
+	if err == nil || !strings.Contains(err.Error(), "--runtime-session work names a runtime's session") {
 		t.Fatalf("session: %v", err)
 	}
 	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
@@ -236,7 +236,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest.") {
 		t.Fatalf("agent: %+v", agent)
 	}
-	bare := baseCommand(dir, missing, dir).with("VIBEST_NO_UPDATE_CHECK=1").run(t)
+	bare := baseCommand(dir, missing, dir).with("VIBEST_UPDATE_CHECK=0").run(t)
 	if bare.Code != 1 || !strings.Contains(bare.Stderr, "taking over this herdr terminal requires an interactive TTY") {
 		t.Fatalf("bare: %+v", bare)
 	}

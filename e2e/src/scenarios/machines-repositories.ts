@@ -8,7 +8,7 @@ import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
-import { setup, stopVibestd, type Setup } from "./machines.ts"
+import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
 import { packThis, releaseRoutes, serve, sha256, workDir } from "./update.ts"
 
 const git = async (w: World, cwd: string, ...args: ReadonlyArray<string>) => {
@@ -133,7 +133,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine fails with that note and B starts nothing, and once B runs this release A connects again by itself",
+      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine upgrade mb when B is older), run --machine fails with that note and B starts nothing, and once B runs this release A connects again by itself",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
 
         const mb = async () =>
-          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ status: string; why?: string }>)[0]
+          (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<{ status: string; why?: string }> }).data[0]
 
         const bRuns = async (bin: string) => {
           await install(bin)
@@ -174,11 +174,11 @@ const checks: ReadonlyArray<Check> = [
         await shown("update this machine")
 
         await bRuns(olderBin)
-        await shown("run vibest machine update mb")
+        await shown("run vibest machine upgrade mb")
 
         const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", "mold"], { env: s.aEnv, asIs: true })
         expect(
-          ran.code !== 0 && ran.stderr.includes("run vibest machine update mb"),
+          ran.code !== 0 && ran.stderr.includes("run vibest machine upgrade mb"),
           `run --machine to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
         )
         const none = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
@@ -196,7 +196,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M21",
     title:
-      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine update mb brings B back to this version with machine ls showing it connected when the command returns; machine update refuses and changes nothing when B runs a newer vibest or its version cannot be read",
+      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine upgrade mb brings B back to this version with machine ls showing it connected when the command returns; machine upgrade refuses and changes nothing when B runs a newer vibest or its version cannot be read",
     run: async (w) => {
       let s: Setup | undefined
       let release: ReturnType<typeof serve> | undefined
@@ -214,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
         const link = path.join(binB, "vibest")
         const home = s.bEnv.VIBEST_HOME
         await fs.mkdir(binB, { recursive: true })
-        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL: share, VIBEST_BIN: binB }
+        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: binB }
 
         const exports = Object.entries(bEnv)
           .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
@@ -234,8 +234,7 @@ const checks: ReadonlyArray<Check> = [
           await fs.symlink(olderBin, link)
         }
 
-        const vibestdOnB = async () =>
-          (JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8")) as { pid: number }).pid
+        const vibestdOnB = async () => (JSON.parse(await recordedVibestd(home)) as { pid: number }).pid
 
         const onA = (args: ReadonlyArray<string>, url = release!.url) =>
           w.run(w.repository, [binary, ...args], {
@@ -244,7 +243,11 @@ const checks: ReadonlyArray<Check> = [
           })
 
         const listed = async () =>
-          JSON.parse((await onA(["machine", "ls"])).stdout) as Array<{ name: string; status: string; version?: string }>
+          (
+            JSON.parse((await onA(["machine", "ls"])).stdout) as {
+              data: Array<{ name: string; status: string; version?: string }>
+            }
+          ).data
 
         const thisOnB = path.join(share, "versions", buildVersion, "bin", "vibest")
 
@@ -270,6 +273,10 @@ const checks: ReadonlyArray<Check> = [
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
         const replaced = await vibestdOnB()
         expect(replaced !== older && alive(replaced) && !alive(older), `B's vibestd ${older} -> ${replaced}`)
+        expect(
+          !(await Bun.file(path.join(home, "vibestd.pid")).exists()),
+          "the new vibestd on B left the older vibestd's vibestd.pid",
+        )
         const first = (await listed())[0]
         expect(first?.status === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
@@ -279,20 +286,20 @@ const checks: ReadonlyArray<Check> = [
         const none = serve(new Map())
 
         try {
-          const dev = await onA(["machine", "update", "mb"], none.url)
+          const dev = await onA(["machine", "upgrade", "mb"], none.url)
           expect(
             dev.code !== 0 && dev.stderr.includes(`vibest ${buildVersion} has no published release`),
-            `machine update without a release: ${dev.code} ${dev.stderr}${dev.stdout}`,
+            `machine upgrade without a release: ${dev.code} ${dev.stderr}${dev.stdout}`,
           )
-          expect((await fs.readlink(link)) === olderBin, "machine update without a release changed B's link")
+          expect((await fs.readlink(link)) === olderBin, "machine upgrade without a release changed B's link")
         } finally {
           none.stop()
         }
 
-        const updated = await onA(["machine", "update", "mb"])
+        const updated = await onA(["machine", "upgrade", "mb"])
         expect(
           updated.code === 0 && updated.stdout.includes(`mb now runs vibest ${buildVersion}; connected`),
-          `machine update: ${updated.code} ${updated.stderr}${updated.stdout}`,
+          `machine upgrade: ${updated.code} ${updated.stderr}${updated.stdout}`,
         )
         const now = (await listed())[0]
         expect(now?.status === "connected" && now.version === buildVersion, `after update: ${JSON.stringify(now)}`)
@@ -307,21 +314,21 @@ const checks: ReadonlyArray<Check> = [
         ] as const) {
           await fs.rm(link, { force: true })
           await fs.symlink(bin, link)
-          const kept = await onA(["machine", "update", "mb"])
+          const kept = await onA(["machine", "upgrade", "mb"])
           expect(
             kept.code !== 0 && kept.stderr.includes(says) && kept.stderr.includes("Nothing was changed there"),
-            `machine update to ${bin}: ${kept.code} ${kept.stderr}${kept.stdout}`,
+            `machine upgrade to ${bin}: ${kept.code} ${kept.stderr}${kept.stdout}`,
           )
-          expect((await fs.readlink(link)) === bin, `machine update replaced ${bin} on B`)
+          expect((await fs.readlink(link)) === bin, `machine upgrade replaced ${bin} on B`)
         }
 
-        const agent = await w.run(w.repository, [binary, "machine", "update", "mb"], {
+        const agent = await w.run(w.repository, [binary, "machine", "upgrade", "mb"], {
           env: { ...s.aEnv, VIBEST_SESSION_ID: crypto.randomUUID() },
         })
 
         expect(
           agent.code !== 0 && /agent may not run|only the user/.test(agent.stderr),
-          `agent ran machine update: ${agent.stderr}`,
+          `agent ran machine upgrade: ${agent.stderr}`,
         )
       } finally {
         release?.stop()
@@ -431,8 +438,8 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const here = path.join(w.root, "here-tools")
-        const local = await s.onA(["project", "clone", url, "--dir", here])
-        expect(local.code === 0, `project clone --dir: ${local.stderr}${local.stdout}`)
+        const local = await s.onA(["project", "clone", url, "--directory", here])
+        expect(local.code === 0, `project clone --directory: ${local.stderr}${local.stdout}`)
         expect(
           (JSON.parse(local.stdout) as { directory: string }).directory === (await fs.realpath(here)),
           `local clone: ${local.stdout}`,

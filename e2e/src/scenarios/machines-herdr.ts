@@ -216,14 +216,14 @@ const checks: ReadonlyArray<Check> = [
         expect((await s.profiles()).length === 0, "herdr saved B's plain herdr server")
         await s.stopB()
 
-        const listed = JSON.parse(await s.okA(["machine", "ls"])) as Array<MachineView>
+        const listed = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
         await w.writeEvidence(path.join(evidence, "M7-machine-ls-added.json"), JSON.stringify(listed, null, 2))
         const saved = await s.profiles()
         expect(
           saved.length === 1 && saved[0]!.label === label && saved[0]!.session === s.sessions.b,
           `A's herdr machines: ${JSON.stringify(saved)}`,
         )
-        const machines = JSON.parse(await s.okA(["machine", "ls"])) as Array<MachineView>
+        const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
         const herdr = machines[0]?.runtimes?.find((r) => r.runtime === "herdr")
         expect(herdr?.here.visible === true && herdr.here.as === label, `machine ls: ${JSON.stringify(machines)}`)
 

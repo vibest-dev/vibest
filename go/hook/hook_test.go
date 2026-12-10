@@ -66,7 +66,7 @@ func serve(t *testing.T, listener *net.UnixListener, replies ...string) (<-chan 
 func runHook(t *testing.T, home string, args []string, env map[string]string, stdin string) hookOutput {
 	t.Helper()
 	t.Setenv("VIBEST_HOME", home)
-	for _, name := range []string{"VIBEST_SESSION_ID", "VIBEST_PROJECT_ID", "VIBEST_PROCESS"} {
+	for _, name := range []string{"VIBEST_SESSION_ID", "VIBEST_PROJECT_ID", "VIBEST_PROCESS_ID"} {
 		t.Setenv(name, env[name])
 	}
 	var stdout, stderr bytes.Buffer
@@ -172,7 +172,7 @@ func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 
 	output := runHook(t, home,
 		[]string{"/api/hook/grok/guard", "vibest-harness: grok", "user-agent: vibest-grok/0.0.2-beta.11", "content-type: application/json"},
-		map[string]string{"VIBEST_SESSION_ID": "ses_alpha", "VIBEST_PROJECT_ID": "prj_beta", "VIBEST_PROCESS": "3"},
+		map[string]string{"VIBEST_SESSION_ID": "ses_alpha", "VIBEST_PROJECT_ID": "prj_beta", "VIBEST_PROCESS_ID": "3"},
 		`{"tool":"bash"}`)
 	captured := <-requests
 

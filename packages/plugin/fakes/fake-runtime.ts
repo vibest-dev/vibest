@@ -14,7 +14,7 @@ type RuntimeError = R.RuntimeError
 
 type RuntimeEvent = R.RuntimeEvent<FakeTerminal>
 
-type AgentState = R.AgentState
+type AgentStatus = R.AgentStatus
 
 export const KIND = "herdr"
 
@@ -23,7 +23,7 @@ const envPairs = (env: Readonly<Record<string, string>>) => Object.entries(env).
 export interface FakeAgent {
   readonly vibestSession?: string
   readonly session?: string
-  readonly status: AgentState
+  readonly status: AgentStatus
   readonly seq: number
   readonly alive: boolean
   readonly registerPrompt?: boolean
@@ -43,7 +43,7 @@ export interface FakeRuntimeOptions {
 
 export interface RuntimeCalls {
   readonly open: {
-    readonly project: string
+    readonly directory: string
     readonly cwd: string
     readonly argv: ReadonlyArray<string>
     readonly env: Record<string, string>
@@ -59,7 +59,7 @@ export interface RuntimeCalls {
   readonly read: { readonly terminal: string; readonly lines: number }
   readonly process: { readonly terminal: string }
   readonly state: { readonly terminal: string }
-  readonly session: { readonly terminal: string }
+  readonly harnessSessionId: { readonly terminal: string }
   readonly close: { readonly terminal: string }
   readonly run: { readonly terminal: string; readonly argv: ReadonlyArray<string>; readonly env: ReadonlyArray<string> }
   readonly present: { readonly terminal: string; readonly info: Readonly<Record<string, string>> }
@@ -135,7 +135,7 @@ export class FakeRuntime extends Context.Service<
         read: [],
         process: [],
         state: [],
-        session: [],
+        harnessSessionId: [],
         close: [],
         run: [],
         present: [],
@@ -163,7 +163,7 @@ export class FakeRuntime extends Context.Service<
 
       const markOf = (terminal: string) =>
         Effect.map(Ref.get(marks), (map) =>
-          Option.getOrElse(HashMap.get(map, terminal), (): R.Seen => ({ finished: 0, seen: 0 })),
+          Option.getOrElse(HashMap.get(map, terminal), (): R.Seen => ({ finishedTurns: 0, seenTurn: 0 })),
         )
 
       const mark = (terminal: string, f: (now: R.Seen) => R.Seen) =>
@@ -203,9 +203,9 @@ export class FakeRuntime extends Context.Service<
 
                   if (options.statusEvents) {
                     yield* PubSub.publish(events, {
-                      type: "state",
+                      type: "status",
                       terminal: { id },
-                      state: after.status,
+                      status: after.status,
                     })
                   }
                 }),
@@ -398,7 +398,7 @@ export class FakeRuntime extends Context.Service<
           call(
             "open",
             {
-              project: input.project,
+              directory: input.directory,
               cwd: input.cwd,
               argv: input.launch.argv,
               env: { ...input.launch.env },
@@ -417,16 +417,16 @@ export class FakeRuntime extends Context.Service<
 
               const grouped = Option.isSome(near)
                 ? Option.some(near.value.workspaceId)
-                : Option.filter(yield* Effect.option(workspaceAt(input.project)), (id) => id !== undefined)
+                : Option.filter(yield* Effect.option(workspaceAt(input.directory)), (id) => id !== undefined)
 
               const fresh = Option.isNone(grouped)
               let workspaceId: string
 
               if (fresh) {
                 workspaceId = `ws${yield* next()}`
-                const opened: Workspace = { path: input.project, root: input.project, open: true }
+                const opened: Workspace = { path: input.directory, root: input.directory, open: true }
                 yield* Ref.update(workspaces, (map) => HashMap.set(map, workspaceId, opened))
-                yield* addPane(`${workspaceId}:root`, workspaceId, input.project)
+                yield* addPane(`${workspaceId}:root`, workspaceId, input.directory)
               } else workspaceId = Option.getOrThrow(grouped)
               let paneId = ""
               let taken = true
@@ -522,23 +522,23 @@ export class FakeRuntime extends Context.Service<
             }),
           ),
         events: R.eventsFrom(events),
-        session: (terminal) =>
+        harnessSessionId: (terminal) =>
           call(
-            "session",
+            "harnessSessionId",
             { terminal: terminal.id },
             terminal.id,
             Ref.get(agents).pipe(
               Effect.map((map) => HashMap.get(map, terminal.id)),
               Effect.map(
                 Option.match({
-                  onNone: () => fail("session", "not_found"),
+                  onNone: () => fail("harnessSessionId", "not_found"),
                   onSome: (agent) => Effect.succeed(agent.session ?? null),
                 }),
               ),
               Effect.flatten,
             ),
           ),
-        state: (terminal) =>
+        agentStatus: (terminal) =>
           call(
             "state",
             { terminal: terminal.id },
@@ -591,7 +591,7 @@ export class FakeRuntime extends Context.Service<
             "see",
             { terminal: terminal.id, finished },
             terminal.id,
-            mark(terminal.id, (now) => ({ ...now, seen: finished })),
+            mark(terminal.id, (now) => ({ ...now, seenTurn: finished })),
           ),
         attach: () => ["fake", "attach"],
         ...(!options.noFocus && {
@@ -625,7 +625,7 @@ export class FakeRuntime extends Context.Service<
           ),
         updateAgent,
         endExecution,
-        countFinished: (terminal) => mark(terminal, (now) => ({ ...now, finished: now.finished + 1 })),
+        countFinished: (terminal) => mark(terminal, (now) => ({ ...now, finishedTurns: now.finishedTurns + 1 })),
         addWorkspace: (id, root, path = root) =>
           Ref.update(workspaces, (map) => HashMap.set(map, id, { path, root, open: true })),
         addPane,

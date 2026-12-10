@@ -65,7 +65,7 @@ describe.concurrent("Session", () => {
       const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
       yield* sessions.send(id, "one")
       yield* sessions.send(id, "two")
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* sessions.check(id)
@@ -117,7 +117,7 @@ describe.concurrent("Session", () => {
       yield* second.release()
       yield* Fiber.join(sending)
       assert.isFalse((yield* herdr.callsTo("send")).some((call) => call.text === "queued text"))
-      yield* writeEnd(id, "pi", { text: "done" })
+      yield* writeEnd(id, "pi", { reply: "done" })
       yield* herdr.endExecution(id)
       yield* until(working, (rows) => rows[0]?.input === "queued text")
     }),
@@ -207,7 +207,7 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "next")
       yield* until(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "open")
       yield* sessions.userPrompt(id, "next")
-      yield* writeEnd(id, "pi", { text: "status: completed\nsummary: landed" }, 120_000)
+      yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 120_000)
       yield* untilVirtual(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "succeeded")
       yield* untilVirtual(
         sql<{
@@ -320,7 +320,7 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "next")
       yield* held.reached
       yield* sessions.userPrompt(id, "next")
-      yield* writeEnd(id, "pi", { text: "status: completed\nsummary: landed" }, 5_000)
+      yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 5_000)
       yield* held.release("busy")
 
       const done = yield* until(
@@ -376,7 +376,7 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       const sql = yield* SqlClient.SqlClient
@@ -425,7 +425,7 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       const notices = sqlNotices(id)
@@ -632,7 +632,7 @@ describe.concurrent("Session", () => {
         [["succeeded", true]],
       )
       const [open] = yield* herdr.callsTo("open")
-      assert.strictEqual(open!.env.VIBEST_EXECUTION, "1")
+      assert.strictEqual(open!.env.VIBEST_EXECUTION_ID, "1")
       assert.include(open!.argv.slice(-2).join(" "), "--first")
       assert.include(open!.argv.at(-1)!, "do it")
       assert.isFalse((yield* herdr.callsTo("send")).some((call) => call.text !== undefined))
@@ -736,7 +736,7 @@ describe.concurrent("Session", () => {
       const loaded = yield* Scope.make()
       yield* harnesses.transform((editor) => editor.add({ ...PI, id: "leaving-pi" })).pipe(Scope.provide(loaded))
       const { id, sessions } = yield* runWorking(yield* makeRepository, "leaving-pi")
-      yield* writeEnd(id, "leaving-pi", { text: "status: completed" })
+      yield* writeEnd(id, "leaving-pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* Scope.close(loaded, Exit.void)
@@ -762,7 +762,7 @@ describe.concurrent("Session", () => {
         const loaded = yield* Scope.make()
         yield* harnesses.transform((editor) => editor.add({ ...PI, id: "leaving-pi" })).pipe(Scope.provide(loaded))
         const { id, sessions } = yield* runWorking(yield* makeRepository, "leaving-pi")
-        yield* writeEnd(id, "leaving-pi", { text: "status: completed" })
+        yield* writeEnd(id, "leaving-pi", { reply: "status: completed" })
         yield* herdr.endExecution(id)
         yield* sessions.check(id)
         yield* Scope.close(loaded, Exit.void)
@@ -838,7 +838,7 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
@@ -857,7 +857,7 @@ describe.concurrent("Session", () => {
       assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "first\n\nsecond")
       assert.deepStrictEqual(yield* notices, [])
 
-      yield* writeEnd(id, "pi", { text: "status: completed" }, 2000)
+      yield* writeEnd(id, "pi", { reply: "status: completed" }, 2000)
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
@@ -876,7 +876,7 @@ describe.concurrent("Session", () => {
       assert.strictEqual((yield* herdr.callsTo("send")).at(-1)!.text, "third")
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [])
 
-      yield* writeEnd(id, "pi", { error: "model_not_found" }, 3000)
+      yield* writeEnd(id, "pi", { failure: "model_not_found" }, 3000)
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")

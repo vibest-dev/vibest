@@ -39,7 +39,7 @@ func TestPruneKeepsWhatAnAgentStillRuns(t *testing.T) {
 	}
 	agent := exec.Command(os.Args[0], "-test.run=^TestPruneHelperHoldsAVersionThroughItsEnvironment$")
 	agentBin := filepath.Join(canonical, "0.9.0", "bin")
-	agent.Env = append(os.Environ(), "VIBEST_PRUNE_HELPER=1", "VIBEST_CLI="+filepath.Join(agentBin, "vibest"), "PATH="+agentBin+":"+os.Getenv("PATH"))
+	agent.Env = append(os.Environ(), "VIBEST_PRUNE_HELPER=1", "VIBEST_CLI_PATH="+filepath.Join(agentBin, "vibest"), "PATH="+agentBin+":"+os.Getenv("PATH"))
 	if err := agent.Start(); err != nil {
 		t.Fatal(err)
 	}

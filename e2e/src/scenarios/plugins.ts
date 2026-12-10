@@ -199,7 +199,11 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await until("the refusing plugin active", async () => (await w.activePlugins()).includes("refuse"))
       const worktrees = path.join(w.vibestHome, "worktrees")
       const before = await fs.readdir(worktrees).catch(() => [])
-      const r = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], { timeoutMs: 60_000 })
+
+      const r = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
+        timeoutMs: 60_000,
+      })
+
       expect(r.code !== 0, `run exited 0: ${r.stdout}`)
       expect(r.stderr.includes("e2e says no"), `reason not shown: ${r.stderr}`)
       expect((await fs.readdir(worktrees).catch(() => [])).length === before.length, "a worktree was created")
@@ -215,7 +219,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       )
       await until("the throwing plugin active", async () => (await w.activePlugins()).includes("throw"))
 
-      const thrown = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], {
+      const thrown = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
         timeoutMs: 60_000,
       })
 
@@ -511,17 +515,21 @@ export default Plugin.define({
       const seen = (await fs.readFile(seenLog, "utf8"))
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line) as { by: string; session: { sessionId: string; project: string }; cwd: string })
+        .map(
+          (line) => JSON.parse(line) as { by: string; session: { sessionId: string; projectId: string }; cwd: string },
+        )
 
       expect(
         seen.some(
-          (e) => e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+          (e) =>
+            e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
         ),
         `effect plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
       expect(
         seen.some(
-          (e) => e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+          (e) =>
+            e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
         ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )

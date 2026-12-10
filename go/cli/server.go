@@ -27,7 +27,7 @@ const (
 	observePollInterval               = 100 * time.Millisecond
 	startPollInterval                 = 200 * time.Millisecond
 	heapDumpTimeout                   = 300 * time.Second
-	agentsRefused                     = "their calls to vibestd will be refused with a message that names vibest update"
+	agentsRefused                     = "their calls to vibestd will be refused with a message that names vibest upgrade"
 )
 
 var stopRefusalTags = []string{
@@ -59,7 +59,7 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "status",
-				About: "Whether vibestd is running, with its pid, version, socket and log file. Does not start vibestd",
+				About: "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: the server object of vibest status, without the load. Does not start vibestd",
 				Run:   serverStatus,
 			},
 			{
@@ -72,7 +72,7 @@ func serverCommand() *Command {
 				About:     "Write vibestd's JavaScript heap snapshot to a new file and print its path",
 				LongAbout: "Write vibestd's JavaScript heap snapshot in V8's format (open it in Chrome DevTools: Memory, Load) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. Do not run it while agents are working: vibestd answers nothing while the snapshot is taken (about 2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap; 5 to 12 seconds and 2.5 to 3 GB for 250 MB), and meanwhile agents' tool calls are refused, a turn can be marked lost or not started and its reply not collected, a message being delivered can fail, and this machine's links to other machines can drop and reconnect. The files are large and nothing deletes them: delete them yourself when done.",
 				Args: []*Arg{
-					{ID: "file", Help: "The snapshot file; a relative path is taken from this directory. It must not exist yet", ValueName: "FILE"},
+					{ID: "file", Help: "The snapshot file; a relative path is taken from this directory. It must not exist yet", ValueName: "file"},
 				},
 				Run: serverHeapDump,
 			},
@@ -147,22 +147,9 @@ func stopServer() error {
 }
 
 func serverStatus(m *Matches) int {
-	home := sock.VibestHome()
-	socket := sock.SocketPathIn(home)
-	ping, running := probePing(socket)
-	writeJSONLine(serverStatusJSON(socket, sock.LogPathIn(home), ping, running))
+	_, server := probeVibestd(Version, false)
+	writeJSONLine(server)
 	return 0
-}
-
-func serverStatusJSON(socket, log string, ping *sock.Object, running bool) *sock.Object {
-	if !running {
-		return sock.NewObject().Set("status", "not running").Set("socket", socket).Set("log", log)
-	}
-	field := func(key string) any {
-		value, _ := ping.Get(key)
-		return value
-	}
-	return sock.NewObject().Set("status", "running").Set("pid", field("pid")).Set("version", field("version")).Set("socket", socket).Set("log", log)
 }
 
 func serverRestart(m *Matches) int {
@@ -259,7 +246,7 @@ func serverOptionsForTarget(home string, targetCommand, startedFrom []string) (a
 	args := append(slices.Clone(targetCommand[1:]), "server", "--foreground")
 	options := api.ServerOptionsForCommand(home, program, program, args)
 	if len(targetCommand) == 1 {
-		options.Env = append(options.Env, [2]string{"VIBEST_CLI", program})
+		options.Env = append(options.Env, [2]string{"VIBEST_CLI_PATH", program})
 	}
 	return options, nil
 }
@@ -526,7 +513,7 @@ func waitForNewServer(client *api.Client, oldInstance string, timeout time.Durat
 type restartCaller int
 
 const (
-	restartForUpdate restartCaller = iota
+	restartForUpgrade restartCaller = iota
 	restartForServer
 )
 
@@ -581,7 +568,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if !yes {
 		lead, list := restartLead(version, caller), outdatedList(ids, working)
 		if !isInteractive() {
-			how := "vibest update --yes"
+			how := "vibest upgrade --yes"
 			if caller == restartForServer {
 				how = "vibest server restart in a terminal"
 			}
@@ -637,7 +624,7 @@ func unansweringServer(home string, pingErr error) (api.PingResult, bool) {
 	if status, ok := apiErr.StatusCode(); !ok || status != 404 {
 		return api.PingResult{}, false
 	}
-	data, err := os.ReadFile(filepath.Join(home, "vibestd.pid"))
+	data, err := sock.ReadServerInfo(home)
 	if err != nil {
 		return api.PingResult{}, false
 	}

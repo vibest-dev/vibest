@@ -2652,7 +2652,7 @@
           "x-cli": {
             "command": "ls",
             "brief": "List sessions that have not exited, as JSON",
-            "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+            "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
             "fields": {
               "stopped": {
                 "help": "Include sessions that are not running, archived ones too",
@@ -3415,7 +3415,7 @@
           "x-cli": {
             "command": "result",
             "brief": "A session and its latest reply, as JSON",
-            "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+            "about": "A session, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
             "args": [
               "sessionId"
             ],
@@ -6382,7 +6382,7 @@
           },
           "x-cli": {
             "command": "handoff",
-            "about": "hand this session over to another harness, provider or model; the session id and conversation continue",
+            "about": "Hand this session over to another harness, provider or model; the session id and conversation continue",
             "args": [
               "sessionId"
             ],
@@ -11962,7 +11962,7 @@
               "status": "Filter by status: active, paused, or done",
               "sessionId": {
                 "name": "session",
-                "help": "Filter by creating session id"
+                "help": "Only the automations this session created (ses_…)"
               },
               "limit": {
                 "help": "At most this many items (default 50, at most 500)",
@@ -15261,7 +15261,7 @@
             ],
             "fields": {
               "issueId": {
-                "name": "issue",
+                "name": "id",
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
                 "nonEmpty": false
               },
@@ -15434,7 +15434,7 @@
             ],
             "fields": {
               "issueId": {
-                "name": "issue",
+                "name": "id",
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
                 "nonEmpty": false
               }

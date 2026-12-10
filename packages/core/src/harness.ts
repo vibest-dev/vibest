@@ -34,7 +34,7 @@ export * as Harness from "./harness.ts"
 
 export const cliEnv = (vibest: ReadonlyArray<string>, harness: string) =>
   vibest.length === 1
-    ? Effect.succeed({ VIBEST_CLI: vibest[0]! })
+    ? Effect.succeed({ VIBEST_CLI_PATH: vibest[0]! })
     : Effect.fail(
         new HarnessUnavailable({
           harness,
@@ -123,7 +123,7 @@ export const make = Effect.gen(function* () {
           (dir) => fs.exists(dir).pipe(Effect.orElseSucceed(() => false)),
         ).pipe(Effect.map((found) => Option.getOrElse(found, () => path.join(pkg, "harnesses"))))
 
-  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
+  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES_DIR")))
 
   const envHarnesses =
     configuredHarnesses && (yield* fs.exists(configuredHarnesses).pipe(Effect.orElseSucceed(() => false)))
@@ -136,7 +136,7 @@ export const make = Effect.gen(function* () {
   const plugins = envHarnesses || embedded || beside
   const searchPath = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":").filter(Boolean)
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
-  const stablePlugins = layout === undefined || !plugins ? undefined : path.join(layout.home, "harnesses")
+  const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
 
   if (stablePlugins !== undefined && plugins && stablePlugins !== plugins)
     yield* linkStable(fs, path, stablePlugins, plugins)
@@ -210,7 +210,7 @@ export const make = Effect.gen(function* () {
 
     if (!plugins)
       return yield* unavailable(
-        "VIBEST_HARNESSES is not set, and vibest runs from source; set it to a built harnesses/ directory",
+        "VIBEST_HARNESSES_DIR is not set, and vibest runs from source; set it to a built harnesses/ directory",
       )
     const dir = path.join(plugins, integration)
 
@@ -232,7 +232,7 @@ export const make = Effect.gen(function* () {
     const definition = found.setup
 
     if (definition === undefined) return undefined
-    const context = { home: userHome, pluginDir: yield* stablePlugin(id) }
+    const context = { userHome, pluginDir: yield* stablePlugin(id) }
     const file = definition.file(context)
     const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message: `${file}: ${message}` })
     const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
@@ -245,7 +245,7 @@ export const make = Effect.gen(function* () {
 
     if (change === undefined) return undefined
 
-    if ("problem" in change) return yield* unavailable(change.problem)
+    if ("reason" in change) return yield* unavailable(change.reason)
 
     return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
@@ -590,7 +590,7 @@ export const startableOptions = Effect.map(harnessList, (rows) =>
   rows.map((r): HarnessOption =>
     r.status.type === "available"
       ? { harness: r.harnessId, available: true }
-      : { harness: r.harnessId, available: false, problem: r.status.message },
+      : { harness: r.harnessId, available: false, reason: r.status.message },
   ),
 )
 

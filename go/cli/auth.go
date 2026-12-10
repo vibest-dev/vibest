@@ -19,43 +19,41 @@ func authCommand() *Command {
 	return &Command{
 		Name:      "auth",
 		About:     "Model provider integrations and saved keys",
-		LongAbout: "manage integrations and credentials",
+		LongAbout: "Manage model provider integrations and the credentials saved for them. login calls integration.connectKey or integration.oauthConnect, remove calls credential.remove and activate calls credential.activate",
 		Subcommands: []*Command{
 			{
-				Name:  "list",
-				About: "list integrations and credentials",
-				Args: []*Arg{
-					{ID: "format", Long: "format", Help: "Output format", ValueName: "FORMAT", Defaults: []string{"default"}, Choices: []string{"default", "json"}},
-				},
-				Run: authList,
+				Name:  "ls",
+				About: "Each integration with its methods and connections, as JSON: {data, cursor}",
+				Run:   authLs,
 			},
 			{
 				Name:  "login",
-				About: "connect an integration",
+				About: "Connect an integration",
 				Args: []*Arg{
-					{ID: "target", Help: "Integration ID or name", ValueName: "TARGET"},
-					{ID: "method", Long: "method", Help: "Authentication method ID", ValueName: "METHOD"},
-					{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "ANSWERS", Action: Append},
+					{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
+					{ID: "method", Long: "method", Help: "Authentication method id", ValueName: "method"},
+					{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "key=value", Action: Append},
 				},
 				Run: authLogin,
 			},
 			{
-				Name:  "logout",
-				About: "log out of a saved account",
+				Name:    "remove",
+				About:   "Remove a saved account",
+				Aliases: []string{"rm"},
 				Args: []*Arg{
-					{ID: "target", Help: "Integration ID or name", ValueName: "TARGET"},
-					{ID: "credential", Help: "Credential ID or label (opens an account picker when omitted)", ValueName: "CREDENTIAL"},
+					{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
+					{ID: "credential", Help: "The credential: its id or label (opens an account picker when omitted)", ValueName: "credential"},
 				},
-				Run: authLogout,
+				Run: authRemove,
 			},
 			{
-				Name:  "switch",
-				About: "switch the active account for an integration",
+				Name:  "activate",
+				About: "Make a saved account the active one for its integration",
 				Args: []*Arg{
-					{ID: "target", Help: "Integration ID or name", ValueName: "TARGET"},
-					{ID: "credential", Help: "Credential ID or label (opens an account picker when omitted)", ValueName: "CREDENTIAL"},
+					{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
+					{ID: "credential", Help: "The credential: its id or label (opens an account picker when omitted)", ValueName: "credential"},
 				},
-				Run: authSwitch,
+				Run: authActivate,
 			},
 		},
 	}
@@ -67,29 +65,34 @@ func loginCommand() *Command {
 		About: "Connect an integration (alias for auth login)",
 		Hide:  true,
 		Args: []*Arg{
-			{ID: "target", Help: "Integration ID or name", ValueName: "TARGET"},
-			{ID: "method", Long: "method", Help: "Authentication method ID", ValueName: "METHOD"},
-			{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "ANSWERS", Action: Append},
+			{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
+			{ID: "method", Long: "method", Help: "Authentication method id", ValueName: "method"},
+			{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "key=value", Action: Append},
 		},
 		Run: authLogin,
 	}
 }
 
-func authList(m *Matches) int {
-	format, _ := m.Value("format")
-	return finishAuth(authListRun(format == "json"))
+func authLs(m *Matches) int {
+	listed, err := requestJSON("GET", "/api/integration", nil)
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	writeJSONLine(listed)
+	return 0
 }
 
 func authLogin(m *Matches) int {
 	return finishAuth(login(m.Optional("target"), m.Optional("method"), m.Values("answers")))
 }
 
-func authLogout(m *Matches) int {
-	return finishAuth(account(logoutAccount, m.Optional("target"), m.Optional("credential")))
+func authRemove(m *Matches) int {
+	return finishAuth(account(removeAccount, m.Optional("target"), m.Optional("credential")))
 }
 
-func authSwitch(m *Matches) int {
-	return finishAuth(account(switchAccount, m.Optional("target"), m.Optional("credential")))
+func authActivate(m *Matches) int {
+	return finishAuth(account(activateAccount, m.Optional("target"), m.Optional("credential")))
 }
 
 func finishAuth(err error) int {
@@ -209,63 +212,12 @@ func resolveIntegration(integrations []any, target string) (any, error) {
 	return nil, errors.New("Integration name \"" + target + "\" is ambiguous: " + idsOf(matches))
 }
 
-type integrationRow struct {
-	name, source, kind string
-}
-
-func authListRun(asJSON bool) error {
-	integrations, err := loadIntegrations()
-	if err != nil {
-		return err
-	}
-	if asJSON {
-		shown := make([]any, len(integrations))
-		for i, integration := range integrations {
-			shown[i] = sock.NewObject().
-				Set("id", fieldOrNull(integration, "id")).
-				Set("name", fieldOrNull(integration, "name")).
-				Set("methods", fieldOrNull(integration, "methods")).
-				Set("connections", fieldOrNull(integration, "connections"))
-		}
-		WriteStdoutLine(sock.PrettyJSON(shown))
-		return nil
-	}
-	var rows []integrationRow
-	for _, integration := range integrations {
-		name := stringAt(integration, "name")
-		found := connections(integration)
-		if len(found) == 0 {
-			rows = append(rows, integrationRow{name, stringAt(integration, "id"), "not connected"})
-			continue
-		}
-		for _, connection := range found {
-			if stringAt(connection, "type") == "credential" {
-				rows = append(rows, integrationRow{name, stringAt(connection, "label"), "stored"})
-			} else {
-				rows = append(rows, integrationRow{name, stringAt(connection, "name"), "environment"})
-			}
-		}
-	}
-	if len(rows) == 0 {
-		WriteStdoutLine("No integrations")
-		return nil
-	}
-	width := 0
-	for _, row := range rows {
-		width = max(width, utf8.RuneCountInString(row.name))
-	}
-	for _, row := range rows {
-		WriteStdoutLine(padRight(row.name, width+2) + padRight(row.source, 28) + row.kind)
-	}
-	return nil
-}
-
 func login(target, method *string, answers []string) error {
 	if err := refuseToAgent("vibest auth login", commandLine("vibest auth login", target)); err != nil {
 		return err
 	}
 	if target == nil {
-		if err := requireInteractive("Pass an integration ID or name when running without an interactive terminal"); err != nil {
+		if err := requireInteractive("Pass an integration id or name when running without an interactive terminal"); err != nil {
 			return err
 		}
 	}
@@ -496,8 +448,8 @@ func readSecret(prompt string) (string, error) {
 type accountKind int
 
 const (
-	logoutAccount accountKind = iota
-	switchAccount
+	removeAccount accountKind = iota
+	activateAccount
 )
 
 type accountTexts struct {
@@ -505,10 +457,10 @@ type accountTexts struct {
 }
 
 func (kind accountKind) texts() accountTexts {
-	if kind == logoutAccount {
-		return accountTexts{"vibest auth logout", "Log out of an account", "log out", "Removing credential...", "Removed account from", "Failed to remove credential"}
+	if kind == removeAccount {
+		return accountTexts{"vibest auth remove", "Remove an account", "remove", "Removing credential...", "Removed account from", "Failed to remove credential"}
 	}
-	return accountTexts{"vibest auth switch", "Switch account", "switch to", "Switching account...", "Switched account for", "Failed to switch account"}
+	return accountTexts{"vibest auth activate", "Activate an account", "activate", "Activating account...", "Activated account for", "Failed to activate account"}
 }
 
 func account(kind accountKind, target, credential *string) error {
@@ -517,12 +469,12 @@ func account(kind accountKind, target, credential *string) error {
 		return err
 	}
 	if target == nil {
-		if err := requireInteractive("Pass an integration ID or name when running without an interactive terminal"); err != nil {
+		if err := requireInteractive("Pass an integration id or name when running without an interactive terminal"); err != nil {
 			return err
 		}
 	}
 	if credential == nil {
-		if err := requireInteractive("Pass a credential ID or label when running without an interactive terminal"); err != nil {
+		if err := requireInteractive("Pass a credential id or label when running without an interactive terminal"); err != nil {
 			return err
 		}
 	}
@@ -546,7 +498,7 @@ func account(kind accountKind, target, credential *string) error {
 	}
 	WriteStdoutLine(texts.working)
 	encoded := sock.EncodeURIComponent(credentialID)
-	if kind == logoutAccount {
+	if kind == removeAccount {
 		_, err = requestJSON("DELETE", "/api/credential/"+encoded, nil)
 	} else {
 		_, err = requestJSON("POST", "/api/credential/"+encoded+"/activate", nil)
@@ -596,7 +548,7 @@ func chooseCredential(integration any, kind accountKind, action string, target *
 				environment = append(environment, stringAt(connection, "name"))
 			}
 		}
-		if len(environment) > 0 && kind == logoutAccount {
+		if len(environment) > 0 && kind == removeAccount {
 			return "", errors.New(name + " is authenticated through " + strings.Join(environment, ", ") + "; unset the environment variable to disconnect")
 		}
 		return "", errors.New("No stored credentials for " + name)
@@ -619,7 +571,7 @@ func chooseCredential(integration any, kind accountKind, action string, target *
 		case 0:
 			return "", errors.New("Credential not found for " + name + ": " + *target)
 		}
-		return "", errors.New("Credential label \"" + *target + "\" is ambiguous. Use an ID: " + idsOf(matches))
+		return "", errors.New("Credential label \"" + *target + "\" is ambiguous. Use an id: " + idsOf(matches))
 	}
 	labels := make([]string, len(credentials))
 	for i, credential := range credentials {

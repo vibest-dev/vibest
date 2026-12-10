@@ -90,7 +90,7 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
     const file = this.file ?? "vibest.db"
 
     if (this.unknownMigration !== undefined)
-      return `${file} was migrated by a newer vibest (migration ${this.unknownMigration}): run vibest update`
+      return `${file} was migrated by a newer vibest (migration ${this.unknownMigration}): run vibest upgrade`
     const aside = `To start empty, with vibestd stopped, move it aside with its -wal and -shm files: for f in ${["", "-wal", "-shm"].map((suffix) => shellQuote(file + suffix)).join(" ")}; do [ -e "$f" ] && mv "$f" "$f.old"; done (the sessions, results and queued messages it holds are lost; agents still running keep running, but vibest no longer knows them)`
 
     if (this.older)

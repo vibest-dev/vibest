@@ -129,7 +129,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	if !strings.HasSuffix(out.Stdout, "\n\n4 problems; run the fix lines above.\n") {
 		t.Fatal(out.Stdout)
 	}
-	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); update with: vibest update\n" {
+	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Fatalf("%q", out.Stderr)
 	}
 }

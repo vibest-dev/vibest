@@ -28,6 +28,6 @@ export class SecretNotFound extends GuidedError<SecretNotFound>()(
   { secret: Schema.String, message: Schema.String },
   404,
   (e) => ({
-    action: `Run \`vibest secret list\` for the names; if ${e.secret} should exist, ask the user to set it.`,
+    action: `Run \`vibest secret ls\` for the names; if ${e.secret} should exist, ask the user to set it.`,
   }),
 ) {}

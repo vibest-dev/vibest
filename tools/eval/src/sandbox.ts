@@ -172,7 +172,7 @@ const teardownWorld = async (
   hcSocket: string,
   env: NodeJS.ProcessEnv,
 ): Promise<void> => {
-  const pidText = await fsPromises.readFile(path.join(vibestHome, "vibestd.pid"), "utf8").catch(() => "")
+  const pidText = await fsPromises.readFile(path.join(vibestHome, "vibestd.json"), "utf8").catch(() => "")
 
   if (pidText) {
     try {
@@ -260,14 +260,14 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const base: NodeJS.ProcessEnv = {
       ...cleanedHost,
       VIBEST_HOME: vibestHome,
-      VIBEST_HARNESSES: HARNESSES_DIR,
+      VIBEST_HARNESSES_DIR: HARNESSES_DIR,
       PI_CODING_AGENT_DIR: piDir,
       HC_SESSION: `eval-${tag}`,
       HC_SOCKET: hcSocket,
       XDG_RUNTIME_DIR: xdgDir,
       XDG_STATE_HOME: stateDir,
       ZDOTDIR: zdotDir,
-      VIBEST_NO_UPDATE_CHECK: "1",
+      VIBEST_UPDATE_CHECK: "0",
       PATH: `${path.dirname(VIBEST_BIN)}:${process.env.PATH ?? ""}`,
       GIT_AUTHOR_NAME: "Eval Developer",
       GIT_AUTHOR_EMAIL: "dev@acme.example",

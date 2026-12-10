@@ -65,10 +65,10 @@ vibest never rewrites a script; the agent that created the automation repairs it
 automation (the startup check of AUTO9, an invalid result, a failed handoff, repeated failed runs, an invalidated event
 stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
 trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
-asking: `vibest mcp ls --types` for the tools a script can call now, `vibest automation get <id>` for the script and its
+asking: `vibest mcp types` for the tools a script can call now, `vibest automation get <id>` for the script and its
 output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. Exactly one party is told,
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
-(2) only when the creator cannot be reached, the automation's target: a target session (`--session`) that is not archived
+(2) only when the creator cannot be reached, the automation's target: a target session (`--to`) that is not archived
 receives the notice, and a target agent (`--agent`) is started the way a trigger starts it, under the project's entry
 session, with the notice as its task; (3) only when neither can take it (no creator, the target session archived or gone,
 or no entry session to start the agent under), an item in the user's attention queue of the automation's project, so the
@@ -77,8 +77,8 @@ on every failure, and a manual run of an automation that is already paused tells
 
 `vibest automation update <id>` (`PATCH /api/automation/:id`) changes an automation in place and keeps its id, name,
 creator, state and run history. It takes the fields of create that can change: a new schedule trigger (`--at`, `--every`
-or `--cron`, with `--tz`), which recomputes the next due time; a new script (`--code` or `--code-file`) of a code
-automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--session` or `--agent`). Only the
+or `--cron`, with `--time-zone`), which recomputes the next due time; a new script (`--code` or `--code-file`) of a code
+automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--to` or `--to-agent`). Only the
 given fields change. A new script gets the same check as create and is refused with the errors when it fails; when it
 passes, the failure count and backoff are cleared and a paused automation resumes. An event automation keeps its event
 trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice; with the

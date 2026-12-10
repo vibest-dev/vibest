@@ -200,7 +200,7 @@ export const make = Effect.gen(function* () {
     session.process !== null &&
     session.process.placedAt !== null &&
     session.process.harness === session.choice.harness &&
-    harnesses.find(session.choice.harness)?.ownSessionId !== true
+    harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
   const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {
@@ -317,7 +317,7 @@ export const make = Effect.gen(function* () {
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
       const prompt = secrets.redact(input.prompt)
-      const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
+      const facts = { directory: root, parentSessionId: input.parentSessionId, prompt, files, issues }
 
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
@@ -332,7 +332,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: { id: input.machine.id },
+          machine: input.machine.id,
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
@@ -350,7 +350,7 @@ export const make = Effect.gen(function* () {
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
-      const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
+      const target = input.machine.id === decision.machine ? input.machine.target : undefined
       const runtimeKind = rt.id
 
       if (splitFrom !== undefined) {

@@ -106,7 +106,7 @@ column name does not say:
   `project_repository.remote_url` is `remote.origin.url` as git prints it, not identity.
 - `session.parent_session_id` is the session that created it (null: the user); its notices go there while it lives.
   `origin_remote_id`, `origin_project_id` and `origin_session_id` name the vibestd, project and session (that project's entry
-  session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --new`.
+  session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --fresh`.
   Its latest execution is its highest execution id.
 - `session_edge` is the directed messaging graph; `to_remote_id` is `''` for a local session.
 - `process.routing` is the plugins' decision record; `terminal` is null until placed; `harness_session_id` is the one
@@ -226,7 +226,7 @@ execution changes nothing. A report that names no execution is not applied. Clau
 already knew; agy cannot, so its end report does not choose an execution.
 
 A report that names an execution is written on that execution and leaves a successor and the session unchanged. The harness's integration sends the
-process id vibestd started it as (`VIBEST_PROCESS`, or the one the ready report's answer gave after an in-place
+process id vibestd started it as (`VIBEST_PROCESS_ID`, or the one the ready report's answer gave after an in-place
 restart), and a report naming another process is dropped. A reported end is also written only for the harness the
 current process runs, and, for a harness whose integration reports ready, only after that process's ready report
 unless the report names the current process: the integration sends its ready report on its own, so under load an
@@ -276,7 +276,7 @@ manifest round-trips.
    non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one missing
    objects it needs is refused (`SchemaMismatch`) without changing its bytes; the message gives the way out, moving it
    aside with its `-wal` and `-shm` files while vibestd is stopped. A file whose `migration` table records an id unknown
-   to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest update".
+   to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade".
 2. An empty file gets the current schema in one write transaction that checks again under the write lock (so of two
    empty opens at once one installs and the other sees it), with every built-in migration marked applied and a fresh
    `kv.event_log` UUID.

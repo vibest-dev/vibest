@@ -14,7 +14,7 @@ import {
   agentState,
   alive,
   sessionState,
-  type AgentState,
+  type AgentStatus,
   paneTail,
   type Runtime,
   shownTail,
@@ -47,7 +47,7 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const notStartedMessage = (pickup: Pickup) =>
   Predicate.isTagged(pickup, "NotStarted") ? pickup.message : undefined
 
-export const busy = (state: AgentState) => state === "working" || state === "blocked"
+export const busy = (state: AgentStatus) => state === "working" || state === "blocked"
 
 export const busyOf = (seen: AgentSeen) => {
   const state = stateOf(seen)
@@ -104,7 +104,7 @@ export const make = Effect.gen(function* () {
                 }),
               ),
           }),
-          Effect.map((now): AgentState => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
+          Effect.map((now): AgentStatus => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
         )
       }),
   )

@@ -7,7 +7,8 @@ import { expect, type World } from "../world.ts"
 
 const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
-const listed = (w: World) => w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+const listed = (w: World) =>
+  w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 }).then((l) => l.data)
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -34,7 +35,9 @@ const checks: ReadonlyArray<Check> = [
           ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
-        const missing = await w.json<Array<HarnessInfo>>(["harness", "ls"], { env, timeoutMs: 120_000 })
+
+        const missing = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { env, timeoutMs: 120_000 }))
+          .data
 
         for (const id of ["agy", "grok", "opencode"]) {
           const entry = missing.find((e) => e.harnessId === id)
@@ -75,7 +78,10 @@ const checks: ReadonlyArray<Check> = [
       expect(installed.length > 0, "H2: no harness CLI on PATH")
 
       for (const h of installed) {
-        const r = await w.json<Array<HarnessModel>>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
+        const r = (
+          await w.json<{ data: Array<HarnessModel> }>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
+        ).data
+
         const info = (await listed(w)).find((e) => e.harnessId === h)
         expect(
           r.length > 0 && r.every((m) => m.modelId !== "" && !("harness" in m)),

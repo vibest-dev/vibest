@@ -90,7 +90,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on (its id is then <machine>/<id>), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -122,7 +122,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "result",
         brief: "A session and its latest reply, as JSON",
         about:
-          "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "A session, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
         args: ["sessionId"],
         fields: { sessionId: SESSION_ID },
         output: "sessions",
@@ -329,7 +329,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         cli: {
           command: "handoff",
           about:
-            "hand this session over to another harness, provider or model; the session id and conversation continue",
+            "Hand this session over to another harness, provider or model; the session id and conversation continue",
           args: ["sessionId"],
           fields: {
             sessionId: SESSION_ID,

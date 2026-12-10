@@ -35,10 +35,10 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 	if err != nil || len(ok) != 1 || ok[0].Name != "notes.txt" || ok[0].Content != base64.StdEncoding.EncodeToString([]byte("hello\x00world")) {
 		t.Errorf("%v %v", ok, err)
 	}
-	if _, err := readAttachments(dir, []string{"subdir"}); err == nil || err.Error() != "FileInput: --file subdir is not a regular file" {
+	if _, err := readAttachments(dir, []string{"subdir"}); err == nil || err.Error() != "InvalidInput: --file subdir is not a regular file" {
 		t.Error(err)
 	}
-	if _, err := readAttachments(dir, []string{"missing.txt"}); err == nil || !strings.HasPrefix(err.Error(), "FileInput: cannot read --file missing.txt: ") {
+	if _, err := readAttachments(dir, []string{"missing.txt"}); err == nil || !strings.HasPrefix(err.Error(), "FileReadFailed: cannot read --file missing.txt: ") {
 		t.Error(err)
 	}
 	big, err := os.Create(filepath.Join(dir, "big.bin"))
@@ -47,7 +47,7 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 	}
 	_ = big.Truncate(fileCap + 1)
 	_ = big.Close()
-	if _, err := readAttachments(dir, []string{"big.bin"}); err == nil || err.Error() != "FileInput: --file big.bin is larger than 10 MiB" {
+	if _, err := readAttachments(dir, []string{"big.bin"}); err == nil || err.Error() != "InvalidInput: --file big.bin is larger than 10 MiB" {
 		t.Error(err)
 	}
 }
@@ -59,14 +59,14 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 		t.Errorf("%+v", noSession)
 	}
 	empty := h.run(t, []string{"run", "   "}, "VIBEST_SESSION_ID=ses_parent")
-	if empty.Code != 1 || empty.Stderr != "EmptyInput: the prompt is empty\nNext: Give the prompt; nothing was sent.\n" {
+	if empty.Code != 1 || empty.Stderr != "InvalidInput: the prompt is empty\nNext: Give the prompt; nothing was sent.\n" {
 		t.Errorf("%+v", empty)
 	}
 	if err := os.Mkdir(filepath.Join(h.dir, "folder"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	folder := h.run(t, []string{"run", "--file", "folder", "do work"}, "VIBEST_SESSION_ID=ses_parent")
-	if folder.Code != 1 || folder.Stderr != "FileInput: --file folder is not a regular file\n" {
+	if folder.Code != 1 || folder.Stderr != "InvalidInput: --file folder is not a regular file\n" {
 		t.Errorf("%+v", folder)
 	}
 	stopped := h.run(t, []string{"run", "do work"}, "VIBEST_SESSION_ID=ses_parent")
@@ -77,7 +77,7 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(list))
 	guard := h.run(t, []string{"run", "claude"}, "VIBEST_SESSION_ID=ses_parent")
 	reqs := server.wait(t)
-	if len(reqs) != 2 || reqs[1].Route != "/api/harness" || guard.Code != 1 || guard.Stderr != "EmptyInput: the prompt is missing: claude is a harness\nNext: Give the prompt after it: `vibest run claude -- <prompt>`; nothing was started.\n" || h.sentinelRan() {
+	if len(reqs) != 2 || reqs[1].Route != "/api/harness" || guard.Code != 1 || guard.Stderr != "InvalidInput: the prompt is missing: claude is a harness\nNext: Give the prompt after it: `vibest run claude -- <prompt>`; nothing was started.\n" || h.sentinelRan() {
 		t.Errorf("%+v %+v", guard, reqs)
 	}
 }
@@ -87,7 +87,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
-	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1", " ")
+	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "VIBEST_PROJECT_ID=prj_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
@@ -251,12 +251,12 @@ func TestRequestedTimeoutDoesNotRetrySessionRun(t *testing.T) {
 func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	ls := h.run(t, []string{"skill", "ls"})
-	var listed []map[string]any
+	var listed struct{ Data []map[string]any }
 	if ls.Code != 0 || ls.Stderr != "" || json.Unmarshal([]byte(ls.Stdout), &listed) != nil {
 		t.Fatalf("%+v", ls)
 	}
 	var names []string
-	for _, item := range listed {
+	for _, item := range listed.Data {
 		names = append(names, item["name"].(string))
 	}
 	if strings.Join(names, ",") != "core,delegate,mcp,pipeline" {
@@ -273,7 +273,7 @@ func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 			t.Errorf("%q: %+v", bad, out)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(h.home, "vibestd.pid")); err == nil || h.sentinelRan() {
+	if _, err := os.Stat(filepath.Join(h.home, "vibestd.json")); err == nil || h.sentinelRan() {
 		t.Error("server touched")
 	}
 }
@@ -306,12 +306,12 @@ func cliVersion(t *testing.T) string {
 	return version
 }
 
-func TestStatusReportsNotRunningNativelyWithoutStartingServer(t *testing.T) {
+func TestStatusReportsStoppedNativelyWithoutStartingServer(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	out := h.run(t, []string{"status"})
 	var parsed map[string]map[string]any
 	_ = json.Unmarshal([]byte(out.Stdout), &parsed)
-	if out.Code != 0 || out.Stderr != "" || h.sentinelRan() || parsed["client"]["version"] != cliVersion(t) || parsed["server"]["status"] != "not running" || parsed["server"]["socket"] != h.sock || !strings.HasSuffix(out.Stdout, "\"runtimes\":null}\n") {
+	if out.Code != 0 || out.Stderr != "" || h.sentinelRan() || parsed["client"]["version"] != cliVersion(t) || parsed["server"]["status"] != "stopped" || parsed["server"]["socket"] != h.sock || !strings.HasSuffix(out.Stdout, "\"runtimes\":null}\n") {
 		t.Errorf("%+v", out)
 	}
 }
@@ -319,7 +319,7 @@ func TestStatusReportsNotRunningNativelyWithoutStartingServer(t *testing.T) {
 func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	version := cliVersion(t)
-	_ = os.WriteFile(filepath.Join(h.home, "vibestd.pid"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
+	_ = os.WriteFile(filepath.Join(h.home, "vibestd.json"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + version + `","machineKind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":1,"latest":"99.0.0","checking":false},"pid":4242,"instance":"ins_1","command":["/bin/vibest"],"startedAt":1700000000000,"capabilities":{"load":true}}`
 	load := `{"sampledAt":1700000001000,"cpu":{"count":8,"utilization":0.15},"memory":{"total":16000,"available":8000},"executions":{"working":0}}`
 	server := spawnScriptedServer(t, h.sock, ok200(ping), ok200(load))
@@ -328,7 +328,7 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Route != "/api/machine/load" || reqs[1].Headers["vibest-caller"] != "" {
 		t.Fatalf("%+v %+v", out, reqs)
 	}
-	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); update with: vibest update\n" {
+	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Error(out.Stderr)
 	}
 	for _, want := range []string{`"status":"running","pid":4242`, `"recordedPid":4242`, `"sameVersion":true`, `"load":{"sampledAt":1700000001000,"cpu":{"count":8`, `"runtimes":[{"kind":"hc"`} {
@@ -359,15 +359,15 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":39,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
-	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_NO_UPDATE_CHECK=")
+	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_UPDATE_CHECK=")
 	req := server.one(t)
-	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); update with: vibest update\n" {
+	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {
 		t.Errorf("%+v", out)
 	}
 }
 
 func vibestdStub() string {
-	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
+	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI_PATH\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
 }
 
 func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
@@ -382,7 +382,7 @@ func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
 	if out.Code != 0 || out.Stdout != "CLI:"+bin+"\nARGC:0\n" {
 		t.Errorf("%+v", out)
 	}
-	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI=/custom/bin/vibest").run(t)
+	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI_PATH=/custom/bin/vibest").run(t)
 	if preserved.Code != 0 || !strings.HasPrefix(preserved.Stdout, "CLI:/custom/bin/vibest\n") {
 		t.Errorf("%+v", preserved)
 	}
@@ -455,7 +455,7 @@ func TestConnectFastPathSpeaksVBHTTP01DirectlyWithoutExecingCLI(t *testing.T) {
 		}
 	}()
 	cmd := exec.Command(vibestBin, "connect")
-	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_EXEC="+h.stub)
+	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_PATH="+h.stub)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {

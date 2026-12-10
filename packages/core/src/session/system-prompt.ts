@@ -211,12 +211,11 @@ const readMcpConfigFile = (fs: FileSystem.FileSystem, filePath: string) =>
   )
 
 export const configuredMcpServers = Effect.fn("configuredMcpServers")(function* (
-  vibestHome: string,
+  mcpConfig: string,
   allowedMcpServers?: ReadonlyArray<string>,
 ) {
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const merged = yield* readMcpConfigFile(fs, path.join(vibestHome, "mcp.json"))
+  const merged = yield* readMcpConfigFile(fs, mcpConfig)
   const allowed = allowedMcpServers !== undefined ? new Set(allowedMcpServers) : undefined
 
   return Object.entries(merged).flatMap(([name, config]) =>
@@ -316,7 +315,7 @@ const mcpServersFact = (servers: SystemPromptInput["mcpServers"]) => {
   const left = servers.length - shown.length
 
   return [
-    `Configured MCP servers in this workspace: ${shown.join(", ")}${left > 0 ? `, and ${left} more` : ""} (inspect tools with \`vibest mcp ls <server>\` or \`vibest mcp search <query>\`; batch multi-tool calls with \`vibest mcp exec\`).`,
+    `Configured MCP servers in this workspace: ${shown.join(", ")}${left > 0 ? `, and ${left} more` : ""} (inspect tools with \`vibest mcp get <server>\` or \`vibest mcp search <query>\`; batch multi-tool calls with \`vibest mcp exec\`).`,
   ]
 }
 

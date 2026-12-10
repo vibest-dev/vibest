@@ -16,7 +16,7 @@ export default Plugin.define({
         .pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
 
     const sentNothing = (session: PluginSession) =>
-      session.parentId !== null && session.latest?.outcome === "succeeded" && session.latest.sent === 0
+      session.parentId !== null && session.latest?.outcome === "succeeded" && session.latest.sentCount === 0
 
     const ended = (sessionId: string, execution: number) =>
       Effect.gen(function* () {

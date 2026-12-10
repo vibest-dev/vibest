@@ -131,8 +131,8 @@ export const make = Effect.gen(function* () {
 
     const adapter = yield* harnesses.get(harnessIdOf(session))
 
-    if (!adapter.ownSessionId && h.session !== undefined && terminal !== undefined) {
-      const sessionId = yield* h.session(terminal).pipe(Effect.catch(() => Effect.succeed(null)))
+    if (!adapter.ownHarnessSessionId && h.harnessSessionId !== undefined && terminal !== undefined) {
+      const sessionId = yield* h.harnessSessionId(terminal).pipe(Effect.catch(() => Effect.succeed(null)))
 
       if (sessionId !== null && sessionId !== (session.process?.harnessSessionId ?? null))
         yield* sessionStore.noteConversation(id, sessionId)

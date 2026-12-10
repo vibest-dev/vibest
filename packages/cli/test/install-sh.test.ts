@@ -80,7 +80,7 @@ const installWithOldVersions = (ps: "real" | "failing" | "arguments only") => {
 
   const agent = childProcess.spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
     stdio: "ignore",
-    env: { ...process.env, VIBEST_CLI: path.join(agentBin, "vibest"), PATH: `${agentBin}:${process.env.PATH}` },
+    env: { ...process.env, VIBEST_CLI_PATH: path.join(agentBin, "vibest"), PATH: `${agentBin}:${process.env.PATH}` },
   })
 
   try {
@@ -89,8 +89,8 @@ const installWithOldVersions = (ps: "real" | "failing" | "arguments only") => {
         ...process.env,
         PATH: ps === "real" ? process.env.PATH : `${fakePs}:${process.env.PATH}`,
         VIBEST_DOWNLOAD_URL: `file://${release}`,
-        VIBEST_INSTALL: share,
-        VIBEST_BIN: path.join(root, "bin"),
+        VIBEST_INSTALL_DIR: share,
+        VIBEST_BIN_DIR: path.join(root, "bin"),
       },
       encoding: "utf8",
     })
@@ -149,8 +149,8 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
         ...process.env,
         VIBEST_DOWNLOAD_URL: "",
         VIBEST_RELEASES_URL: `file://${releases}`,
-        VIBEST_INSTALL: share,
-        VIBEST_BIN: path.join(root, "bin"),
+        VIBEST_INSTALL_DIR: share,
+        VIBEST_BIN_DIR: path.join(root, "bin"),
       },
       encoding: "utf8",
     })
@@ -217,7 +217,7 @@ const installOver = (
 
   try {
     const out = childProcess.spawnSync("sh", [script], {
-      env: { ...process.env, VIBEST_DOWNLOAD_URL: `file://${release}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
+      env: { ...process.env, VIBEST_DOWNLOAD_URL: `file://${release}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: bin },
       encoding: "utf8",
     })
 
@@ -335,7 +335,7 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
 
   try {
     const out = childProcess.spawnSync("sh", [script], {
-      env: { ...process.env, VIBEST_DOWNLOAD_URL: `file://${release}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
+      env: { ...process.env, VIBEST_DOWNLOAD_URL: `file://${release}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: bin },
       encoding: "utf8",
     })
 

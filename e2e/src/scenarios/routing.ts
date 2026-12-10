@@ -173,7 +173,9 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.harnessId === "pi")
+          (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.find(
+            (h) => h.harnessId === "pi",
+          )
 
         const file = await writePlugin(
           w,
@@ -318,7 +320,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
+            (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data.some(
               (h) => h.harnessId === "claude" && !usable(h),
             ),
           30_000,
@@ -521,8 +523,10 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
         await w.freshServer({ env: serverEnv })
+
         const listing = async () =>
-          (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.harnessId === "grok")
+          (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"])).data.find((h) => h.harnessId === "grok")
+
         const grok = await listing()
         expect(usable(grok) && grok?.listing.type === "pending", `harness ls: ${JSON.stringify(grok)}`)
 

@@ -69,7 +69,7 @@ const executed = async (w: World, code: string, args: ReadonlyArray<string> = []
 
 const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/effect"
 const base = {
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["ctrl-c"] },
   delivery: "typed",
@@ -132,7 +132,7 @@ const automation: ReadonlyArray<Check> = [
       expect(ping.capabilities?.automation === true, `server.ping capabilities: ${JSON.stringify(ping.capabilities)}`)
 
       const at = await created(w, ["later", "--at", "in 2 hours", "--code", "return null"])
-      const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--tz", "UTC", "--code", "return null"])
+      const cron = await created(w, ["yearly", "--cron", "0 0 1 1 *", "--time-zone", "UTC", "--code", "return null"])
       const every = await created(w, ["often", "--every", "10 seconds", "--code", "return null"])
       expect(at.trigger.type === "at" && (at.nextDueAt ?? 0) > Date.now(), `at: ${JSON.stringify(at)}`)
       expect(cron.trigger.type === "cron" && Number.isFinite(cron.nextDueAt), `cron: ${JSON.stringify(cron)}`)
@@ -270,7 +270,7 @@ const automation: ReadonlyArray<Check> = [
 
         const prompt = JSON.parse(
           await w.ok(
-            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--session", entryId],
+            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--to", entryId],
             {
               cwd: m.repo,
             },
@@ -321,8 +321,8 @@ const automation: ReadonlyArray<Check> = [
       await w.ok(["project", "add"])
       await w.ok(["mcp", "add", "events", "--", process.execPath, script, pidfile])
       await w.ok(["mcp", "add", "gap", "--", process.execPath, script, truncated, "truncate"])
-      const listed = await w.ok(["mcp", "ls", "events", "--events"])
-      expect(listed.includes("issue.created"), `mcp ls --events: ${listed}`)
+      const listed = await w.ok(["mcp", "get", "events", "--events"])
+      expect(listed.includes("issue.created"), `mcp get --events: ${listed}`)
 
       const watch = await created(w, [
         "watch",
@@ -401,7 +401,7 @@ const codemode: ReadonlyArray<Check> = [
       )
       const syntax = await executed(w, "return {")
       expect(syntax.parsed?.ok === false && syntax.parsed.error?.kind === "parse_error", `parse: ${syntax.text}`)
-      const timed = await executed(w, "while (true) {}", ["--timeout", "1000"])
+      const timed = await executed(w, "while (true) {}", ["--timeout-ms", "1000"])
       expect(timed.parsed?.ok === false && timed.parsed.error?.kind === "timeout", `while true: ${timed.text}`)
 
       const script = path.join(w.root, "echo-stdio.mjs")
@@ -436,8 +436,8 @@ const codemode: ReadonlyArray<Check> = [
       )
       const fromInput = await executed(w, "return input.n", ["--input", '{"n":3}'])
       expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
-      const listedTypes = await w.ok(["mcp", "ls", "--types"])
-      expect(listedTypes.includes("harness_list"), `mcp ls --types: ${listedTypes.slice(0, 300)}`)
+      const listedTypes = await w.ok(["mcp", "types"])
+      expect(listedTypes.includes("harness_list"), `mcp types: ${listedTypes.slice(0, 300)}`)
       const own = await executed(w, "return (await tools.vibest.harness_list()).data.length")
       expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
       const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
@@ -470,9 +470,9 @@ const codemode: ReadonlyArray<Check> = [
       const pidfile = path.join(w.root, "hang.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["mcp", "add", "hang", "--idle-timeout", "0", "--", process.execPath, script, pidfile])
+      await w.ok(["mcp", "add", "hang", "--idle-timeout-ms", "0", "--", process.execPath, script, pidfile])
       const started = Date.now()
-      const ran = await executed(w, "return await tools.hang.sleep({})", ["--timeout", "2000"])
+      const ran = await executed(w, "return await tools.hang.sleep({})", ["--timeout-ms", "2000"])
       expect(Date.now() - started < 20_000, `sleep tool took ${Date.now() - started}ms: ${ran.text}`)
       expect(ran.parsed?.ok !== true, `sleep tool finished: ${ran.text}`)
       await until(
@@ -504,7 +504,7 @@ const harness: ReadonlyArray<Check> = [
       const pathEnv = `${bin}:${w.env().PATH}`
       await w.ok(["server", "start"], { env: { PATH: pathEnv } })
 
-      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 60_000 })
+      const listed = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 60_000 })).data
 
       const oldie = listed.find((h) => h.harnessId === "oldie")
       const unread = listed.find((h) => h.harnessId === "unread")
@@ -548,12 +548,14 @@ const harness: ReadonlyArray<Check> = [
       if (!Bun.which("grok", { PATH: w.env().PATH ?? "" })) throw new Skip("grok is not on PATH")
       await w.ok(["server", "start"])
 
-      const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+      const listed = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 })).data
 
       const grok = listed.find((h) => h.harnessId === "grok")
       expect(grok?.binary === "grok" && usable(grok), `harness ls: ${JSON.stringify(grok)}`)
 
-      const models = await w.json<Array<HarnessModel>>(["harness", "models", "grok"], { timeoutMs: 120_000 })
+      const models = (
+        await w.json<{ data: Array<HarnessModel> }>(["harness", "models", "grok"], { timeoutMs: 120_000 })
+      ).data
 
       expect(
         models.some((m) => m.modelId !== ""),
@@ -641,7 +643,7 @@ const machines: ReadonlyArray<Check> = [
 const update: ReadonlyArray<Check> = [
   {
     id: "U3",
-    title: "when vibestd refuses to stop, vibest update leaves that vibestd serving and starts no new one",
+    title: "when vibestd refuses to stop, vibest upgrade leaves that vibestd serving and starts no new one",
     run: async (w) => {
       const root = await workDir(w, "u3-install")
       const install = await thisInstall(w, root)
@@ -669,7 +671,7 @@ export default Plugin.define({
         id: "sleeper",
         binary: "sleeper",
         integration: ${JSON.stringify(bin)},
-        ownSessionId: false,
+        ownHarnessSessionId: false,
         systemPromptInPrompt: false,
         interrupt: { keys: ["ctrl-c"] },
         delivery: "typed",
@@ -705,11 +707,11 @@ export default Plugin.define({
           },
           60_000,
         )
-        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url }, 180_000)
+        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url }, 180_000)
         const said = out(updated)
         expect(
           updated.code !== 0 && said.includes("refused to stop") && said.includes("session.run"),
-          `update exited ${updated.code}: ${said}`,
+          `upgrade exited ${updated.code}: ${said}`,
         )
         const after = await w.serverPid()
         expect(after === before && before !== undefined && alive(before), `vibestd ${before} -> ${after}: ${said}`)
@@ -848,12 +850,12 @@ const mcp: ReadonlyArray<Check> = [
       const evicted = path.join(w.root, "evicted.pid")
       await fs.writeFile(script, stdioMcpSource)
       await w.ok(["server", "start"])
-      await w.ok(["mcp", "add", "demo", "--cwd", w.repository, "--", process.execPath, script, pooled])
-      const list = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
+      await w.ok(["mcp", "add", "demo", "--working-directory", w.repository, "--", process.execPath, script, pooled])
+      const list = (JSON.parse(await w.ok(["mcp", "ls"])) as { data: Array<ServerInfo> }).data
       const demo = list.find((s) => s.name === "demo")
       expect(demo?.type === "local", `mcp ls: ${JSON.stringify(list)}`)
-      const tools = await w.ok(["mcp", "ls", "demo"])
-      expect(tools.includes("pid"), `mcp ls demo: ${tools}`)
+      const tools = await w.ok(["mcp", "get", "demo"])
+      expect(tools.includes("pid"), `mcp get demo: ${tools}`)
       const first = await w.ok(["mcp", "call", "demo", "pid", "{}"])
       const second = await w.ok(["mcp", "call", "demo", "pid", "{}"])
       const pid = Number(await fs.readFile(pooled, "utf8"))
@@ -867,12 +869,12 @@ const mcp: ReadonlyArray<Check> = [
 
       expect(cache.includes("demo"), `cwd server not cached: ${cache.slice(0, 200)}`)
       await w.ok(["mcp", "remove", "demo"])
-      const left = JSON.parse(await w.ok(["mcp", "ls"])) as Array<ServerInfo>
+      const left = (JSON.parse(await w.ok(["mcp", "ls"])) as { data: Array<ServerInfo> }).data
       expect(!left.some((s) => s.name === "demo"), `removed server still listed: ${JSON.stringify(left)}`)
       const gone = await w.vibest(["mcp", "call", "demo", "pid", "{}"])
       expect(gone.code !== 0, `call after remove: ${gone.stdout}`)
 
-      await w.ok(["mcp", "add", "brief", "--idle-timeout", "0", "--", process.execPath, script, evicted])
+      await w.ok(["mcp", "add", "brief", "--idle-timeout-ms", "0", "--", process.execPath, script, evicted])
       await w.ok(["mcp", "call", "brief", "pid", "{}"])
       const brief = Number(await fs.readFile(evicted, "utf8"))
       await until("the idle-0 server to exit", () => dead(brief), 15_000)

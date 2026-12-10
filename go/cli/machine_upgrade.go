@@ -29,7 +29,7 @@ const installScript = `set -e; command -v curl >/dev/null || { echo "vibest's in
 	`[ $(($(wc -c < "$t/payload.tar"))) -eq "$n" ] || { echo "the copy arrived incomplete; nothing was changed" >&2; exit 3; }; ` +
 	`tar -xf "$t/payload.tar" -C "$t"; VIBEST_DOWNLOAD_URL="file://$t" sh "$t/install.sh"`
 
-const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL:-$HOME/.local/share/vibest}/bin"); ` + handedOverEnv + `=$1 exec "$b/vibest" update`
+const takeOverScript = loginPath + `b=$(cat "${VIBEST_INSTALL_DIR:-$HOME/.local/share/vibest}/bin"); ` + handedOverEnv + `=$1 exec "$b/vibest" upgrade`
 
 var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 
@@ -77,19 +77,19 @@ func probe(target string) (there, error) {
 	out, err := command.Output()
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if err != nil || len(lines) < 5 {
-		return there{}, errors.New("MachineUpdateFailed: cannot read the vibest version on " + target + " over ssh without a prompt (" + strings.TrimSpace(stderr.String()) + "), so it is not known to be older. Nothing was changed there")
+		return there{}, errors.New("MachineUpgradeFailed: cannot read the vibest version on " + target + " over ssh without a prompt (" + strings.TrimSpace(stderr.String()) + "), so it is not known to be older. Nothing was changed there")
 	}
 	facts := lines[len(lines)-5:]
 	platform, err := update.ResolvePlatformTarget(strings.ToLower(facts[0]), facts[1], facts[2] == "1", facts[3] == "musl")
 	if err != nil {
-		return there{}, errors.New("MachineUpdateFailed: " + target + " runs " + facts[0] + " " + facts[1] + ", for which vibest has no build")
+		return there{}, errors.New("MachineUpgradeFailed: " + target + " runs " + facts[0] + " " + facts[1] + ", for which vibest has no build")
 	}
 	if facts[4] == "missing" {
 		return there{platform: platform}, nil
 	}
 	version, ok := update.ExtractVersionFromOutput(facts[4])
 	if !ok {
-		return there{}, errors.New("MachineUpdateFailed: cannot read the vibest version on " + target + " (vibest --version there printed " + strconv.Quote(facts[4]) + "), so it is not known to be older. Nothing was changed there")
+		return there{}, errors.New("MachineUpgradeFailed: cannot read the vibest version on " + target + " (vibest --version there printed " + strconv.Quote(facts[4]) + "), so it is not known to be older. Nothing was changed there")
 	}
 	return there{platform: platform, version: version}, nil
 }
@@ -102,7 +102,7 @@ func releaseURL() (string, error) {
 	}
 	platform, err := update.DetectPlatformTarget()
 	if err != nil {
-		return "", errors.New("MachineUpdateFailed: " + err.Error())
+		return "", errors.New("MachineUpgradeFailed: " + err.Error())
 	}
 	release, err := update.ResolveCurlRelease(update.BuildHTTPClient(config.Timeout), update.ReleaseConfig{DownloadURL: url, Timeout: config.Timeout}, update.ChannelOf(Version), platform)
 	reason := ""
@@ -114,7 +114,7 @@ func releaseURL() (string, error) {
 	default:
 		return url, nil
 	}
-	return "", errors.New("MachineUpdateFailed: vibest " + Version + " has no published release to send there (" + reason + "). A development build is not sent to another machine, since no published SHA-256 vouches for it: install a release on both machines, or this build there by hand. Nothing was changed there")
+	return "", errors.New("MachineUpgradeFailed: vibest " + Version + " has no published release to send there (" + reason + "). A development build is not sent to another machine, since no published SHA-256 vouches for it: install a release on both machines, or this build there by hand. Nothing was changed there")
 }
 
 func payload(url string, platform *update.PlatformTarget) ([]byte, error) {
@@ -179,13 +179,13 @@ func installOn(target string, at there, url string) error {
 	WriteStderrLine("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
 	sent, err := payload(url, at.platform)
 	if err != nil {
-		return errors.New("MachineUpdateFailed: vibest " + Version + " for " + at.platform.ID + " could not be fetched here (" + err.Error() + "). Nothing was changed there")
+		return errors.New("MachineUpgradeFailed: vibest " + Version + " for " + at.platform.ID + " could not be fetched here (" + err.Error() + "). Nothing was changed there")
 	}
 	if err := runThere(target, false, sent, installScript, strconv.Itoa(len(sent))); err != nil {
-		return errors.New("MachineUpdateFailed: installing vibest " + Version + " on " + target + " " + err.Error())
+		return errors.New("MachineUpgradeFailed: installing vibest " + Version + " on " + target + " " + err.Error())
 	}
 	if err := runThere(target, isInteractive(), nil, takeOverScript, Version); err != nil {
-		return errors.New("MachineUpdateFailed: vibest " + Version + " is installed on " + target + ", but replacing its vibestd " + err.Error())
+		return errors.New("MachineUpgradeFailed: vibest " + Version + " is installed on " + target + ", but replacing its vibestd " + err.Error())
 	}
 	return nil
 }
@@ -217,8 +217,8 @@ type connectedMachine struct {
 	Version *string `json:"version"`
 }
 
-func machineUpdate(m *Matches) int {
-	if refusedToAgent("machine update") {
+func machineUpgrade(m *Matches) int {
+	if refusedToAgent("machine upgrade") {
 		return 1
 	}
 	name, _ := m.Value("name")
@@ -232,7 +232,7 @@ func machineUpdate(m *Matches) int {
 			return 1, bridgeError(err.Error())
 		}
 		if !at.missing() && update.CompareVersions(at.version, Version) > 0 {
-			return 1, bridgeError("MachineUpdateFailed: " + name + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this machine instead (vibest update). Nothing was changed there")
+			return 1, bridgeError("MachineUpgradeFailed: " + name + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this machine instead (vibest upgrade). Nothing was changed there")
 		}
 		url, err := releaseURL()
 		if err != nil {
@@ -246,7 +246,7 @@ func machineUpdate(m *Matches) int {
 			return 1, err
 		}
 		if now.State != "connected" {
-			return 1, bridgeError("MachineUpdateFailed: vibest " + Version + " is installed on " + name + ", which is " + now.State + ": " + valueOr(now.Why, "no reason given"))
+			return 1, bridgeError("MachineUpgradeFailed: vibest " + Version + " is installed on " + name + ", which is " + now.State + ": " + valueOr(now.Why, "no reason given"))
 		}
 		WriteStdoutLine(name + " now runs vibest " + valueOr(now.Version, Version) + "; connected")
 		return 0, nil

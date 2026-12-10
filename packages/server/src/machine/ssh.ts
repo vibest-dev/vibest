@@ -63,7 +63,7 @@ export const sshArgv = (target: string, control: string) => {
 }
 
 export const install = (name: string, saved = true) =>
-  saved ? `run vibest machine update ${name}` : "vibest machine add --install installs this version there"
+  saved ? `run vibest machine upgrade ${name}` : "vibest machine add --install installs this version there"
 
 export const advice = (name: string, theirs: string, here: string, saved = true) => {
   const order = compareVersions(theirs, here)
@@ -71,6 +71,6 @@ export const advice = (name: string, theirs: string, here: string, saved = true)
   return order < 0
     ? install(name, saved)
     : order > 0
-      ? "update this machine (vibest update)"
+      ? "update this machine (vibest upgrade)"
       : "install one release on both machines"
 }

@@ -153,7 +153,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S1",
     title:
-      "vibest run pi --title --provider --model --env --session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
+      "vibest run pi --title --provider --model --env --runtime-session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
     run: async (w) => {
       const p = await piProject(w, "s1")
       const second = heldModel()
@@ -177,7 +177,18 @@ const checks: ReadonlyArray<Check> = [
             timeoutMs: 90_000,
           })
 
-        const a = await run("s1", "--session", session, "--title", "s1 title", "--provider", "second", "--model", "m2")
+        const a = await run(
+          "s1",
+          "--runtime-session",
+          session,
+          "--title",
+          "s1 title",
+          "--provider",
+          "second",
+          "--model",
+          "m2",
+        )
+
         await answered(w, p, a, "s1")
         expect(second.asked("s1") > 0 && p.model.asked("s1") === 0, "the execution did not run on provider second")
         const entry = (await ls(w, p)).find((e) => e.sessionId === a)
@@ -416,7 +427,7 @@ const checks: ReadonlyArray<Check> = [
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 
       const subagent = (task: string) =>
-        ['"$VIBEST_CLI"', "run", "pi", "--session", `${w.herdrSession}-s9`, "--", ask(task)]
+        ['"$VIBEST_CLI_PATH"', "run", "pi", "--runtime-session", `${w.herdrSession}-s9`, "--", ask(task)]
           .map((word, i) => (i === 0 ? word : quote(word)))
           .join(" ")
 
@@ -502,7 +513,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const sub = (task: string) =>
-          runId(w, ["pi", "--session", `${w.herdrSession}-s9a`, "--", ask(task)], {
+          runId(w, ["pi", "--runtime-session", `${w.herdrSession}-s9a`, "--", ask(task)], {
             cwd: p.repo,
             env: p.env,
             timeoutMs: 90_000,
@@ -602,7 +613,7 @@ const checks: ReadonlyArray<Check> = [
           w,
           [
             "pi",
-            "--session",
+            "--runtime-session",
             `${w.herdrSession}-s41`,
             "--env",
             `PI_CODING_AGENT_DIR=${subDir}`,
@@ -652,7 +663,7 @@ const checks: ReadonlyArray<Check> = [
           w,
           [
             "pi",
-            "--session",
+            "--runtime-session",
             `${w.herdrSession}-s57`,
             "--env",
             `PI_CODING_AGENT_DIR=${subDir}`,

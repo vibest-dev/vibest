@@ -30,7 +30,7 @@ describe.concurrent("interrupt by the integration", () => {
         type: "interrupt",
         executionId: (yield* sessionStore.openExecution(id))!,
       })
-      yield* writeEnd(id, "pi", { text: "", aborted: true })
+      yield* writeEnd(id, "pi", { reply: "", interrupted: true })
       yield* herdr.endExecution(id)
       yield* Fiber.join(stop)
       assert.strictEqual((yield* sessionStore.latestReply(id))?.outcome, "interrupted")

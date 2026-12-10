@@ -1,3 +1,4 @@
+import { envFlag } from "@vibest/schema/env-flag"
 import {
   Clock,
   Config,
@@ -201,11 +202,7 @@ const minimumLogLevel = Layer.effect(
   ),
 )
 
-const printsLogs = Config.String("VIBEST_PRINT_LOGS").pipe(
-  Config.withDefault(""),
-  Effect.map((value) => value === "1"),
-  Effect.orElseSucceed(() => false),
-)
+const printsLogs = envFlag("VIBEST_PRINT_LOGS", false)
 
 export const layer = (target: string) =>
   Layer.unwrap(

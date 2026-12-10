@@ -8,7 +8,7 @@ import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 
 describe("vibest.sock", () => {
-  const seenDirectory = { project: "" }
+  const seenDirectory = { directory: "" }
   test(
     "Session.Claim schedules with the project directory, not its key; with no harness it fails until a root session exists, then takes its harness",
     Effect.gen(function* () {
@@ -36,8 +36,8 @@ describe("vibest.sock", () => {
         },
       })
 
-      assert.strictEqual(seenDirectory.project, (yield* projectRoot(repo)).root)
-      assert.notStrictEqual(seenDirectory.project, yield* projectOf(repo))
+      assert.strictEqual(seenDirectory.directory, (yield* projectRoot(repo)).root)
+      assert.notStrictEqual(seenDirectory.directory, yield* projectOf(repo))
 
       const resumed = yield* c["server.session"]["session.claim"]({
         headers: {},
@@ -58,7 +58,7 @@ describe("vibest.sock", () => {
           effect: (ctx) =>
             ctx.session.hook("start.before", (e) =>
               Effect.sync(() => {
-                seenDirectory.project = e.project
+                seenDirectory.directory = e.directory
               }),
             ),
         }),
@@ -392,7 +392,7 @@ describe("vibest.sock", () => {
       if (Predicate.isTagged(wrongAgent, "SessionLaunchFailed")) {
         assert.include(
           wrongAgent.message,
-          "this session runs as coordinator; add --new to start a new conversation as general",
+          "this session runs as coordinator; add --fresh to start a new conversation as general",
         )
       }
     }),

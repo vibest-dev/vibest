@@ -11,8 +11,8 @@ import (
 type automationCreateOptions struct {
 	name, sessionID                                string
 	at, every, cron, eventServer, event, eventArgs *string
-	tz, expires, prompt, code, args                *string
-	session, agent                                 *string
+	timeZone, expires, prompt, code, args          *string
+	to, toAgent                                    *string
 }
 
 type codeFile struct {
@@ -25,14 +25,14 @@ func automationInvalid(message string) int {
 	return 1
 }
 
-func automationTarget(session, agent *string) (*api.AutomationTarget, error) {
+func automationTarget(to, toAgent *string) (*api.AutomationTarget, error) {
 	switch {
-	case session != nil && agent != nil:
-		return nil, errors.New("Specify at most one of --session or --agent")
-	case session != nil:
-		return &api.AutomationTarget{AutomationTargetSession: &api.AutomationTargetSession{SessionId: *session}}, nil
-	case agent != nil:
-		return &api.AutomationTarget{AutomationTargetAgent: &api.AutomationTargetAgent{Agent: *agent}}, nil
+	case to != nil && toAgent != nil:
+		return nil, errors.New("Specify at most one of --to or --to-agent")
+	case to != nil:
+		return &api.AutomationTarget{AutomationTargetSession: &api.AutomationTargetSession{SessionId: *to}}, nil
+	case toAgent != nil:
+		return &api.AutomationTarget{AutomationTargetAgent: &api.AutomationTargetAgent{Agent: *toAgent}}, nil
 	}
 	return nil, nil
 }
@@ -62,11 +62,11 @@ func countSet(flags ...bool) int {
 func automationTrigger(opts automationCreateOptions) (api.AutomationTrigger, error) {
 	switch {
 	case opts.at != nil:
-		return api.AutomationTrigger{At: &api.AutomationTriggerAtVariant{At: *opts.at, Tz: opts.tz}}, nil
+		return api.AutomationTrigger{At: &api.AutomationTriggerAtVariant{At: *opts.at, Tz: opts.timeZone}}, nil
 	case opts.every != nil:
-		return api.AutomationTrigger{Every: &api.AutomationTriggerEveryVariant{Every: *opts.every, Tz: opts.tz}}, nil
+		return api.AutomationTrigger{Every: &api.AutomationTriggerEveryVariant{Every: *opts.every, Tz: opts.timeZone}}, nil
 	case opts.cron != nil:
-		return api.AutomationTrigger{Cron: &api.AutomationTriggerCronVariant{Cron: *opts.cron, Tz: opts.tz}}, nil
+		return api.AutomationTrigger{Cron: &api.AutomationTriggerCronVariant{Cron: *opts.cron, Tz: opts.timeZone}}, nil
 	case opts.eventServer == nil || opts.event == nil:
 		return api.AutomationTrigger{}, errors.New("Event trigger requires both --event-server and --event")
 	}
@@ -93,7 +93,7 @@ func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.Automat
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.session, opts.agent)
+	target, err := automationTarget(opts.to, opts.toAgent)
 	if err != nil {
 		return input, err
 	}
@@ -163,8 +163,8 @@ func automationCreate(m *Matches) int {
 		name: name, sessionID: sessionID,
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"),
 		eventServer: m.Optional("event_server"), event: m.Optional("event"), eventArgs: m.Optional("event_args"),
-		tz: m.Optional("tz"), expires: m.Optional("expires"), prompt: m.Optional("prompt"),
-		code: m.Optional("code"), args: m.Optional("args"), session: m.Optional("session"), agent: m.Optional("agent"),
+		timeZone: m.Optional("time_zone"), expires: m.Optional("expires"), prompt: m.Optional("prompt"),
+		code: m.Optional("code"), args: m.Optional("args"), to: m.Optional("to"), toAgent: m.Optional("to_agent"),
 	}
 	var file *codeFile
 	if path, ok := m.Value("code_file"); ok {
@@ -190,14 +190,14 @@ func automationCreate(m *Matches) int {
 }
 
 type automationUpdateOptions struct {
-	at, every, cron, tz, prompt, code, session, agent *string
+	at, every, cron, timeZone, prompt, code, to, toAgent *string
 }
 
 func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigger, error) {
 	switch countSet(opts.at != nil, opts.every != nil, opts.cron != nil) {
 	case 0:
-		if opts.tz != nil {
-			return nil, errors.New("--tz goes with a new trigger: --at, --every or --cron")
+		if opts.timeZone != nil {
+			return nil, errors.New("--time-zone goes with a new trigger: --at, --every or --cron")
 		}
 		return nil, nil
 	case 1:
@@ -206,11 +206,11 @@ func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigg
 	}
 	switch {
 	case opts.at != nil:
-		return &api.AutomationScheduleTrigger{At: &api.AutomationScheduleTriggerAt{At: *opts.at, Tz: opts.tz}}, nil
+		return &api.AutomationScheduleTrigger{At: &api.AutomationScheduleTriggerAt{At: *opts.at, Tz: opts.timeZone}}, nil
 	case opts.every != nil:
-		return &api.AutomationScheduleTrigger{Every: &api.AutomationScheduleTriggerEvery{Every: *opts.every, Tz: opts.tz}}, nil
+		return &api.AutomationScheduleTrigger{Every: &api.AutomationScheduleTriggerEvery{Every: *opts.every, Tz: opts.timeZone}}, nil
 	}
-	return &api.AutomationScheduleTrigger{Cron: &api.AutomationScheduleTriggerCron{Cron: *opts.cron, Tz: opts.tz}}, nil
+	return &api.AutomationScheduleTrigger{Cron: &api.AutomationScheduleTriggerCron{Cron: *opts.cron, Tz: opts.timeZone}}, nil
 }
 
 func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.AutomationUpdateInput, error) {
@@ -232,21 +232,21 @@ func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.Automat
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.session, opts.agent)
+	target, err := automationTarget(opts.to, opts.toAgent)
 	if err != nil {
 		return input, err
 	}
 	input = api.AutomationUpdateInput{Trigger: trigger, Code: code, Prompt: opts.prompt, To: target}
 	if trigger == nil && code == nil && opts.prompt == nil && target == nil {
-		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --code-file, --session or --agent")
+		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --code-file, --to or --to-agent")
 	}
 	return input, nil
 }
 
 func automationUpdate(m *Matches) int {
 	opts := automationUpdateOptions{
-		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), tz: m.Optional("tz"),
-		prompt: m.Optional("prompt"), code: m.Optional("code"), session: m.Optional("session"), agent: m.Optional("agent"),
+		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), timeZone: m.Optional("time_zone"),
+		prompt: m.Optional("prompt"), code: m.Optional("code"), to: m.Optional("to"), toAgent: m.Optional("to_agent"),
 	}
 	var file *codeFile
 	if path, ok := m.Value("code_file"); ok {

@@ -114,7 +114,7 @@ func hostEnv() []string {
 }
 
 func baseCommand(vibestHome, stub, workdir string, args ...string) invocation {
-	env := append(hostEnv(), "VIBEST_HOME="+vibestHome, "VIBEST_SERVER_EXEC="+stub)
+	env := append(hostEnv(), "VIBEST_HOME="+vibestHome, "VIBEST_SERVER_PATH="+stub)
 	return invocation{bin: vibestBin, args: args, env: env, dir: workdir}
 }
 

@@ -27,7 +27,7 @@ export class IntegrationNotFound extends GuidedError<IntegrationNotFound>()(
   "IntegrationNotFound",
   { integrationId: Schema.String, message: Schema.String },
   404,
-  () => ({ action: "Run `vibest auth list` and use a listed integration." }),
+  () => ({ action: "Run `vibest auth ls` and use a listed integration." }),
 ) {}
 
 export class IntegrationAttemptNotFound extends GuidedError<IntegrationAttemptNotFound>()(
@@ -44,7 +44,7 @@ export class IntegrationMethodNotFound extends GuidedError<IntegrationMethodNotF
   "IntegrationMethodNotFound",
   { integrationId: Schema.String, methodId: Schema.String, message: Schema.String },
   404,
-  () => ({ action: "Run `vibest auth list` and choose a sign-in method the integration offers.", actionBy: "user" }),
+  () => ({ action: "Run `vibest auth ls` and choose a sign-in method the integration offers.", actionBy: "user" }),
 ) {}
 
 export class ServiceUnavailable extends GuidedError<ServiceUnavailable>()(

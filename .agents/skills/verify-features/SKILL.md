@@ -48,7 +48,7 @@ For each capability or part no script covered (docs/testing/e2e-plan.md §5 list
 S39), follow its text in a real environment and record what you ran and saw.
 
 - Isolation: [.agents/rules/way-of-working.md](../../rules/way-of-working.md) and docs/testing/e2e-plan.md §1 apply. Use a temp `VIBEST_HOME`, your own herdr
-  session (always pass `--session`), shadow harness config; never the user's `~/.vibest`, herdr session or harness
+  session (always pass `--runtime-session`), shadow harness config; never the user's `~/.vibest`, herdr session or harness
   config. Prefer `pnpm e2e --tier agent <id>` where such a check exists; it builds that world for you.
 - A real model only where the capability needs one (the agy and grok agent-tier checks, read only).
 - A capability that needs something you cannot get (D9 needs a newer release published to npm; a missing login) is

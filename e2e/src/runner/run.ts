@@ -65,7 +65,7 @@ export const runChecks = async (o: {
 
       const started = Bun.spawnSync([binary, "server", "start"], {
         cwd: probeHome,
-        env: { ...env, VIBEST_HOME: probeHome, VIBEST_NO_UPDATE_CHECK: "1" },
+        env: { ...env, VIBEST_HOME: probeHome, VIBEST_UPDATE_CHECK: "0" },
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -88,7 +88,7 @@ export const runChecks = async (o: {
 
       await fs.cp(path.join(assetsRoot, first, "harnesses"), harnesses, { recursive: true })
     } finally {
-      const pidText = await fs.readFile(path.join(probeHome, "vibestd.pid"), "utf8").catch(() => "")
+      const pidText = await fs.readFile(path.join(probeHome, "vibestd.json"), "utf8").catch(() => "")
       const match = /"pid"\s*:\s*(\d+)/.exec(pidText)
 
       if (match) {

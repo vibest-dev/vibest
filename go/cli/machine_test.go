@@ -47,7 +47,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 		}
 	}
 
-	machines := `[{"name":"mini","target":"u@mini","machineId":"m1","status":"connected","statusChangedAt":1,"why":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","machineId":"m2","state":"unreachable","since":3,"why":"offline","connectedAt":0}]`
+	machines := `[{"name":"mini","target":"u@mini","machineId":"m1","status":"connected","statusChangedAt":1,"why":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","machineId":"m2","status":"unreachable","statusChangedAt":3,"why":"offline","connectedAt":0}]`
 	done := configServe(t, h.sock, 4, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
 		case "/api/server/ping":
@@ -70,7 +70,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 	if seen["/api/machine/load?machine=mini"] != 1 || seen["/api/machine/load?machine=studio"] != 1 {
 		t.Fatalf("seen %v", seen)
 	}
-	configWant(t, loaded, 0, `[{"name":"mini","target":"u@mini","machineId":"m1","status":"connected","statusChangedAt":1,"connectedAt":2,"load":{"sampledAt":9,"cpu":{"count":8,"utilization":0.25},"memory":{"total":16,"available":8},"executions":{"working":1}}},{"name":"studio","target":"u@studio","machineId":"m2","state":"unreachable","since":3,"why":"offline","connectedAt":0,"loadError":"studio is offline"}]`+"\n", "")
+	configWant(t, loaded, 0, `{"data":[{"name":"mini","target":"u@mini","machineId":"m1","status":"connected","statusChangedAt":1,"connectedAt":2,"load":{"sampledAt":9,"cpu":{"count":8,"utilization":0.25},"memory":{"total":16,"available":8},"executions":{"working":1}}},{"name":"studio","target":"u@studio","machineId":"m2","status":"unreachable","statusChangedAt":3,"why":"offline","connectedAt":0,"loadError":"studio is offline"}],"cursor":{}}`+"\n", "")
 
 	removed, req := h.mockOne(t, []string{"machine", "rm", "mini"}, "200 OK", `{"notes":[{"plugin":null,"message":"disconnected","fix":null}]}`)
 	configWant(t, removed, 0, `{"removed":"mini","notes":[{"message":"disconnected"}]}`+"\n", "")
