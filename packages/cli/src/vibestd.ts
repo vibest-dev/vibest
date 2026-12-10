@@ -1,6 +1,5 @@
 import { Logging } from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
-import { setting } from "@vibest/schema/config-file"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Serve from "@vibest/server/serve"
@@ -80,7 +79,7 @@ const runForeground = () =>
 
 const serverLog = Layer.unwrap(
   Effect.gen(function* () {
-    return Logging.layer((yield* Layout).log, yield* setting("logLevel", Platform.parseJsonc))
+    return Logging.layer((yield* Layout).log)
   }),
 )
 

@@ -13,7 +13,6 @@ export const ConfigFile = Schema.Struct({
   concurrency: Schema.optional(Schema.Json),
   defaultHarness: Schema.optional(Schema.String),
   providers: Schema.optional(Schema.Record(Schema.String, ConfigProvider.Info)),
-  logLevel: Schema.optional(Schema.Literals(["debug", "info", "warn", "error"])),
   codemode: Schema.optional(
     Schema.Struct({ vibest: Schema.optional(Schema.Union([Schema.Literal(false), Schema.Array(Schema.Json)])) }),
   ),

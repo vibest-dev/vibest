@@ -10,11 +10,11 @@ interface Cyclic {
   self?: Cyclic
 }
 
-const logged = (env: Record<string, string>, program: Effect.Effect<void>, level?: Logging.Level) =>
+const logged = (env: Record<string, string>, program: Effect.Effect<void>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const file = `${yield* tempDirectory("vibest-log-")}/logs/vibestd.log`
-    yield* program.pipe(Effect.provide(Logging.layer(file, level)), Effect.scoped)
+    yield* program.pipe(Effect.provide(Logging.layer(file)), Effect.scoped)
     const text = yield* fs.readFileString(file)
 
     return {
@@ -33,8 +33,8 @@ const all = Effect.gen(function* () {
   yield* Effect.logError("e")
 })
 
-const levelsFor = (level?: Logging.Level) =>
-  logged({}, all, level).pipe(Effect.map(({ lines }) => lines.map((line) => /level=(\w+)/.exec(line)?.[1])))
+const levelsFor = (env: Record<string, string>) =>
+  logged(env, all).pipe(Effect.map(({ lines }) => lines.map((line) => /level=(\w+)/.exec(line)?.[1])))
 
 const fileIn = Effect.gen(function* () {
   return `${yield* tempDirectory("vibest-log-")}/vibestd.log`
@@ -83,11 +83,12 @@ describe.concurrent("Logging.layer", () => {
     }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.live("logLevel sets the threshold; unset logs from Info", () =>
+  it.live("VIBEST_LOG_LEVEL sets the threshold in any case; unset or invalid logs from Info", () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* levelsFor(), ["INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor("debug"), ["DEBUG", "INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor("error"), ["ERROR"])
+      assert.deepStrictEqual(yield* levelsFor({}), ["INFO", "WARN", "ERROR"])
+      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "loud" }), ["INFO", "WARN", "ERROR"])
+      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "DeBuG" }), ["DEBUG", "INFO", "WARN", "ERROR"])
+      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "error" }), ["ERROR"])
     }).pipe(Effect.provide(Platform.services)),
   )
 })
