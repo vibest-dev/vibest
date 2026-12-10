@@ -1621,27 +1621,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "url": {
-                      "type": "string"
-                    },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "format": "local-path"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "url"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ProjectCloneInput"
                 }
               }
             },
@@ -7054,7 +7034,8 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The harness hook's own input, as the harness wrote it"
                 }
               }
             },
@@ -7176,7 +7157,8 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The harness hook's own input, as the harness wrote it"
                 }
               }
             },
@@ -7203,7 +7185,7 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "The guard answer in the harness's own hook format",
               "content": {
                 "application/json": {
                   "schema": {}
@@ -7300,7 +7282,8 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The harness hook's own input, as the harness wrote it"
                 }
               }
             },
@@ -7740,37 +7723,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "sessionIds": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "afterPid": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "sessionIds"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/AgentRestartInput"
                 }
               }
             },
@@ -8397,23 +8350,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "reviewed": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "reviewed"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/HarnessInstallInput"
                 }
               }
             },
@@ -9602,38 +9539,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "arguments": {
-                      "anyOf": [
-                        {
-                          "type": "object"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "maxBytes": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/McpCallInput"
                 }
               }
             },
@@ -10010,34 +9916,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "uri": {
-                      "type": "string"
-                    },
-                    "maxBytes": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "uri"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/McpReadInput"
                 }
               }
             },
@@ -11645,26 +11524,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "key": {
-                      "type": "string"
-                    },
-                    "label": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "key"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/IntegrationConnectKeyInput"
                 }
               }
             },
@@ -12132,20 +11992,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/IntegrationOAuthCompleteInput"
                 }
               }
             },
@@ -14428,17 +14275,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "The reply text; - reads it from stdin"
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/AttentionReplyInput"
                 }
               }
             },
@@ -22446,6 +22283,19 @@
           },
           "additionalProperties": false
         },
+        "AttentionReplyInput": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string",
+              "description": "The reply text; - reads it from stdin"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        },
         "AttentionOpenInput": {
           "type": "object",
           "properties": {
@@ -24282,6 +24132,22 @@
           ],
           "additionalProperties": false
         },
+        "IntegrationOAuthCompleteInput": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "Integration.AttemptStatus": {
           "anyOf": [
             {
@@ -24648,6 +24514,28 @@
             "instructions",
             "mode",
             "time"
+          ],
+          "additionalProperties": false
+        },
+        "IntegrationConnectKeyInput": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "key"
           ],
           "additionalProperties": false
         },
@@ -26673,6 +26561,36 @@
           ],
           "additionalProperties": false
         },
+        "McpReadInput": {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": "string"
+            },
+            "maxBytes": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "uri"
+          ],
+          "additionalProperties": false
+        },
         "McpSkillPage": {
           "type": "object",
           "properties": {
@@ -26958,6 +26876,40 @@
             "type",
             "text"
           ],
+          "additionalProperties": false
+        },
+        "McpCallInput": {
+          "type": "object",
+          "properties": {
+            "arguments": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxBytes": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
           "additionalProperties": false
         },
         "McpToolNotFoundEncoded": {
@@ -28180,6 +28132,25 @@
           ],
           "additionalProperties": false
         },
+        "HarnessInstallInput": {
+          "type": "object",
+          "properties": {
+            "reviewed": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "reviewed"
+          ],
+          "additionalProperties": false
+        },
         "HarnessSetupPage": {
           "type": "object",
           "properties": {
@@ -28373,56 +28344,46 @@
           ],
           "additionalProperties": false
         },
+        "AgentRestartInput": {
+          "type": "object",
+          "properties": {
+            "sessionIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "afterPid": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "sessionIds"
+          ],
+          "additionalProperties": false
+        },
         "OutdatedAgentPage": {
           "type": "object",
           "properties": {
             "data": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "sessionId": {
-                    "type": "string"
-                  },
-                  "agent": {
-                    "type": "string"
-                  },
-                  "harness": {
-                    "type": "string"
-                  },
-                  "integration": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "working": {
-                    "type": "boolean"
-                  },
-                  "blocked": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "sessionId",
-                  "agent",
-                  "harness",
-                  "integration",
-                  "working",
-                  "blocked"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/AgentOutdated"
               }
             },
             "cursor": {
@@ -28432,6 +28393,52 @@
           "required": [
             "data",
             "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "AgentOutdated": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string"
+            },
+            "harness": {
+              "type": "string"
+            },
+            "integration": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "working": {
+              "type": "boolean"
+            },
+            "blocked": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "agent",
+            "harness",
+            "integration",
+            "working",
+            "blocked"
           ],
           "additionalProperties": false
         },
@@ -30164,13 +30171,37 @@
           ],
           "additionalProperties": false
         },
+        "ProjectCloneInput": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "directory": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "local-path"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        },
         "ProjectSearchPage": {
           "type": "object",
           "properties": {
             "data": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "description": "A matching line: <kind>/<file>:<line>: <text>"
               }
             },
             "cursor": {

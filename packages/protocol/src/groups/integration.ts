@@ -1,12 +1,13 @@
 import { InvalidRequest } from "@vibest/schema/error"
 import {
+  ConnectKeyInput,
   Integration,
   IntegrationAttemptNotFound,
   IntegrationMethodNotFound,
   IntegrationNotFound,
+  OAuthCompleteInput,
   ServiceUnavailable,
 } from "@vibest/schema/provider"
-import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -27,7 +28,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
   ),
   HttpApiEndpoint.post("integration.connectKey", "/api/integration/:integrationId/connect/key", {
     params: { integrationId: Integration.ID },
-    payload: Schema.Struct({ key: Schema.String, label: Schema.optional(Schema.String) }),
+    payload: ConnectKeyInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, IntegrationNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
@@ -56,7 +57,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     "/api/integration/:integrationId/connect/oauth/:attemptId/complete",
     {
       params: attemptParams,
-      payload: Schema.Struct({ code: Schema.optional(Schema.String) }),
+      payload: OAuthCompleteInput,
       success: HttpApiSchema.NoContent,
       error: [Forbidden, IntegrationAttemptNotFound, InvalidRequest],
     },

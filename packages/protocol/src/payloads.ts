@@ -93,10 +93,6 @@ export const SeenBody = Schema.Struct({ finishedTurns: Schema.Number })
 
 export const MachineAddBody = Schema.Struct({ name: MachineName, target: Schema.String })
 
-export const AttentionReplyBody = Schema.Struct({
-  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
-})
-
 export const RemoteHelloSuccess = Schema.Struct({
   machineId: Schema.String,
   name: Schema.String,

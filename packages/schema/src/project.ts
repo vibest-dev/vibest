@@ -55,6 +55,8 @@ export type AddInput = typeof AddInput.Type
 
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })
 
+export const SearchHit = Schema.String.annotate({ description: "A matching line: <kind>/<file>:<line>: <text>" })
+
 export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",
   {
@@ -72,10 +74,10 @@ export const CloneFailed = Schema.Union([
   MachineIncompatible,
 ])
 
-export const CloneRequest = {
+export const CloneInput = Schema.Struct({
   url: Schema.String,
   directory: Schema.optional(LocalPath),
-}
+}).annotate({ identifier: "ProjectCloneInput" })
 
 export const CloneStep = Schema.Union([
   Schema.Struct({ progress: Schema.String }),

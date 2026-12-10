@@ -1,3 +1,4 @@
+import { Harness } from "@vibest/schema/harness"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   HarnessInfo,
@@ -62,7 +63,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
     .pipe(described("List the setup changes a harness still needs", "user")),
   HttpApiEndpoint.post("harness.install", "/api/harness/:harness/setup", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Schema.Struct({ reviewed: Schema.NullOr(Schema.String) }),
+    payload: Harness.InstallInput,
     success: Schema.Void,
     error: [Forbidden, HarnessUnavailable],
   })
