@@ -337,8 +337,6 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		_, ok = value.(*sock.Object)
 	case OutputPage:
 		value, ok = expectPage(value)
-	case OutputSessions:
-		value, ok = withStates(value)
 	case OutputQueued:
 		shaped, err := queued(request.path, value)
 		if err != nil {
@@ -355,58 +353,6 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 	}
 	writeJSONLine(value)
 	return 0
-}
-
-func withStates(value any) (any, bool) {
-	object, ok := value.(*sock.Object)
-	if !ok {
-		return nil, false
-	}
-	for _, key := range []string{"data", "sessions"} {
-		if raw, found := object.Get(key); found {
-			sessions, ok := raw.([]any)
-			if !ok {
-				return nil, false
-			}
-			for _, session := range sessions {
-				if !withState(session) {
-					return nil, false
-				}
-			}
-			return object, true
-		}
-	}
-	return object, withState(object)
-}
-
-func withState(value any) bool {
-	session, ok := value.(*sock.Object)
-	if !ok {
-		return false
-	}
-	session.Set("state", sessionState(session))
-	return true
-}
-
-func sessionState(session *sock.Object) string {
-	if archivedAt, _ := session.Get("archivedAt"); archivedAt != nil {
-		return "archived"
-	}
-	if waiting, _ := session.Get("waiting"); waiting == true {
-		return "waiting for a slot"
-	}
-	startedAt, _ := session.Get("startedAt")
-	if exitedAt, _ := session.Get("exitedAt"); startedAt != nil && exitedAt == nil {
-		if execution, ok := member(session, "execution").(*sock.Object); ok {
-			if outcome, _ := execution.Get("outcome"); outcome == nil {
-				return "running"
-			}
-		}
-	}
-	if reason, _ := session.Get("exitReason"); reason == "stopped" {
-		return "stopped"
-	}
-	return "idle"
 }
 
 func terminalTarget(target *sock.Object) string {

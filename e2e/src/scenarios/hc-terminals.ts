@@ -303,9 +303,13 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             entry = await w.entryOf(repo)
 
-            const listed = await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: repo })
+            if (entry === undefined) return false
 
-            return entry !== undefined && listed.data.some((s) => s.sessionId === entry && s.status === "idle")
+            const status = await w.json<{ status: string }>(["api", "session.status", "--session-id", entry], {
+              cwd: repo,
+            })
+
+            return status.status === "idle" || status.status === "done"
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

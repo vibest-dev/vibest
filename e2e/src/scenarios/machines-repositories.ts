@@ -107,15 +107,15 @@ const checks: ReadonlyArray<Check> = [
           return r.stdout
         }
 
-        const got = JSON.parse(await inCombo(["result", id8])) as { worktree: string }
-        const folders = (await fs.readdir(got.worktree)).filter((name) => !name.startsWith(".")).sort()
-        expect(folders.join() === "admin,shop", `B's worktree ${got.worktree} holds ${folders.join()}`)
+        const got = (JSON.parse(await inCombo(["result", id8])) as { session: { directory: string } }).session
+        const folders = (await fs.readdir(got.directory)).filter((name) => !name.startsWith(".")).sort()
+        expect(folders.join() === "admin,shop", `B's worktree ${got.directory} holds ${folders.join()}`)
 
         for (const [folder, at] of [
           ["shop", a.shop],
           ["admin", a.admin],
         ] as const) {
-          const there = path.join(got.worktree, folder)
+          const there = path.join(got.directory, folder)
           const head = await git(w, there, "rev-parse", "HEAD")
           const branch = await w.run(there, ["git", "symbolic-ref", "-q", "HEAD"])
           expect(
@@ -365,11 +365,11 @@ const checks: ReadonlyArray<Check> = [
         const id8 = chosen.sessionId
 
         await until("the message on A", () => s!.notices(id8, "mchosen") === 1, 120_000)
-        const got = JSON.parse(await s.okA(["result", id8])) as { worktree: string }
-        const common = await git(w, got.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        const got = (JSON.parse(await s.okA(["result", id8])) as { session: { directory: string } }).session
+        const common = await git(w, got.directory, "rev-parse", "--path-format=absolute", "--git-common-dir")
         expect(
           common === path.join(await fs.realpath(second), ".git"),
-          `the session on B runs in ${got.worktree} of ${common}`,
+          `the session on B runs in ${got.directory} of ${common}`,
         )
         await s.okA(["archive", id8])
       } finally {

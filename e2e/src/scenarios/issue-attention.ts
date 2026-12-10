@@ -5,7 +5,7 @@ import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Issue = { issueId: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
 
-type Listed = { sessionId: string; issues: Array<string>; state: string }
+type Listed = { sessionId: string; state: string }
 
 type IssueDetail = Omit<Issue, "sessions"> & { sessions: Array<Listed> }
 
@@ -70,7 +70,7 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their issues and state; the subagent moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
+      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their state; the subagent moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
     run: async (w) => {
       needs("pi", "herdr")
       const model = workerModel()
@@ -128,7 +128,7 @@ const checks: ReadonlyArray<Check> = [
             .map((s) => s.sessionId)
             .sort()
             .join() === [worker, entry].sort().join() &&
-            onIssue.every((s) => s.issues.join() === "I-1" && s.state !== "") &&
+            onIssue.every((s) => s.state !== "") &&
             lsIssue
               .map((s) => s.sessionId)
               .sort()

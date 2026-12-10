@@ -1,40 +1,9 @@
-import { SessionActor } from "@vibest/schema/event"
-import { MachineName, RequestId, SessionId } from "@vibest/schema/id"
+import { MachineName, SessionId } from "@vibest/schema/id"
 import { MachineNote } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
-import { Delivery } from "@vibest/schema/session"
+import { Attachments } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
-import { SessionRef } from "@vibest/schema/terminal"
 import { Schema } from "effect"
-
-export const Attachments = Schema.optional(
-  Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
-)
-
-export const RunPayload = Schema.Struct({
-  title: Schema.optional(Schema.String),
-  prompt: Schema.String,
-  harness: Schema.optional(Schema.String),
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-  env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  agent: Schema.optional(Schema.String),
-  callerEnv: Schema.Record(Schema.String, Schema.String),
-  runtimeSessionId: Schema.optional(Schema.String),
-  worktreeSessionId: Schema.optional(Schema.String),
-  splitSessionId: Schema.optional(Schema.String),
-  runtime: Schema.optional(Schema.String),
-  requestId: Schema.optional(Schema.String),
-  machine: Schema.optional(MachineName),
-  projectId: Schema.optional(Schema.String),
-  files: Attachments,
-  from: Schema.optional(Schema.Array(SessionRef)),
-  to: Schema.optional(Schema.Array(SessionRef)),
-  with: Schema.optional(Schema.Array(SessionRef)),
-  issueId: Schema.optional(Schema.String),
-})
-
-export type RunPayload = typeof RunPayload.Type
 
 export const RunSuccess = Schema.Struct({
   sessionId: SessionId,
@@ -46,31 +15,6 @@ export const RunSuccess = Schema.Struct({
   notes: Schema.optional(Schema.Array(MachineNote)),
 })
 
-export const HandoffPayload = Schema.Struct({
-  harness: Schema.optional(
-    Schema.String.annotate({
-      description:
-        "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
-    }),
-  ),
-  provider: Schema.optional(
-    Schema.String.annotate({
-      description: "The provider. With --harness, leave it out for that harness's default",
-    }),
-  ),
-  model: Schema.optional(
-    Schema.String.annotate({
-      description:
-        "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models",
-    }),
-  ),
-  machine: Schema.optional(
-    MachineName.annotate({
-      description: "The machine the session runs on; a handoff to another machine is refused",
-    }),
-  ),
-})
-
 export const HandoffSuccess = Schema.Struct({
   sessionId: SessionId,
   harness: Schema.String,
@@ -79,17 +23,6 @@ export const HandoffSuccess = Schema.Struct({
   runtime: Schema.String,
   message: Schema.String,
 })
-
-export const SendBody = Schema.Struct({
-  text: Schema.String,
-  requestId: Schema.optional(RequestId),
-  actor: Schema.optional(SessionActor),
-  delivery: Schema.optional(Delivery),
-})
-
-export type SendBody = typeof SendBody.Type
-
-export const SeenBody = Schema.Struct({ finishedTurns: Schema.Number })
 
 export const RemoteRun = Schema.Struct({
   agent: Schema.optional(Schema.String),

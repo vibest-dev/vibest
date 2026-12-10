@@ -320,7 +320,7 @@ describe("multi-repository isolated workspace", () => {
         [[root, workspace]],
       )
 
-      const view = yield* sessions.get(id)
+      const view = yield* sessions.status(id)
       assert.strictEqual(view.git?.branch, "app=\nsdk=")
       assert.strictEqual(view.git?.pushed, false)
       assert.strictEqual(view.git?.saved, true)

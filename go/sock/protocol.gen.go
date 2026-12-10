@@ -1,6 +1,6 @@
 package sock
 
-const Protocol = "46"
+const Protocol = "47"
 
 const HeaderProtocol = "vibest-protocol"
 const HeaderGeneration = "vibest-generation"

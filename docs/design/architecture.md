@@ -1230,7 +1230,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   `lines` (default 30) of the terminal when asked: screen text is never pushed to an agent, so a entry session looks
   there itself when an execution ended without a reply. `Report` goes to the caller's own entry session.
   `Inbox.Subscribe` streams the entry session's inbox batches (the Pi extension) instead of the runtime's prompt.
-- `SessionInfo.task` is the first row delivered from the user or the parent (`List` cuts it to 500 characters);
+- `Session.Info.task` is the first row delivered from the user or the parent, cut to 500 characters in every answer and event; the full text stays in the session log;
   `latest.summary` is the first trimmed line of the execution's `reply`.
 - `Launch` opens `vibest`'s entry session outside the repository's workspace: a tab there, or a new workspace at its
   root, whose shell runs argv. `Project.Open` finds or makes the project of the directory; `Project.Move` (the user only) moves the project

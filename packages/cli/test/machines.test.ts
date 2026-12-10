@@ -828,7 +828,8 @@ describe("another machine's vibestd runs agents here", () => {
         "SessionNotFound",
       )
       assert.strictEqual(
-        (yield* a1(b.raw["server.session"]["session.get"]({ params: { sessionId: session.slice(0, 20) } }))).sessionId,
+        (yield* a1(b.raw["server.session"]["session.get"]({ params: { sessionId: session.slice(0, 20) } }))).session
+          .sessionId,
         session,
       )
       yield* a1(b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { text: "again" } }))
@@ -846,7 +847,7 @@ describe("another machine's vibestd runs agents here", () => {
       assert.strictEqual((yield* Effect.flip(withHeaders(get, garbled)))._tag, "InvalidCaller")
 
       for (const headers of [peerHeaders(a, { projectId: "aproj" }), peerHeaders(a)])
-        assert.strictEqual((yield* withHeaders(get, headers)).sessionId, session, "the user may reach it")
+        assert.strictEqual((yield* withHeaders(get, headers)).session.sessionId, session, "the user may reach it")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

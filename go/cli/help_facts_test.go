@@ -264,7 +264,7 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 			p.failures = append(p.failures, "help flag text missing: "+shown)
 		}
 	}
-	longAbout := plainText("vibest result has the full task")
+	longAbout := plainText("The full task stays in the session's log")
 	if !strings.Contains(plainText(shortFlag.Stdout), longAbout) || !strings.Contains(plainText(longFlag), longAbout) {
 		p.failures = append(p.failures, "-h and --help are not the same long page")
 	}

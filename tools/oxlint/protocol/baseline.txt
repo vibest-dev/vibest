@@ -4,11 +4,9 @@ contract remote.link
 contract remote.run
 contract remote.unlink
 contract session.archive
-contract session.get
 contract session.handoff
 contract session.interrupt
 contract session.link
-contract session.list
 contract session.read
 contract session.run
 contract session.send
@@ -24,44 +22,24 @@ entity-in-schema packages/protocol/src/groups/remote.ts remote.link
 entity-in-schema packages/protocol/src/groups/remote.ts remote.run
 entity-in-schema packages/protocol/src/groups/remote.ts remote.unlink
 entity-in-schema packages/protocol/src/groups/session.ts session.archive
-entity-in-schema packages/protocol/src/groups/session.ts session.get
 entity-in-schema packages/protocol/src/groups/session.ts session.handoff
 entity-in-schema packages/protocol/src/groups/session.ts session.interrupt
 entity-in-schema packages/protocol/src/groups/session.ts session.link
 entity-in-schema packages/protocol/src/groups/session.ts session.list
 entity-in-schema packages/protocol/src/groups/session.ts session.read
 entity-in-schema packages/protocol/src/groups/session.ts session.run
-entity-in-schema packages/protocol/src/groups/session.ts session.seen
 entity-in-schema packages/protocol/src/groups/session.ts session.send
 entity-in-schema packages/protocol/src/groups/session.ts session.stop
 entity-in-schema packages/protocol/src/groups/session.ts session.unlink
 entity-in-schema packages/protocol/src/groups/watch.ts watch.subscribe
-entity-in-schema packages/protocol/src/payloads.ts Attachments
-entity-in-schema packages/protocol/src/payloads.ts HandoffPayload
 entity-in-schema packages/protocol/src/payloads.ts HandoffSuccess
 entity-in-schema packages/protocol/src/payloads.ts RemoteRun
-entity-in-schema packages/protocol/src/payloads.ts RunPayload
 entity-in-schema packages/protocol/src/payloads.ts RunSuccess
-entity-in-schema packages/protocol/src/payloads.ts SeenBody
-entity-in-schema packages/protocol/src/payloads.ts SendBody
-entity-in-schema packages/protocol/src/schemas.ts EdgeChain
-entity-in-schema packages/protocol/src/schemas.ts EdgeDirected
-entity-in-schema packages/protocol/src/schemas.ts EdgeMutual
-entity-in-schema packages/protocol/src/schemas.ts EdgeSpec
-entity-in-schema packages/protocol/src/schemas.ts GitInfo
 entity-in-schema packages/protocol/src/schemas.ts SessionEdge
-entity-in-schema packages/protocol/src/schemas.ts SessionExecution
-entity-in-schema packages/protocol/src/schemas.ts SessionInfo
-entity-in-schema packages/protocol/src/schemas.ts SessionReply
-entity-in-schema packages/protocol/src/schemas.ts SessionStatusInfo
 entity-in-schema packages/protocol/src/schemas.ts StoredEvent
 entity-in-schema packages/protocol/src/schemas.ts WatchEvent
-entity-in-schema packages/protocol/src/schemas.ts WatchSession
 no-entity-build packages/server/src/gates.ts declaredOf
 no-entity-build packages/server/src/handlers/watch.ts addressed
-no-entity-build packages/server/src/listing.ts executionOf
-no-entity-build packages/server/src/listing.ts toInfo
-no-entity-build packages/server/src/listing.ts watched
 no-entity-build packages/server/src/machine/machines.ts here
 no-entity-build packages/server/src/machine/machines.ts info
 no-entity-build packages/server/src/machine/machines.ts listing

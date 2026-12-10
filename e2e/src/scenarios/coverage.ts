@@ -840,7 +840,7 @@ const delivery: ReadonlyArray<Check> = [
 const exits: ReadonlyArray<Check> = [
   {
     id: "S13",
-    title: "a subagent's status change reaches vibest ls without a multi-second wait",
+    title: "a subagent's status change reaches session.status without a multi-second wait",
     run: async (w) => {
       const p = await piProject(w, "s13")
 
@@ -849,14 +849,12 @@ const exits: ReadonlyArray<Check> = [
         await until("the subagent is held", () => p.model.held() > 0, 60_000)
 
         const statusOf = async () =>
-          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: p.repo })).data.find(
-            (s) => s.sessionId === sub,
-          )?.status
+          (await w.json<{ status: string }>(["api", "session.status", "--session-id", sub], { cwd: p.repo })).status
 
         const before = await statusOf()
         expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)
         p.model.release()
-        await until("the session is idle", async () => (await statusOf()) === "idle", 3_000)
+        await until("the session is idle", async () => ["idle", "done"].includes((await statusOf()) ?? ""), 3_000)
       } finally {
         await p.close()
       }
