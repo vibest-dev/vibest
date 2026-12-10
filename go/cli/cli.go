@@ -9,6 +9,7 @@ import (
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/connect"
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/hook"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -59,7 +60,7 @@ func execVibestd() int {
 		WriteStderrLine("vibest: " + err.Error())
 		return 127
 	}
-	env := os.Environ()
+	env := harnessdetect.Without(os.Environ())
 	if os.Getenv("VIBEST_CLI_PATH") == "" {
 		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}

@@ -34,6 +34,7 @@ replacement ends in about two minutes whatever the other side does, not counting
 
 Every start of vibestd (`vibest server start`, the auto-start of a CLI or a harness plugin, the new vibestd of a replacement)
 starts `libexec/vibestd` with no arguments in the background (`StartServer` in `go/api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
+vibestd (and `vibest server --foreground`) starts with the environment of the shell that started it minus the variables `go/harnessdetect` reads to detect a harness or its host (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CURSOR_CONVERSATION_ID`, `CONDUCTOR_SESSION_ID` and the like), so nothing it starts (an MCP server, a runtime server, a harness pane) believes it runs inside the session of the harness whose terminal started vibestd.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to

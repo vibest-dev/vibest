@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -115,7 +116,7 @@ func spawnDetachedServer(options ServerOptions) (<-chan struct{}, error) {
 		return nil, unavailable(options.SocketPath, "failed to open "+options.LogPath+": "+sock.OSErrorText(err))
 	}
 	defer logFile.Close()
-	env := append(os.Environ(), "VIBEST_HOME="+options.VibestHome)
+	env := append(harnessdetect.Without(os.Environ()), "VIBEST_HOME="+options.VibestHome)
 	for _, pair := range options.Env {
 		env = append(env, pair[0]+"="+pair[1])
 	}
