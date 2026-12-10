@@ -836,6 +836,37 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
     }),
   )
 
+  it.effect(
+    "one lock per repository: a change through a symlinked root or through a linked worktree waits for one through the root",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const git = yield* Git.Service
+        const repo = yield* makeRepository
+        const parent = yield* tempDirectory("vibest-wt-key-")
+        const alias = path.join(parent, "alias")
+        yield* fs.symlink(repo, alias)
+        const linked = path.join(parent, "linked")
+        yield* git.addWorktree(repo, linked)
+
+        assert.strictEqual(
+          yield* overlapping(
+            (g) => g.addWorktree(repo, path.join(parent, "a")),
+            (g) => g.addWorktree(alias, path.join(parent, "b")),
+          ),
+          1,
+        )
+        assert.strictEqual(
+          yield* overlapping(
+            (g) => g.addWorktree(repo, path.join(parent, "c")),
+            (g) => g.addWorktree(linked, path.join(parent, "d")),
+          ),
+          1,
+        )
+      }),
+  )
+
   it.effect("copyIncluded: only what git ignores both in the main checkout and in the new worktree is copied", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

@@ -93,13 +93,21 @@ export const layer = Layer.effect(
         Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
       )
 
-    const oneWorktreeChangeAtATime = (root: string) => {
-      const key = path.resolve(root)
-      const lock = worktreeLocks.get(key) ?? Semaphore.makeUnsafe(1)
-      worktreeLocks.set(key, lock)
+    const oneWorktreeChangeAtATime =
+      (root: string) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.gen(function* () {
+          const common = yield* git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
 
-      return lock.withPermit
-    }
+          const key = yield* fs
+            .realPath(common)
+            .pipe(Effect.mapError((e) => new GitError({ args: ["rev-parse", "--git-common-dir"], message: e.message })))
+
+          const lock = worktreeLocks.get(key) ?? Semaphore.makeUnsafe(1)
+          worktreeLocks.set(key, lock)
+
+          return yield* lock.withPermit(effect)
+        })
 
     const nul = (out: string) => out.split("\0").filter(Boolean)
 
