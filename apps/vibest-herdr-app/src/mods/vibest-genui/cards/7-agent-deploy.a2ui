@@ -1,0 +1,14 @@
+-- 由 Haiku 只读 Skill 写出（按编译报错给一个枚举值补了引号）：staging 部署确认
+$/regions = []
+$/smoke = true
+$/summary = ""
+root = Column([
+  Text("staging 部署已就绪。请确认以下内容：\n\n- **部署区域**：可多选\n- **部署后运行冒烟测试**：默认开启\n- **变更摘要**：必填"),
+  ChoicePicker("部署区域", variant="multipleSelection", options=[{label: "us-east", value: "us-east"}, {label: "eu-west", value: "eu-west"}, {label: "ap-south", value: "ap-south"}], value=$/regions),
+  CheckBox("部署后运行冒烟测试", $/smoke),
+  TextField("变更摘要", $/summary, placeholder="比如：修复登录超时"),
+  Row([
+    Button(Text("部署"), "primary", action=Event("reply", userMessage=formatString("部署到 staging，区域：${/regions}；部署后运行冒烟测试：${/smoke}；变更摘要：${/summary}")), checks=[?required($/regions, "先选至少一个区域"), ?required($/summary, "先写变更摘要")]),
+    Button(Text("取消"), action=Event("reply", userMessage="取消这次 staging 部署，不要执行任何操作。"))
+  ])
+])

@@ -1,0 +1,14 @@
+-- 由 Haiku 只读 Skill 写出：2 个不稳定测试怎么处理
+$/retry = []
+$/cache = []
+$/note = ""
+root = Column([
+  Text("重构做完了，发现 **2 个 flaky 测试**。每个都需要你定一下怎么处理。\n\n- `test_sync_retry`\n- `test_cache_evict`"),
+  ChoicePicker(label="test_sync_retry 怎么办？", variant="mutuallyExclusive", options=[{label: "现在修", value: "修复"}, {label: "跳过，留 TODO", value: "跳过"}, {label: "删掉", value: "删除"}], value=$/retry),
+  ChoicePicker(label="test_cache_evict 怎么办？", variant="mutuallyExclusive", options=[{label: "现在修", value: "修复"}, {label: "跳过，留 TODO", value: "跳过"}, {label: "删掉", value: "删除"}], value=$/cache),
+  TextField("备注（可选）", $/note, placeholder="比如：怀疑是时间戳竞争"),
+  Row([
+    Button(Text("提交决定"), variant="primary", action=Event("reply", userMessage=formatString("处理 flaky 测试：test_sync_retry 选 ${/retry}；test_cache_evict 选 ${/cache}。备注：${/note}")), checks=[?required($/retry, "先选 test_sync_retry 怎么办"), ?required($/cache, "先选 test_cache_evict 怎么办")]),
+    Button(Text("停，我自己看"), action=Event("reply", userMessage="先停下，不要改测试或代码。我自己看这两个 flaky 测试。"))
+  ])
+])
