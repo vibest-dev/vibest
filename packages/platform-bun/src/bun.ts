@@ -514,17 +514,13 @@ export const replacements: LayerNode.Replacements = [
 export const app = (info: App.Interface) => App.node.replace(Layer.succeed(App.Service, info))
 
 export const updateCheck = (
-  construct: Effect.Effect<
-    UpdateCheck.Interface,
-    never,
-    Scope.Scope | HttpClient.HttpClient | FileSystem.FileSystem | Layout
-  >,
+  construct: Effect.Effect<UpdateCheck.Interface, never, Scope.Scope | HttpClient.HttpClient | FileSystem.FileSystem>,
 ) =>
   UpdateCheck.node.replace(
     LayerNode.make({
       service: UpdateCheck.Service,
       layer: Layer.effect(UpdateCheck.Service, construct),
-      deps: [PlatformNode.httpClient, PlatformNode.fileSystem, PlatformNode.layout],
+      deps: [PlatformNode.httpClient, PlatformNode.fileSystem],
     }),
   )
 

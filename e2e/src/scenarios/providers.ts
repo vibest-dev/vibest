@@ -6,7 +6,6 @@ import type { Schema } from "effect"
 import type { Check } from "../check.ts"
 import { vibestd } from "../world-http.ts"
 import { expect, type World } from "../world.ts"
-import { mergeConfig, writeConfig as writeHomeConfig } from "../world/config.ts"
 
 export const FAKE_KEY = "vbe-fake-decision-key"
 const CATALOG_PATH = "/experimental/v2.0/api.json"
@@ -95,7 +94,8 @@ export const authRows = async (w: World) =>
     )
     .join("\n")
 
-export const writeConfig = (w: World, config: Schema.JsonObject) => writeHomeConfig(w.vibestHome, config)
+export const writeConfig = (w: World, config: Schema.JsonObject) =>
+  fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify(config, null, 2))
 
 export const localProvider = (decisionURL: string) => ({
   local: {
@@ -107,7 +107,9 @@ export const localProvider = (decisionURL: string) => ({
 })
 
 export const start = async (w: World, modelsURL: string) => {
-  await mergeConfig(w.vibestHome, { modelsUrl: modelsURL })
+  const file = path.join(w.vibestHome, "vibest.json")
+  const config = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}")) as Schema.JsonObject
+  await fs.writeFile(file, JSON.stringify({ ...config, modelsUrl: modelsURL }, null, 2))
 
   return w.ok(["server", "start"], { env: { TYPESAFE_API_KEY: "" } })
 }

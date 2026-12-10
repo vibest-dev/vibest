@@ -5,7 +5,6 @@ import { note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"
-import { writeConfig } from "../world/config.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
 import { cloneB, local, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
@@ -37,7 +36,6 @@ const setup = async (w: World, evidence: string) => {
 
   for (const dir of [bin, empty, ...["home", "tmp", "r", "s", "c"].flatMap((d) => [path.join(b, d), path.join(a, d)])])
     await fs.mkdir(dir, { recursive: true, mode: 0o700 })
-  await writeConfig(path.join(b, "home"))
   const subs = subModel()
   const main = delegatingModel("pi")
   const piA = await piDir(w, "pi-a", main.url)

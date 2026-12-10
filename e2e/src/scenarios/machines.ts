@@ -8,7 +8,6 @@ import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo } from "../harness-info.ts"
 import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvents, type World } from "../world.ts"
-import { writeConfig } from "../world/config.ts"
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
@@ -191,7 +190,6 @@ export const setup = async (
 
   for (const dir of [bin, b, empty, ...["home", "tmp", "r", "s", "c"].map((d) => path.join(b, d))])
     await fs.mkdir(dir, { recursive: true })
-  await writeConfig(path.join(b, "home"))
   const subs = subModel()
   const main = delegatingModel("pi")
   const piA = await piDir(w, "pi-a", main.url)
@@ -671,7 +669,6 @@ const checks: ReadonlyArray<Check> = [
         await until("the message on A", () => s!.notices(id8, "m3") === 1, 120_000)
         const a2 = { ...s.aEnv, VIBEST_HOME: path.join(w.root, "a2") }
         await fs.mkdir(a2.VIBEST_HOME, { recursive: true })
-        await writeConfig(a2.VIBEST_HOME)
         const added = await w.run(w.repository, [binary, "machine", "add", "mb", "b-host"], { env: a2 })
         expect(added.code === 0, `second A machine add: ${added.stderr}`)
         const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n

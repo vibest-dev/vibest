@@ -10,7 +10,6 @@ import { alive, commandOf, note, startedAt } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
-import { writeConfig } from "./world/config.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
@@ -198,7 +197,6 @@ export class World {
     const w = new World(root, profile, login)
 
     for (const dir of [w.vibestHome, path.join(root, "tmp")]) await fsPromises.mkdir(dir, { mode: 0o700 })
-    await writeConfig(w.vibestHome)
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
     await zshKeepingHistoryInTheWorld(w.shellDir)

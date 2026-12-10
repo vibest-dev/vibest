@@ -4,7 +4,6 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { entryRunMessage, nextEntryRun } from "../fake-model.ts"
 import { expect, row, until } from "../world.ts"
-import { writeConfig as writeHomeConfig } from "../world/config.ts"
 import { piProject } from "./exits.ts"
 import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
@@ -227,7 +226,7 @@ const checks: ReadonlyArray<Check> = [
         (await w.json<{ data: Array<Row> }>(["ls"], opts)).data.filter((s) => s.sessionId !== entry)
 
       try {
-        await writeHomeConfig(w.vibestHome, { concurrency: [{ max: 1 }] })
+        await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
         await until(
           "vibest doctor to report the limit",
           async () =>
@@ -335,7 +334,7 @@ const checks: ReadonlyArray<Check> = [
 
         await w.ok(["archive", creator], { ...opts, timeoutMs: 60_000 })
 
-        await writeHomeConfig(w.vibestHome, { concurrency: [{ max: 1 }] })
+        await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
         await until(
           "vibest doctor to report the limit",
           async () =>

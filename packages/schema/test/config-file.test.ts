@@ -13,8 +13,8 @@ const withFile = (text: string | undefined) =>
     ),
   )
 
-const updateCheck = (text: string | undefined) =>
-  setting("updateCheck", (value) => Schema.decodeUnknownSync(Schema.Json)(JSON.parse(value))).pipe(
+const logLevel = (text: string | undefined) =>
+  setting("logLevel", (value) => Schema.decodeUnknownSync(Schema.Json)(JSON.parse(value))).pipe(
     Effect.provide(withFile(text)),
   )
 
@@ -24,19 +24,17 @@ describe("setting", () => {
     () =>
       Effect.gen(function* () {
         assert.strictEqual(
-          yield* updateCheck(
-            JSON.stringify({ updateCheck: false, tcpListener: false, cloneDirectory: "~/src", later: 1 }),
-          ),
-          false,
+          yield* logLevel(JSON.stringify({ logLevel: "debug", tcpListener: false, cloneDirectory: "~/src", later: 1 })),
+          "debug",
         )
       }),
   )
 
   it.effect("is undefined when the file is missing, unreadable as JSON, or the value has the wrong type", () =>
     Effect.gen(function* () {
-      assert.isUndefined(yield* updateCheck(undefined))
-      assert.isUndefined(yield* updateCheck("{ not json"))
-      assert.isUndefined(yield* updateCheck(JSON.stringify({ updateCheck: "no" })))
+      assert.isUndefined(yield* logLevel(undefined))
+      assert.isUndefined(yield* logLevel("{ not json"))
+      assert.isUndefined(yield* logLevel(JSON.stringify({ logLevel: 1 })))
     }),
   )
 })

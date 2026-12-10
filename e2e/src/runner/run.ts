@@ -17,7 +17,6 @@ import {
   Skip,
   World,
 } from "../world.ts"
-import { writeConfig } from "../world/config.ts"
 import { privateIn, redactor } from "../world/redact.ts"
 import { capture } from "../world/user-env.ts"
 import { cached, cacheKeys, rememberPasses } from "./cache.ts"
@@ -56,7 +55,6 @@ export const runChecks = async (o: {
 
   if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mjs")).exists())) {
     const probeHome = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-assets-"))
-    await writeConfig(probeHome)
 
     try {
       const env = Object.fromEntries(

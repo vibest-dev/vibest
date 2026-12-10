@@ -24,7 +24,6 @@ import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from ".
 const isJsonObject = Schema.is(Schema.JsonObject)
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
 const VIBEST_BIN = path.join(REPO_ROOT, "packages/cli/dist/vibest")
-const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/dist/harnesses")
 
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
@@ -260,7 +259,6 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const base: NodeJS.ProcessEnv = {
       ...cleanedHost,
       VIBEST_HOME: vibestHome,
-      VIBEST_HARNESSES_DIR: HARNESSES_DIR,
       PI_CODING_AGENT_DIR: piDir,
       HC_SESSION: `eval-${tag}`,
       HC_SOCKET: hcSocket,
@@ -316,12 +314,6 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     await setupCleanPiDir(piDir, opts.provider, opts.model)
     const setupRes = await story.setup(worldRoot, extRoot, repoDir)
     teardownStory = setupRes.teardown
-
-    await fsPromises.writeFile(
-      path.join(vibestHome, "vibest.json"),
-      `${JSON.stringify({ updateCheck: false })}\n`,
-      "utf8",
-    )
 
     await fsPromises.writeFile(
       path.join(vibestHome, "mcp.json"),

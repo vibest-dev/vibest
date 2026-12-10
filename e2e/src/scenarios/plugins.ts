@@ -11,7 +11,6 @@ import {
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { expect, until, type World } from "../world.ts"
-import { writeConfig } from "../world/config.ts"
 import pluginSessions from "./plugin-sessions.ts"
 
 type Info = {
@@ -116,9 +115,12 @@ const checks: ReadonlyArray<Check> = [
       await write(spaced, plugin("spaced"))
       const solo = path.join(w.root, "solo.ts")
       await write(solo, plugin("solo"))
-      await writeConfig(w.vibestHome, {
-        plugins: [path.dirname(configured), url.pathToFileURL(path.dirname(spaced)).href, solo],
-      })
+      await write(
+        path.join(w.vibestHome, "vibest.json"),
+        JSON.stringify({
+          plugins: [path.dirname(configured), url.pathToFileURL(path.dirname(spaced)).href, solo],
+        }),
+      )
       await until("the configured plugins active", async () => {
         const active = await w.activePlugins()
 
@@ -133,12 +135,11 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const file = path.join(w.vibestHome, "late-auto.ts")
       await write(file, plugin("late-config"))
-      await fs.rm(path.join(w.vibestHome, "vibest.json"))
       await w.ok(["server", "start"])
       const pid = await w.serverPid()
       expect(pid !== undefined, "vibestd did not start")
       expect(!(await w.activePlugins()).includes("late-config"), "the plugin was active before vibest.json existed")
-      await writeConfig(w.vibestHome, { plugins: ["./late-auto.ts"] })
+      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: ["./late-auto.ts"] }))
       await until("the plugin from the new vibest.json is active", async () =>
         (await w.activePlugins()).includes("late-config"),
       )
@@ -296,11 +297,11 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       const before = path.join(w.root, "before", "mover")
       const after = path.join(w.root, "after", "mover")
       await write(path.join(before, "index.ts"), counting("mover", seen))
-      await writeConfig(w.vibestHome, { plugins: [before] })
+      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [before] }))
       await until("mover active", async () => (await w.activePlugins()).includes("mover"))
       await fs.mkdir(path.dirname(after), { recursive: true })
       await fs.rename(before, after)
-      await writeConfig(w.vibestHome, { plugins: [after] })
+      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [after] }))
       await until("mover listed at the new path", async () =>
         (await list(w)).some((p) => p.id === "mover" && p.status === "active" && p.source.startsWith(after)),
       )
@@ -313,7 +314,10 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
     run: async (w) => {
       const seen = path.join(w.root, "foo.log")
       await write(path.join(w.vibestHome, "plugins", "foo", "index.ts"), counting("foo", seen))
-      await writeConfig(w.vibestHome, { plugins: [{ package: "./plugins/foo", options: { tag: "e2e" } }] })
+      await write(
+        path.join(w.vibestHome, "vibest.json"),
+        JSON.stringify({ plugins: [{ package: "./plugins/foo", options: { tag: "e2e" } }] }),
+      )
       await until("foo active with the configured options", async () => {
         const active = (await w.activePlugins()).includes("foo")
 
