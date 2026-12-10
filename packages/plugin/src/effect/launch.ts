@@ -102,12 +102,7 @@ export const isShellHandoff = (launch: Launch) =>
   launch.argv.length === SHELL_HANDOFF.length &&
   launch.argv.every((arg, i) => arg === SHELL_HANDOFF[i])
 
-const IDENTITY_ENV = [
-  "VIBEST_SESSION_ID",
-  "VIBEST_PROCESS_ID",
-  "VIBEST_HOME",
-  "VIBEST_CLI_PATH",
-] as const
+const IDENTITY_ENV = ["VIBEST_SESSION_ID", "VIBEST_PROCESS_ID", "VIBEST_HOME", "VIBEST_CLI_PATH"] as const
 
 const identityArgs = (env: Readonly<Record<string, string>>) =>
   IDENTITY_ENV.flatMap((key) => {
