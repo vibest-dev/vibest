@@ -32,13 +32,14 @@ import {
 } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
-import { CONFIRM_TIMEOUT, HOOK_GRACE } from "./executions.ts"
+import { HOOK_GRACE } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { SessionStore } from "./store.ts"
+import { CONFIRM_TIMEOUT, confirmLeft, reportsReady } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -151,8 +152,8 @@ export const make = Effect.gen(function* () {
     const ended = idle && worked
     const now = yield* Clock.currentTimeMillis
     const readyAt = session.process?.readyAt ?? null
-    const awaitingReady = adapter.ready === "integration" && readyAt === null
-    const unconfirmed = Duration.toMillis(CONFIRM_TIMEOUT) - (now - Math.max(executionStartedAt(session), readyAt ?? 0))
+    const awaitingReady = reportsReady(adapter) && readyAt === null
+    const unconfirmed = confirmLeft(Math.max(executionStartedAt(session), readyAt ?? 0), now)
 
     const unstarted = !worked && idle && !awaitingReady
 
@@ -326,7 +327,7 @@ export const make = Effect.gen(function* () {
 
       if ((yield* inboxStore.pendingInbox(id)).length === 0) return
 
-      const left = Duration.toMillis(CONFIRM_TIMEOUT) - ((yield* Clock.currentTimeMillis) - executionStartedAt(session))
+      const left = confirmLeft(executionStartedAt(session), yield* Clock.currentTimeMillis)
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )
