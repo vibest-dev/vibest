@@ -747,7 +747,9 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "A's watch stream relays mb's grok row",
           async () =>
-            watch.events.some((e) => e.machine === "mb" && e.harness?.id === "grok" && e.type === "harness.updated"),
+            watch.events.some(
+              (e) => e.machine === "mb" && e.harness?.harnessId === "grok" && e.type === "harness.updated",
+            ),
           30_000,
         )
         watch.close()

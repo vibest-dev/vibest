@@ -432,15 +432,15 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.api<{ data: Array<{ id: string; revision: string }> }>("/api/plugin")).data.find(
-          (p) => p.id === "observer",
-        )!.revision
+        const revision = (
+          await w.api<{ data: Array<{ pluginId: string; revision: string }> }>("/api/plugin")
+        ).data.find((p) => p.pluginId === "observer")!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.api<{ data: Array<{ id: string; status: string; revision: string }> }>("/api/plugin")).data.some(
-            (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
-          ),
+          (
+            await w.api<{ data: Array<{ pluginId: string; status: string; revision: string }> }>("/api/plugin")
+          ).data.some((p) => p.pluginId === "observer" && p.status === "active" && p.revision !== revision),
         )
         const before = (await factLines(first)).length
         const two = await runId(w, ["pi", "--", ask("observedagain")])

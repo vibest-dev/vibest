@@ -16,7 +16,7 @@ import { dropHerdrSession } from "./inbox.ts"
 import { out, releaseRoutes, serve, sha256, thisInstall, workDir } from "./update.ts"
 
 type Auto = {
-  id: string
+  automationId: string
   name: string
   status: string
   trigger: { type: string; at?: string; every?: string; cron?: string }
@@ -138,26 +138,26 @@ const automation: ReadonlyArray<Check> = [
       expect(cron.trigger.type === "cron" && Number.isFinite(cron.nextDueAt), `cron: ${JSON.stringify(cron)}`)
       expect(every.trigger.type === "every" && Number.isFinite(every.nextDueAt), `every: ${JSON.stringify(every)}`)
 
-      await w.ok(["automation", "pause", at.id])
-      expect((await auto(w, at.id)).status === "paused", "pause")
-      await w.ok(["automation", "resume", at.id])
-      expect((await auto(w, at.id)).status === "active", "resume")
-      await w.ok(["automation", "update", at.id, "--code", "return { state: { n: 1 } }"])
+      await w.ok(["automation", "pause", at.automationId])
+      expect((await auto(w, at.automationId)).status === "paused", "pause")
+      await w.ok(["automation", "resume", at.automationId])
+      expect((await auto(w, at.automationId)).status === "active", "resume")
+      await w.ok(["automation", "update", at.automationId, "--code", "return { state: { n: 1 } }"])
       expect(
-        (await auto(w, at.id)).action.code?.includes("n: 1") === true,
-        `updated code: ${JSON.stringify(await auto(w, at.id))}`,
+        (await auto(w, at.automationId)).action.code?.includes("n: 1") === true,
+        `updated code: ${JSON.stringify(await auto(w, at.automationId))}`,
       )
 
       const logged = row<{ n: number }>(w, "SELECT count(*) AS n FROM event WHERE type LIKE 'automation%'")?.n ?? 0
       expect(logged === 0, `automation rows in the event log: ${logged}`)
-      expect(runCount(w, cron.id) === 0, "cron row missing before restart")
+      expect(runCount(w, cron.automationId) === 0, "cron row missing before restart")
 
       await w.stopServer()
       await Bun.sleep(25000)
       await w.ok(["server", "start"])
       const phase = every.nextDueAt
-      await until("the missed every to run once", async () => (runCount(w, every.id) ?? 0) >= 1, 15_000)
-      const caught = await auto(w, every.id)
+      await until("the missed every to run once", async () => (runCount(w, every.automationId) ?? 0) >= 1, 15_000)
+      const caught = await auto(w, every.automationId)
       expect(caught.runCount === 1, `missed every runs: ${caught.runCount}`)
       expect(
         phase !== undefined &&
@@ -166,12 +166,12 @@ const automation: ReadonlyArray<Check> = [
           (caught.nextDueAt - phase) % 10_000 === 0,
         `every phase: ${phase} -> ${caught.nextDueAt}`,
       )
-      expect(runCount(w, cron.id) === 0, "restart dropped the cron automation")
+      expect(runCount(w, cron.automationId) === 0, "restart dropped the cron automation")
 
-      await w.ok(["automation", "remove", at.id])
-      await w.ok(["automation", "rm", every.id])
-      await w.ok(["automation", "remove", cron.id])
-      expect(runCount(w, cron.id) === undefined, "remove left the cron row")
+      await w.ok(["automation", "remove", at.automationId])
+      await w.ok(["automation", "rm", every.automationId])
+      await w.ok(["automation", "remove", cron.automationId])
+      expect(runCount(w, cron.automationId) === undefined, "remove left the cron row")
     },
   },
   {
@@ -183,8 +183,8 @@ const automation: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
       const quiet = await created(w, ["quiet", "--every", "1 hour", "--code", "return null"])
-      await w.ok(["automation", "run-now", quiet.id])
-      const after = await auto(w, quiet.id)
+      await w.ok(["automation", "run-now", quiet.automationId])
+      const after = await auto(w, quiet.automationId)
       expect(
         after.status === "active" && after.runCount === 1 && after.lastOutcome !== "failed",
         `return null: ${JSON.stringify(after)}`,
@@ -203,8 +203,8 @@ const automation: ReadonlyArray<Check> = [
       expect(denied.code !== 0, `forbidden tool was created: ${denied.stdout}${denied.stderr}`)
 
       const bad = await created(w, ["bad", "--every", "1 hour", "--code", "return { nope: true }"])
-      await w.ok(["automation", "run-now", bad.id])
-      const paused = await auto(w, bad.id)
+      await w.ok(["automation", "run-now", bad.automationId])
+      const paused = await auto(w, bad.automationId)
       expect(
         paused.status === "paused" && paused.lastOutput?.includes("Paused:") === true,
         `bad return: ${JSON.stringify(paused)}`,
@@ -213,13 +213,13 @@ const automation: ReadonlyArray<Check> = [
       const failing = await created(w, ["failing", "--every", "1 hour", "--code", "throw new Error('boom')"])
 
       for (let n = 1; n <= 2; n++) {
-        await w.ok(["automation", "run-now", failing.id])
-        const mid = await auto(w, failing.id)
+        await w.ok(["automation", "run-now", failing.automationId])
+        const mid = await auto(w, failing.automationId)
         expect(mid.status === "active" && mid.failures === n, `after ${n} failures: ${JSON.stringify(mid)}`)
       }
 
-      await w.ok(["automation", "run-now", failing.id])
-      const stopped = await auto(w, failing.id)
+      await w.ok(["automation", "run-now", failing.automationId])
+      const stopped = await auto(w, failing.automationId)
       expect(
         stopped.status === "paused" &&
           stopped.failures === 3 &&
@@ -285,13 +285,13 @@ const automation: ReadonlyArray<Check> = [
           )
 
         await until("the automation send is pending", async () => pendingRow() !== undefined, 20_000)
-        expect(pendingRow()?.request === `aut:${prompt.id}:1`, `request id: ${JSON.stringify(pendingRow())}`)
+        expect(pendingRow()?.request === `aut:${prompt.automationId}:1`, `request id: ${JSON.stringify(pendingRow())}`)
         await until(
           "the next tick skips the unread send",
-          async () => (await auto(w, prompt.id)).lastOutcome === "skipped",
+          async () => (await auto(w, prompt.automationId)).lastOutcome === "skipped",
           15_000,
         )
-        const skipped = await auto(w, prompt.id)
+        const skipped = await auto(w, prompt.automationId)
 
         const pending = row<{ n: number }>(
           w,
@@ -340,14 +340,14 @@ const automation: ReadonlyArray<Check> = [
           const raw = row<{ raw: string | null }>(
             w,
             "SELECT event_position AS raw FROM automation WHERE id = ?",
-            watch.id,
+            watch.automationId,
           )?.raw
 
           return raw?.includes("cur-3") === true
         },
         30_000,
       )
-      const seen = await auto(w, watch.id)
+      const seen = await auto(w, watch.automationId)
       expect(
         seen.runCount === 1 && seen.status === "active" && seen.state?.id === "e-1",
         `event run: ${JSON.stringify(seen)}`,
@@ -365,10 +365,10 @@ const automation: ReadonlyArray<Check> = [
 
       await until(
         "the truncated stream pauses the automation",
-        async () => (await auto(w, broken.id)).status === "paused",
+        async () => (await auto(w, broken.automationId)).status === "paused",
         30_000,
       )
-      const pause = await auto(w, broken.id)
+      const pause = await auto(w, broken.automationId)
       expect(pause.lastOutput?.includes("could not replay") === true, `truncated stream: ${JSON.stringify(pause)}`)
     },
   },

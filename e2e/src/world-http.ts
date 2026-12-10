@@ -163,7 +163,7 @@ export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, rep
   const events: Array<{
     readonly type: string
     readonly machine?: string
-    readonly harness?: { readonly id: string }
+    readonly harness?: { readonly harnessId: string }
   }> = []
 
   const req = http.request(
