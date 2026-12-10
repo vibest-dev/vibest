@@ -3,7 +3,6 @@ import http from "node:http"
 import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { PluginLoader } from "@vibest/core/plugin"
-import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import {
@@ -20,10 +19,10 @@ import {
 } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { makeRepository, testLayer, until } from "@vibest/testkit/fakes"
+import { makeRepository, until } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { asEntry, client, served } from "@vibest/testkit/rpc-helpers"
-import { ConfigProvider, Duration, Effect, Exit, Layer, Option, Predicate, Schema, Scope } from "effect"
+import { Duration, Effect, Layer, Predicate, Schema } from "effect"
 
 const listenerDeps = Layer.merge(
   Layer.succeed(
@@ -36,8 +35,6 @@ const listenerDeps = Layer.merge(
   ),
   Layer.succeed(PluginLoader, Platform.makePluginLoader()),
 )
-
-const testProjectBase = () => Project.layer.pipe(Layer.provideMerge(testLayer()))
 
 const servedWithListener = () => {
   const base = served()
@@ -160,7 +157,7 @@ const openSse = (port: number, path: string, headers: Record<string, string>) =>
 describe("the TCP listener", () => {
   it.live("exposes its endpoint on 127.0.0.1 when enabled", () =>
     Effect.gen(function* () {
-      const info = Option.getOrThrow(yield* TcpListener.Service)
+      const info = yield* TcpListener.Service
       assert.strictEqual(info.url, `http://127.0.0.1:${info.port}`)
       assert.isAbove(info.port, 0)
       assert.match(info.token, /^[a-f0-9]{64}$/)
@@ -170,7 +167,7 @@ describe("the TCP listener", () => {
 
   it.live("rejects a missing or wrong bearer token with 401 and any Origin header with 403", () =>
     Effect.gen(function* () {
-      const info = Option.getOrThrow(yield* TcpListener.Service)
+      const info = yield* TcpListener.Service
 
       const missingToken = yield* httpReq(info.port, "GET", "/api/machine", { [PROTOCOL_HEADER]: String(PROTOCOL) })
       assert.strictEqual(missingToken.status, 401)
@@ -205,7 +202,7 @@ describe("the TCP listener", () => {
     "forwards a call that names a machine by vibest-machine, after the token check, as the unix socket does",
     () =>
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
 
         const unsigned = yield* httpReq(info.port, "GET", "/api/harness", {
           [PROTOCOL_HEADER]: String(PROTOCOL),
@@ -242,7 +239,7 @@ describe("the TCP listener", () => {
     Effect.scoped(
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
 
         const sse = yield* openSse(info.port, "/api/watch", {
           [AUTHORIZATION_HEADER]: bearer(info.token),
@@ -281,7 +278,7 @@ describe("the TCP listener", () => {
     "serves every endpoint; one that needs a session, a project or another vibestd refuses the interface itself",
     () =>
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
 
         const headers = {
           [AUTHORIZATION_HEADER]: bearer(info.token),
@@ -317,7 +314,7 @@ describe("the TCP listener", () => {
   it.live("a user caller names the project by its id for issues, attention and project info", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
         const repo = yield* makeRepository
         const entry = yield* asEntry(yield* client, repo)
 
@@ -374,7 +371,7 @@ describe("the TCP listener", () => {
     Effect.scoped(
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
 
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
@@ -430,7 +427,7 @@ describe("the TCP listener", () => {
   it.live("serves user control endpoints over the TCP listener", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
         const repo = yield* makeRepository
 
         const headers = {
@@ -545,7 +542,7 @@ describe("the TCP listener", () => {
   it.live("serves user control endpoints that once needed the CLI", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const info = Option.getOrThrow(yield* TcpListener.Service)
+        const info = yield* TcpListener.Service
         const repo = yield* makeRepository
         const entry = yield* asEntry(yield* client, repo)
 
@@ -585,28 +582,5 @@ describe("the TCP listener", () => {
         assert.match(noProject.body, /attention\.reply acts on a project/)
       }),
     ).pipe(Effect.provide(servedWithListener())),
-  )
-
-  it.live("returns Option.none() when disabled via VIBEST_TCP_LISTENER=0", () =>
-    Effect.gen(function* () {
-      for (const env of [{ VIBEST_TCP_LISTENER: "0" }]) {
-        const scope = yield* Scope.make()
-        const ctx = yield* Layer.buildWithScope(testProjectBase(), scope)
-        const listenerScope = yield* Scope.make()
-
-        const listenerCtx = yield* Layer.buildWithScope(
-          TcpListener.layer.pipe(
-            Layer.provide(listenerDeps),
-            Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
-          ),
-          listenerScope,
-        ).pipe(Effect.provide(ctx))
-
-        const endpoint = yield* Effect.provide(TcpListener.Service, listenerCtx)
-        assert.isTrue(Option.isNone(endpoint))
-        yield* Scope.close(listenerScope, Exit.void)
-        yield* Scope.close(scope, Exit.void)
-      }
-    }),
   )
 })

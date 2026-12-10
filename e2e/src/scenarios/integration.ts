@@ -272,10 +272,9 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "I2",
-    title:
-      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES_DIR or sibling harnesses/; a VIBEST_HARNESSES_DIR left pointing at a removed directory is ignored",
+    title: "vibest finds its embedded plugins standalone, without a sibling harnesses/",
     run: async (w) => {
-      const beside = await w.vibest(["doctor"], { env: { VIBEST_HARNESSES_DIR: undefined }, timeoutMs: 120_000 })
+      const beside = await w.vibest(["doctor"], { timeoutMs: 120_000 })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
@@ -284,7 +283,7 @@ const checks: ReadonlyArray<Check> = [
       await fs.mkdir(home)
 
       const standalone = await w.run(w.repository, [soloBin, "doctor"], {
-        env: { VIBEST_HARNESSES_DIR: undefined, VIBEST_HOME: home },
+        env: { VIBEST_HOME: home },
         timeoutMs: 120_000,
       })
 
@@ -300,28 +299,6 @@ const checks: ReadonlyArray<Check> = [
           process.kill(pid.pid, "SIGTERM")
         } catch {}
       }
-
-      const missing = path.join(w.root, "nonexistent-harnesses")
-      const badHome = path.join(w.root, "bad-home")
-      await fs.mkdir(badHome)
-
-      const stale = await w.run(w.repository, [soloBin, "doctor"], {
-        env: { VIBEST_HARNESSES_DIR: missing, VIBEST_HOME: badHome },
-        timeoutMs: 120_000,
-      })
-
-      const badPid = JSON.parse(await fs.readFile(path.join(badHome, "vibestd.json"), "utf8").catch(() => "{}")) as {
-        pid?: number
-      }
-
-      if (badPid.pid) {
-        try {
-          process.kill(badPid.pid, "SIGTERM")
-        } catch {}
-      }
-
-      for (const h of ["pi", "claude"])
-        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(stale.stdout), `${h}:\n${stale.stdout}`)
     },
   },
   {

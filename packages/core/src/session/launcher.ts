@@ -123,14 +123,12 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const vibestEnv = (session: SessionRow, issueId: string | undefined) => ({
-    ...(issueId !== undefined && { VIBEST_ISSUE_ID: issueId }),
+  const vibestEnv = (session: SessionRow) => ({
     VIBEST_SESSION_ID: session.id,
     VIBEST_PROJECT_ID: session.projectId,
     VIBEST_PROJECT_DIR: layout.project(session.projectId),
     VIBEST_SCRATCHPAD_DIR: layout.scratchpadDir(session.projectId),
     VIBEST_HARNESS: harnessIdOf(session),
-    VIBEST_RUNTIME: runtimeEnv(runtimeOf(session)),
     VIBEST_HOME: layout.home,
     [KEY_ENV]: "",
   })
@@ -204,7 +202,7 @@ export const make = Effect.gen(function* () {
     const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
     const relaunched = adapter.ownHarnessSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : randomId()
-    const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
+    const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
       Effect.catchTag("SessionNotFound", (error) =>

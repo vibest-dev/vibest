@@ -44,13 +44,6 @@ describe.concurrent("Logging.layer", () => {
     }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.live("VIBEST_PRINT_LOGS=1 also prints each line on stderr", () =>
-    Effect.gen(function* () {
-      const { lines, stderr } = yield* logged({ VIBEST_PRINT_LOGS: "1" }, Effect.logInfo("x"))
-      assert.deepStrictEqual(stderr, lines)
-    }).pipe(Effect.provide(Platform.services)),
-  )
-
   it.live("cycles, causes and nested annotations stay on one escaped line", () =>
     Effect.gen(function* () {
       const cyclic: Cyclic = { name: "a" }

@@ -9,7 +9,6 @@ import {
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
 import { protocolMismatch } from "@vibest/protocol/protocol"
-import { envFlag } from "@vibest/schema/env-flag"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -43,7 +42,7 @@ export const Endpoint = Schema.Struct({
 
 export type Endpoint = typeof Endpoint.Type
 
-export class Service extends Context.Service<Service, Option.Option<Endpoint>>()("vibest/TcpListener") {}
+export class Service extends Context.Service<Service, Endpoint>()("vibest/TcpListener") {}
 
 const Callers = Data.taggedEnum<CallerIdentity>()
 
@@ -66,8 +65,6 @@ const tokenMatches = (expected: Uint8Array, candidate: string | undefined): bool
 
   return diff === 0
 }
-
-const enabled = envFlag("VIBEST_TCP_LISTENER", true)
 
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
@@ -109,10 +106,6 @@ export const listenerLayer = LayerNode.unbound(ListenerLayer)
 
 const listener = Layer.unwrap(
   Effect.gen(function* () {
-    if (!(yield* enabled)) {
-      return Layer.succeed(Service, Option.none())
-    }
-
     const listen = yield* ListenerLayer
     const token = randomHex(32)
     const expectedToken = textEncoder.encode(token)
@@ -194,12 +187,12 @@ const listener = Layer.unwrap(
 
         const port = server.address.port
 
-        return Option.some({
+        return {
           url: `http://127.0.0.1:${port}`,
           port,
           token,
           protocol: PROTOCOL,
-        })
+        }
       }),
     )
 

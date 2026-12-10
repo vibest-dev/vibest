@@ -54,8 +54,7 @@ func execVibestd() int {
 		WriteStderrLine(currentExeError(err))
 		return 127
 	}
-	override, _ := api.VibestdExecOverride()
-	target, err := api.ResolveVibestdExecFrom(selfExe, override)
+	target, err := api.ResolveVibestdExecFrom(selfExe)
 	if err != nil {
 		WriteStderrLine("vibest: " + err.Error())
 		return 127

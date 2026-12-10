@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -231,16 +230,12 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 		t.Fatalf("tty: %v", err)
 	}
 
-	missing := filepath.Join(dir, "must-not-exec")
-	agent := baseCommand(dir, missing, dir).with("VIBEST_SESSION_ID=ses_agent").run(t)
+	agent := baseCommand(dir, vibestBin, dir).with("VIBEST_SESSION_ID=ses_agent").run(t)
 	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest.") {
 		t.Fatalf("agent: %+v", agent)
 	}
-	bare := baseCommand(dir, missing, dir).run(t)
+	bare := baseCommand(dir, vibestBin, dir).run(t)
 	if bare.Code != 1 || !strings.Contains(bare.Stderr, "taking over this herdr terminal requires an interactive TTY") {
 		t.Fatalf("bare: %+v", bare)
-	}
-	if _, err := os.Stat(missing); err == nil {
-		t.Fatal("server exec ran")
 	}
 }

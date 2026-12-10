@@ -7,7 +7,7 @@ import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/he
 import { entryModel, piDir } from "../fake-model.ts"
 import { isolatedCore } from "../scenarios/hc.ts"
 import { project } from "../scenarios/inbox.ts"
-import { expect, harnesses, runId, until, vibestd, type World } from "../world.ts"
+import { compiled, expect, harnesses, runId, until, vibestd, type World } from "../world.ts"
 
 export interface Sample {
   readonly label: string
@@ -56,14 +56,30 @@ export class Meter {
   private constructor(
     readonly w: World,
     readonly dir: string,
+    readonly bin: string,
     readonly env: Record<string, string>,
   ) {}
 
   static async create(w: World, binary: string) {
     const dir = path.join(w.root, "memory-probe")
-    await fs.mkdir(dir, { recursive: true })
+    const bin = path.join(dir, "bin", "vibest")
+    const probed = path.join(dir, "libexec", "vibestd")
+    await fs.mkdir(path.dirname(bin), { recursive: true })
+    await fs.mkdir(path.dirname(probed), { recursive: true })
+    await fs.copyFile(compiled, bin)
+    await fs.copyFile(binary, probed)
+    await fs.chmod(bin, 0o755)
+    await fs.chmod(probed, 0o755)
 
-    return new Meter(w, dir, { VIBEST_SERVER_PATH: binary, VIBEST_MEMORY_PROBE: dir })
+    return new Meter(w, dir, bin, { VIBEST_MEMORY_PROBE: dir })
+  }
+
+  async start(cwd: string) {
+    const r = await this.w.run(cwd, [this.bin, "server", "start"], { env: this.env })
+    expect(
+      r.code === 0,
+      `the probe install's vibest server start exited ${r.code}: ${r.stderr.trim() || r.stdout.trim()}`,
+    )
   }
 
   async sample(label: string, ask: { snapshot?: string | undefined } = {}): Promise<Sample> {
@@ -194,7 +210,7 @@ export const workload = async (w: World, meter: Meter) => {
   const core = await isolatedCore(w, pi, "hc", meter.env)
   w.ownRuntimes.add("hc")
   const repo = await project(w, "memory")
-  await w.ok(["server", "start"], { cwd: repo, env: meter.env })
+  await meter.start(repo)
   await w.entry({ runtime: "hc", hc: { run: core.hc }, cwd: repo, processEnv: meter.env })
   let message = 0
 
