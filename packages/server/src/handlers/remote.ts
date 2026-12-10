@@ -1,5 +1,7 @@
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
+import { Inbound } from "@vibest/core/machine/inbound"
+import { ListScope } from "@vibest/core/machine/remote"
 import type { RemoteScope } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
@@ -10,9 +12,7 @@ import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Inbound } from "../machine/inbound.ts"
 import { Kind } from "../machine/kind.ts"
-import { ListScope } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 const notRemote = (method: string) => new Forbidden({ method, message: `${method} is for another vibestd` })

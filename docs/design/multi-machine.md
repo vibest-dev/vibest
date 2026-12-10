@@ -123,7 +123,7 @@ password), no space, no leading `-`, no control character, at most 1024 bytes.
 ### The line's states
 
 A machine's line follows herdr-core's (`crates/herdr-core/src/remote.rs` at 23bae62). One supervisor per saved machine
-(`supervise`, `packages/server/src/machine/machines.ts`) keeps it up. The state is one of `connecting`, `connected`,
+(`supervise`, `packages/core/src/machine/machines.ts`) keeps it up. The state is one of `connecting`, `connected`,
 `needs_login`, `needs_update` and `unreachable`, each with `since` and, when not connected, `why` (`LineState` and
 `view`, remote.rs:212-257); `since` stays the moment the machine first went down while it moves between down states
 (`down`). A machine is `connecting` when its supervisor starts and after a line that was up drops; it is dialed again
@@ -319,9 +319,13 @@ machine is not connected, drawn with its state, as herdr-core keeps its mirror. 
 machine by its address, as `List` does: the row's `id`, its `parentId`, its `to` links and `session.removed` all carry
 `<machine>/<id>`, so a client acts on a row with the id it was shown. A client
 that calls for a machine goes to its local vibestd with the `vibest-machine` header or an address; it opens no
-connection of its own to the other machine. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
-merged List), `server/src/machine/inbound.ts` (B's side of the run) and `server/src/machine/machines.ts` (add, dial,
-the connection and outbox receiving).
+connection of its own to the other machine. The domain is in core, in `packages/core/src/machine/`: `machines.ts`
+(add, dial, the connection and outbox receiving), `remote.ts` (the run and the merged List), `inbound.ts` (B's side of
+the run) and `edges.ts` (links across machines); `packages/core/src/dispatch/route.ts` chooses between a run here and
+one on another machine. Core reaches another vibestd only through the transport it defines, `Link`
+(`packages/core/src/machine/link.ts`): open a line, call an operation, stream. The server implements it with ssh and the
+pipe client (`packages/server/src/machine/line.ts`) and keeps the transport's own work: forwarding a request
+(`forward.ts`) and relaying the event stream (`relay.ts`).
 
 Errors follow hc. An error from B reaches A's caller unchanged, with B's type and message and no machine prefix
 (`SessionNotFound`, `AmbiguousSession` and the rest the method declares).
