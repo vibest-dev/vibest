@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
 
-import { alive, commandOf, endNoted, endOwned } from "../../../tools/reap.ts"
+import { alive, commandOf, endNoted, endOwned, startedAt, startedMs } from "../../../tools/reap.ts"
 import {
   DAY_MS,
   isWorldDirectoryName,
@@ -160,10 +160,15 @@ export const endHerdrSocket = async (sock: string, name: string) => {
 
 export const recordedVibestd = async (file: string) => {
   const text = await fs.readFile(file, "utf8").catch(() => "")
-  let parsed: { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
+  let parsed: { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json; startedAt?: Schema.Json }
 
   try {
-    parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
+    parsed = JSON.parse(text) as {
+      pid?: Schema.Json
+      socket?: Schema.Json
+      command?: Schema.Json
+      startedAt?: Schema.Json
+    }
   } catch {
     return undefined
   }
@@ -172,7 +177,10 @@ export const recordedVibestd = async (file: string) => {
 
   if (!Predicate.isNumber(parsed.pid) || marker === "" || !alive(parsed.pid)) return undefined
 
-  if (!commandOf(parsed.pid).includes(marker)) return undefined
+  if (!commandOf(parsed.pid).includes(marker) || !Predicate.isNumber(parsed.startedAt)) return undefined
+  const lead = parsed.startedAt - startedMs(parsed.pid)
+
+  if (!(lead > -1_000 && lead < 60_000)) return undefined
 
   return { pid: parsed.pid, marker, socket: Predicate.isString(parsed.socket) ? parsed.socket : "" }
 }
@@ -245,10 +253,64 @@ const worldDirExists = (root: string) =>
     () => false,
   )
 
-export const endRecordedProcesses = async (root: string) => {
+const worldVariables = ["VIBEST_HOME", "HC_SOCKET", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME"]
+
+const ownProcesses = () =>
+  Bun.spawnSync(["ps", "-u", String(process.getuid?.() ?? 0), "-o", "pid="], { stdout: "pipe", stderr: "ignore" })
+    .stdout.toString()
+    .split(/\s+/)
+    .map(Number)
+    .filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== process.pid)
+
+export const environmentOf = async (pid: number) => {
+  if (process.platform === "linux")
+    return (await fs.readFile(`/proc/${pid}/environ`, "utf8").catch(() => "")).split("\0")
+
+  const command = commandOf(pid).replace(/\n$/, "")
+
+  const withEnvironment = Bun.spawnSync(["ps", "-E", "-ww", "-p", String(pid), "-o", "command="], {
+    stdout: "pipe",
+    stderr: "ignore",
+  })
+    .stdout.toString()
+    .replace(/\n$/, "")
+
+  return withEnvironment.startsWith(command) ? withEnvironment.slice(command.length).trim().split(" ") : []
+}
+
+export const endWorldProcesses = async (root: string) => {
   const file = process.env.VIBEST_REAP_FILE
 
   if (file !== undefined) await endNoted(file, root)
+  const roots = [...new Set([root, await fs.realpath(root).catch(() => root)])]
+  const marks = worldVariables.flatMap((name) => roots.flatMap((dir) => [`${name}=${dir}`, `${name}=${dir}/`]))
+  const found: Array<{ pid: number; command: string; started: string }> = []
+
+  for (const pid of ownProcesses()) {
+    const environment = await environmentOf(pid)
+
+    if (
+      environment.some((entry) => marks.some((mark) => (mark.endsWith("/") ? entry.startsWith(mark) : entry === mark)))
+    )
+      found.push({ pid, command: commandOf(pid), started: startedAt(pid) })
+  }
+
+  const same = (row: (typeof found)[number]) =>
+    alive(row.pid) && commandOf(row.pid) === row.command && startedAt(row.pid) === row.started
+
+  const send = (pid: number, signal: NodeJS.Signals) => {
+    try {
+      process.kill(pid, signal)
+    } catch (e) {
+      if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
+    }
+  }
+
+  for (const row of found) if (same(row)) send(row.pid, "SIGTERM")
+
+  for (const deadline = Date.now() + 2_000; found.some(same) && Date.now() < deadline;) await Bun.sleep(50)
+
+  for (const row of found) if (same(row)) send(row.pid, "SIGKILL")
 }
 
 export const removeWorldDir = async (root: string) => {
@@ -258,6 +320,7 @@ export const removeWorldDir = async (root: string) => {
   while (Date.now() < deadline) {
     if (await worldDirExists(root)) {
       removed = true
+      await endWorldProcesses(root)
       await fs.rm(root, { recursive: true, force: true }).catch(() => undefined)
       await Bun.sleep(200)
       continue

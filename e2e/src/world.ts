@@ -6,7 +6,7 @@ import path from "node:path"
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import { Predicate, type Schema } from "effect"
 
-import { alive, commandOf, note, startedAt } from "../../tools/reap.ts"
+import { alive, commandOf, note, startedAt, startedMs } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { removeStoppedSession, userConfigHome, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
@@ -15,7 +15,7 @@ import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
-  endRecordedProcesses,
+  endWorldProcesses,
   endVibestd,
   herdrServers,
   recordedVibestd,
@@ -579,7 +579,7 @@ export class World {
     )
       return
     const command = commandOf(parsed.pid).trim()
-    const lead = parsed.startedAt - Date.parse(startedAt(parsed.pid))
+    const lead = parsed.startedAt - startedMs(parsed.pid)
 
     if (command === "" || !(lead > -1_000 && lead < 60_000)) return
     note(parsed.pid, command, this.root)
@@ -766,13 +766,14 @@ export class World {
         ),
       )
       await step(() => this.killStarted())
-      await step(() => endRecordedProcesses(this.root))
       await step(() => until("this world's herdr servers to exit", exited, 10_000))
 
       for (const name of names) {
         await step(() => run(["session", "delete", name]).then(() => undefined))
         await step(() => removeStoppedSession(path.join(sessionsDir, name)).then(() => undefined))
       }
+
+      await step(() => endWorldProcesses(this.root))
     } finally {
       this.releases.stop(true)
 

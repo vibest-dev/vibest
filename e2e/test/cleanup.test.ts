@@ -7,15 +7,8 @@ import path from "node:path"
 
 import { note } from "../../tools/reap.ts"
 import { DAY_MS, pathsNamed, sweepTargets } from "../src/runner/cleanup.ts"
-import { alive, removeExpiredWorlds, removeWorldDir } from "../src/world.ts"
-import {
-  endRecordedProcesses,
-  endVibestd,
-  recordedVibestd,
-  stopHcSocketsUnder,
-  stopRecordedServer,
-  stopSocketsUnder,
-} from "../src/world/teardown.ts"
+import { alive, removeExpiredWorlds, removeWorldDir, World } from "../src/world.ts"
+import { stopHcSocketsUnder, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
 
 test("a kept world and its sessions are swept only once they are a day old", () => {
   const now = 10 * DAY_MS
@@ -141,7 +134,7 @@ test("the sweep removes an old world with its herdr sessions, and leaves a live 
   }
 }, 30_000)
 
-test("a teardown ends the world's recorded processes and no bystander whose command line names the world", async () => {
+test("a teardown ends the world's recorded processes and those carrying its environment, and no bystander whose command line names the world", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-owners-test-"))
   const reapFile = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "vbe-owners-reap-")), "reap")
   const previous = process.env.VIBEST_REAP_FILE
@@ -160,57 +153,71 @@ test("a teardown ends the world's recorded processes and no bystander whose comm
 
   const recorded = Bun.spawn(["sleep", "61"], { stdout: "ignore", stderr: "ignore" })
 
+  const orphan = Number(
+    childProcess
+      .spawnSync(
+        "/bin/sh",
+        ["-c", `"$0" -e 'setTimeout(() => {}, 63_000)' >/dev/null 2>&1 & echo $!`, process.execPath],
+        {
+          encoding: "utf8",
+          env: { ...bystanderEnv, VIBEST_HOME: path.join(root, "vibest") },
+        },
+      )
+      .stdout.trim(),
+  )
+
   try {
+    expect(alive(orphan)).toBe(true)
     process.env.VIBEST_REAP_FILE = reapFile
     note(recorded.pid, "sleep 61", root)
 
-    await endRecordedProcesses(root)
     await removeWorldDir(root)
 
     expect(alive(recorded.pid)).toBe(false)
+    expect(alive(orphan)).toBe(false)
     expect(alive(bystander.pid!)).toBe(true)
   } finally {
     if (previous === undefined) delete process.env.VIBEST_REAP_FILE
     else process.env.VIBEST_REAP_FILE = previous
 
     if (alive(bystander.pid!)) process.kill(-bystander.pid!, "SIGKILL")
+
+    if (alive(orphan)) process.kill(orphan, "SIGKILL")
     recorded.kill()
     await fs.rm(root, { recursive: true, force: true })
     await fs.rm(path.dirname(reapFile), { recursive: true, force: true })
   }
 }, 30_000)
 
-test("a world's vibestd.json naming a live process that is not that vibestd is never signalled", async () => {
+test("World.stopServer signals the pid in vibestd.json only while it is the vibestd recorded there", async () => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-reused-pid-"))
   const file = path.join(home, "vibestd.json")
   const other = Bun.spawn(["sleep", "62"], { stdout: "ignore", stderr: "ignore" })
+  const world = Object.assign(Object.create(World.prototype) as World, { vibestHome: home })
+
+  const record = (command: Array<string>, at: number) =>
+    fs.writeFile(
+      file,
+      JSON.stringify({ pid: other.pid, socket: path.join(home, "vibest.sock"), command, startedAt: at }),
+    )
 
   try {
-    await fs.writeFile(
-      file,
-      JSON.stringify({
-        pid: other.pid,
-        socket: path.join(home, "vibest.sock"),
-        command: ["/opt/vibest/bin/vibest", "server"],
-      }),
-    )
-    expect(await recordedVibestd(file)).toBeUndefined()
-    await stopRecordedServer(home)
+    await record(["/opt/vibest/bin/vibest", "server"], Date.now())
+    await world.stopServer()
     expect(alive(other.pid)).toBe(true)
 
-    await fs.writeFile(
-      file,
-      JSON.stringify({ pid: other.pid, socket: path.join(home, "vibest.sock"), command: ["sleep", "62"] }),
-    )
-    const server = await recordedVibestd(file)
-    expect(server?.pid).toBe(other.pid)
-    await endVibestd(server!, 2_000)
+    await record(["sleep", "62"], Date.now() - 60 * 60 * 1000)
+    await world.stopServer()
+    expect(alive(other.pid)).toBe(true)
+
+    await record(["sleep", "62"], Date.now())
+    await world.stopServer()
     expect(alive(other.pid)).toBe(false)
   } finally {
     other.kill()
     await fs.rm(home, { recursive: true, force: true })
   }
-}, 15_000)
+}, 30_000)
 
 test("removeExpiredWorlds stops hc.sock inside expired worlds", async () => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-hc-cleanup-"))
