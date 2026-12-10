@@ -42,8 +42,6 @@ import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
 
-const rootAgent = (id: string | undefined, named: boolean | undefined) => ({ id, named: named === true })
-
 type ResolvedEndpoint =
   | { readonly local: true; readonly id: string; readonly remoteId: string }
   | { readonly local: false; readonly machine: string; readonly id: string; readonly remoteId: string }
@@ -533,14 +531,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             root: project.directory,
             at,
             sessionId: input.sessionId,
-            fresh: input.fresh === true,
-            move: input.move === true,
+            harnessSession: input.harnessSession ?? "continue",
             harness: input.harness,
             provider: input.provider,
             model: input.model,
             focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
-            agent: rootAgent(input.agent, input.agentNamed),
+            agent: input.agent,
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -553,46 +550,47 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.attach", ({ payload: { callerEnv, runtime, sessionId, fresh, detach, agent, agentNamed } }) =>
-        Effect.gen(function* () {
-          const project = yield* scope("session.attach")
-          const specs = yield* runtimes.callers
-          const env = filterCallerEnv(specs, callerEnv)
-          const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
-          const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
+      .handle(
+        "session.attach",
+        ({ payload: { callerEnv, runtime, sessionId, harnessSession = "continue", detach, agent } }) =>
+          Effect.gen(function* () {
+            const project = yield* scope("session.attach")
+            const specs = yield* runtimes.callers
+            const env = filterCallerEnv(specs, callerEnv)
+            const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
+            const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
 
-          if (place.type === "refused") return yield* new SessionLaunchFailed({ message: place.message })
+            if (place.type === "refused") return yield* new SessionLaunchFailed({ message: place.message })
 
-          if (place.type === "terminal") {
-            const spec = specs.find((item) => item.id === place.runtime)
+            if (place.type === "terminal") {
+              const spec = specs.find((item) => item.id === place.runtime)
 
-            if (spec?.ready !== undefined && !(yield* spec.ready(env).pipe(Effect.orDie)))
-              return yield* new SessionLaunchFailed({
-                message: spec.missing ?? `this ${spec.name ?? place.runtime} place could not be named`,
-              })
-          }
+              if (spec?.ready !== undefined && !(yield* spec.ready(env).pipe(Effect.orDie)))
+                return yield* new SessionLaunchFailed({
+                  message: spec.missing ?? `this ${spec.name ?? place.runtime} place could not be named`,
+                })
+            }
 
-          if (agent !== undefined || agentNamed === true)
-            yield* sessionLaunch.checkAgent(project.id, sessionId, fresh === true, rootAgent(agent, agentNamed))
+            if (agent !== undefined) yield* sessionLaunch.checkAgent(project.id, sessionId, harnessSession, agent)
 
-          const firstStart = (yield* sessionStore.latestRoot(project.id)) === undefined
+            const firstStart = (yield* sessionStore.latestRoot(project.id)) === undefined
 
-          const running =
-            fresh === true
-              ? null
-              : yield* sessionLaunch.running(
-                  project.id,
-                  place.type === "terminal" ? place.terminal : undefined,
-                  sessionId,
-                )
+            const running =
+              harnessSession === "new"
+                ? null
+                : yield* sessionLaunch.running(
+                    project.id,
+                    place.type === "terminal" ? place.terminal : undefined,
+                    sessionId,
+                  )
 
-          return { projectId: project.id, directory: project.directory, firstStart, place, running }
-        }),
+            return { projectId: project.id, directory: project.directory, firstStart, place, running }
+          }),
       )
       .handle(
         "session.claim",
         ({
-          payload: { sessionId, harness, agent, agentNamed, fresh, move, terminal, runtime, provider, model, pid },
+          payload: { sessionId, harness, agent, harnessSession = "continue", terminal, runtime, provider, model, pid },
         }) =>
           Effect.gen(function* () {
             const { id, directory } = yield* scope("session.claim")
@@ -602,9 +600,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               directory,
               sessionId,
               harness,
-              agent: rootAgent(agent, agentNamed),
-              fresh,
-              move: move === true,
+              agent,
+              harnessSession,
               terminal,
               runtime,
               provider,

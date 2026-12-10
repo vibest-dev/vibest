@@ -755,7 +755,7 @@ describe("pi-vibest", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -798,7 +798,7 @@ describe("pi-vibest", () => {
           payload: {
             agent: "coordinator",
             harness: "pi",
-            fresh: false,
+            harnessSession: "continue",
             terminal: { id: "test/p1" },
           },
         })).harnessSessionId,
@@ -813,7 +813,7 @@ describe("pi-vibest", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: true,
+          harnessSession: "new",
           terminal: { id: "test/p1" },
         },
       })
@@ -837,7 +837,7 @@ describe("pi-vibest", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })

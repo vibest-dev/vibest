@@ -110,12 +110,12 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 		t.Fatalf("%+v", seen)
 	}
 	claim := parsedBody(t, seen[1].body)
-	for key, want := range map[string]string{"sessionId": "ses_old", "move": "true", "fresh": "false", "pid": "9999"} {
+	for key, want := range map[string]string{"sessionId": "ses_old", "harnessSession": `"move"`, "pid": "9999"} {
 		if value, _ := claim.Get(key); sock.JSON(value) != want && value != want {
 			t.Fatalf("claim %s = %v", key, sock.JSON(value))
 		}
 	}
-	for _, key := range []string{"agent", "agentNamed"} {
+	for _, key := range []string{"agent"} {
 		if _, ok := claim.Get(key); ok {
 			t.Fatalf("claim carries %s", key)
 		}

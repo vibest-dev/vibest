@@ -1,3 +1,4 @@
+import type { Entry } from "@vibest/schema/entry"
 import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import {
@@ -72,11 +73,6 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
 const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
-export interface RootAgent {
-  readonly id: string | undefined
-  readonly named: boolean
-}
-
 const firstStart = new SessionLaunchFailed({
   message: "no harness to inherit: pass --harness, for example `vibest --harness claude`",
 })
@@ -134,16 +130,20 @@ const make = Effect.gen(function* () {
       return row
     })
 
-  const rootAgent = (current: { readonly agent: string } | undefined, fresh: boolean, requested: RootAgent) => {
+  const rootAgent = (
+    current: { readonly agent: string } | undefined,
+    fresh: boolean,
+    requested: string | undefined,
+  ) => {
     const isNew = current === undefined || fresh
 
-    if (!isNew && requested.named && requested.id !== current.agent)
+    if (!isNew && requested !== undefined && requested !== current.agent)
       return Effect.fail(
         new SessionLaunchFailed({
-          message: `this session runs as ${current.agent}; add --fresh to start a new conversation as ${requested.id}`,
+          message: `this session runs as ${current.agent}; add --fresh to start a new conversation as ${requested}`,
         }),
       )
-    const id = isNew ? requested.id : current.agent
+    const id = isNew ? requested : current.agent
 
     return id === undefined || agents.find(id) !== undefined
       ? Effect.succeed(id)
@@ -268,16 +268,16 @@ const make = Effect.gen(function* () {
     readonly root: string
     readonly at: RuntimeMachine
     readonly sessionId: string | undefined
-    readonly fresh: boolean
-    readonly move?: boolean | undefined
+    readonly harnessSession: Entry.HarnessSession
     readonly harness: string | undefined
     readonly provider: string | undefined
     readonly model: string | undefined
     readonly focus: boolean
     readonly runtime: string | undefined
-    readonly agent: RootAgent
+    readonly agent: string | undefined
   }) {
-    const { projectId: id, root, at, fresh } = input
+    const { projectId: id, root, at } = input
+    const fresh = input.harnessSession === "new"
     yield* migrateProjectMemory(fs, layout.project(id))
     const current = yield* targetSession(id, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(current, fresh, input.agent)
@@ -349,7 +349,7 @@ const make = Effect.gen(function* () {
           session: projectLocked.withLock(id)(
             Effect.gen(function* () {
               const existing = yield* targetSession(id, input.sessionId, fresh)
-              yield* ensureNotRunning(existing, undefined, input.move === true)
+              yield* ensureNotRunning(existing, undefined, input.harnessSession === "move")
 
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
@@ -443,16 +443,16 @@ const make = Effect.gen(function* () {
     readonly directory: string
     readonly sessionId: string | undefined
     readonly harness: string | undefined
-    readonly fresh: boolean
-    readonly move: boolean
+    readonly harnessSession: Entry.HarnessSession
     readonly terminal: TerminalTarget
     readonly runtime: string | undefined
     readonly provider: string | undefined
     readonly model: string | undefined
     readonly pid: number | undefined
-    readonly agent: RootAgent
+    readonly agent: string | undefined
   }) {
-    const { projectId, directory, terminal, fresh } = input
+    const { projectId, directory, terminal } = input
+    const fresh = input.harnessSession === "new"
     yield* migrateProjectMemory(fs, layout.project(projectId))
     const initial = yield* targetSession(projectId, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(initial, fresh, input.agent)
@@ -488,7 +488,7 @@ const make = Effect.gen(function* () {
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
         const existing = yield* targetSession(projectId, input.sessionId, fresh)
-        yield* ensureNotRunning(existing, terminal, input.move)
+        yield* ensureNotRunning(existing, terminal, input.harnessSession === "move")
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
@@ -568,9 +568,10 @@ const make = Effect.gen(function* () {
   const checkAgent = Effect.fn("SessionLaunch.checkAgent")(function* (
     projectId: string,
     sessionId: string | undefined,
-    fresh: boolean,
-    agent: RootAgent,
+    harnessSession: Entry.HarnessSession,
+    agent: string | undefined,
   ) {
+    const fresh = harnessSession === "new"
     const current = yield* targetSession(projectId, sessionId, fresh)
     yield* rootAgent(current, fresh, agent)
   })

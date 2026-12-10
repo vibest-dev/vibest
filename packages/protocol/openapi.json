@@ -25636,23 +25636,10 @@
                 }
               ]
             },
-            "agentNamed": {
+            "harnessSession": {
               "anyOf": [
                 {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "fresh": {
-              "type": "boolean"
-            },
-            "move": {
-              "anyOf": [
-                {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/EntryHarnessSession"
                 },
                 {
                   "type": "null"
@@ -25720,10 +25707,18 @@
             }
           },
           "required": [
-            "fresh",
             "terminal"
           ],
           "additionalProperties": false
+        },
+        "EntryHarnessSession": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "new",
+            "move"
+          ],
+          "description": "continue reopens the entry session and refuses when it runs in another terminal, new starts a new harness session, move continues it and moves it here from the terminal it runs in"
         },
         "EntryAttached": {
           "type": "object",
@@ -25875,10 +25870,10 @@
                 }
               ]
             },
-            "fresh": {
+            "harnessSession": {
               "anyOf": [
                 {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/EntryHarnessSession"
                 },
                 {
                   "type": "null"
@@ -25899,16 +25894,6 @@
               "anyOf": [
                 {
                   "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "agentNamed": {
-              "anyOf": [
-                {
-                  "type": "boolean"
                 },
                 {
                   "type": "null"
@@ -25996,20 +25981,10 @@
                 }
               ]
             },
-            "fresh": {
+            "harnessSession": {
               "anyOf": [
                 {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "move": {
-              "anyOf": [
-                {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/EntryHarnessSession"
                 },
                 {
                   "type": "null"
@@ -26050,16 +26025,6 @@
               "anyOf": [
                 {
                   "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "agentNamed": {
-              "anyOf": [
-                {
-                  "type": "boolean"
                 },
                 {
                   "type": "null"

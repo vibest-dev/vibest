@@ -97,7 +97,7 @@ describe("the remote caller", () => {
         client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
+          payload: { agent: "coordinator", harnessSession: "continue", terminal: { id: "t1" } },
         }),
         client["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)

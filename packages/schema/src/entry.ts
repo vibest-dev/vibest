@@ -5,15 +5,21 @@ import { TerminalTarget } from "./terminal.ts"
 
 export * as Entry from "./entry.ts"
 
+export const HarnessSession = Schema.Literals(["continue", "new", "move"]).annotate({
+  identifier: "EntryHarnessSession",
+  description:
+    "continue reopens the entry session and refuses when it runs in another terminal, new starts a new harness session, move continues it and moves it here from the terminal it runs in",
+})
+
+export type HarnessSession = typeof HarnessSession.Type
+
 export const LaunchInput = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
-  fresh: Schema.optional(Schema.Boolean),
-  move: Schema.optional(Schema.Boolean),
+  harnessSession: Schema.optional(HarnessSession),
   harness: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
   focus: Schema.optional(Schema.Boolean),
   callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   runtimeSessionId: Schema.optional(Schema.String),
@@ -38,10 +44,9 @@ export const AttachInput = Schema.Struct({
   callerEnv: Schema.Record(Schema.String, Schema.String),
   runtime: Schema.optional(Schema.String),
   sessionId: Schema.optional(Schema.String),
-  fresh: Schema.optional(Schema.Boolean),
+  harnessSession: Schema.optional(HarnessSession),
   detach: Schema.optional(Schema.Boolean),
   agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
 }).annotate({ identifier: "EntryAttachInput" })
 
 export type AttachInput = typeof AttachInput.Type
@@ -78,9 +83,7 @@ export const ClaimInput = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
   harness: Schema.optional(Schema.String),
   agent: Schema.optional(Schema.String),
-  agentNamed: Schema.optional(Schema.Boolean),
-  fresh: Schema.Boolean,
-  move: Schema.optional(Schema.Boolean),
+  harnessSession: Schema.optional(HarnessSession),
   terminal: TerminalTarget,
   runtime: Schema.optional(Schema.String),
   provider: Schema.optional(Schema.String),

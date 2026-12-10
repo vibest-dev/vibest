@@ -1543,13 +1543,12 @@ func (v *EndpointNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type EntryAttachInput struct {
-	CallerEnv  map[string]string `json:"callerEnv"`
-	Runtime    *string           `json:"runtime,omitzero"`
-	SessionId  *string           `json:"sessionId,omitzero"`
-	Fresh      *bool             `json:"fresh,omitzero"`
-	Detach     *bool             `json:"detach,omitzero"`
-	Agent      *string           `json:"agent,omitzero"`
-	AgentNamed *bool             `json:"agentNamed,omitzero"`
+	CallerEnv      map[string]string    `json:"callerEnv"`
+	Runtime        *string              `json:"runtime,omitzero"`
+	SessionId      *string              `json:"sessionId,omitzero"`
+	HarnessSession *EntryHarnessSession `json:"harnessSession,omitzero"`
+	Detach         *bool                `json:"detach,omitzero"`
+	Agent          *string              `json:"agent,omitzero"`
 }
 
 func (v EntryAttachInput) MarshalJSON() ([]byte, error) {
@@ -1641,17 +1640,15 @@ func (v *EntryAttached) UnmarshalJSON(data []byte) error {
 }
 
 type EntryClaimInput struct {
-	SessionId  *string           `json:"sessionId,omitzero"`
-	Harness    *string           `json:"harness,omitzero"`
-	Agent      *string           `json:"agent,omitzero"`
-	AgentNamed *bool             `json:"agentNamed,omitzero"`
-	Fresh      bool              `json:"fresh"`
-	Move       *bool             `json:"move,omitzero"`
-	Terminal   map[string]string `json:"terminal"`
-	Runtime    *string           `json:"runtime,omitzero"`
-	Provider   *string           `json:"provider,omitzero"`
-	Model      *string           `json:"model,omitzero"`
-	Pid        *Float            `json:"pid,omitzero"`
+	SessionId      *string              `json:"sessionId,omitzero"`
+	Harness        *string              `json:"harness,omitzero"`
+	Agent          *string              `json:"agent,omitzero"`
+	HarnessSession *EntryHarnessSession `json:"harnessSession,omitzero"`
+	Terminal       map[string]string    `json:"terminal"`
+	Runtime        *string              `json:"runtime,omitzero"`
+	Provider       *string              `json:"provider,omitzero"`
+	Model          *string              `json:"model,omitzero"`
+	Pid            *Float               `json:"pid,omitzero"`
 }
 
 func (v EntryClaimInput) MarshalJSON() ([]byte, error) {
@@ -1693,19 +1690,31 @@ func (v *EntryClaimed) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EntryHarnessSession string
+
+const EntryHarnessSessionContinue EntryHarnessSession = "continue"
+const EntryHarnessSessionNew EntryHarnessSession = "new"
+const EntryHarnessSessionMove EntryHarnessSession = "move"
+
+func (v EntryHarnessSession) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EntryHarnessSession", variants: []string{"continue", "new", "move"}}
+}
+
+func (v *EntryHarnessSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EntryLaunchInput struct {
-	SessionId        *string           `json:"sessionId,omitzero"`
-	Fresh            *bool             `json:"fresh,omitzero"`
-	Move             *bool             `json:"move,omitzero"`
-	Harness          *string           `json:"harness,omitzero"`
-	Provider         *string           `json:"provider,omitzero"`
-	Model            *string           `json:"model,omitzero"`
-	Agent            *string           `json:"agent,omitzero"`
-	AgentNamed       *bool             `json:"agentNamed,omitzero"`
-	Focus            *bool             `json:"focus,omitzero"`
-	CallerEnv        map[string]string `json:"callerEnv,omitzero"`
-	RuntimeSessionId *string           `json:"runtimeSessionId,omitzero"`
-	Runtime          *string           `json:"runtime,omitzero"`
+	SessionId        *string              `json:"sessionId,omitzero"`
+	HarnessSession   *EntryHarnessSession `json:"harnessSession,omitzero"`
+	Harness          *string              `json:"harness,omitzero"`
+	Provider         *string              `json:"provider,omitzero"`
+	Model            *string              `json:"model,omitzero"`
+	Agent            *string              `json:"agent,omitzero"`
+	Focus            *bool                `json:"focus,omitzero"`
+	CallerEnv        map[string]string    `json:"callerEnv,omitzero"`
+	RuntimeSessionId *string              `json:"runtimeSessionId,omitzero"`
+	Runtime          *string              `json:"runtime,omitzero"`
 }
 
 func (v EntryLaunchInput) MarshalJSON() ([]byte, error) {

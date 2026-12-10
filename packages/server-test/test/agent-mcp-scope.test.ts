@@ -139,7 +139,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               agent: "scoped-alpha",
               harness: "pi",
-              fresh: true,
+              harnessSession: "new",
               terminal: { id: "test/scoped-alpha" },
             },
           })
@@ -314,7 +314,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               agent: "no-mcp",
               harness: "pi",
-              fresh: true,
+              harnessSession: "new",
               terminal: { id: "test/no-mcp" },
             },
           })

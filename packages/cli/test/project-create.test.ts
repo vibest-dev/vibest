@@ -366,7 +366,7 @@ describe("multi-repository isolated workspace", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "coord" },
         },
       })
@@ -413,7 +413,7 @@ describe("multi-repository isolated workspace", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "coord" },
         },
       })

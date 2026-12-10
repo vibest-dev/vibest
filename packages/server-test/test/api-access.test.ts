@@ -95,7 +95,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "session.claim",
           c["server.session"]["session.claim"]({
             headers: {},
-            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: "test/p1" } },
+            payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id: "test/p1" } },
           }),
         ],
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", repositories: ["y"] } })],
@@ -335,7 +335,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const entryCalls: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
         w["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "coordinator", harness: "pi", fresh: true, terminal: { id: "test/p1" } },
+          payload: { agent: "coordinator", harness: "pi", harnessSession: "new", terminal: { id: "test/p1" } },
         }),
         w["server.session"]["session.attach"]({ headers: {}, payload: { callerEnv: {} } }),
         w["server.session"]["session.launch"]({
@@ -427,7 +427,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         payload: {
           agent: "coordinator",
           harness: "claude",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })).sessionId

@@ -83,7 +83,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
       payload: {
         agent: "coordinator",
         harness,
-        fresh: true,
+        harnessSession: "new",
         terminal: { id: "wC:p1" },
       },
     })
@@ -153,7 +153,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
               payload: {
                 agent: "coordinator",
                 harness: "claude",
-                fresh: true,
+                harnessSession: "new",
                 terminal: { id: "test/late" },
               },
             }),
