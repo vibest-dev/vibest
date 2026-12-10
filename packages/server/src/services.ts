@@ -21,6 +21,7 @@ import { Machines } from "@vibest/core/machine/machines"
 import { Remote } from "@vibest/core/machine/remote"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
+import * as PluginHost from "@vibest/core/plugin/host"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
@@ -107,6 +108,7 @@ export const services = LayerNode.group([
   Remote.node,
   Edges.node,
   Route.node,
+  PluginHost.node,
   Listing.node,
   EventFeed.node,
 ])

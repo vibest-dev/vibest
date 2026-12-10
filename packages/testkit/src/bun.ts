@@ -1,7 +1,7 @@
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { Bus } from "@vibest/core/bus"
 import { SQL_NAMES } from "@vibest/core/database/database"
-import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { Archive } from "@vibest/core/session/archive"
 import { Infos } from "@vibest/core/session/infos"
 import { Sends } from "@vibest/core/session/sends"
@@ -36,5 +36,5 @@ export const memoryPluginHost = Layer.mergeAll(
     stop: () => noSessions,
     finishArchive: () => noSessions,
   }),
-  HandoffPort.layer,
+  Layer.succeed(Dispatch.Service, { run: () => noSessions, handoff: () => noSessions }),
 )

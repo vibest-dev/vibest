@@ -1,7 +1,12 @@
 import { messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
+import type { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
+  type ExecutionAllocationFailed,
+  type HarnessId,
+  type HarnessUnavailable,
   NoHarnessChosen,
+  type NoRuntime,
   SessionNotFound,
   HandoffRefused,
   SessionLaunchFailed,
@@ -25,8 +30,37 @@ import { unwrapped } from "../session/replies.ts"
 import { actorLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
 import { carrierLabel, handoffInput } from "./handoff-input.ts"
-import { type Handoff, type HandoffInput } from "./handoff-port.ts"
 import type * as Start from "./start.ts"
+
+export interface HandoffInput {
+  readonly harness?: HarnessId | undefined
+  readonly provider?: string | undefined
+  readonly model?: string | undefined
+  readonly machine?: string | undefined
+}
+
+export interface HandedOff {
+  readonly sessionId: string
+  readonly harness: string
+  readonly provider?: string
+  readonly model?: string
+  readonly runtime: string
+  readonly message: string
+}
+
+export type HandoffError =
+  | ExecutionAllocationFailed
+  | SessionNotFound
+  | HandoffRefused
+  | SessionBusy
+  | SessionRefused
+  | PluginsNotActive
+  | HarnessUnavailable
+  | NoHarnessChosen
+  | NoRuntime
+  | SessionLaunchFailed
+
+export type Handoff = (id: string, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
 
 export const make = (start: Effect.Success<typeof Start.make>) =>
   Effect.gen(function* () {

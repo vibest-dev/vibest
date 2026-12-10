@@ -2,10 +2,11 @@ import { assert } from "@effect/vitest"
 import { terminalOf } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { makeRepository, restartSessions } from "@vibest/testkit/session"
+import { makeRepository, restartSessions, restartWithRuntimePlugin } from "@vibest/testkit/session"
 import { idleSession, readyCandidates, test } from "@vibest/testkit/sessions-helpers"
-import { Effect, Exit, Fiber } from "effect"
+import { Deferred, Effect, Exit, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 import { until } from "../../core/fakes/observe.ts"
 
@@ -88,6 +89,36 @@ test(
     yield* until(next.inMemory, (m) => m.reconciles > 0)
     const [kept] = yield* processes(id)
     assert.deepStrictEqual([kept?.harness, kept?.endReason], ["pi", null])
+  }),
+  { hooked: ["pi", "claude"] },
+)
+
+test(
+  "after a restart whose runtime plugin activates late, the startup pass still ends the old carrier a handoff left live",
+  Effect.gen(function* () {
+    const runtime = yield* FakeRuntime
+    const { sessions, sessionStore, id } = yield* idleSession(yield* makeRepository)
+    yield* readyCandidates
+    const old = terminalOf((yield* sessionStore.getSession(id))!)!
+    const held = yield* runtime.hold("close", old.target.id)
+    const handing = yield* Effect.forkChild(sessions.handoff(id, { harness: "claude" }, { type: "user" }))
+    yield* held.reached
+    yield* held.release("unreachable")
+    yield* Fiber.join(handing)
+
+    const activated = yield* Deferred.make<void>()
+    yield* restartWithRuntimePlugin(Deferred.await(activated))
+    yield* TestClock.withLive(Effect.sleep("300 millis"))
+    assert.deepStrictEqual(
+      (yield* processes(id)).map((p) => p.endReason),
+      [null, null],
+    )
+    yield* Deferred.succeed(activated, undefined)
+    yield* until(processes(id), ([kept]) => kept?.endReason !== null)
+    assert.deepStrictEqual(
+      (yield* processes(id)).map((p) => p.endReason),
+      ["handoff", null],
+    )
   }),
   { hooked: ["pi", "claude"] },
 )
