@@ -13,7 +13,6 @@ export const ConfigFile = Schema.Struct({
   plugins: Schema.optional(Schema.Array(PluginEntry)),
   concurrency: Schema.optional(Schema.Json),
   defaultHarness: Schema.optional(Schema.String),
-  cloneDirectory: Schema.optional(Schema.String),
   providers: Schema.optional(Schema.Record(Schema.String, ConfigProvider.Info)),
   modelsUrl: Schema.optional(Schema.String),
   updateCheck: Schema.optional(Schema.Boolean),

@@ -235,8 +235,7 @@ never clones, fetches or pulls. Without `--machine` it runs in this vibestd; wit
 the machine's connection (a B whose `remote` list lacks `project.clone` is refused with the advice above). The
 machine that clones picks the folder: `--directory` (relative to its clone base, or absolute; the CLI makes a local one
 absolute against its own directory), otherwise the repository name (the last path segment of the URL without `.git`)
-under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
-default `~/code`. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
+under its clone base, `~/code` of that machine. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
 <url> <folder>` (any URL git takes: ssh, https, git, any host; no terminal prompt), so it checks out the default
 branch, then records the folder as a project as `vibest project add` does. `Project.Clone` streams git's progress
 lines and ends with `{ projectId, directory }`; the CLI prints the lines on stderr and the result as JSON. A run on

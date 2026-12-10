@@ -158,14 +158,14 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 	if err := os.MkdirAll(plain, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(plain, "vibest.json"), []byte(`{"plugins":["-vibest.idle-stop"],"cloneDirectory":"~/src"}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(plain, "vibest.json"), []byte(`{"plugins":["-vibest.idle-stop"],"logLevel":"debug"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := saveSettingIn(plain, "defaultRuntime", "rex", ui); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(plain, "vibest.json"))
-	want := "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"cloneDirectory\": \"~/src\",\n  \"defaultRuntime\": \"rex\"\n}\n"
+	want := "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"logLevel\": \"debug\",\n  \"defaultRuntime\": \"rex\"\n}\n"
 	if string(data) != want {
 		t.Fatalf("saved %q", data)
 	}

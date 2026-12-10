@@ -100,8 +100,8 @@ affect it.
 
 ## M14. Cloning a project
 
-`vibest project clone <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
-default `~/code`) under the repository name, or into `--directory`, shows git's progress, and prints the new project of B.
+`vibest project clone <url> --machine <B>` clones the repository on B into `~/code` of B under the repository name, or into
+`--directory`, shows git's progress, and prints the new project of B.
 Without `--machine` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 

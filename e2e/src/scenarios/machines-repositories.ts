@@ -6,7 +6,6 @@ import { GENERATION } from "../../../packages/protocol/src/protocol.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
-import { writeConfig } from "../world/config.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
 import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
@@ -381,7 +380,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M14",
     title:
-      "vibest project clone --machine clones a repository served over git:// into B's cloneDirectory, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --machine it clones here into --dir",
+      "vibest project clone --machine clones a repository served over git:// into the --directory folder on B, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --machine it clones here into --directory",
     run: async (w) => {
       let s: Setup | undefined
       let daemon: ReturnType<typeof Bun.spawn> | undefined
@@ -415,9 +414,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const clones = path.join(s.b, "clones")
-        await writeConfig(s.bEnv.VIBEST_HOME, { cloneDirectory: clones })
+        const target = path.join(clones, "tools")
         await s.okA(["machine", "add", "mb", "b-host"])
-        const cloned = await s.onA(["project", "clone", url, "--machine", "mb"])
+
+        const cloned = await s.onA(["project", "clone", url, "--machine", "mb", "--directory", target])
+
         expect(cloned.code === 0, `project clone --machine mb: ${cloned.stderr}${cloned.stdout}`)
         const added = JSON.parse(cloned.stdout) as { projectId: string; directory: string; machine: string }
         const there = path.join(await fs.realpath(clones), "tools")
@@ -432,11 +433,12 @@ const checks: ReadonlyArray<Check> = [
           "B's clone is at the default branch",
         )
 
-        const again = await w.viaEntry(["project", "clone", url, "--machine", "mb"], { env: s.aEnv, asIs: true })
-        expect(
-          again.code !== 0 && again.stderr.includes(`${path.join(clones, "tools")} is not empty`),
-          `second clone: ${again.stderr}`,
-        )
+        const again = await w.viaEntry(["project", "clone", url, "--machine", "mb", "--directory", target], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
+        expect(again.code !== 0 && again.stderr.includes(`${target} is not empty`), `second clone: ${again.stderr}`)
 
         const here = path.join(w.root, "here-tools")
         const local = await s.onA(["project", "clone", url, "--directory", here])
