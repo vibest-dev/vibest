@@ -23,7 +23,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
-  const { notice, recount } = yield* Launcher.Service
+  const { notice, closeWithNotice, recount } = yield* Launcher.Service
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
@@ -58,10 +58,13 @@ export const make = Effect.gen(function* () {
       if (
         execution !== undefined &&
         (yield* sessionStore.executionAccepted(session.id)) &&
-        (yield* sessionStore.closeExecution(session.id, execution, "failed", {
-          failure: { message: "the harness exited" },
-          notice: text(" during an execution"),
-        }))
+        (yield* closeWithNotice(
+          session,
+          execution,
+          "failed",
+          { message: "the harness exited" },
+          text(" during an execution"),
+        ))
       )
         return
 

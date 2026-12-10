@@ -4,6 +4,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
+import { AttentionStore } from "../attention/store.ts"
 import { awaitEvent, Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -47,6 +48,7 @@ export const unreachable = (session: SessionRow) => (e: { readonly message: stri
 
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
+  const attentionStore = yield* AttentionStore.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
@@ -310,7 +312,22 @@ export const make = Effect.gen(function* () {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
 
-    return yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
+    return yield* bus
+      .transaction(
+        Effect.gen(function* () {
+          const started = yield* sessionStore.startObserved(
+            id,
+            prompting || text.trim() === "" ? undefined : text,
+            now,
+            process,
+          )
+
+          if (started?.allocated) yield* attentionStore.replied(id)
+
+          return started?.execution
+        }),
+      )
+      .pipe(Effect.orDie)
   })
 
   const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
@@ -351,6 +368,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    AttentionStore.node,
     Bus.node,
     SessionStore.node,
     InboxStore.node,

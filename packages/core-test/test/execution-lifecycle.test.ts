@@ -112,7 +112,10 @@ describe("execution lifecycle", () => {
 
         const first = (yield* db.session.startExecution(S, 30)).execution
         yield* db.session.acceptExecution(S, first)
-        assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("succeeded", 31, "same", first)), "succeeded")
+        assert.strictEqual(
+          (yield* db.session.endObserved(S, harnessEnd("succeeded", 31, "same", first)))?.status,
+          "succeeded",
+        )
         const successor = first + 1
         const bus = yield* Bus.Service
         yield* bus.transaction(
@@ -137,7 +140,7 @@ describe("execution lifecycle", () => {
           { id: successor, outcome: null, reply: null, started: rows[1]?.started ?? null, owner: 1 },
         ])
         assert.strictEqual(
-          yield* db.session.endObserved(S, harnessEnd("succeeded", 60, "same", successor)),
+          (yield* db.session.endObserved(S, harnessEnd("succeeded", 60, "same", successor)))?.status,
           "succeeded",
         )
         assert.strictEqual(
@@ -163,8 +166,14 @@ describe("execution lifecycle", () => {
         const sql = yield* SqlClient.SqlClient
         const execution = (yield* db.session.startExecution(S, 5)).execution
         yield* db.session.acceptExecution(S, execution)
-        assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("succeeded", 6, "once", execution)), "succeeded")
-        assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("succeeded", 7, "once", execution)), "succeeded")
+        assert.strictEqual(
+          (yield* db.session.endObserved(S, harnessEnd("succeeded", 6, "once", execution)))?.status,
+          "succeeded",
+        )
+        assert.strictEqual(
+          (yield* db.session.endObserved(S, harnessEnd("succeeded", 7, "once", execution)))?.status,
+          "succeeded",
+        )
         assert.strictEqual(
           (yield* sql<{
             n: number
@@ -294,7 +303,10 @@ describe("execution lifecycle", () => {
         const sole = (yield* db.session.startExecution(S, 10)).execution
         yield* db.session.setStatus(S, "working")
         assert.strictEqual(
-          yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 11, "sole reply"), conversation: "conv-sole" }),
+          (yield* db.session.endObserved(S, {
+            ...harnessEnd("succeeded", 11, "sole reply"),
+            conversation: "conv-sole",
+          }))?.status,
           "succeeded",
         )
         const settled = (yield* db.session.getSession(S))!
@@ -320,7 +332,8 @@ describe("execution lifecycle", () => {
         const second = (yield* db.session.startExecution(S, 12)).execution
         yield* db.session.setStatus(S, "working")
         assert.strictEqual(
-          yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 13, "sole reply"), conversation: "conv-2" }),
+          (yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 13, "sole reply"), conversation: "conv-2" }))
+            ?.status,
           "succeeded",
         )
         const settledSecond = (yield* db.session.getSession(S))!
@@ -345,7 +358,10 @@ describe("execution lifecycle", () => {
           n: number
         }>`SELECT count(*) AS n FROM event WHERE aggregate_id = ${S}`)[0]?.n
 
-        assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("succeeded", 14, "sole reply")), "succeeded")
+        assert.strictEqual(
+          (yield* db.session.endObserved(S, harnessEnd("succeeded", 14, "sole reply")))?.status,
+          "succeeded",
+        )
         assert.strictEqual(
           (yield* sql<{ n: number }>`SELECT count(*) AS n FROM event WHERE aggregate_id = ${S}`)[0]?.n,
           eventsBeforeReplay,
@@ -366,7 +382,7 @@ describe("execution lifecycle", () => {
         assert.strictEqual(yield* db.session.openExecution(S), execution)
         yield* db.session.acceptExecution(S, execution)
         assert.strictEqual(
-          yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 7, "mine"), needsReady: true }),
+          (yield* db.session.endObserved(S, { ...harnessEnd("succeeded", 7, "mine"), needsReady: true }))?.status,
           "succeeded",
         )
         assert.deepStrictEqual(yield* replies, [{ id: execution, reply: "mine" }])
@@ -384,7 +400,10 @@ describe("execution lifecycle", () => {
       yield* db.session.acceptExecution(S, execution)
       assert.isUndefined(yield* db.session.endObserved(S, harnessEnd("succeeded", 6, "old"), earlier))
       assert.strictEqual(yield* db.session.openExecution(S), execution)
-      assert.strictEqual(yield* db.session.endObserved(S, harnessEnd("succeeded", 7, "new"), current), "succeeded")
+      assert.strictEqual(
+        (yield* db.session.endObserved(S, harnessEnd("succeeded", 7, "new"), current))?.status,
+        "succeeded",
+      )
       yield* db.session.startObserved(S, "typed into the old process", 8, earlier)
       assert.isUndefined(yield* db.session.openExecution(S))
       assert.deepStrictEqual(yield* replies, [{ id: execution, reply: "new" }])

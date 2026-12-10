@@ -1,11 +1,9 @@
 import {
-  type ExecutionFailure,
   type ExecutionObservation,
   type ExecutionOutcome,
   type ProcessEndReason,
   type Actor,
 } from "@vibest/schema/event"
-import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
@@ -30,6 +28,7 @@ import {
 } from "../database/rows.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
+import { type ExecutionRow, type Input, transition } from "./transition.ts"
 
 export type Current = {
   readonly id: number
@@ -411,9 +410,6 @@ export const sessionSql = (
 
   const timed = (at: number | undefined) => (at === undefined ? undefined : { at })
 
-  const finishable = (outcome: string | null | undefined) =>
-    outcome === undefined || outcome === null || outcome === "lost" || outcome === "not_started"
-
   const releaseExecution = (sessionId: string, execution: number, observation: ExecutionObservation, at?: number) =>
     Effect.gen(function* () {
       const row = yield* executionOutcome(sessionId, execution)
@@ -609,11 +605,6 @@ export const sessionSql = (
       return true
     })
 
-  const labelOf = (id: string) =>
-    sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`.pipe(
-      Effect.map(([row]) => sessionLabel({ id, title: row?.title ?? "" })),
-    )
-
   const archive = (id: string, actor?: Actor) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null }>`SELECT ended_at FROM session WHERE id = ${id}`
@@ -646,132 +637,45 @@ export const sessionSql = (
 
   const finishExecution = (id: string, execution: number, end: ExecutionEnd, at?: number) =>
     Effect.gen(function* () {
-      const row = yield* executionOutcome(id, execution)
+      const interruption = yield* sessionLive.interruption(id)
+      const { facts } = yield* applyTransition(id, { type: "closed", execution, end, at, interruption })
 
-      if (row === undefined || !finishable(row.outcome)) return false
-      const options = timed(at)
-      const reply = end.reply
-
-      if (end.outcome === "succeeded")
-        yield* publish(
-          SessionEvent.ExecutionSucceeded,
-          { sessionId: id, executionId: execution, ...(reply !== undefined && { reply }) },
-          options,
-        )
-      else if (end.outcome === "failed") {
-        const failure: ExecutionFailure = end.failure ?? { message: "failed" }
-        yield* publish(
-          SessionEvent.ExecutionFailed,
-          { sessionId: id, executionId: execution, failure, ...(reply !== undefined && { reply }) },
-          options,
-        )
-      } else if (end.outcome === "interrupted") {
-        const actor = yield* sessionLive.interrupter(id, execution)
-        yield* publish(
-          SessionEvent.ExecutionInterrupted,
-          {
-            sessionId: id,
-            executionId: execution,
-            ...(end.failure !== undefined && { reason: end.failure.message }),
-            ...(reply !== undefined && { reply }),
-            ...(actor !== undefined && { actor }),
-          },
-          options,
-        )
-      } else {
-        const observation: ExecutionObservation = end.outcome === "not_started" ? "not_started" : "lost"
-        yield* publish(
-          SessionEvent.ExecutionUnresolved,
-          {
-            sessionId: id,
-            executionId: execution,
-            observation,
-            ...(end.failure !== undefined && { failure: end.failure }),
-            ...(reply !== undefined && { reply }),
-          },
-          options,
-        )
-      }
-
-      return true
+      return facts.length > 0
     })
 
-  const noteInput = (sessionId: string, execution: number, typed: string) =>
-    publish(SessionEvent.ExecutionInputTyped, { sessionId, executionId: execution, typed })
+  const executionRows = (sessionId: string) =>
+    sql<{
+      id: number
+      process: number | null
+      outcome: string | null
+      owner: number
+      started: number | null
+      typed: string | null
+      reply: string | null
+    }>`SELECT id, process_id AS process, outcome, owner, started_at AS started, typed, reply FROM execution
+      WHERE session_id = ${sessionId} ORDER BY id`.pipe(
+      Effect.map((rows) =>
+        rows.map((row): ExecutionRow => ({
+          id: row.id,
+          process: row.process,
+          outcome: row.outcome,
+          open: row.owner === 1,
+          started: row.started !== null,
+          typed: row.typed,
+          reply: row.reply,
+        })),
+      ),
+    )
 
-  const confirmedOutcome = (outcome: string | null) =>
-    outcome === "succeeded" || outcome === "failed" || outcome === "interrupted"
-
-  const recordObservedEnd = (
-    id: string,
-    end: ExecutionEnd,
-    at: number | undefined,
-    currentProcess: number,
-    executionId?: number,
-    needsReady = false,
-  ) =>
+  const applyTransition = (id: string, input: Input) =>
     Effect.gen(function* () {
-      if (executionId !== undefined) {
-        const rows = yield* sql<{
-          id: number
-          outcome: string | null
-          owner: number
-        }>`SELECT id, outcome, owner FROM execution WHERE session_id = ${id}`
+      const current = yield* currentProcess(id)
+      const process = current && { id: current.id, harness: current.start.harness, readyAt: current.readyAt }
+      const result = transition(id, yield* executionRows(id), process, input)
 
-        const named = rows.find((row) => row.id === executionId)
+      for (const fact of result.facts) yield* publish(fact.event, fact.data, timed(fact.at))
 
-        if (named === undefined) return undefined
-
-        if (confirmedOutcome(named.outcome))
-          return { kind: "duplicate" as const, id: named.id, active: rows.some((row) => row.owner === 1) }
-        const wrote = yield* finishExecution(id, named.id, end, at)
-
-        return {
-          kind: "settled" as const,
-          id: named.id,
-          current: rows.some((row) => row.owner === 1 && row.id === named.id),
-          wrote,
-        }
-      }
-
-      const rows = yield* sql<{
-        id: number
-        outcome: string | null
-        owner: number
-        reply: string | null
-        started: number | null
-        typed: string | null
-      }>`SELECT id, outcome, owner, reply, started_at AS started, typed FROM execution
-        WHERE session_id = ${id} AND process_id = ${currentProcess} ORDER BY id`
-
-      const active = rows.find((row) => row.owner === 1)
-      const reply = end.reply ?? null
-
-      if (active === undefined) {
-        const last = rows.at(-1)
-
-        if (
-          last !== undefined &&
-          confirmedOutcome(last.outcome) &&
-          last.outcome === end.outcome &&
-          reply !== null &&
-          reply !== "" &&
-          last.reply === reply
-        )
-          return { kind: "duplicate" as const, id: last.id, active: false }
-
-        return { kind: "unmatched" as const }
-      }
-
-      const unresolvedEarlier = rows.some((row) => row.id !== active.id && !confirmedOutcome(row.outcome))
-
-      if (unresolvedEarlier) return { kind: "unmatched" as const }
-
-      if (active.started === null && active.typed === null && needsReady) return { kind: "unaccepted" as const }
-
-      const wrote = yield* finishExecution(id, active.id, end, at)
-
-      return { kind: "settled" as const, id: active.id, current: true, wrote }
+      return result
     })
 
   const setStatus = (id: string, status: AgentStatus) =>
@@ -880,10 +784,9 @@ export const sessionSql = (
     currentProcess,
     latestRoot,
     workingExecutions,
-    noteInput,
     releaseExecution,
     finishExecution,
-    recordObservedEnd,
+    applyTransition,
     accept,
     isRoot,
     endProcess,
@@ -895,7 +798,6 @@ export const sessionSql = (
     liveCandidate,
     ensureProcess,
     rename,
-    labelOf,
     archive,
     noteConversation,
     setStatus,

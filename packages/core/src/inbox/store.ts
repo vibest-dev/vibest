@@ -61,8 +61,8 @@ export const make = Effect.gen(function* () {
     })
 
   return {
-    insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow) =>
-      tx(insertInboxRow(sql, publish, row)).pipe(Effect.orDie),
+    insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow, at?: number) =>
+      tx(insertInboxRow(sql, publish, row, at)).pipe(Effect.orDie),
     ),
 
     sendOnce,
