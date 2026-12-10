@@ -1,7 +1,7 @@
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { type FocusInfo, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
+import { type FocusInfo, resolveActiveFocus, resolveFocusedVibestSession, watchRoot } from "./focus-target.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import type { VibestSession } from "./vibest-model.ts"
 
@@ -107,5 +107,38 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
     const target = resolveFocusedVibestSession([group], [session], panes, live)
 
     expect(target?.group.key).toBe("proj-abaopro")
+  })
+})
+
+describe("watchRoot", () => {
+  const root = makeSession()
+  const group = makeGroup(root)
+  const watched = { projectKey: "proj-abaopro", machine: "local", sessionId: "ses_1" }
+  const other = makeSession({ id: "ses_2", terminal: "t99" })
+
+  it("holds the watched root while its pane is gone and herdr focuses another, then reports its exit", () => {
+    const closing = watchRoot(watched, [root, other], new Set(["t99"]), { kind: "session", group, session: other })
+
+    expect(closing).toEqual({ watched, exited: null })
+
+    const exited = watchRoot(closing.watched, [{ ...root, terminal: null }, other], new Set(["t99"]), null)
+
+    expect(exited.watched).toBeNull()
+    expect(exited.exited?.session.id).toBe("ses_1")
+  })
+
+  it("follows the focus while the watched root still has its pane, and never watches a sub-agent", () => {
+    const child = makeSession({ id: "ses_3", parentId: "ses_1", terminal: "t3" })
+
+    expect(
+      watchRoot(watched, [root, other], new Set(["t18p", "t99"]), { kind: "session", group, session: other }).watched
+        ?.sessionId,
+    ).toBe("ses_2")
+    expect(
+      watchRoot(watched, [root, child], new Set(["t18p", "t3"]), { kind: "session", group, session: child }),
+    ).toEqual({
+      watched: null,
+      exited: null,
+    })
   })
 })

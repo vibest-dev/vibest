@@ -4,6 +4,7 @@ import { checking, nextCommand, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { feedShown, sessionKey } from "../../shared/feed-view.ts"
+import type { WatchedRoot } from "../../shared/focus-target.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
@@ -24,6 +25,7 @@ import {
   followPendingLaunch,
   followStopped,
   followView,
+  followWatched,
   type MenuAnchor,
   openProjectNewMenu,
   openSpaceNewMenu,
@@ -67,6 +69,7 @@ export default class Topbar extends View {
   selectedKey: string | null = null
   selectedIndex = -1
   feed: WatchOwner
+  watched: WatchedRoot | null = null
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -75,6 +78,7 @@ export default class Topbar extends View {
     this.selectedKey = null
     this.selectedIndex = -1
     this.feed = new WatchOwner()
+    this.watched = null
     this.cx = cx
 
     if (checking()) return
@@ -156,6 +160,9 @@ export default class Topbar extends View {
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
+
+    if (!checking()) this.watched = followWatched(this.watched, groups, live.sessions)
+
     const stopped = checking() ? null : followStopped(groups, this.cx)
 
     const synced = checking()

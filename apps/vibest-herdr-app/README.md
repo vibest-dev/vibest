@@ -70,7 +70,10 @@ exits and keeps the session (S68), so a root conversation that stopped keeps its
 `PROJECT_TABS_MAX` or archived; only a running root conversation gets a tab on its own and cannot be closed
 (`isClosableEntry` in `src/shared/project-tabs.ts`). Selecting a stopped tab shows its reply feed with a note that the
 agent stopped (`showStopped` in `src/shared/session-ui.ts`); a message sent there starts it in a new terminal, and
-`followStopped` moves the project into that terminal once the session reports it.
+`followStopped` moves the project into that terminal once the session reports it. The topbar also watches the root
+conversation on screen (`watchRoot` in `src/shared/focus-target.ts`): herdr drops its pane before vibest reports the
+session's terminal gone and focuses whatever pane is left, so the watch holds through that gap and shows the stopped
+feed when the report arrives. Closing a project's last tab opens the project's start page.
 
 The root and `project-view` rows draw a 4 px divider that shows the accent colour on hover. Only the two inner edges
 are draggable: the sidebar's edge facing the workspace and the right panel's edge facing it. The window's own edges are

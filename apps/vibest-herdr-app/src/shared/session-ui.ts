@@ -1,6 +1,7 @@
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
+import { watchRoot, type WatchedRoot } from "./focus-target.ts"
 import { findNode, WORKSPACE } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
@@ -606,9 +607,33 @@ export const closeCurrentProjectTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  const { focus } = removeProjectTab(projectKey, key)
+  const { next, focus } = removeProjectTab(projectKey, key)
 
-  if (focus !== null) focusProjectTab(projectKey, focus, groups, sessions, cx)
+  if (focus !== null) {
+    focusProjectTab(projectKey, focus, groups, sessions, cx)
+
+    return
+  }
+
+  const group = groups.find((g) => g.key === projectKey)
+
+  if (group && projectTabList(next, projectKey).entries.length === 0) newTop(group, true)
+}
+
+export const followWatched = (
+  watched: WatchedRoot | null,
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+): WatchedRoot | null => {
+  if (startRequest() !== null || stoppedRef() !== null || viewMode() !== "project") return null
+
+  const allPanes = panes()
+  const terminals = new Set(allPanes.flatMap((p) => (p.terminal ? [p.terminal] : [])))
+  const step = watchRoot(watched, sessions, terminals, focusedVibestSession(groups, sessions, allPanes))
+
+  if (step.exited) showStopped(step.exited.projectKey, step.exited.session)
+
+  return step.watched
 }
 
 const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
