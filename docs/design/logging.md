@@ -61,8 +61,7 @@ copies the tail from the first line boundary of the last 5 MiB to the start and 
 append descriptors on the same inode; a batch another process appends between the last read and the truncate can
 be lost.
 
-`VIBEST_LOG_LEVEL` (`debug`, `info`, `warn`, `error`) sets the threshold; `VIBEST_PRINT_LOGS=1` also prints every line
-on vibestd's standard error.
+`VIBEST_LOG_LEVEL` (`debug`, `info`, `warn`, `error`) sets the threshold.
 
 ## Departures from OpenCode
 

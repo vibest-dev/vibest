@@ -1,4 +1,3 @@
-import { envFlag } from "@vibest/schema/env-flag"
 import {
   Clock,
   Config,
@@ -202,14 +201,11 @@ const minimumLogLevel = Layer.effect(
   ),
 )
 
-const printsLogs = envFlag("VIBEST_PRINT_LOGS", false)
-
 export const layer = (target: string) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const run = (yield* Random.nextIntBetween(0, 0xffffffff)).toString(16).padStart(8, "0")
-      const stderrLogger = (yield* printsLogs) ? [Logger.withConsoleError(formatter(run))] : []
-      const loggers = Logger.layer([fileLogger(target, run), ...stderrLogger], { mergeWithExisting: false })
+      const loggers = Logger.layer([fileLogger(target, run)], { mergeWithExisting: false })
 
       return Layer.mergeAll(loggers.pipe(Layer.orDie), minimumLogLevel)
     }),
