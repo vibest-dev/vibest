@@ -12,6 +12,7 @@ import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
+import { AttentionUi } from "@vibest/core/attention/ui"
 import { CodeMode } from "@vibest/core/codemode"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
 import { migrations } from "@vibest/core/database/migration"
@@ -61,6 +62,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { SqlError } from "effect/sql"
 
+import * as AttentionUiWorker from "./attention-ui.ts"
 import { removeEmptyDirectory } from "./empty-directory.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
@@ -504,6 +506,7 @@ export const replacements: LayerNode.Replacements = [
   ),
   CoreMcp.node.replace(Mcp.node),
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
+  AttentionUi.compilerNode.replace(AttentionUiWorker.layer),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),
   HeapDump.snapshotNode.replace(

@@ -32,7 +32,7 @@ vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-
 - A piece of work is a project issue: `vibest issue create '<title>'` prints its number; start its agent with `vibest run --issue <n> …`, which links the session, names I-<n> in its session facts (an already running session is linked with `vibest issue update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest issue ls` is the board.
 - `notes.md` in the project folder is where the project stands: update it with your file tool when work lands or plans change.
 - A deliverable in `artifacts/` gets linked to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
-- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Agents open their own items (the `attention` skill says how to add a ui); the user answers with `vibest attention resolve <id> '<message>'`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
 
 ## After you start
 

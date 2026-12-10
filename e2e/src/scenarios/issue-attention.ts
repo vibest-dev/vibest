@@ -14,17 +14,24 @@ type Item = {
   sessionId: string | null
   issueId: string | null
   summary: string
+  ui: { type: string; source: string } | null
   resolvedAt: number | null
 }
 
 const ANSWER = "choose-a-please"
 
+const UI =
+  'root = Column([Text("Login form: a or b?"), Button(Text("a"), action=Event("reply", userMessage="choose-a"))])'
+
+const BROKEN_UI = 'root = Carousel([Text("a")])'
+
 const firstExecution = [
   `${binary} issue update 1 --status in_progress`,
   `${binary} issue update 1 --status blocked`,
   `${binary} attention open 'pick a or b' --issue 1`,
-  `${binary} attention open 'pick a or b for the login form' --issue 1`,
-  `${binary} attention reply att_ -- self-answer`,
+  `printf '%s' '${UI}' | ${binary} attention open 'pick a or b for the login form' --issue 1 --ui -`,
+  `printf '%s' '${BROKEN_UI}' | ${binary} attention open 'a broken ui' --ui -`,
+  `${binary} attention resolve att_ -- self-answer`,
 ]
 
 const answeredExecution = [`${binary} issue update 1 --status done`, `${binary} attention open 'one more question'`]
@@ -70,7 +77,7 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their state; the subagent moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
+      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their state; the subagent moves I-1 to blocked and asks twice (one item), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue and an archive resolve the others",
     run: async (w) => {
       needs("pi", "herdr")
       const model = workerModel()
@@ -140,7 +147,7 @@ const checks: ReadonlyArray<Check> = [
           `issue get 1: ${JSON.stringify(onIssue)}; ls --issue I-1: ${JSON.stringify(lsIssue)}`,
         )
 
-        await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 5, 180_000)
+        await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 6, 180_000)
         expect((await issue("1")).status === "blocked", `I-1 is ${(await issue("1")).status}`)
         const [asked, ...more] = await open()
         expect(
@@ -148,13 +155,35 @@ const checks: ReadonlyArray<Check> = [
             more.length === 0 &&
             asked.sessionId === worker &&
             asked.issueId === t1.issueId &&
-            asked.summary === "pick a or b for the login form",
-          `the queue after two asks: ${JSON.stringify(await open())}`,
+            asked.summary === "pick a or b for the login form" &&
+            asked.ui?.type === "a2ui" &&
+            asked.ui.source === UI,
+          `the queue after two asks and a broken one: ${JSON.stringify(await open())}`,
         )
-        expect(asked!.resolvedAt === null, "the worker's own reply resolved its item")
+        expect(
+          model.outputs.some((output) => output.includes("InvalidAttention") && output.includes("Carousel")),
+          `the broken ui's answer: ${model.outputs.join("\n---\n")}`,
+        )
+        expect(asked!.resolvedAt === null, "the worker's own answer resolved its item")
 
-        const replied = await w.json<Item>(["attention", "reply", asked!.attentionId, "--", ANSWER], cwd)
-        expect(replied.resolvedAt !== null, `reply: ${JSON.stringify(replied)}`)
+        const drawn = await w.json<{ type: string; messages: Array<unknown> }>(
+          ["api", "attention.ui", "--attention-id", asked!.attentionId],
+          cwd,
+        )
+
+        expect(
+          drawn.type === "a2ui" && JSON.stringify(drawn.messages).includes('"userMessage":"choose-a"'),
+          `attention.ui: ${JSON.stringify(drawn)}`,
+        )
+
+        const [replied] = (
+          await w.json<{ data: Array<Item> }>(["attention", "resolve", asked!.attentionId, "--", ANSWER], cwd)
+        ).data
+
+        expect(
+          replied?.resolvedAt !== null && replied?.ui === null,
+          `resolve with a message: ${JSON.stringify(replied)}`,
+        )
         const afterReply = await open()
         expect(
           !afterReply.some((i) => i.attentionId === asked!.attentionId),

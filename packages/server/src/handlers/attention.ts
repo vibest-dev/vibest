@@ -1,9 +1,9 @@
 import { AttentionStore } from "@vibest/core/attention/store"
+import { AttentionUi } from "@vibest/core/attention/ui"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
-import { Attention } from "@vibest/schema/attention"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -14,6 +14,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
   Effect.gen(function* () {
     const { project: scope, readProject, actor } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
+    const ui = yield* AttentionUi.Service
     const sessions = yield* Session.Service
 
     return handlers
@@ -29,31 +30,35 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
 
           const project = yield* scope("attention.open")
 
+          if (payload.ui !== undefined) yield* ui.messages(payload.ui)
+
           return yield* attention.open(project.id, caller?.sessionId, payload, yield* actor)
         }),
       )
-      .handle("attention.reply", ({ params, payload }) =>
+      .handle("attention.ui", ({ params }) =>
         Effect.gen(function* () {
-          const project = yield* scope("attention.reply")
-          const item = yield* attention.get(project.id, params.attentionId)
+          const project = yield* scope("attention.ui")
 
-          if (item.resolvedAt !== null)
-            return yield* new Attention.InvalidAttention({ message: `${item.attentionId} is already resolved` })
-
-          if (item.sessionId === null)
-            return yield* new Attention.InvalidAttention({
-              message: `${item.attentionId} names no session to reply to`,
-            })
-          yield* sessions.send(item.sessionId, payload.message, yield* actor)
-
-          return yield* attention.get(project.id, item.attentionId)
+          return yield* ui.read(project.id, params.attentionId)
         }),
       )
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
           const project = yield* scope("attention.resolve")
+          const by = yield* actor
 
-          return pageReply({ data: yield* attention.resolve(project.id, payload, yield* actor) })
+          if (payload.message !== undefined && by.type !== "user")
+            return yield* new Forbidden({
+              method: "attention.resolve",
+              message: "only the user answers an item with a message; an agent withdraws its own without one",
+            })
+
+          if (payload.message !== undefined) {
+            const item = yield* attention.answerable(project.id, payload)
+            yield* sessions.send(item.sessionId, payload.message, by)
+          }
+
+          return pageReply({ data: yield* attention.resolve(project.id, payload, by) })
         }),
       )
       .handle("attention.list", ({ query }) =>

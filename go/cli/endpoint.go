@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,10 +208,32 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 }
 
 func textValue(param Param, raw string) (any, bool) {
+	if param.File {
+		return fileValue(param, raw)
+	}
 	if param.Stdin {
 		return readTextInput(raw, param.Name)
 	}
 	return raw, true
+}
+
+func fileValue(param Param, raw string) (any, bool) {
+	text := "-"
+	if raw != "-" {
+		data, err := os.ReadFile(raw)
+		if err != nil {
+			WriteStderrLine(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
+			return nil, false
+		}
+		text = lossyString(data)
+	}
+	content, ok := readTextInput(text, param.Name)
+	if !ok || param.Into == "" {
+		return content, ok
+	}
+	fixed, _ := sock.ParseJSON([]byte(param.Fixed))
+	object, _ := fixed.(*sock.Object)
+	return object.Set(param.Into, content), true
 }
 
 func queryText(value any) string {

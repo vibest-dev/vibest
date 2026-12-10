@@ -52,13 +52,16 @@ repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
 ## P11. Attention queue
 
-An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
-so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
-user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
+An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express
+(`--ui <file>`, the `attention` skill says how); asking again while its item is open replaces that item's summary and ui,
+so the queue holds one item per agent. A ui that does not compile is refused with the compiler's message and nothing is
+recorded; `attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
+them shows the summary. Only the user answers: `vibest attention resolve <id> '<message>'` sends the message to the
+agent as the user's and resolves the item, whose ui is then gone. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved.
-The local interface lists a Project's items, resolves them and replies (`attention.list`, `attention.resolve`,
-`attention.reply`) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
+The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `attention.ui`,
+`attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
 
 ## S14. Several repositories

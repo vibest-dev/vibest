@@ -577,18 +577,23 @@ describe("the TCP listener", () => {
             }),
           )
 
-        const replied = (yield* ok("POST", `/api/attention/${asked.attentionId}/reply`, {
+        const replied = (yield* ok("POST", "/api/attention/resolve", {
+          attentionId: asked.attentionId,
           message: "the first",
-        })) as { readonly attentionId: string }
+        })) as { readonly data: ReadonlyArray<{ readonly attentionId: string }> }
 
-        assert.strictEqual(replied.attentionId, asked.attentionId)
+        assert.strictEqual(replied.data[0]?.attentionId, asked.attentionId)
         assert.isArray(((yield* ok("GET", "/api/agent/outdated")) as { readonly data: unknown }).data)
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 
-        const noProject = yield* call("POST", `/api/attention/${asked.attentionId}/reply`, { message: "again" })
+        const noProject = yield* call("POST", "/api/attention/resolve", {
+          attentionId: asked.attentionId,
+          message: "again",
+        })
+
         assert.strictEqual(noProject.status, 403)
-        assert.match(noProject.body, /attention\.reply acts on a project/)
+        assert.match(noProject.body, /attention\.resolve acts on a project/)
       }),
     ).pipe(Effect.provide(servedWithListener())),
   )

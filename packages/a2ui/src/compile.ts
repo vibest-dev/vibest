@@ -3,7 +3,9 @@ import { Schema } from "effect"
 
 import { catalog } from "./catalog.ts"
 
-export type Compiled = { readonly messages: ReadonlyArray<unknown> } | { readonly error: string }
+export type Compiled = { readonly messages: ReadonlyArray<Schema.Json> } | { readonly error: string }
+
+const decodeJson = Schema.decodeUnknownSync(Schema.Array(Schema.Json))
 
 const SURFACE = "main"
 
@@ -21,7 +23,7 @@ const decodeMessages = Schema.decodeUnknownSync(
   ),
 )
 
-const actionsOf = (messages: ReadonlyArray<object>) =>
+const actionsOf = (messages: ReadonlyArray<Schema.Json>) =>
   decodeMessages(messages).flatMap((message) =>
     [message.createSurface, message.updateComponents].flatMap((surface) =>
       (surface?.components ?? []).flatMap((component) => ("action" in component ? [component.action] : [])),
@@ -30,7 +32,7 @@ const actionsOf = (messages: ReadonlyArray<object>) =>
 
 export const compile = (source: string): Compiled => {
   try {
-    const messages = new ExpressParser([catalog], SURFACE, "v1.0").compile(source)
+    const messages = decodeJson(new ExpressParser([catalog], SURFACE, "v1.0").compile(source))
 
     return actionsOf(messages).every(isReply)
       ? { messages }

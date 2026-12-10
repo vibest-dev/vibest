@@ -16,6 +16,8 @@ type AttentionRow = {
   readonly sessionId: string | null
   readonly issueId: string | null
   readonly summary: string
+  readonly uiType: string | null
+  readonly uiSource: string | null
   readonly createdAt: number
   readonly updatedAt: number
   readonly resolvedAt: number | null
@@ -25,10 +27,14 @@ const ID_REF = /^att_[0-9A-Za-z]{1,26}$/
 
 const decodeInfo = Schema.decodeUnknownEffect(Attention.Info)
 
-const toInfo = ({ id, ...row }: AttentionRow) => decodeInfo({ attentionId: id, ...row }).pipe(Effect.orDie)
+const toInfo = ({ id, uiType, uiSource, ...row }: AttentionRow) =>
+  decodeInfo({ attentionId: id, ...row, ui: uiType === null ? null : { type: uiType, source: uiSource } }).pipe(
+    Effect.orDie,
+  )
 
 const columns = (sql: SqlClient.SqlClient) =>
-  sql`SELECT id, project_id, session_id, issue_id, summary, created_at, updated_at, resolved_at FROM attention`
+  sql`SELECT id, project_id, session_id, issue_id, summary, ui_type, ui_source, created_at, updated_at, resolved_at
+    FROM attention`
 
 export const attentionSql = (sql: SqlClient.SqlClient) => ({
   resolve: (projectId: string, ref: string) =>
@@ -79,12 +85,14 @@ export const openAttention = (
     readonly sessionId?: string | undefined
     readonly issueId?: Issue.ID | undefined
     readonly summary: string
+    readonly ui?: Attention.UI | undefined
     readonly actor: Actor
   },
 ) =>
   Effect.gen(function* () {
     const at = yield* Clock.currentTimeMillis
     const issue = input.issueId === undefined ? {} : { issueId: input.issueId }
+    const ui = input.ui === undefined ? {} : { ui: input.ui }
 
     const [open] =
       input.sessionId === undefined
@@ -96,7 +104,7 @@ export const openAttention = (
       const attentionId = Attention.ID.make(open.id)
       yield* publish(
         ProjectEvent.AttentionUpdated,
-        { projectId: input.projectId, attentionId, ...issue, summary: input.summary, actor: input.actor },
+        { projectId: input.projectId, attentionId, ...issue, summary: input.summary, ...ui, actor: input.actor },
         { at },
       )
 
@@ -112,6 +120,7 @@ export const openAttention = (
         ...(input.sessionId !== undefined && { sessionId: input.sessionId }),
         ...issue,
         summary: input.summary,
+        ...ui,
         actor: input.actor,
       },
       { at },
@@ -154,8 +163,8 @@ export const openOrphanAttention = (
 
     if (session === undefined || session.parentSessionId === null) return
 
-    const [open] = yield* sql<{ summary: string }>`SELECT summary FROM attention
-      WHERE session_id = ${sessionId} AND resolved_at IS NULL LIMIT 1`
+    const [open] = yield* sql<{ summary: string; uiType: string | null; uiSource: string | null }>`SELECT summary,
+      ui_type, ui_source FROM attention WHERE session_id = ${sessionId} AND resolved_at IS NULL LIMIT 1`
 
     const kept =
       open === undefined || open.summary.includes(summary)
@@ -166,6 +175,7 @@ export const openOrphanAttention = (
       projectId: session.projectId,
       sessionId,
       summary: kept,
+      ui: open?.uiType === "a2ui" && open.uiSource !== null ? { type: "a2ui", source: open.uiSource } : undefined,
       actor: { type: "vibest" },
     })
   })

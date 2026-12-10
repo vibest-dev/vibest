@@ -320,7 +320,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M22",
     title:
-      "every call goes to mb with the vibest-machine header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, replies to the item a session on mb opened, marks that session seen and reads its events; a session on A is refused attention.reply there",
+      "every call goes to mb with the vibest-machine header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, answers the item a session on mb opened, marks that session seen and reads its events; a session on A is refused answering it there",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -366,14 +366,19 @@ const checks: ReadonlyArray<Check> = [
           [MACHINE_HEADER]: "mb",
         }
 
-        const reply = `/api/attention/${item!.attentionId}/reply`
-        const refused = await vibestdAs(w, asSession, "POST", reply, { message: "from a session" })
+        const resolve = "/api/attention/resolve"
+
+        const refused = await vibestdAs(w, asSession, "POST", resolve, {
+          attentionId: item!.attentionId,
+          message: "from a session",
+        })
+
         expect(
-          refused.status === 403 && shown(refused).includes("only the user runs attention.reply"),
-          `attention.reply by a session on A: ${shown(refused)}`,
+          refused.status === 403 && shown(refused).includes("only the user answers an item with a message"),
+          `attention.resolve with a message by a session on A: ${shown(refused)}`,
         )
-        const replied = await vibestdAs(w, user, "POST", reply, { message: "pick a" })
-        expect(replied.status === 200, `attention.reply by the user: ${shown(replied)}`)
+        const replied = await vibestdAs(w, user, "POST", resolve, { attentionId: item!.attentionId, message: "pick a" })
+        expect(replied.status === 200, `attention.resolve with a message by the user: ${shown(replied)}`)
 
         const delivered = () =>
           s!.bDb<{ n: number }>(

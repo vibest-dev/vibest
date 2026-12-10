@@ -645,11 +645,33 @@ interface CliField {
   readonly schema: Json | undefined
 }
 
+const fileObject = (root: Json, schema: Json | undefined) => {
+  const resolved = nonNull(root, schema)
+
+  if (member(resolved, "type") !== "object") return []
+  const properties = entries(member(resolved, "properties"))
+
+  const fixed = properties.flatMap(([name, property]) => {
+    const values = member(nonNull(root, property), "enum")
+
+    return Array.isArray(values) && values.length === 1 ? [[name, values[0]] as const] : []
+  })
+
+  const into = properties.filter(([name]) => !fixed.some(([fixedName]) => fixedName === name))
+
+  if (into.length !== 1 || fieldKind(root, into[0]![1]).kind !== "Text")
+    throw new Error("x-cli file reads into a string, or an object of one string beside fixed members")
+
+  return [`Into: ${JSON.stringify(into[0]![0])}`, `Fixed: ${JSON.stringify(JSON.stringify(Object.fromEntries(fixed)))}`]
+}
+
 const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: CliField): string => {
   const raw = member(member(cli, "fields"), input.field)
   const help = Predicate.isString(raw) ? raw : text(member(raw, "help"))
   const entry = Predicate.isString(raw) ? undefined : raw
-  const typed = fieldKind(root, input.schema)
+  const file = member(entry, "file") === true
+  const wrapped = file ? fileObject(root, input.schema) : []
+  const typed = wrapped.length > 0 ? { kind: "Text", list: false, choices: [] } : fieldKind(root, input.schema)
   const flag = text(member(entry, "flag"))
   const kind = member(entry, "integer") === true ? "Int" : flag === undefined ? typed.kind : "Bool"
   const short = text(member(entry, "short"))
@@ -668,6 +690,7 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
     ...(input.required ? ["Required: true"] : []),
     `Index: ${index}`,
     ...(member(entry, "stdin") === true ? ["Stdin: true"] : []),
+    ...(file ? ["File: true", ...wrapped] : []),
     ...((Predicate.isBoolean(nonEmpty) ? nonEmpty : input.place === "Path") ? ["NonEmpty: true"] : []),
     ...(typed.choices.length > 0 && flag === undefined ? [`Choices: ${goStrings(typed.choices)}`] : []),
     ...(isNull(fallback) ? [] : [`Default: new(${JSON.stringify(JSON.stringify(fallback))})`]),

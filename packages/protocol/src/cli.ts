@@ -3,6 +3,7 @@ export interface CliField {
   readonly name?: string
   readonly short?: string
   readonly stdin?: boolean
+  readonly file?: boolean
   readonly integer?: boolean
   readonly nonEmpty?: boolean
   readonly default?: string | boolean | ReadonlyArray<string>

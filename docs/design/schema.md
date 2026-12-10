@@ -139,8 +139,10 @@ under the name task and renamed to issue by `20261203000000_issue`.
 `project.issue.created` takes the next number in the project; `project.issue.updated` carries only the fields that
 changed. Issues sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
-it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention reply` included, or types into its terminal), `issue_closed` (its issue becomes done or
+it, replacing its summary and ui. Both carry the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier
+versions decode with none), projected into `ui_type` and `ui_source` (migration `20261210000004_attention_ui`); the
+source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
+user sends its session a message, `vibest attention resolve <id> <message>` included, or types into its terminal), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
 that finds no living creator above its session opens an item for that session instead of being dropped.
 

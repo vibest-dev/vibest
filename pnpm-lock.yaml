@@ -598,6 +598,9 @@ importers:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@vibest/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -988,6 +991,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
+      '@vibest/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
       '@vibest/client':
         specifier: workspace:*
         version: link:../client

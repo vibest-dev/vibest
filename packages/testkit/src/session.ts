@@ -1,7 +1,9 @@
+import { compile as compileUi } from "@vibest/a2ui/compile"
 import { CodeModeRuntime } from "@vibest/codemode/service"
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
 import { AttentionStore } from "@vibest/core/attention/store"
+import { AttentionUi } from "@vibest/core/attention/ui"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
@@ -382,6 +384,9 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Subscriptions.node.replace(subscriptions),
       CoreMcp.node.replace(Mcp.node),
       CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
+      AttentionUi.compilerNode.replace(
+        Layer.succeed(AttentionUi.Compiler, (source) => Effect.sync(() => compileUi(source))),
+      ),
       VibestApiTools.httpConnectorNode.replace(platform),
       CodeMode.builtinToolsNode.replace(VibestApiTools.node),
       Plugins.node.replace(plugins),

@@ -23,12 +23,27 @@ export const ResolveReason = Schema.Literals([
 
 export type ResolveReason = typeof ResolveReason.Type
 
+export const UI = Schema.Struct({
+  type: Schema.Literal("a2ui"),
+  source: Schema.String.annotate({ description: "The ui as A2UI Express, as the agent wrote it" }),
+}).annotate({ identifier: "AttentionUi" })
+
+export type UI = typeof UI.Type
+
+export const Messages = Schema.Struct({
+  type: Schema.Literal("a2ui"),
+  messages: Schema.Array(Schema.Json).annotate({ description: "The A2UI v1.0 messages the ui compiles to" }),
+}).annotate({ identifier: "AttentionUiMessages" })
+
+export type Messages = typeof Messages.Type
+
 export const Info = Schema.Struct({
   attentionId: ID,
   projectId: ProjectId,
   sessionId: Schema.NullOr(SessionId),
   issueId: Schema.NullOr(Issue.ID),
   summary: Schema.NonEmptyString,
+  ui: Schema.NullOr(UI),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
   resolvedAt: Schema.NullOr(Schema.Number),
@@ -43,6 +58,7 @@ export const OpenInput = Schema.Struct({
       description: "The issue it is about: its number (1 or I-1) or id (iss_…)",
     }),
   ),
+  ui: Schema.optionalKey(UI),
 }).annotate({ identifier: "AttentionOpenInput" })
 
 export type OpenInput = typeof OpenInput.Type
@@ -58,13 +74,14 @@ export const ResolveInput = Schema.Struct({
       description: "Every open item of this project (the user only)",
     }),
   ),
+  message: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The user's answer: it goes to the item's session as the user's message (one item, the user only)",
+    }),
+  ),
 }).annotate({ identifier: "AttentionResolveInput" })
 
 export type ResolveInput = typeof ResolveInput.Type
-
-export const ReplyInput = Schema.Struct({
-  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
-}).annotate({ identifier: "AttentionReplyInput" })
 
 export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
   "AttentionNotFound",

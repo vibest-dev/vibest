@@ -38,7 +38,7 @@ export const make = Effect.gen(function* () {
           if (summary === "") return yield* invalid("an attention item needs a summary")
           const issueId = yield* issueOf(projectId, input.issueId)
           yield* unarchive(sql, publish, projectId)
-          const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
+          const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, ui: input.ui, actor })
 
           return yield* items.byId(id)
         }),
@@ -78,13 +78,28 @@ export const make = Effect.gen(function* () {
           sql,
           publish,
           sql`id = ${item.attentionId}`,
-          agent === undefined ? "dismissed" : "withdrawn",
+          input.message !== undefined ? "replied" : agent === undefined ? "dismissed" : "withdrawn",
           actor,
         )
 
         return [yield* items.byId(item.attentionId)]
       }),
     ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
+  })
+
+  const answerable = Effect.fn("AttentionStore.answerable")(function* (
+    projectId: string,
+    input: Attention.ResolveInput,
+  ) {
+    if (input.attentionId === undefined || input.all === true)
+      return yield* invalid("a message answers one item; name its attention id, without --all")
+    const item = yield* items.resolve(projectId, input.attentionId)
+
+    if (item.resolvedAt !== null) return yield* invalid(`${item.attentionId} is already resolved`)
+
+    if (item.sessionId === null) return yield* invalid(`${item.attentionId} names no session to answer`)
+
+    return { ...item, sessionId: item.sessionId }
   })
 
   const replied = Effect.fn("AttentionStore.replied")((sessionId: string) =>
@@ -96,6 +111,7 @@ export const make = Effect.gen(function* () {
   return {
     open,
     resolve,
+    answerable,
     replied,
     list: Effect.fn("AttentionStore.list")((projectId: string | undefined, all: boolean, page?: PageRequest) =>
       items.list(projectId, all, page),

@@ -356,16 +356,21 @@ func TestIssueLsGetCreateUpdateMatchHTTPContractAndStdout(t *testing.T) {
 	}
 }
 
-func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
+func TestAttentionLsOpenResolveAndEmptyMessageGuard(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"attentionId":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}`
+	ui := filepath.Join(t.TempDir(), "ui.a2ui")
+	if err := os.WriteFile(ui, []byte("root = Text(\"Go?\")\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := `{"attentionId":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","ui":null,"createdAt":1,"updatedAt":1,"resolvedAt":null}`
 	list := "[" + item + "]"
 	page := `{"data":` + list + `,"cursor":{}}`
 	checks := []struct{ cmd, method, route, body, resp string }{
 		{"attention ls", "GET", "/api/attention?resolved=false", "", page},
 		{"attention ls --all", "GET", "/api/attention?resolved=true", "", page},
 		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issueId":"35"}`, item},
-		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
+		{"attention open Review --ui " + ui, "POST", "/api/attention", `{"summary":"Review","ui":{"type":"a2ui","source":"root = Text(\"Go?\")\n"}}`, item},
+		{"attention resolve att_1 Approved", "POST", "/api/attention/resolve", `{"attentionId":"att_1","message":"Approved"}`, page},
 		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"attentionId":"att_1"}`, page},
 		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, page},
 	}
@@ -374,22 +379,26 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 			t.Errorf("%s: %s", c.cmd, got)
 		}
 	}
-	blank := h.run(t, []string{"attention", "reply", "att_1", "   "})
+	blank := h.run(t, []string{"attention", "resolve", "att_1", "   "})
 	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
 		t.Errorf("%+v", blank)
 	}
 }
 
-func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
+func TestAttentionResolveReadsTheMessageFromStdinAndRejectsBlankStdin(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"attentionId":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}`
-	server := spawnOneShotServer(t, h.sock, "200 OK", item)
-	out := h.cmd("attention", "reply", "att_1", "-").input([]byte("Approved from stdin")).run(t)
+	page := `{"data":[{"attentionId":"att_1","projectId":"prj_1","summary":"Need decision","createdAt":1,"updatedAt":2}],"cursor":{}}`
+	server := spawnOneShotServer(t, h.sock, "200 OK", page)
+	out := h.cmd("attention", "resolve", "att_1", "-").input([]byte("Approved from stdin")).run(t)
 	req := server.one(t)
-	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/attention/att_1/reply" || req.Body != `{"message":"Approved from stdin"}` || req.Headers["content-type"] != "application/json" || out.Stdout != item+"\n" {
+	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/attention/resolve" || req.Body != `{"attentionId":"att_1","message":"Approved from stdin"}` || req.Headers["content-type"] != "application/json" || out.Stdout != page+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
-	blank := h.cmd("attention", "reply", "att_1", "-").input([]byte("   \n\t")).run(t)
+	missing := h.run(t, []string{"attention", "open", "Help", "--ui", filepath.Join(t.TempDir(), "absent.a2ui")})
+	if missing.Code != 1 || !strings.HasPrefix(missing.Stderr, "InvalidInput: cannot read the ui file ") || h.sentinelRan() {
+		t.Errorf("%+v", missing)
+	}
+	blank := h.cmd("attention", "resolve", "att_1", "-").input([]byte("   \n\t")).run(t)
 	if blank.Code != 1 || blank.Stdout != "" || blank.Stderr != "InvalidInput: the message is empty\nNext: Give the message; nothing was sent.\n" || h.sentinelRan() {
 		t.Errorf("%+v", blank)
 	}
@@ -420,8 +429,8 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	checkContractErr(t, h, []string{"issue", "update", "I-99", "--status", "done"}, "IssueNotFound")
 	checkContractErr(t, h, []string{"issue", "update", "iss_a", "--status", "done"}, "AmbiguousIssue")
 	checkContractErr(t, h, []string{"attention", "open", "Help"}, "NotInRepository")
-	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.reply","message":"user only"}`, "Forbidden: user only\n")
-	checkContractErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "ServerStopping")
+	checkErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.resolve","message":"user only"}`, "Forbidden: user only\n")
+	checkContractErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "ServerStopping")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_9"}, "AttentionNotFound")
 	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
 
