@@ -1,6 +1,6 @@
 import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
-import { ListedMachine, MachineKind } from "@vibest/schema/machine"
+import { Machine, MachineKind } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { Project } from "@vibest/schema/project"
 import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
@@ -117,7 +117,7 @@ export const WatchEvent = Schema.Union([
     type: Schema.tag("snapshot"),
     projects: Schema.Array(Project.Info),
     sessions: Schema.Array(WatchSession),
-    machines: Schema.Array(ListedMachine),
+    machines: Schema.Array(Machine.Info),
     machineKind: Schema.optional(MachineKind),
   }),
   Project.Event.Updated,
@@ -129,7 +129,7 @@ export const WatchEvent = Schema.Union([
     projectId: ProjectId,
     machine: Schema.optional(MachineName),
   }),
-  Schema.Struct({ type: Schema.tag("machine.updated"), machine: ListedMachine }),
+  Schema.Struct({ type: Schema.tag("machine.updated"), machine: Machine.Info }),
   Schema.Struct({ type: Schema.tag("machine.removed"), machine: MachineName }),
   Schema.Struct({ type: Schema.tag("harness.updated"), harness: HarnessInfo, machine: Schema.optional(MachineName) }),
 ]).pipe(Schema.toTaggedUnion("type"))

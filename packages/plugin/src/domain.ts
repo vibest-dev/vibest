@@ -1,4 +1,5 @@
 import type { ExecutionOutcome } from "@vibest/schema/event"
+import type { Runtime } from "@vibest/schema/runtime"
 import type { AgentStatus } from "@vibest/schema/session"
 import type { Subscription, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { SessionRef } from "@vibest/schema/terminal"
@@ -54,31 +55,21 @@ export interface SubscriptionReport {
   readonly limits: ReadonlyArray<SubscriptionLimit>
 }
 
-interface MachineRuntime {
-  readonly runtime: string
-  readonly status: "online" | "offline" | "blocked"
-  readonly reason?: string | undefined
-}
-
 export interface MachineNote {
   readonly message: string
   readonly fix?: string
-}
-
-interface MachineRuntimeThere extends MachineRuntime {
-  readonly link?: Readonly<Record<string, string>> | undefined
 }
 
 export interface MachineEvent {
   readonly name: string
   readonly target: string
   readonly machineId: string
-  readonly runtimes: ReadonlyArray<MachineRuntimeThere>
+  readonly runtimes: ReadonlyArray<Runtime.Status>
 }
 
 export interface MachineInfo {
   readonly machine: string
-  readonly runtimes: ReadonlyArray<MachineRuntime>
+  readonly runtimes: ReadonlyArray<Runtime.Status>
   readonly harnesses: ReadonlyArray<string>
 }
 

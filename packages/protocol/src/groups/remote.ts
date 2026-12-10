@@ -1,4 +1,4 @@
-import { NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
+import { Machine, NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
   ExecutionAllocationFailed,
@@ -18,7 +18,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
-import { RemoteHelloSuccess, RemoteRun, RunSuccess } from "../payloads.ts"
+import { RemoteRun, RunSuccess } from "../payloads.ts"
 
 export const RemoteEdge = Schema.Struct({
   from: Schema.String,
@@ -33,8 +33,8 @@ const RemoteEdges = Schema.Array(RemoteEdge)
 
 const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {
-    payload: Schema.Struct({ machineId: Schema.String, name: Schema.String, callsMe: Schema.String }),
-    success: RemoteHelloSuccess,
+    payload: Machine.HelloInput,
+    success: Machine.Report,
     error: [Forbidden],
   }).pipe(described("Handshake remote vibestd", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.run", "/api/remote/run", {
