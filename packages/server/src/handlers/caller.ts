@@ -134,12 +134,12 @@ export const make = Effect.gen(function* () {
     input: {
       readonly callerEnv: Readonly<Record<string, string>>
       readonly runtime?: string | undefined
-      readonly runtimeSession?: string | undefined
+      readonly runtimeSessionId?: string | undefined
     },
   ) =>
     Effect.gen(function* () {
       const specs = yield* runtimes.callers
-      const at = callerTarget(specs, filterCallerEnv(specs, input.callerEnv), input.runtime, input.runtimeSession)
+      const at = callerTarget(specs, filterCallerEnv(specs, input.callerEnv), input.runtime, input.runtimeSessionId)
 
       if ("refused" in at) return yield* new Forbidden({ method, message: at.refused })
 

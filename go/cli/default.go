@@ -252,18 +252,18 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 
 func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, runtime string, harness *string, fresh, isMove bool, moveSessionID *string) (entryOutcome, error) {
 	request := api.SessionLaunchRequest{
-		SessionId:      moveSessionID,
-		Fresh:          new(fresh),
-		Move:           optionalTrue(isMove),
-		Harness:        harness,
-		Provider:       cmd.Provider,
-		Model:          cmd.Model,
-		Agent:          cmd.Agent,
-		AgentNamed:     optionalTrue(cmd.Agent != nil),
-		Focus:          new(!cmd.Detach),
-		CallerEnv:      ctx.CallerEnv,
-		RuntimeSession: cmd.Session,
-		Runtime:        new(runtime),
+		SessionId:        moveSessionID,
+		Fresh:            new(fresh),
+		Move:             optionalTrue(isMove),
+		Harness:          harness,
+		Provider:         cmd.Provider,
+		Model:            cmd.Model,
+		Agent:            cmd.Agent,
+		AgentNamed:       optionalTrue(cmd.Agent != nil),
+		Focus:            new(!cmd.Detach),
+		CallerEnv:        ctx.CallerEnv,
+		RuntimeSessionId: cmd.Session,
+		Runtime:          new(runtime),
 	}
 	var opened api.SessionLaunchResponse
 	if err := client.PostJSON(api.EndpointSessionLaunch.Path, request, &opened); err != nil {

@@ -91,7 +91,7 @@ export const LaunchPayload = Schema.Struct({
   agentNamed: Schema.optional(Schema.Boolean),
   focus: Schema.optional(Schema.Boolean),
   callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  runtimeSession: Schema.optional(Schema.String),
+  runtimeSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
 })
 
@@ -211,7 +211,7 @@ export const RemoteRun = Schema.Struct({
   start: SessionStart,
   prompt: Schema.String,
   files: Schema.optional(Attachments),
-  request: Schema.String,
+  requestId: Schema.String,
 })
 
 export type RemoteRun = typeof RemoteRun.Type

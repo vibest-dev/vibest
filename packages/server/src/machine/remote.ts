@@ -317,7 +317,7 @@ const make = Effect.gen(function* () {
               start,
               prompt: input.prompt,
               ...(input.files !== undefined && { files: input.files }),
-              request: input.requestId ?? randomId(),
+              requestId: input.requestId ?? randomId(),
             },
           }),
         { projectId: from.project, sessionId: from.session },

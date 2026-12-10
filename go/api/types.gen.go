@@ -7164,16 +7164,16 @@ func (v *RemoteRunRequestFilesItem) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteRunRequest struct {
-	Agent    *string                     `json:"agent,omitzero"`
-	Title    string                      `json:"title"`
-	Harness  *string                     `json:"harness,omitzero"`
-	Provider *string                     `json:"provider,omitzero"`
-	Model    *string                     `json:"model,omitzero"`
-	Runtime  *string                     `json:"runtime,omitzero"`
-	Start    RemoteRunRequestStart       `json:"start"`
-	Prompt   string                      `json:"prompt"`
-	Files    []RemoteRunRequestFilesItem `json:"files,omitzero"`
-	Request  string                      `json:"request"`
+	Agent     *string                     `json:"agent,omitzero"`
+	Title     string                      `json:"title"`
+	Harness   *string                     `json:"harness,omitzero"`
+	Provider  *string                     `json:"provider,omitzero"`
+	Model     *string                     `json:"model,omitzero"`
+	Runtime   *string                     `json:"runtime,omitzero"`
+	Start     RemoteRunRequestStart       `json:"start"`
+	Prompt    string                      `json:"prompt"`
+	Files     []RemoteRunRequestFilesItem `json:"files,omitzero"`
+	RequestId string                      `json:"requestId"`
 }
 
 func (v RemoteRunRequest) MarshalJSON() ([]byte, error) {
@@ -7726,18 +7726,18 @@ func (v *SessionClaimResponse) UnmarshalJSON(data []byte) error {
 }
 
 type SessionLaunchRequest struct {
-	SessionId      *string           `json:"sessionId,omitzero"`
-	Fresh          *bool             `json:"fresh,omitzero"`
-	Move           *bool             `json:"move,omitzero"`
-	Harness        *string           `json:"harness,omitzero"`
-	Provider       *string           `json:"provider,omitzero"`
-	Model          *string           `json:"model,omitzero"`
-	Agent          *string           `json:"agent,omitzero"`
-	AgentNamed     *bool             `json:"agentNamed,omitzero"`
-	Focus          *bool             `json:"focus,omitzero"`
-	CallerEnv      map[string]string `json:"callerEnv,omitzero"`
-	RuntimeSession *string           `json:"runtimeSession,omitzero"`
-	Runtime        *string           `json:"runtime,omitzero"`
+	SessionId        *string           `json:"sessionId,omitzero"`
+	Fresh            *bool             `json:"fresh,omitzero"`
+	Move             *bool             `json:"move,omitzero"`
+	Harness          *string           `json:"harness,omitzero"`
+	Provider         *string           `json:"provider,omitzero"`
+	Model            *string           `json:"model,omitzero"`
+	Agent            *string           `json:"agent,omitzero"`
+	AgentNamed       *bool             `json:"agentNamed,omitzero"`
+	Focus            *bool             `json:"focus,omitzero"`
+	CallerEnv        map[string]string `json:"callerEnv,omitzero"`
+	RuntimeSessionId *string           `json:"runtimeSessionId,omitzero"`
+	Runtime          *string           `json:"runtime,omitzero"`
 }
 
 func (v SessionLaunchRequest) MarshalJSON() ([]byte, error) {

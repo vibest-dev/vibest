@@ -126,7 +126,7 @@ describe("vibest.sock access and endpoint coverage", () => {
               title: "x",
               start: { repository: "r", commit: "abc1234" },
               prompt: "x",
-              request: id,
+              requestId: id,
             },
           }),
         ],

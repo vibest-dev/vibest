@@ -266,7 +266,7 @@ const make = Effect.gen(function* () {
         provider: input.provider,
         model: input.model,
         runtime: input.runtime,
-        request: `${remote}:${input.request}`,
+        request: `${remote}:${input.requestId}`,
         ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
           ? { commit: target.pairs[0]!.wanted.commit }
           : { folders: target.pairs.map(pinned) }),

@@ -517,11 +517,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const project = yield* scope("session.launch")
 
           const at =
-            input.callerEnv !== undefined || input.runtimeSession !== undefined
+            input.callerEnv !== undefined || input.runtimeSessionId !== undefined
               ? yield* machineFromCaller("session.launch", {
                   callerEnv: input.callerEnv ?? {},
                   runtime: input.runtime,
-                  runtimeSession: input.runtimeSession,
+                  runtimeSessionId: input.runtimeSessionId,
                 })
               : { id: "local" }
 

@@ -341,7 +341,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
             title: "do it",
             start: { repository: REMOTE, commit: COMMIT },
             prompt: "do it",
-            request,
+            requestId: request,
           },
         }),
       )
