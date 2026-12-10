@@ -11,8 +11,7 @@ import { project as newRepository } from "./inbox.ts"
 const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO13",
-    title:
-      "a session's automation is held to its send rules: a target in another project is refused at create and no automation is recorded",
+    title: "an automation's target in another project is refused at create and no automation is recorded",
     run: async (w) => {
       await w.entry()
       const other = await newRepository(w, "auto13-other")
@@ -384,7 +383,7 @@ const checks: ReadonlyArray<Check> = [
           row<{ recipient: string; content: string }>(
             w,
             "SELECT recipient_session_id AS recipient, content FROM inbox WHERE content LIKE ?",
-            `%automation remove ${id}%`,
+            `%automation update ${id}%`,
           )
 
         await until("the target session to receive the notice", () => inbox(toSession) !== undefined, 30_000)
@@ -416,7 +415,7 @@ const checks: ReadonlyArray<Check> = [
           )
 
         const told = () =>
-          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation remove aut_%'")!
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation update aut_%'")!
             .n
 
         const before = {

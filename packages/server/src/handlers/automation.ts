@@ -16,7 +16,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
     const checks = yield* CallerChecks.Service
     const sessionStore = yield* SessionStore.Service
 
-    const creatorOnly = (
+    const ofCallerProject = (
       method:
         | "automation.pause"
         | "automation.resume"
@@ -29,14 +29,11 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
         const caller = CallerChecks.callingSession(yield* Caller)
         const info = yield* automation.get(id)
 
-        if (caller === undefined || info.sessionId === caller.sessionId) return info.id
+        if (caller === undefined || caller.projectId === info.projectId) return info.id
 
         return yield* new Forbidden({
           method,
-          message:
-            info.sessionId === undefined
-              ? `${method} ${info.id}: the user created this automation; only the user changes it`
-              : `${method} ${info.id}: only the session that created it (${info.sessionId}) or the user changes this automation; ask that session`,
+          message: `${method} ${info.id}: the automation belongs to project ${info.projectId}; only a session of that project or the user changes it`,
         })
       })
 
@@ -89,22 +86,22 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
       )
       .handle("automation.get", ({ params }) => automation.get(params.automationId))
       .handle("automation.pause", ({ params }) =>
-        creatorOnly("automation.pause", params.automationId).pipe(Effect.flatMap(automation.pause)),
+        ofCallerProject("automation.pause", params.automationId).pipe(Effect.flatMap(automation.pause)),
       )
       .handle("automation.resume", ({ params }) =>
-        creatorOnly("automation.resume", params.automationId).pipe(Effect.flatMap(automation.resume)),
+        ofCallerProject("automation.resume", params.automationId).pipe(Effect.flatMap(automation.resume)),
       )
       .handle("automation.update", ({ params, payload }) =>
-        creatorOnly("automation.update", params.automationId).pipe(
+        ofCallerProject("automation.update", params.automationId).pipe(
           Effect.flatMap((id) => automation.update(id, payload)),
         ),
       )
       .handle("automation.remove", ({ params }) =>
-        creatorOnly("automation.remove", params.automationId).pipe(Effect.flatMap(automation.remove)),
+        ofCallerProject("automation.remove", params.automationId).pipe(Effect.flatMap(automation.remove)),
       )
       .handle("automation.tick", () => automation.tick)
       .handle("automation.runNow", ({ params }) =>
-        creatorOnly("automation.runNow", params.automationId).pipe(Effect.flatMap(automation.runNow)),
+        ofCallerProject("automation.runNow", params.automationId).pipe(Effect.flatMap(automation.runNow)),
       )
   }),
 )

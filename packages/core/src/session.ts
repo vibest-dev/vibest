@@ -128,13 +128,6 @@ export interface Interface {
     request?: string,
     steer?: boolean,
   ) => Effect.Effect<boolean, SessionNotFound>
-  readonly permit: (
-    sender: { readonly sessionId: string; readonly projectId: string },
-    input: string,
-  ) => Effect.Effect<
-    { readonly id: string; readonly mine: string | undefined },
-    SessionNotFound | AmbiguousSession | SendRefused
-  >
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
@@ -194,7 +187,7 @@ export const make = Effect.gen(function* () {
   const git = yield* Git.Service
   const projectStore = yield* ProjectStore.Service
   const { worktreeOf } = yield* Launcher.Service
-  const { send, permit, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
+  const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
@@ -344,7 +337,6 @@ export const make = Effect.gen(function* () {
     run,
     handoff,
     send,
-    permit,
     admit,
     interrupt,
     read,

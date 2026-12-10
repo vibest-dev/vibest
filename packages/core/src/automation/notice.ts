@@ -36,42 +36,6 @@ const retargetSteps = (id: string) =>
     `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
   ].join("\n")
 
-const quoted = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
-
-const triggerFlags = (trigger: Automation.Trigger, tz: string) => {
-  switch (trigger.type) {
-    case "at":
-      return `--at ${quoted(trigger.at)} --time-zone ${quoted(tz)}`
-    case "every":
-      return `--every ${quoted(trigger.every)}`
-    case "cron":
-      return `--cron ${quoted(trigger.cron)} --time-zone ${quoted(tz)}`
-    case "event":
-      return `--event-server ${quoted(trigger.server)} --event ${quoted(trigger.event)}`
-  }
-}
-
-const recreateCommand = (info: Automation.Info) => {
-  const to = info.action.to
-  const target = to === undefined ? "" : "sessionId" in to ? ` --to ${to.sessionId}` : ` --to-agent ${quoted(to.agent)}`
-
-  const action =
-    info.action.type === "code" ? "--code-file <file with its script>" : `--prompt ${quoted(info.action.prompt)}`
-
-  return `vibest automation create ${quoted(info.name)} ${triggerFlags(info.trigger, info.tz)} ${action}${target}`
-}
-
-export const orphanedText = (info: Automation.Info, reason: string): string =>
-  [
-    `Automation "${info.name}" (${info.id}, ${describeTrigger(info.trigger, info.tz)}) is paused and cannot be repaired:`,
-    reason,
-    "",
-    "It acts only as the session that created it, which is archived, so no update or resume makes it run again. To keep it, remove it and create it again from a live session (or as the user):",
-    `- Its script or prompt and target: vibest automation get ${info.id}`,
-    `- vibest automation remove ${info.id}`,
-    `- ${recreateCommand(info)}`,
-  ].join("\n")
-
 export const pausedText = (info: Automation.Info, reason: string): string =>
   [
     `Automation "${info.name}" (${info.id}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until ${info.action.type === "code" ? "its script is fixed" : "it is resumed"}:`,
@@ -96,8 +60,8 @@ export interface Project {
 
 export const make =
   ({ sessions, attention, projectOf, entryOf, projectOfSession }: Deps) =>
-  (info: Automation.Info, reason: string, at: number, orphaned = false): Effect.Effect<void> => {
-    const text = orphaned ? orphanedText(info, reason) : pausedText(info, reason)
+  (info: Automation.Info, reason: string, at: number): Effect.Effect<void> => {
+    const text = pausedText(info, reason)
 
     const askUser = projectOf(info).pipe(
       Effect.flatMap((project) =>
@@ -114,7 +78,7 @@ export const make =
     )
 
     const request = `aut:${info.id}:paused:${at}`
-    const forTarget = `The session that created this automation can no longer be reached, and only the user can change it now; pass this on to the user.\n${text}`
+    const forTarget = `The session that created this automation can no longer be reached, so its target repairs it.\n${text}`
 
     const tellSession = <E>(id: string, message: string, otherwise: Effect.Effect<void, E>) =>
       sessions.send(id, message, { type: "vibest" }, request).pipe(

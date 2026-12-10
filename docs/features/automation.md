@@ -20,7 +20,7 @@ session delivery succeeds.
 
 ## AUTO3. Prompt delivery, target routing, and unread coalescing
 
-`prompt` actions and CodeMode `send` handoffs deliver to an existing session (`{ sessionId }` via `Session.send`) or run a new agent session (`{ agent }`, as `vibest run` does, created by the automation's session), defaulting to the creating session when `to` is omitted. A delivery is a send by whoever created the automation, under that sender's rules (AUTO13), and the target sees that sender, not vibest. Every delivery carries a deterministic `aut:<id>:<run>` (or `aut:<id>:<run>:send` for code handoffs) request id persisted in `last_message_id`. When a scheduled timer `prompt` action targeting a specific session fires while its previous `last_message_id` is still `status = 'pending'` in `inbox`, `vibestd` coalesces the delivery by recording `lastOutcome: "skipped"` and advancing `next_due_at` without queuing a duplicate prompt.
+`prompt` actions and CodeMode `send` handoffs deliver to an existing session (`{ sessionId }` via `Session.send`) or run a new agent session (`{ agent }`, as `vibest run` does, created by the automation's session), defaulting to the creating session when `to` is omitted. A target session must belong to the automation's own project (AUTO13), and the target sees who is behind the prompt: the session that created the automation, or the user when no session did. Every delivery carries a deterministic `aut:<id>:<run>` (or `aut:<id>:<run>:send` for code handoffs) request id persisted in `last_message_id`. When a scheduled timer `prompt` action targeting a specific session fires while its previous `last_message_id` is still `status = 'pending'` in `inbox`, `vibestd` coalesces the delivery by recording `lastOutcome: "skipped"` and advancing `next_due_at` without queuing a duplicate prompt.
 
 ## AUTO4. Operational single-table SQLite persistence and optimistic CAS `settle`
 
@@ -36,7 +36,7 @@ Transient failures in scheduled CodeMode runs back off by 1 minute and auto-paus
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
-`vibestd` advertises `capabilities.automation: true` in `server.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`. `automation create` from the user belongs to the Project its `vibest-project-id` names (the CLI finds it from the folder it runs in): a folder that is no Project answers `ProjectNotFound`, and no automation is recorded with a folder as its project (P14). An automation stores no folder: the folder an agent it starts runs in is taken from ids at run time, the creating session's recorded worktree (an automation whose creator is archived no longer runs, AUTO13); a session that records no worktree is refused at create rather than given the project's folder. `automation ls` outside any repository lists every Project's automations, a page at a time (P15).
+`vibestd` advertises `capabilities.automation: true` in `server.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`. `automation create` from the user belongs to the Project its `vibest-project-id` names (the CLI finds it from the folder it runs in): a folder that is no Project answers `ProjectNotFound`, and no automation is recorded with a folder as its project (P14). An automation stores no folder: the folder an agent it starts runs in is taken from ids at run time, the creating session's recorded worktree while that session lives, otherwise the project's directory; a session that records no worktree is refused at create rather than given the project's folder. `automation ls` outside any repository lists every Project's automations, a page at a time (P15).
 
 ## AUTO8. Decision models inside a code gate
 
@@ -59,19 +59,18 @@ repair notice of AUTO10; `resume` refuses while the script still fails. Working 
 that does not exist is refused at create, and a saved script whose tool the allowlist no longer offers is paused with
 the reason when vibestd restarts and cannot be resumed.
 
-## AUTO10. Paused code automations are repaired by the agent that created them
+## AUTO10. Paused automations are repaired by the agent that created them
 
-vibest never rewrites a script; the agent that created the automation repairs it. Every automatic pause of an
-automation (the startup check of AUTO9, an invalid result, a failed or refused delivery, repeated failed runs, an
-invalidated event stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
+vibest never rewrites a script; the agent that created the automation repairs it. Every automatic pause of a code
+automation (the startup check of AUTO9, an invalid result, a failed handoff, repeated failed runs, an invalidated event
+stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
 trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
 asking: `vibest mcp types` for the tools a script can call now, `vibest automation get <id>` for the script and its
-output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`; for a prompt automation it lists instead `vibest automation get <id>`, `vibest automation update <id> --to <session>` (or `--to-agent`) followed by `vibest automation resume <id>`, and `vibest automation remove <id>`. Exactly one party is told,
+output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. Exactly one party is told,
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
-(2) only when the creator cannot be reached, the automation's target, to pass on to the user, who alone can change it
-then (AUTO12): a target session (`--to`) of the automation's project that is not archived receives the notice (a target
-in another project, left from before targets were checked, never does), and a target agent (`--agent`) of a code automation is started the way a trigger starts it, under the project's entry
-session, with the notice as its task (a prompt automation's notice never starts a session); (3) only when neither can take it (no creator, the target session archived, gone or in another project,
+(2) only when the creator cannot be reached, the automation's target: a target session (`--to`) that is not archived
+receives the notice, and a target agent (`--agent`) is started the way a trigger starts it, under the project's entry
+session, with the notice as its task; (3) only when neither can take it (no creator, the target session archived or gone,
 or no entry session to start the agent under), an item in the user's attention queue of the automation's project, so the
 user can hand it to a session. The automation stays paused in every case, so the target is activated once per pause, not
 on every failure, and a manual run of an automation that is already paused tells no one again; transient failures keep their backoff and reach this path only when they pause the automation.
@@ -97,29 +96,23 @@ automation with the reason in `lastOutput` and leaves no session. Working means 
 `run-now` with the only slot taken, it is still the one session after vibestd restarts, and a refused run pauses the
 automation.
 
-## AUTO12. Only the creating session or the user changes or runs an automation
+## AUTO12. Any session of the automation's project, or the user, changes an automation
 
-`pause`, `resume`, `update`, `remove` and `run-now` of an automation are accepted from the user (the CLI or the UI) and from the
-session that created it, and from no other session: no session inherits an automation. Another session is refused with
-`Forbidden`, and the refusal names the creating session to ask; an automation the user created, or one whose creating
-session is archived, is changed only by the user. `get` and `ls` stay open to every session. Working means another
-session's `pause`, `resume`, `update`, `remove` and `run-now` are refused (with the creating session named, or saying
-the user created it), also for an automation the user created and one whose creator is archived, and the user and the
-creating session can still change it.
+`pause`, `resume`, `update`, `remove` and `run-now` of an automation are accepted from the user (the CLI or the UI) and
+from any session of the automation's project; permissions do not tell a person from an agent, and the project is the
+only boundary. A session of another project is refused with `Forbidden`. `get` and `ls` stay open to every session.
+Working means a second session of the project updates, pauses, resumes, runs and removes another session's automation and
+one the user created, and a session of another project is refused each of them.
 
-## AUTO13. An automation sends as its creator, under its creator's send rules
+## AUTO13. An automation sends only within its project, as the one who created it
 
-An automation's delivery is a send by the one who created it, checked by the same code as `vibest send`. When a session
-created it, the message is from that session (`<vibest-agent-message>` with its id, a reply goes to it, an undelivered
-message is reported to it), and a target other than the creator itself must be one that session may send to: a session
-of its own project that a link leads to from it (`vibest session link`). When the user created it, the message is from
-the user, as a `vibest send` from the CLI is. An `--to-agent` target starts a session under the creating session, as
-`vibest run` does, so only a session can create one. The target is checked when the automation is created and when it
-is updated (refused with `AutomationInvalidError` and nothing saved), and again by every delivery, because a target can be
-archived or unlinked in between; a refused delivery pauses the automation and its creator gets the notice of AUTO10. An
-automation whose creating session is archived neither delivers nor runs its script as that session: its next run pauses
-it, and the notice goes on as AUTO10 says for an unreachable creator. That notice says the automation cannot be
-repaired (no update or resume makes it run again) and gives the one remedy: `vibest automation remove <id>` and the
-`vibest automation create` command that makes it again, from a live session or as the user.
-Only vibest's own notices about an automation (paused, failed) come from vibest. Working means a session's automation
-with a target in another project is refused at create, and none is recorded.
+An automation's target session must be a session of the automation's own project. The target is checked when the
+automation is created and when it is updated (a target in another project is refused with `AutomationInvalidError` and
+nothing is saved), and again by every delivery: a delivery that finds its target in another project, archived or gone
+pauses the automation, and AUTO10's notice goes out. That notice never goes to a session of another project, and the
+notice of a prompt automation never starts a session (it goes to the user side instead). An `--to-agent` target starts
+its session in the automation's project, under the creating session; a user-created automation has no session to start
+it under, so an agent target is refused at create there. The message carries who is behind it: the session that created
+the automation (also after that session is archived: the automation keeps running and keeps it as the named sender), or
+the user when no session did. Only vibest's own notices about an automation (paused, failed) come from vibest. Working
+means an automation targeting a session of another project is refused at create, and none is recorded.

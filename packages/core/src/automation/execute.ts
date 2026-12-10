@@ -25,12 +25,16 @@ const deliverySummary = (sessionId: string, created: boolean): string =>
 
 export interface ExecuteDeps {
   readonly store: AutomationStore.Interface
-  readonly notifyPaused: (info: Automation.Info, reason: string, at: number, orphaned?: boolean) => Effect.Effect<void>
+  readonly notifyPaused: (info: Automation.Info, reason: string, at: number) => Effect.Effect<void>
   readonly codemode: CodeMode.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
   readonly folderOf: (info: Automation.Info) => Effect.Effect<string, ProjectNotFound>
-  readonly creatorGone: (info: Automation.Info) => Effect.Effect<boolean>
+  readonly checkTarget: (
+    creator: string | undefined,
+    projectId: string,
+    target: Automation.Target,
+  ) => Effect.Effect<void, Automation.InvalidError>
 }
 
 export interface ExecuteOptions {
@@ -50,14 +54,13 @@ export const createExecutor = ({
   sessions,
   resolveMcpScope,
   folderOf,
-  creatorGone,
+  checkTarget,
 }: ExecuteDeps) => {
   const pauseWith = Effect.fn("Automation.pauseWith")(function* (
     row: AutomationRow,
     now: number,
     reason: string,
     extra?: Pick<SettlePatch, "failures" | "lastRunAt">,
-    orphaned = false,
   ) {
     const wasPaused = (yield* store.getRow(row.id))?.status === "paused"
 
@@ -78,7 +81,7 @@ export const createExecutor = ({
     if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
     const info = toInfo(paused)
 
-    yield* notifyPaused(info, reason, now, orphaned)
+    yield* notifyPaused(info, reason, now)
   })
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
@@ -103,30 +106,19 @@ export const createExecutor = ({
 
     const messageId = isCodeAction ? `aut:${info.id}:${run}:send` : `aut:${info.id}:${run}`
 
+    yield* checkTarget(info.sessionId, info.projectId, resolved)
+
     if ("sessionId" in resolved) {
-      const creator = info.sessionId
+      yield* sessions
+        .send(
+          resolved.sessionId,
+          promptText,
+          info.sessionId === undefined ? { type: "user" } : { type: "session", sessionId: info.sessionId },
+          messageId,
+        )
+        .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
-      const refused = (error: { readonly message: string }) =>
-        new Automation.InvalidError({ message: messageOf(error) })
-
-      const sent =
-        creator === undefined || resolved.sessionId === creator
-          ? yield* sessions
-              .send(
-                resolved.sessionId,
-                promptText,
-                creator === undefined ? { type: "user" } : { type: "session", sessionId: creator },
-                messageId,
-              )
-              .pipe(Effect.as(resolved.sessionId), Effect.mapError(refused))
-          : yield* sessions
-              .admit({ sessionId: creator, projectId: info.projectId }, resolved.sessionId, promptText, messageId)
-              .pipe(
-                Effect.map((admitted) => admitted.sessionId),
-                Effect.mapError(refused),
-              )
-
-      return { summary: deliverySummary(sent, false), messageId }
+      return { summary: deliverySummary(resolved.sessionId, false), messageId }
     }
 
     const root = yield* folderOf(info).pipe(
@@ -228,18 +220,6 @@ export const createExecutor = ({
     const dueAt = row.nextDueAt ?? now
     const late = !options?.manual && options?.event === undefined && now - dueAt >= LATE_AFTER
     const outcomeTag: Automation.Outcome = late ? "late" : "fired"
-
-    if (yield* creatorGone(info)) {
-      yield* pauseWith(
-        row,
-        now,
-        `Its creating session ${info.sessionId} was archived; an automation acts only as the one who created it, so it cannot run again`,
-        { lastRunAt: now },
-        true,
-      )
-
-      return
-    }
 
     if (info.action.type === "prompt") {
       const promptText = options?.event

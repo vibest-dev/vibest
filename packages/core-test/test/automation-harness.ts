@@ -7,7 +7,6 @@ import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
-import { SendRefused } from "@vibest/core/session/sends"
 import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import type { Actor } from "@vibest/schema/event"
@@ -47,7 +46,7 @@ interface HarnessOptions {
   readonly eventQueue?: Queue.Queue<McpSchema.EventMessage>
   readonly failSend?: boolean
   readonly missing?: ReadonlyArray<string>
-  readonly refused?: ReadonlyArray<string>
+  readonly failRun?: boolean
   readonly onSend?: (sent: FakeSentMessage) => Effect.Effect<void>
 }
 
@@ -102,49 +101,36 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     declarations: () => Effect.succeed({ declarations: "", servers: [], toolCount: 0, problems: [] }),
   }
 
-  const send = (id: string, message: string, sender?: Actor, request?: string) =>
-    options.failSend || options.missing?.includes(id)
-      ? Effect.fail(new SessionNotFound({ sessionId: id, message: `missing session ${id}` }))
-      : Effect.gen(function* () {
-          const record: FakeSentMessage = { id, message, request, sender }
-          sent.push(record)
-
-          if (options.onSend) yield* options.onSend(record)
-
-          return true
-        })
-
-  const permit = (
-    from: { readonly sessionId: string },
-    input: string,
-  ): Effect.Effect<{ readonly id: string; readonly mine: string | undefined }, SendRefused> =>
-    options.refused?.includes(input)
-      ? Effect.fail(new SendRefused({ message: `${input} is not linked from ${from.sessionId}` }))
-      : Effect.succeed({ id: input, mine: undefined })
-
   const fakeSession: Session.Interface = {
     run: (input) =>
-      Effect.sync(() => {
-        ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
+      options.failRun
+        ? Effect.fail(new SessionNotFound({ sessionId: "", message: "the run failed" }))
+        : Effect.sync(() => {
+            ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
-        return {
-          sessionId: `child-${ran.length}`,
-          harness: "claude",
-          provider: undefined,
-          model: undefined,
-          runtime: "herdr",
-          decidedBy: {},
-          trace: [],
-          worktree: input.root,
-        }
-      }),
-    send,
-    permit,
-    admit: (from, input, message, request) =>
-      permit(from, input).pipe(
-        Effect.flatMap(({ id }) => send(id, message, { type: "session", sessionId: from.sessionId }, request)),
-        Effect.map((queued) => ({ sessionId: input, queued })),
-      ),
+            return {
+              sessionId: `child-${ran.length}`,
+              harness: "claude",
+              provider: undefined,
+              model: undefined,
+              runtime: "herdr",
+              decidedBy: {},
+              trace: [],
+              worktree: input.root,
+            }
+          }),
+    send: (id, message, sender, request) =>
+      options.failSend || options.missing?.includes(id)
+        ? Effect.fail(new SessionNotFound({ sessionId: id, message: `missing session ${id}` }))
+        : Effect.gen(function* () {
+            const record: FakeSentMessage = { id, message, request, sender }
+            sent.push(record)
+
+            if (options.onSend) yield* options.onSend(record)
+
+            return true
+          }),
+    admit: () => Effect.fail(new SessionNotFound({ sessionId: "", message: "not implemented" })),
     interrupt: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     archive: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     stop: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),

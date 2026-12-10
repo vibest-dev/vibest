@@ -111,6 +111,35 @@ export const make = Effect.gen(function* () {
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
 
+  const checkTarget = Effect.fn("Automation.checkTarget")(function* (
+    creator: string | undefined,
+    projectId: string,
+    target: Automation.Target | undefined,
+  ) {
+    if (target === undefined) return
+
+    if ("agent" in target) {
+      if (creator === undefined)
+        return yield* new Automation.InvalidError({
+          message:
+            "An agent target starts a session under the session that created the automation, and a user-created automation has none; create it from a session",
+        })
+
+      return
+    }
+
+    if (target.sessionId === creator) return
+
+    const id = yield* sessionStore
+      .resolveSession(target.sessionId)
+      .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
+
+    if ((yield* sessionStore.sessionIdentity(id))?.projectId !== projectId)
+      return yield* new Automation.InvalidError({
+        message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
+      })
+  })
+
   const notifyPaused = AutomationNotice.make({
     sessions,
     attention,
@@ -121,16 +150,12 @@ export const make = Effect.gen(function* () {
   })
 
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
-    const worktree = info.sessionId === undefined ? undefined : yield* sessionStore.sessionDirectory(info.sessionId)
+    const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
+
+    const worktree =
+      creator === undefined || archived(creator) ? undefined : yield* sessionStore.sessionDirectory(creator.id)
 
     return worktree || (yield* projectOfAutomation(info)).directory
-  })
-
-  const creatorGone = Effect.fn("Automation.creatorGone")(function* (info: Automation.Info) {
-    if (info.sessionId === undefined) return false
-    const creator = yield* sessionStore.getSession(info.sessionId)
-
-    return creator !== undefined && archived(creator)
   })
 
   const { pauseWith, executeRow } = createExecutor({
@@ -140,7 +165,7 @@ export const make = Effect.gen(function* () {
     sessions,
     resolveMcpScope,
     folderOf,
-    creatorGone,
+    checkTarget,
   })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
@@ -264,36 +289,6 @@ export const make = Effect.gen(function* () {
     .pipe(Effect.flatMap((saved) => Effect.forEach(saved, pauseMisfit, { discard: true })))
 
   yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
-
-  const checkTarget = Effect.fn("Automation.checkTarget")(function* (
-    creator: string | undefined,
-    projectId: string,
-    target: Automation.Target | undefined,
-  ) {
-    const refused = (error: { readonly message: string }) => new Automation.InvalidError({ message: messageOf(error) })
-
-    if (target === undefined) return
-
-    if ("agent" in target) {
-      if (creator === undefined)
-        return yield* new Automation.InvalidError({
-          message:
-            "An agent target starts a session under the session that created the automation; create it from a session",
-        })
-
-      return
-    }
-
-    if (creator === undefined) {
-      yield* sessionStore.resolveSession(target.sessionId).pipe(Effect.mapError(refused))
-
-      return
-    }
-
-    if (target.sessionId === creator) return
-
-    yield* sessions.permit({ sessionId: creator, projectId }, target.sessionId).pipe(Effect.mapError(refused))
-  })
 
   const create = Effect.fn("Automation.create")(function* (
     input: CreateRequest,
