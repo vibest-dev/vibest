@@ -900,7 +900,7 @@ subagent's execution completes without the subagent sending a message, it sends 
 (request `vibest.report-reminder:<session>:<execution>`), and on activation it checks each session's latest execution.
 `vibest.idle-stop` looks at the running sessions when it activates and then every few minutes (option `idleMinutes`,
 default 30): it stops each subagent of a creator on this machine idle that long with nothing waiting
-(`session.stop` with `idleSince`, checked again under the session lock) and tells its creator when it stopped it.
+(`session.stop` with `idleSinceAt`, checked again under the session lock) and tells its creator when it stopped it.
 
 **Extension places and rules.** An extension is one of three kinds:
 

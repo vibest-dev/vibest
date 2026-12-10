@@ -222,7 +222,7 @@ still waits to start with `<id> is not running; archive it to cancel the queued 
 execution as it was. The event log records the process's end as `stopped` and who stopped it. The entry session
 and an archived session are refused. A session on another machine is stopped the same way, by its id alone; the stop fails while that
 machine is not connected. A plugin stops a session with
-`ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
+`ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
 ## S75. Per-agent MCP server scoping

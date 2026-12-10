@@ -28,12 +28,12 @@ export interface PluginSession {
   readonly parentId: string | null
   readonly to: ReadonlyArray<SessionRef>
   readonly status: AgentStatus
-  readonly lastActive: number
+  readonly lastActiveAt: number
   readonly waiting: boolean
   readonly latest: {
     readonly executionId: number
     readonly outcome: ExecutionOutcome
-    readonly sent: number
+    readonly sentCount: number
     readonly endedAt: number
   } | null
 }
@@ -45,7 +45,7 @@ export interface SessionSend {
 }
 
 export interface SessionStop {
-  readonly idleSince?: number
+  readonly idleSinceAt?: number
 }
 
 export interface SubscriptionReport {

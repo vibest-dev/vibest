@@ -48,7 +48,7 @@ type Probed = {
   got?: {
     title: string
     parentId: string | null
-    latest: { executionId: number; outcome: string; sent: number; endedAt: number } | null
+    latest: { executionId: number; outcome: string; sentCount: number; endedAt: number } | null
   }
 }
 
@@ -116,7 +116,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
               line.got?.parentId === entryId &&
               line.got.title !== "" &&
               line.got.latest?.outcome === "succeeded" &&
-              line.got.latest.sent === sent,
+              line.got.latest.sentCount === sent,
             `${id} probed as ${JSON.stringify(line)}; expected parent ${entryId} and ${sent} sent`,
           )
         }

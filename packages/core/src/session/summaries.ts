@@ -25,7 +25,7 @@ export const make = Effect.gen(function* () {
           : {
               executionId: last.id,
               outcome: last.outcome,
-              sent: yield* inboxStore.sentIn(row.id, last.id),
+              sentCount: yield* inboxStore.sentIn(row.id, last.id),
               endedAt: last.endedAt,
             }
 
@@ -37,7 +37,7 @@ export const make = Effect.gen(function* () {
         parentId: row.parentId,
         to,
         status: row.status,
-        lastActive: row.lastActive,
+        lastActiveAt: row.lastActive,
         waiting: row.openExecution !== null || (yield* inboxStore.waitingOn(row.id)),
         latest,
       }

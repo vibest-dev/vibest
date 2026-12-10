@@ -41,7 +41,7 @@ export interface Context {
     ) => Promise<Registration>
     readonly list: () => Promise<ReadonlyArray<PluginSession>>
     readonly get: (id: string) => Promise<PluginSession | undefined>
-    readonly sentIn: (id: string, execution: number) => Promise<number>
+    readonly sentIn: (sessionId: string, executionId: number) => Promise<number>
     readonly send: (input: SessionSend) => Promise<void>
     readonly stop: (id: string, options?: SessionStop) => Promise<boolean>
     readonly handoff: (id: string, choice: SessionHandoff) => Promise<string>

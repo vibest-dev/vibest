@@ -76,7 +76,7 @@ const sessionsFor = (
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),
   stop: (id, options) =>
-    archive.stop(id, { type: "plugin", plugin }, options?.idleSince).pipe(
+    archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
     ),

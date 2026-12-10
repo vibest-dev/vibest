@@ -199,7 +199,7 @@ export const sessionListing = (deps: {
             ...info,
             status: unseenDone(info.status, seen),
             parentId: parents.get(info.sessionId) ?? null,
-            finished: seen?.finished ?? null,
+            finished: seen?.finishedTurns ?? null,
             to: resolveEdgeRefs(edges.get(info.sessionId) ?? [], machineByRemote),
           })),
         { concurrency: "unbounded" },

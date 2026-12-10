@@ -82,7 +82,7 @@ export const seenOf = (t: api.Terminal): VibestPlugin.Runtime.Seen => {
   const label = t.labels[LABEL.seen]
   const seen = label === undefined || !/^\d+$/.test(label) ? null : Number(label)
 
-  return { finished: t.turn ?? 0, seen }
+  return { finishedTurns: t.turn ?? 0, seenTurn: seen }
 }
 
 export const PRESENT_SESSION = "session"

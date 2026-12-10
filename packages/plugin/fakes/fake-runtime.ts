@@ -163,7 +163,7 @@ export class FakeRuntime extends Context.Service<
 
       const markOf = (terminal: string) =>
         Effect.map(Ref.get(marks), (map) =>
-          Option.getOrElse(HashMap.get(map, terminal), (): R.Seen => ({ finished: 0, seen: 0 })),
+          Option.getOrElse(HashMap.get(map, terminal), (): R.Seen => ({ finishedTurns: 0, seenTurn: 0 })),
         )
 
       const mark = (terminal: string, f: (now: R.Seen) => R.Seen) =>
@@ -625,7 +625,7 @@ export class FakeRuntime extends Context.Service<
           ),
         updateAgent,
         endExecution,
-        countFinished: (terminal) => mark(terminal, (now) => ({ ...now, finished: now.finished + 1 })),
+        countFinished: (terminal) => mark(terminal, (now) => ({ ...now, finishedTurns: now.finishedTurns + 1 })),
         addWorkspace: (id, root, path = root) =>
           Ref.update(workspaces, (map) => HashMap.set(map, id, { path, root, open: true })),
         addPane,
