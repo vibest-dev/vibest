@@ -119,7 +119,7 @@ next `vibest ls`; `vibest machine rm` removes them.
 
 ## M10. How loaded a machine is
 
-`vibest status` gives this machine's load, and `vibest api machine.load --machine <name>` gives an added machine's: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read fails the call saying why (`MachineUnavailable` or `MachineIncompatible`); it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
+`vibest status` gives this machine's load, and `vibest api machine.load --machine <name>` gives an added machine's: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. An agent session reads both the same way and gets the user's answer, and `vibest machine ls` lists the machines for it as for the user, so a session sees another machine before it sends work there. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read fails the call saying why (`MachineUnavailable` or `MachineIncompatible`); it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
 
 ## M7. B's herdr sessions on A
 
@@ -137,7 +137,8 @@ A session on B belongs wholly to B: A keeps no row of it. A names it by its addr
 name, and every call naming that address (`send`, `send --steer`, `result`, `read`, `interrupt`, `stop`, `archive`,
 reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
 the session on B and, with `run --issue`, the address on A's issue, so A's `vibest issue get` and `vibest ls --issue`
-list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
+list it with its machine. The session on B gets no issue fact: the issue is A's record, and A keeps it current.
+`--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
 `vibest-machine` header and the whole request is answered by B.
 
 A run or a call to a B that is not connected fails at once (after waiting up to 30 s for a B being dialed), saying so,
