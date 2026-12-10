@@ -126,7 +126,7 @@ var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/ap
 var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false}
-var EndpointSubscriptionList = Endpoint{ID: "subscription.list", Method: "GET", Path: "/api/subscription", SSE: false}
+var EndpointUsageList = Endpoint{ID: "usage.list", Method: "GET", Path: "/api/usage", SSE: false}
 var EndpointWatchSubscribe = Endpoint{ID: "watch.subscribe", Method: "GET", Path: "/api/watch", SSE: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false}
 
@@ -236,7 +236,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionSeen,
 	EndpointSessionSend,
 	EndpointSessionStop,
-	EndpointSubscriptionList,
+	EndpointUsageList,
 	EndpointWatchSubscribe,
 	EndpointWorktreeList,
 }
@@ -5579,93 +5579,6 @@ func (v *SessionRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SubscriptionPageDataItemAccountKind string
-
-const SubscriptionPageDataItemAccountKindSubscription SubscriptionPageDataItemAccountKind = "subscription"
-const SubscriptionPageDataItemAccountKindApiKey SubscriptionPageDataItemAccountKind = "api_key"
-const SubscriptionPageDataItemAccountKindNone SubscriptionPageDataItemAccountKind = "none"
-
-func (v SubscriptionPageDataItemAccountKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SubscriptionPageDataItemAccountKind", variants: []string{"subscription", "api_key", "none"}}
-}
-
-func (v *SubscriptionPageDataItemAccountKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionPageDataItemAccount struct {
-	Kind     SubscriptionPageDataItemAccountKind `json:"kind"`
-	Plan     *string                             `json:"plan,omitzero"`
-	Provider *string                             `json:"provider,omitzero"`
-}
-
-func (v SubscriptionPageDataItemAccount) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionPageDataItemAccount) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionPageDataItemLimitsItemStatus string
-
-const SubscriptionPageDataItemLimitsItemStatusAvailable SubscriptionPageDataItemLimitsItemStatus = "available"
-const SubscriptionPageDataItemLimitsItemStatusLimited SubscriptionPageDataItemLimitsItemStatus = "limited"
-
-func (v SubscriptionPageDataItemLimitsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SubscriptionPageDataItemLimitsItemStatus", variants: []string{"available", "limited"}}
-}
-
-func (v *SubscriptionPageDataItemLimitsItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionPageDataItemLimitsItem struct {
-	Window    string                                   `json:"window"`
-	Percent   Float                                    `json:"percent"`
-	Status    SubscriptionPageDataItemLimitsItemStatus `json:"status"`
-	ResetTime *Float                                   `json:"resetTime" vibest:"nullable"`
-}
-
-func (v SubscriptionPageDataItemLimitsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionPageDataItemLimitsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionPageDataItem struct {
-	Harness   string                               `json:"harness"`
-	Provider  string                               `json:"provider"`
-	Machine   string                               `json:"machine"`
-	Account   SubscriptionPageDataItemAccount      `json:"account"`
-	Limits    []SubscriptionPageDataItemLimitsItem `json:"limits"`
-	UpdatedAt Float                                `json:"updatedAt"`
-	Error     *string                              `json:"error,omitzero"`
-}
-
-func (v SubscriptionPageDataItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionPageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SubscriptionPage struct {
-	Data   []SubscriptionPageDataItem `json:"data"`
-	Cursor PageCursor                 `json:"cursor"`
-}
-
-func (v SubscriptionPage) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SubscriptionPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type UnknownEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -5695,6 +5608,93 @@ func (v UnsupportedMediaTypeEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *UnsupportedMediaTypeEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UsagePageDataItemAccountKind string
+
+const UsagePageDataItemAccountKindSubscription UsagePageDataItemAccountKind = "subscription"
+const UsagePageDataItemAccountKindApiKey UsagePageDataItemAccountKind = "api_key"
+const UsagePageDataItemAccountKindNone UsagePageDataItemAccountKind = "none"
+
+func (v UsagePageDataItemAccountKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "UsagePageDataItemAccountKind", variants: []string{"subscription", "api_key", "none"}}
+}
+
+func (v *UsagePageDataItemAccountKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UsagePageDataItemAccount struct {
+	Kind     UsagePageDataItemAccountKind `json:"kind"`
+	Plan     *string                      `json:"plan,omitzero"`
+	Provider *string                      `json:"provider,omitzero"`
+}
+
+func (v UsagePageDataItemAccount) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *UsagePageDataItemAccount) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UsagePageDataItemLimitsItemStatus string
+
+const UsagePageDataItemLimitsItemStatusAvailable UsagePageDataItemLimitsItemStatus = "available"
+const UsagePageDataItemLimitsItemStatusLimited UsagePageDataItemLimitsItemStatus = "limited"
+
+func (v UsagePageDataItemLimitsItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "UsagePageDataItemLimitsItemStatus", variants: []string{"available", "limited"}}
+}
+
+func (v *UsagePageDataItemLimitsItemStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UsagePageDataItemLimitsItem struct {
+	Window    string                            `json:"window"`
+	Percent   Float                             `json:"percent"`
+	Status    UsagePageDataItemLimitsItemStatus `json:"status"`
+	ResetTime *Float                            `json:"resetTime" vibest:"nullable"`
+}
+
+func (v UsagePageDataItemLimitsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *UsagePageDataItemLimitsItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UsagePageDataItem struct {
+	Harness   string                        `json:"harness"`
+	Provider  string                        `json:"provider"`
+	Machine   string                        `json:"machine"`
+	Account   UsagePageDataItemAccount      `json:"account"`
+	Limits    []UsagePageDataItemLimitsItem `json:"limits"`
+	UpdatedAt Float                         `json:"updatedAt"`
+	Error     *string                       `json:"error,omitzero"`
+}
+
+func (v UsagePageDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *UsagePageDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type UsagePage struct {
+	Data   []UsagePageDataItem `json:"data"`
+	Cursor PageCursor          `json:"cursor"`
+}
+
+func (v UsagePage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *UsagePage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8757,7 +8757,7 @@ func (v *SessionStopResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SubscriptionListResponse = SubscriptionPage
+type UsageListResponse = UsagePage
 
 type WatchSubscribeEventSnapshotProjectsItemActivity string
 

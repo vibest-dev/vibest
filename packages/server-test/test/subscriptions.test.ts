@@ -131,7 +131,7 @@ const home = Effect.gen(function* () {
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
 }).pipe(Effect.provide(Platform.services), Effect.orDie)
 
-describe("subscription polls and the subscription list over fake CLIs", () => {
+describe("subscription polls and the usage list over fake CLIs", () => {
   it.effect("Claude reports its login with no usage limits", () =>
     Effect.gen(function* () {
       const dir = yield* home
@@ -358,7 +358,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
   )
 
   it.effect(
-    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, the subscription list waits for the first poll that started",
+    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, the usage list waits for the first poll that started",
     () =>
       Effect.gen(function* () {
         const context = yield* Layer.build(

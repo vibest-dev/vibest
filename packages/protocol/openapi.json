@@ -114,7 +114,7 @@
     "attention.reply": "user",
     "attention.resolve": "agent",
     "attention.list": "agent",
-    "subscription.list": "open",
+    "usage.list": "open",
     "machine.list": "user",
     "machine.add": "user",
     "machine.load": "cli",
@@ -16097,21 +16097,21 @@
           }
         }
       },
-      "/api/subscription": {
+      "/api/usage": {
         "get": {
           "tags": [
-            "subscription"
+            "usage"
           ],
-          "operationId": "subscription.list",
+          "operationId": "usage.list",
           "parameters": [],
           "security": [],
           "responses": {
             "200": {
-              "description": "SubscriptionPage",
+              "description": "UsagePage",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/SubscriptionPage"
+                    "$ref": "#/components/schemas/UsagePage"
                   }
                 }
               }
@@ -16177,7 +16177,7 @@
               }
             }
           },
-          "summary": "List harness subscription accounts and their usage limits"
+          "summary": "List harness accounts and their usage limits"
         }
       },
       "/api/machine": {
@@ -22705,7 +22705,7 @@
           },
           "additionalProperties": false
         },
-        "SubscriptionPage": {
+        "UsagePage": {
           "type": "object",
           "properties": {
             "data": {
@@ -30397,8 +30397,8 @@
         "description": "Items that wait on the user: ask for a decision, review or unblock, list, answer, resolve"
       },
       {
-        "name": "subscription",
-        "description": "Harness subscription accounts and their usage limits"
+        "name": "usage",
+        "description": "Harness accounts and their usage limits"
       },
       {
         "name": "machine",

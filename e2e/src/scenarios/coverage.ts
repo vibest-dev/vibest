@@ -543,7 +543,7 @@ const harness: ReadonlyArray<Check> = [
   },
   {
     id: "H16",
-    title: "grok is listed with models from grok models, and the subscription list has no grok row",
+    title: "grok is listed with models from grok models, and the usage list has no grok row",
     run: async (w) => {
       if (!Bun.which("grok", { PATH: w.env().PATH ?? "" })) throw new Skip("grok is not on PATH")
       await w.ok(["server", "start"])
@@ -559,7 +559,7 @@ const harness: ReadonlyArray<Check> = [
         models.some((m) => m.id !== ""),
         `grok models: ${JSON.stringify(models).slice(0, 400)}`,
       )
-      const { data: rows } = await w.api<{ data: Array<{ harness?: string }> }>("/api/subscription")
+      const { data: rows } = await w.api<{ data: Array<{ harness?: string }> }>("/api/usage")
       expect(!rows.some((r) => r.harness === "grok"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },

@@ -4,12 +4,10 @@ import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-export const SubscriptionHandler = HttpApiBuilder.group(VibestApi, "server.subscription", (handlers) =>
+export const UsageHandler = HttpApiBuilder.group(VibestApi, "server.usage", (handlers) =>
   Effect.gen(function* () {
     const subscriptions = yield* Subscriptions.Service
 
-    return handlers.handle("subscription.list", () =>
-      subscriptions.read.pipe(Effect.map((data) => pageReply({ data }))),
-    )
+    return handlers.handle("usage.list", () => subscriptions.read.pipe(Effect.map((data) => pageReply({ data }))))
   }),
 )

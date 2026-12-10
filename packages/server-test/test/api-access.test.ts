@@ -251,7 +251,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["agent.list", c["server.agent"]["agent.list"]()],
         ["worktree.list", c["server.worktree"]["worktree.list"]({ headers: {} })],
         ["runtime.doctor", c["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } })],
-        ["subscription.list", c["server.subscription"]["subscription.list"]({})],
+        ["usage.list", c["server.usage"]["usage.list"]({})],
         ["hook.executionEnd", c["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" })],
         ["hook.prompt", c["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: "{}" })],
       ]
@@ -368,7 +368,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           protocolHeaders(),
         )).data,
       )
-      yield* withHeaders(bare["server.subscription"]["subscription.list"]({}), protocolHeaders())
+      yield* withHeaders(bare["server.usage"]["usage.list"]({}), protocolHeaders())
       assert.isArray((yield* withHeaders(bare["server.agent"]["agent.list"](), protocolHeaders())).data)
       yield* withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),

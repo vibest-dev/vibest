@@ -23,7 +23,7 @@ import { RuntimeGroup, type RuntimeEndpoint } from "./groups/runtime.ts"
 import { SecretGroup, type SecretEndpoint } from "./groups/secret.ts"
 import { ServerGroup, type ServerEndpoint } from "./groups/server.ts"
 import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
-import { SubscriptionGroup, type SubscriptionEndpoint } from "./groups/subscription.ts"
+import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
 import { WatchGroup, type WatchEndpoint } from "./groups/watch.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
@@ -48,7 +48,7 @@ export const VibestApi = HttpApi.make("server")
   .add(GenerateGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
-  .add(SubscriptionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(UsageGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(MachineGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(RemoteGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -87,6 +87,6 @@ export type DefinedEndpoint =
   | SecretEndpoint
   | ServerEndpoint
   | SessionEndpoint
-  | SubscriptionEndpoint
+  | UsageEndpoint
   | WatchEndpoint
   | WorktreeEndpoint

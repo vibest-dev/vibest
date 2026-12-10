@@ -134,7 +134,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H9",
     tier: "agent",
     title:
-      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the subscription list has no agy row",
+      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the usage list has no agy row",
     run: async (w) => {
       const binary = await signedIn(w)
       await w.stopServer()
@@ -157,7 +157,7 @@ const checks: ReadonlyArray<Check> = [
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
-      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/subscription")
+      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/usage")
       expect(!rows.some((r) => r.harness === "agy"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },
