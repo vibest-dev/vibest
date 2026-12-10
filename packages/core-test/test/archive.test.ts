@@ -649,6 +649,29 @@ describe.concurrent("Processes", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.live.skipIf(process.platform !== "linux")(
+    "a process whose first thread has ended while its other threads run is alive: Linux shows its pid as a zombie, as it does while a multithreaded program (the Go vibest) execs the harness",
+    () =>
+      Effect.gen(function* () {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const fs = yield* FileSystem.FileSystem
+
+        const child = yield* spawner.spawn(
+          ChildProcess.make(process.execPath, [
+            "-e",
+            'require("bun:ffi").dlopen("libc.so.6", { pthread_exit: { args: ["ptr"] } }).symbols.pthread_exit(null)',
+          ]),
+        )
+
+        yield* Effect.addFinalizer(() => child.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore))
+        const pid = Number(child.pid)
+        yield* until(fs.readFileString(`/proc/${pid}/stat`), (stat) =>
+          stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z"),
+        )
+        assert.strictEqual(Platform.liveness(pid), "alive")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.live(
     "a helper that outlives its timeout and ignores SIGTERM: SIGKILL to its own group, ended and reaped before the run returns",
     () =>
