@@ -6,8 +6,43 @@ import { entryRunMessage, nextEntryRun } from "../fake-model.ts"
 import { decisionCall, decisionServer, localProvider, writeConfig, saveKey } from "../fixtures/decision-provider.ts"
 import { expect, row, until } from "../world.ts"
 import { piProject } from "./exits.ts"
+import { project as newRepository } from "./inbox.ts"
 
 const checks: ReadonlyArray<Check> = [
+  {
+    id: "AUTO13",
+    title: "an automation's target in another project is refused at create and no automation is recorded",
+    run: async (w) => {
+      await w.entry()
+      const other = await newRepository(w, "auto13-other")
+      await w.entry({ cwd: other })
+      const foreign = (await w.entryOf(other))!
+
+      const refused = await w.viaEntry([
+        "automation",
+        "create",
+        "cross-project",
+        "--every",
+        "1 hour",
+        "--prompt",
+        "hello",
+        "--to",
+        foreign,
+      ])
+
+      expect(
+        refused.code !== 0 && refused.stdout.includes(`${foreign} belongs to another project`),
+        `create with a target in another project: ${refused.code} ${refused.stdout}`,
+      )
+
+      const listed = (JSON.parse(await w.ok(["automation", "ls"])) as { data: ReadonlyArray<{ name: string }> }).data
+
+      expect(
+        !listed.some((row) => row.name === "cross-project"),
+        `automations after the refusal: ${JSON.stringify(listed)}`,
+      )
+    },
+  },
   {
     id: "AUTO8",
     title: "an automation code gate asks a decision model through tools.vibest.experimental_generate_decisions",

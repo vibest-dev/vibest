@@ -125,7 +125,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.runNow", "/api/automation/:automationId/run-now", {
     params: idParam,
     success: Automation.Info,
-    error: [Automation.AutomationNotFound, Automation.InvalidError],
+    error: [Forbidden, Automation.AutomationNotFound, Automation.InvalidError],
   }).pipe(
     described("Run an automation once immediately", "agent", {
       cli: {

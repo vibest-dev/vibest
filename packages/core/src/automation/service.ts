@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { messageOf } from "@vibest/schema/error"
 import { Identifier } from "@vibest/schema/identifier"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -110,20 +111,65 @@ export const make = Effect.gen(function* () {
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
 
+  const checkTarget = Effect.fn("Automation.checkTarget")(function* (
+    creator: string | undefined,
+    projectId: string,
+    target: Automation.Target | undefined,
+  ) {
+    if (target === undefined) return
+
+    if ("agent" in target) {
+      if (creator === undefined)
+        return yield* new Automation.InvalidError({
+          message:
+            "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
+        })
+
+      const owner = yield* sessionStore.getSession(creator)
+
+      if (owner === undefined || archived(owner))
+        return yield* new Automation.InvalidError({
+          message: `The session that created this automation (${creator}) no longer exists; an agent target starts each run as its child`,
+        })
+
+      if ((yield* sessionStore.sessionIdentity(creator))?.projectId !== projectId)
+        return yield* new Automation.InvalidError({
+          message: `The session that created this automation (${creator}) moved to another project`,
+        })
+
+      return
+    }
+
+    if (target.sessionId === creator) return
+
+    const id = yield* sessionStore
+      .resolveSession(target.sessionId)
+      .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
+
+    if ((yield* sessionStore.sessionIdentity(id))?.projectId !== projectId)
+      return yield* new Automation.InvalidError({
+        message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
+      })
+  })
+
   const notifyPaused = AutomationNotice.make({
     sessions,
     attention,
     projectOf: (info) => projectOfAutomation(info),
     entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
+    projectOfSession: (sessionId) =>
+      sessionStore.sessionIdentity(sessionId).pipe(Effect.map((identity) => identity?.projectId)),
   })
 
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
-    const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
+    const directory = info.sessionId === undefined ? undefined : yield* sessionStore.sessionDirectory(info.sessionId)
 
-    const worktree =
-      creator === undefined || archived(creator) ? undefined : yield* sessionStore.sessionDirectory(creator.id)
+    if (directory === undefined)
+      return yield* new Automation.InvalidError({
+        message: `The session that created this automation (${info.sessionId}) records no folder to start a run in`,
+      })
 
-    return worktree || (yield* projectOfAutomation(info)).directory
+    return directory
   })
 
   const { pauseWith, executeRow } = createExecutor({
@@ -133,6 +179,7 @@ export const make = Effect.gen(function* () {
     sessions,
     resolveMcpScope,
     folderOf,
+    checkTarget,
   })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
@@ -297,6 +344,8 @@ export const make = Effect.gen(function* () {
 
     const { projectId } = input
 
+    yield* checkTarget(input.sessionId, projectId, input.action.to)
+
     if (input.trigger.type === "event") {
       yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
         Effect.mapError((error) => new Automation.InvalidError({ message: error.message })),
@@ -445,6 +494,8 @@ export const make = Effect.gen(function* () {
         return yield* refuse("First trigger time is after expires time")
 
       const to = input.to === undefined ? {} : { to: input.to }
+
+      yield* checkTarget(info.sessionId, info.projectId, input.to ?? info.action.to)
 
       const action: Automation.Action =
         info.action.type === "code"

@@ -9,6 +9,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
+import type { Actor } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { SessionNotFound } from "@vibest/schema/session"
@@ -26,6 +27,7 @@ interface FakeSentMessage {
   readonly id: string
   readonly message: string
   readonly request?: string | undefined
+  readonly sender?: Actor | undefined
 }
 
 interface FakeRunCall {
@@ -44,6 +46,7 @@ interface HarnessOptions {
   readonly eventQueue?: Queue.Queue<McpSchema.EventMessage>
   readonly failSend?: boolean
   readonly missing?: ReadonlyArray<string>
+  readonly failRun?: boolean
   readonly onSend?: (sent: FakeSentMessage) => Effect.Effect<void>
 }
 
@@ -100,25 +103,27 @@ export const makeHarness = (options: HarnessOptions = {}) => {
 
   const fakeSession: Session.Interface = {
     run: (input) =>
-      Effect.sync(() => {
-        ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
+      options.failRun
+        ? Effect.fail(new SessionNotFound({ sessionId: "", message: "the run failed" }))
+        : Effect.sync(() => {
+            ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
-        return {
-          sessionId: `child-${ran.length}`,
-          harness: "claude",
-          provider: undefined,
-          model: undefined,
-          runtime: "herdr",
-          decidedBy: {},
-          trace: [],
-          worktree: input.root,
-        }
-      }),
-    send: (id, message, _sender, request) =>
+            return {
+              sessionId: `child-${ran.length}`,
+              harness: "claude",
+              provider: undefined,
+              model: undefined,
+              runtime: "herdr",
+              decidedBy: {},
+              trace: [],
+              worktree: input.root,
+            }
+          }),
+    send: (id, message, sender, request) =>
       options.failSend || options.missing?.includes(id)
         ? Effect.fail(new SessionNotFound({ sessionId: id, message: `missing session ${id}` }))
         : Effect.gen(function* () {
-            const record: FakeSentMessage = { id, message, request }
+            const record: FakeSentMessage = { id, message, request, sender }
             sent.push(record)
 
             if (options.onSend) yield* options.onSend(record)
