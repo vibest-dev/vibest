@@ -22,7 +22,6 @@ const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",
-  ready: "runtime",
   promptArgs: [],
   launchArgs: () => [],
   models: {

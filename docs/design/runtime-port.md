@@ -172,8 +172,8 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
 - Every start names its process: every launch line is `env VIBEST_PROCESS_ID=<n> <identity pairs> <command>`
   (`Launch.launchLine`), in a new terminal or typed into one it reuses (a resume into the terminal its exited harness left), entry
   sessions included. A plugin that keeps state per process (agy's root conversation) needs no special case.
-- Ready for input: the harness definition's `ready` says whose signal counts: `integration`, the plugin's ready report;
-  `runtime`, the ready report or the runtime showing the terminal idle (a terminal blocked on a dialog is not ready; the definition's `startup` step answers the dialogs it knows). A process that exits before its execution ends
+- Ready for input follows from the definition's `delivery`: a pulling harness is ready on its plugin's ready report;
+  a typed one on the ready report or the runtime showing the terminal idle (a terminal blocked on a dialog is not ready; the definition's `startup` step answers the dialogs it knows). A process that exits before its execution ends
   loses the execution, as today. A first start stops waiting for its pickup when its harness is gone:
   after subscribing to terminal exits it asks the runtime whether the terminal still runs the session's current
   process, on every poll and on each exit of that terminal. Only the shell counts as gone once the start was

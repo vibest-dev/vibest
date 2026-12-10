@@ -5,7 +5,7 @@ import { Clock, Context, Duration, Effect, Layer, Ref, Schedule } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -30,8 +30,6 @@ export const HANDOFF_UNPROVED = "unproved"
 export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
-
-export const reportsReady = (definition: HarnessDefinition) => definition.ready === "integration"
 
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
@@ -71,7 +69,7 @@ export const make = Effect.gen(function* () {
   const awaitReady = Effect.fn("Typed.awaitReady")(
     (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: string, candidate?: number) =>
       Effect.gen(function* () {
-        const reports = reportsReady(adapter)
+        const reports = pulls(adapter)
         const reported = candidate === undefined ? reportedStatus(id) : Effect.succeed("unknown" as const)
         const step = adapter.startup ? yield* adapter.startup : undefined
         const screen = h.read(terminal, 40).pipe(Effect.orElseSucceed(() => ""))

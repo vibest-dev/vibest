@@ -47,7 +47,6 @@ export default Plugin.define({
         systemPromptInPrompt: false,
         interrupt: { keys: ["esc"] },
         delivery: "typed",
-        ready: "runtime",
         promptArgs: ["--"],
         clearKeys: ["ctrl+u"],
         launchArgs: () => [],

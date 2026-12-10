@@ -16,7 +16,7 @@ import {
   executionStartedAt,
   archived,
 } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
@@ -39,7 +39,7 @@ import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { SessionStore } from "./store.ts"
-import { CONFIRM_TIMEOUT, confirmLeft, reportsReady } from "./typed.ts"
+import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -152,7 +152,7 @@ export const make = Effect.gen(function* () {
     const ended = idle && worked
     const now = yield* Clock.currentTimeMillis
     const readyAt = session.process?.readyAt ?? null
-    const awaitingReady = reportsReady(adapter) && readyAt === null
+    const awaitingReady = pulls(adapter) && readyAt === null
     const unconfirmed = confirmLeft(Math.max(executionStartedAt(session), readyAt ?? 0), now)
 
     const unstarted = !worked && idle && !awaitingReady

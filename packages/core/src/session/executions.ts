@@ -7,7 +7,7 @@ import { Context, Data, Duration, Effect, Layer, Option, Predicate, Ref } from "
 
 import { awaitEvent, awaitOn, Bus, type BusEvent, TerminalExited } from "../bus.ts"
 import { type SessionRow, harnessIdOf } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import {
@@ -25,7 +25,7 @@ import {
 } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
-import { notReadyMessage, READY_TIMEOUT, reportsReady, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
+import { notReadyMessage, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
 
 export * as Executions from "./executions.ts"
 
@@ -194,7 +194,7 @@ export const make = Effect.gen(function* () {
     if (took !== undefined) return took
     const screen = yield* paneTail(h, terminal)
     const shows = terminalShows(session.id, shownTail(screen))
-    const notReady = reportsReady(adapter) && (yield* sessionStore.readyAt(session.id)) === undefined
+    const notReady = pulls(adapter) && (yield* sessionStore.readyAt(session.id)) === undefined
 
     const message = notReady
       ? `${notReadyMessage(adapter)}${shows}`

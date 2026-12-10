@@ -164,7 +164,6 @@ const agyDefinition: Harness.HarnessDefinition = {
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,
-  ready: "runtime",
   setup: agySetup,
   version: { min: "1.5.20", update: ["agy", "update"] },
   checkProvider: noProvider("agy"),
