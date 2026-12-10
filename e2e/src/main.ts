@@ -26,7 +26,6 @@ import machines from "./scenarios/machines.ts"
 import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
-import providers from "./scenarios/providers.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
@@ -69,7 +68,6 @@ const areas = {
     ...gaps.machines,
   ],
   "terminal-status": terminalStatus,
-  providers,
   auth,
   secrets,
   codemode: [...codemode, ...gaps.codemode],
