@@ -8589,7 +8589,7 @@ func (v *SessionArchiveResponseValueBranchesItem) UnmarshalJSON(data []byte) err
 }
 
 type SessionArchiveResponseValue struct {
-	Id        string                                    `json:"id"`
+	SessionId string                                    `json:"sessionId"`
 	Machine   *string                                   `json:"machine,omitzero"`
 	Processes SessionArchiveResponseValueProcesses      `json:"processes"`
 	Pane      SessionArchiveResponseValuePane           `json:"pane"`

@@ -6429,7 +6429,7 @@
                       {
                         "type": "object",
                         "properties": {
-                          "id": {
+                          "sessionId": {
                             "type": "string"
                           },
                           "machine": {
@@ -6507,7 +6507,7 @@
                           }
                         },
                         "required": [
-                          "id",
+                          "sessionId",
                           "processes",
                           "pane",
                           "workspace",
