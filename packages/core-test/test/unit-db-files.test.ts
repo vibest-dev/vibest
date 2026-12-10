@@ -325,7 +325,7 @@ describe("Db", () => {
         assert.match(newerSaid, /SchemaMismatch/)
         assert.include(
           newerSaid,
-          `${newer} was migrated by a newer vibest (migration 20990101000000_future_feature): run vibest update`,
+          `${newer} was migrated by a newer vibest (migration 20990101000000_future_feature): run vibest upgrade`,
         )
         assert.deepStrictEqual(yield* fs.readFile(newer), newerBytes)
       }).pipe(Effect.provide(Platform.services)),

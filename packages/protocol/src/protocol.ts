@@ -17,7 +17,7 @@ import { Taken } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Schema } from "effect"
 
-export const MISMATCH_ACTION = "vibest update"
+export const MISMATCH_ACTION = "vibest upgrade"
 
 export type ProtocolMismatch = {
   readonly protocol: number

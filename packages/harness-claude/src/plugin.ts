@@ -184,7 +184,7 @@ export function register(on: On) {
 
     if (reply.status === 409) {
       mismatched = true
-      host.status(`VIBEST: ${errorOf(reply.body) ?? "vibest was updated; run vibest update"}`)
+      host.status(`VIBEST: ${errorOf(reply.body) ?? "vibest was updated; run vibest upgrade"}`)
     } else if (mismatched) {
       mismatched = false
       host.status(undefined)
