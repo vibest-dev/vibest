@@ -54,7 +54,11 @@ const story = Effect.gen(function* () {
 
   const ids = yield* commit(
     Effect.gen(function* () {
-      yield* emit(MachineEvent.Added, { name: "mb", target: "root@mb", machineId: MACHINE }, { at: 100 })
+      yield* emit(
+        MachineEvent.Added,
+        { name: "mb", target: { type: "ssh", destination: "root@mb" }, machineId: MACHINE },
+        { at: 100 },
+      )
       yield* emit(MachineEvent.Connected, { name: "mb" }, { at: 150 })
       yield* emit(MachineEvent.RemoteSeen, { machineId: PEER, name: "mac" }, { at: 160 })
       yield* emit(MachineEvent.RemoteSeen, { machineId: PEER, name: "mac2" }, { at: 170 })
@@ -684,7 +688,11 @@ describe("projectors", () => {
         },
       ])
       yield* bus.transaction(
-        bus.publish(MachineEvent.Added, { name: "mc", target: "mc", machineId: MACHINE }, { at: 900 }),
+        bus.publish(
+          MachineEvent.Added,
+          { name: "mc", target: { type: "ssh", destination: "mc" }, machineId: MACHINE },
+          { at: 900 },
+        ),
       )
       yield* bus.transaction(bus.publish(MachineEvent.Connected, { name: "mc" }, { at: 950 }))
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM machine"), [
@@ -765,7 +773,11 @@ describe("bus", () => {
       assert.deepStrictEqual(yield* published, [])
       yield* bus.transaction(
         Effect.gen(function* () {
-          yield* bus.publish(MachineEvent.Added, { name: "mb", target: "mb", machineId: MACHINE })
+          yield* bus.publish(MachineEvent.Added, {
+            name: "mb",
+            target: { type: "ssh", destination: "mb" },
+            machineId: MACHINE,
+          })
           yield* bus.transaction(bus.publish(MachineEvent.Connected, { name: "mb" }))
           assert.deepStrictEqual(yield* published, [])
         }),
@@ -889,7 +901,11 @@ describe("bus", () => {
       const { bus, sql } = yield* opened
       yield* bus.transaction(
         Effect.gen(function* () {
-          yield* bus.publish(MachineEvent.Added, { name: "mb", target: "mb", machineId: MACHINE }, { at: 500 })
+          yield* bus.publish(
+            MachineEvent.Added,
+            { name: "mb", target: { type: "ssh", destination: "mb" }, machineId: MACHINE },
+            { at: 500 },
+          )
           yield* bus.publish(MachineEvent.Connected, { name: "mb" }, { at: 400 })
         }),
       )

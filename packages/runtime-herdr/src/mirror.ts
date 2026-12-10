@@ -24,7 +24,7 @@ const herdrThere = (event: Event) => event.runtimes?.find((r) => r.runtime === K
 const addArgs = (event: Event, session: string) => [
   "machine",
   "add",
-  event.target,
+  event.target.destination,
   "--label",
   labelFor(event.name, session),
   "--remote-session",
@@ -65,7 +65,7 @@ export const connect = (cli: Cli, event: Event) => {
     }
 
     const rows = yield* profiles(cli)
-    const mine = mirrorOf(rows, event.target, session)
+    const mine = mirrorOf(rows, event.target.destination, session)
     const label = labelFor(event.name, session)
 
     if (mine !== undefined) {
@@ -126,12 +126,12 @@ export const remove = (cli: Cli, event: Event) => {
     const session = there?.link?.session ?? REMOTE_SESSION
 
     const doomed = (yield* profiles(cli)).filter(
-      (row) => sameTarget(row.target, event.target) && row.session === session,
+      (row) => sameTarget(row.target, event.target.destination) && row.session === session,
     )
 
     if (doomed.length > 1) {
       notes.push({
-        message: `herdr here has ${doomed.length} machines for ${event.target} session ${session}; remove the right one`,
+        message: `herdr here has ${doomed.length} machines for ${event.target.destination} session ${session}; remove the right one`,
         fix: "herdr machine remove <profile-id>",
       })
 

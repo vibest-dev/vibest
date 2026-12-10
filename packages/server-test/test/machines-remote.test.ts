@@ -30,6 +30,7 @@ import {
   repoStack,
   sendersTo,
   twoMachines,
+  ssh,
 } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Clock, Effect, Fiber } from "effect"
@@ -54,7 +55,7 @@ describe("vibest run --machine and remote sessions", () => {
       const { net, a, b, asEntry } = yield* twoMachines()
       const c = yield* repoStack(net)
       net.route("c-host", c.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
 
       const ran = yield* asEntry(
         a.raw["server.session"]["session.run"]({
@@ -88,7 +89,7 @@ describe("vibest run --machine and remote sessions", () => {
       )
       assert.isUndefined(listed.machines[0]!.why)
       assert.match(listed.machines[1]!.why ?? "", /closed|refused/)
-      assert.strictEqual(listed.machines[1]!.target, "c-host")
+      assert.deepStrictEqual(listed.machines[1]!.target, ssh("c-host"))
       assert.lengthOf(b.runs, 1)
       assert.lengthOf(c.runs, 1)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -125,8 +126,8 @@ describe("vibest run --machine and remote sessions", () => {
         const other = yield* repoStack(net, {}, "https://github.com/o/other.git")
         net.route("b-host", b.layout.socket)
         net.route("o-host", other.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mo", target: "o-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mo", target: ssh("o-host") } }))
         yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
           rows.every((row) => row.status === "connected"),
         )
@@ -161,7 +162,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* (yield* b.run(FakeGit)).repository(second, { ...REPOSITORY, origin: "https://github.com/o/r" })
       yield* b.db.project.createProject(second, [{ path: second, url: "https://github.com/o/r" }])
       net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows[0]?.status === "connected",
@@ -241,9 +242,7 @@ describe("vibest run --machine and remote sessions", () => {
         const { a, b, entryId, asEntry } = yield* twoMachines()
 
         const ran = yield* asEntry(
-          a.raw["server.session"]["session.run"]({
-            payload: { machine: "mb", prompt: "do it there", callerEnv: {} },
-          }),
+          a.raw["server.session"]["session.run"]({ payload: { machine: "mb", prompt: "do it there", callerEnv: {} } }),
         )
 
         assert.match(ran.sessionId, /^mb\/ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/, "the address on mb")
@@ -349,7 +348,7 @@ describe("vibest run --machine and remote sessions", () => {
         )
         const c = yield* repoStack(net, { sessions: (s) => s })
         net.route("c-host", c.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[1]?.status === "connected",
@@ -580,7 +579,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
       yield* finish(b.db, onB(second.sessionId), "after rm")
       assert.lengthOf(yield* b.run(outboxRows), 1, "it waits on B")
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb2", target: "b-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb2", target: ssh("b-host") } }))
       const rows = yield* until(a.run(inboxOf(entryId)), (r) => r.length === 2)
       assert.strictEqual(unwrapped(rows[1]!.content), `mb2/${onB(second.sessionId)}: after rm`)
       yield* until(b.run(outboxRows), (r) => r.length === 0)

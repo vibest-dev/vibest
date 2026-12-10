@@ -1,22 +1,41 @@
-import { Schema } from "effect"
+import { Schema, SchemaTransformation } from "effect"
 
 import { SessionActor, Event, PositiveInt, StoredUntaggedSessionActor } from "./event.ts"
+import { Target } from "./machine.ts"
 
 export * as MachineEvent from "./machine-event.ts"
 
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-const machineOptions = { durable: { aggregate: "name", version: 2 } } as const
 const remoteOptions = { durable: { aggregate: "machineId", version: 2 } } as const
 
-const added = { name: Text, target: Text, machineId: Text }
+const added = { name: Text, target: Target, machineId: Text }
+
+const storedAdded = Schema.Struct({ name: Text, target: Text, machineId: Text })
+
+const sshDestination = SchemaTransformation.transform({
+  decode: ({ target, ...rest }: typeof storedAdded.Type) => ({
+    ...rest,
+    target: { type: "ssh" as const, destination: target },
+  }),
+  encode: ({ target, ...rest }: Schema.Struct<typeof added>["Type"]) => ({ ...rest, target: target.destination }),
+})
 
 export const Added = Event.durable({
   type: "machine.added",
-  ...machineOptions,
+  durable: { aggregate: "name", version: 3 },
   schema: added,
-  previous: [{ version: 1, schema: Schema.Struct(added).pipe(Schema.encodeKeys({ machineId: "remote" })) }],
+  previous: [
+    {
+      version: 1,
+      schema: storedAdded.pipe(
+        Schema.encodeKeys({ machineId: "remote" }),
+        Schema.decodeTo(Schema.Struct(added), sshDestination),
+      ),
+    },
+    { version: 2, schema: storedAdded.pipe(Schema.decodeTo(Schema.Struct(added), sshDestination)) },
+  ],
 })
 
 export type Added = Event.Payload<typeof Added>

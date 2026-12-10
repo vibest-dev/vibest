@@ -16751,7 +16751,7 @@
               "type": "string"
             },
             "target": {
-              "type": "string"
+              "$ref": "#/components/schemas/MachineTarget"
             },
             "status": {
               "type": "string",
@@ -16974,6 +16974,28 @@
             "status"
           ],
           "additionalProperties": false
+        },
+        "MachineTarget": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "ssh"
+              ]
+            },
+            "destination": {
+              "type": "string",
+              "minLength": 1,
+              "description": "An ssh destination: user@host, user@host:port, or a Host from the ssh config"
+            }
+          },
+          "required": [
+            "type",
+            "destination"
+          ],
+          "additionalProperties": false,
+          "description": "How this vibestd reaches the machine"
         },
         "SessionStatus": {
           "type": "object",
@@ -18642,7 +18664,7 @@
               "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
             },
             "target": {
-              "type": "string"
+              "$ref": "#/components/schemas/MachineTarget"
             }
           },
           "required": [

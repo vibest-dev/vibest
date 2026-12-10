@@ -12,7 +12,7 @@ export const layer = Layer.effectDiscard(
       MachineEvent.Added,
       (event) =>
         sql`INSERT INTO machine (name, target, machine_id, connected_at, created_at)
-          VALUES (${event.data.name}, ${event.data.target}, ${event.data.machineId}, ${event.created}, ${event.created})`,
+          VALUES (${event.data.name}, ${event.data.target.destination}, ${event.data.machineId}, ${event.created}, ${event.created})`,
     )
     yield* bus.project(
       MachineEvent.Connected,

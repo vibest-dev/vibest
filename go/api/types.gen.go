@@ -3885,8 +3885,8 @@ func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
 }
 
 type MachineAddInput struct {
-	Name   string `json:"name"`
-	Target string `json:"target"`
+	Name   string        `json:"name"`
+	Target MachineTarget `json:"target"`
 }
 
 func (v MachineAddInput) MarshalJSON() ([]byte, error) {
@@ -4038,7 +4038,7 @@ func (v *MachineInfoNotesItem) UnmarshalJSON(data []byte) error {
 type MachineInfo struct {
 	Name      string                 `json:"name"`
 	MachineId string                 `json:"machineId"`
-	Target    string                 `json:"target"`
+	Target    MachineTarget          `json:"target"`
 	Status    MachineInfoStatus      `json:"status"`
 	Why       *string                `json:"why,omitzero"`
 	Kind      *MachineInfoKind       `json:"kind,omitzero"`
@@ -4159,6 +4159,19 @@ func (v MachineShown) MarshalJSON() ([]byte, error) {
 }
 
 func (v *MachineShown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineTarget struct {
+	Type        string `json:"type"`
+	Destination string `json:"destination"`
+}
+
+func (v MachineTarget) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineTarget) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

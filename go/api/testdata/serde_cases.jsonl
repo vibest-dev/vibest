@@ -105,8 +105,8 @@
 {"type":"MachineAddResponse","input":"{\"ok\":true}","want":"ERR missing field `machine` at line 1 column 11"}
 {"type":"MachineAddResponse","input":"{}","want":"ERR missing field `machine` at line 1 column 2"}
 {"type":"MachineAddResponse","input":"{\"machine\":{\"name\":\"a\"}}","want":"ERR missing field `machineId` at line 1 column 23"}
-{"type":"MachineAddResponse","input":"{\"machine\":{\"name\":\"a\",\"machineId\":\"i\",\"target\":\"t\",\"status\":\"connected\"},\"notes\":null}","want":"ERR invalid type: null, expected a sequence at line 1 column 86"}
-{"type":"MachineAddResponse","input":"{\"machine\":{\"name\":\"a\",\"machineId\":\"i\",\"target\":\"t\",\"status\":\"connected\"},\"notes\":[1]}","want":"ERR invalid type: integer `1`, expected struct MachineAddedNotesItem at line 1 column 84"}
+{"type":"MachineAddResponse","input":"{\"machine\":{\"name\":\"a\",\"machineId\":\"i\",\"target\":{\"type\":\"ssh\",\"destination\":\"t\"},\"status\":\"connected\"},\"notes\":null}","want":"ERR invalid type: null, expected a sequence at line 1 column 115"}
+{"type":"MachineAddResponse","input":"{\"machine\":{\"name\":\"a\",\"machineId\":\"i\",\"target\":{\"type\":\"ssh\",\"destination\":\"t\"},\"status\":\"connected\"},\"notes\":[1]}","want":"ERR invalid type: integer `1`, expected struct MachineAddedNotesItem at line 1 column 113"}
 {"type":"MachineAddResponse","input":"[]","want":"ERR invalid length 0, expected struct MachineAdded with 2 elements at line 1 column 2"}
 {"type":"ProjectAddResponse","input":"{\"ok\":true}","want":"ERR missing field `projectId` at line 1 column 11"}
 {"type":"ProjectAddResponse","input":"{\"projectId\":\"p\"}","want":"ERR missing field `directory` at line 1 column 17"}

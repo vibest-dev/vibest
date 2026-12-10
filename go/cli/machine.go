@@ -131,7 +131,7 @@ func machineAdd(m *Matches) int {
 		return 1
 	}
 	target, _ := m.Value("target")
-	payload := api.MachineAddRequest{Name: name, Target: target}
+	payload := api.MachineAddRequest{Name: name, Target: api.MachineTarget{Type: "ssh", Destination: target}}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var added api.MachineAddResponse
 		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {

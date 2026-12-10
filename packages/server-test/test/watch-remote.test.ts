@@ -30,7 +30,7 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, served } from "@vibest/testkit/machines-fakes"
+import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, Layer, Queue, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
@@ -224,8 +224,8 @@ describe("Watch with remote machines", () => {
           ),
         )
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "box2", target: "b-host" } }))
-        yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "box1", target: "a-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "box2", target: ssh("b-host") } }))
+        yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "box1", target: ssh("a-host") } }))
 
         yield* until(
           a.cli(
@@ -331,7 +331,7 @@ describe("Watch with remote machines", () => {
       })
 
       net.route("hung-host", remote.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: "hung-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: ssh("hung-host") } }))
       yield* Deferred.await(asked)
 
       const watch = yield* watchStream(a.raw, cliHeaders())
@@ -347,7 +347,9 @@ describe("Watch with remote machines", () => {
       const a = yield* makeStack(net)
       const remote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", remoteWatch: true })
       net.route("offline-host", remote.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "offline-box", target: "offline-host" } }))
+      yield* a.cli(
+        a.raw["server.machine"]["machine.add"]({ payload: { name: "offline-box", target: ssh("offline-host") } }),
+      )
 
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
       yield* net.cutAll("offline-host")
@@ -384,7 +386,7 @@ describe("Watch with remote machines", () => {
         })
 
         net.route("old-host", oldRemote.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: ssh("old-host") } }))
 
         const watch = yield* watchStream(a.raw, cliHeaders())
         const snap = yield* watch.next(isSnapshot)
@@ -469,7 +471,9 @@ describe("Watch with remote machines", () => {
         })
 
         net.route("laggy-host", remote.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "laggy-box", target: "laggy-host" } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "laggy-box", target: ssh("laggy-host") } }),
+        )
 
         yield* untilVirtual(
           a.cli(
@@ -585,7 +589,9 @@ describe("Watch with remote machines", () => {
         const sessionSeen = (id: string) =>
           Effect.sync(() => seen.some((e) => e.type === "session.updated" && e.session.sessionId === id))
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: "flaky-host" } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: ssh("flaky-host") } }),
+        )
         yield* untilVirtual(sessionSeen(`flaky-box/${s2}`), (ok) => ok)
         assert.deepStrictEqual(yield* removals("flaky-box"), [
           `session.removed flaky-box/${s1}`,
@@ -603,7 +609,9 @@ describe("Watch with remote machines", () => {
           `project.removed ${p1}`,
         ])
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: ssh("gone-host") } }),
+        )
         yield* untilVirtual(sessionSeen(`gone-box/${s3}`), (ok) => ok)
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "gone-box" } }))
         yield* untilVirtual(removals("gone-box"), (r) => r.includes("machine.removed"))
@@ -669,7 +677,7 @@ describe("Watch with remote machines", () => {
             seen.some((e) => e.type === "machine.updated" && e.machine.name === "hb" && e.machine.status === state),
           )
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: "hb-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: ssh("hb-host") } }))
         yield* untilVirtual(harnessRows, (rows) => rows.length === 2)
         assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100"])
 
@@ -803,7 +811,7 @@ describe("Watch with remote machines", () => {
           ),
         )
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mac-mini", target: "b-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mac-mini", target: ssh("b-host") } }))
 
         const snap = yield* until(
           a.cli(

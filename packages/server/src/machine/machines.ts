@@ -573,15 +573,15 @@ const make = Effect.gen(function* () {
   ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, caller))
 
   return {
-    add: Effect.fn("Machines.add")(function* (name: string, target: string) {
-      const problem = nameProblem(name) ?? targetProblem(target)
+    add: Effect.fn("Machines.add")(function* (name: string, target: Machine.Target) {
+      const problem = nameProblem(name) ?? targetProblem(target.destination)
 
       if (problem !== undefined) return yield* failed(problem)
 
       if ((yield* remoteStore.machineNamed(name)) !== undefined) return yield* failed(alreadyNamed(name))
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, target, false).pipe(
+      const opened = yield* open(name, target.destination, false).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: MACHINE_TIMEOUT,
@@ -596,7 +596,7 @@ const make = Effect.gen(function* () {
                 new MachineUnavailable({
                   machine: name,
                   status: "needs_login",
-                  message: `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`,
+                  message: `${e.message}; set up a key or an agent so that ssh ${target.destination} logs in without a prompt, then add it again`,
                 }),
             ),
             Match.orElse(() => new MachineUnavailable({ machine: name, status: "unreachable", message: e.message })),

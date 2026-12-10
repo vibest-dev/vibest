@@ -21,7 +21,7 @@ const stateNote = (name: string, row: api.MachineView): VibestPlugin.MachineNote
 })
 
 const addCommand = (event: Event, session: string) =>
-  `hc machine add --name ${event.name}${session === "" ? "" : ` --session ${session}`} ${event.target}`
+  `hc machine add --name ${event.name}${session === "" ? "" : ` --session ${session}`} ${event.target.destination}`
 
 const SETTLE = { tries: 50, every: Duration.millis(200) }
 
@@ -68,13 +68,13 @@ export const connect = (hc: Hc, event: Event) => {
     if (session === "") {
       notes.push({
         message: `hc: ${event.name}'s hc runs on a socket of no session, so it is not added here; add it by hand`,
-        fix: `hc machine add --name ${event.name} --session <its session> ${event.target}`,
+        fix: `hc machine add --name ${event.name} --session <its session> ${event.target.destination}`,
       })
 
       return
     }
 
-    const add = hc.call("machine.add", { target: event.target, name: event.name, session })
+    const add = hc.call("machine.add", { target: event.target.destination, name: event.name, session })
     const added = { message: `hc: added ${event.name} to herdr-core here; herdr-app shows its terminals` }
 
     const outcome = yield* add.pipe(
@@ -97,7 +97,11 @@ export const connect = (hc: Hc, event: Event) => {
       return
     }
 
-    if (holder.target !== event.target || (holder.session ?? "") !== session || holder.state === "connected") {
+    if (
+      holder.target !== event.target.destination ||
+      (holder.session ?? "") !== session ||
+      holder.state === "connected"
+    ) {
       notes.push({
         message: `hc here has a machine ${event.name} that is another one`,
         fix: `hc machine rm ${event.name} (or rename it), then ${addCommand(event, session)}`,
@@ -136,11 +140,14 @@ export const remove = (hc: Hc, event: Event) => {
 
     if (core === undefined && (event.runtimes?.length ?? 0) > 0 && there === undefined) return
     const rows = (yield* hc.call("machine.list", {})).machines
-    const doomed = rows.filter((row) => (core === undefined ? row.target === event.target : row.id === core))
+
+    const doomed = rows.filter((row) =>
+      core === undefined ? row.target === event.target.destination : row.id === core,
+    )
 
     if (core === undefined && doomed.length > 1) {
       notes.push({
-        message: `hc here has ${doomed.length} machines for ${event.target}; remove the right one`,
+        message: `hc here has ${doomed.length} machines for ${event.target.destination}; remove the right one`,
         fix: "hc machine rm <name>",
       })
 

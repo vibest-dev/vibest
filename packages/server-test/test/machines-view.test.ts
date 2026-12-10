@@ -5,7 +5,7 @@ import { type Machine, Plugin } from "@vibest/plugin/effect"
 import { REPAIR_PAUSE } from "@vibest/server/machine/machines"
 import { RemoteWatch } from "@vibest/server/machine/remote-watch"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
-import { entryOn, fakeRuns, Net, onB, repoStack } from "@vibest/testkit/machines-fakes"
+import { entryOn, fakeRuns, Net, onB, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Duration, Effect, Fiber, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -120,7 +120,11 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     })
 
     net.route("b-host", b.layout.socket)
-    const added = yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+
+    const added = yield* a.cli(
+      a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }),
+    )
+
     yield* until(
       a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
       (rows) => rows[0]?.status === "connected",
@@ -151,7 +155,7 @@ describe("another machine's terminals here", () => {
         const { A, b, a, added } = yield* pair()
         assert.lengthOf(A.connects, 1)
         const event = A.connects[0]!
-        assert.deepStrictEqual([event.name, event.target, event.machineId], ["mb", "b-host", b.id])
+        assert.deepStrictEqual([event.name, event.target, event.machineId], ["mb", ssh("b-host"), b.id])
         assert.deepStrictEqual(
           event.runtimes?.map((r) => [r.runtime, r.status, r.link]),
           [

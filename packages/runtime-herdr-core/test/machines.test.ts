@@ -86,7 +86,7 @@ const remove = noting(Mirror.remove)
 
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
   name: "mb",
-  target: "b-host",
+  target: { type: "ssh", destination: "b-host" },
   machineId: "b-id",
   runtimes: [{ runtime: "hc", status: "online", ...(link !== undefined && { link }) }],
   status: "connected",
@@ -256,7 +256,12 @@ describe("hc mirrors vibest's machines", () => {
       )
 
       const { notes: _, ...b } = event(linked)
-      const { notes: __, ...c } = event({ core: "core-c", session: "main" }, { name: "mc", target: "c-host" })
+
+      const { notes: __, ...c } = event(
+        { core: "core-c", session: "main" },
+        { name: "mc", target: { type: "ssh", destination: "c-host" } },
+      )
+
       yield* hooks.fire("connect.after", b)
       yield* hooks.fire("connect.after", c)
       assert.strictEqual(f.added(), 2)
