@@ -6043,18 +6043,18 @@ func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type InboxTakeResponseDetailItemSenderAgent struct {
-	Session string  `json:"session"`
-	Agent   *string `json:"agent,omitzero"`
-	Title   *string `json:"title,omitzero"`
-	Machine *string `json:"machine,omitzero"`
+type InboxTakeResponseDetailItemSenderSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
-func (v InboxTakeResponseDetailItemSenderAgent) MarshalJSON() ([]byte, error) {
+func (v InboxTakeResponseDetailItemSenderSession) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InboxTakeResponseDetailItemSenderAgent) UnmarshalJSON(data []byte) error {
+func (v *InboxTakeResponseDetailItemSenderSession) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6096,16 +6096,16 @@ func (v *InboxTakeResponseDetailItemSenderUser) UnmarshalJSON(data []byte) error
 }
 
 type InboxTakeResponseDetailItemSender struct {
-	Agent  *InboxTakeResponseDetailItemSenderAgent
-	Plugin *InboxTakeResponseDetailItemSenderPlugin
-	Vibest *InboxTakeResponseDetailItemSenderVibest
-	User   *InboxTakeResponseDetailItemSenderUser
+	Session *InboxTakeResponseDetailItemSenderSession
+	Plugin  *InboxTakeResponseDetailItemSenderPlugin
+	Vibest  *InboxTakeResponseDetailItemSenderVibest
+	User    *InboxTakeResponseDetailItemSenderUser
 }
 
 func (v InboxTakeResponseDetailItemSender) MarshalJSON() ([]byte, error) {
 	switch {
-	case v.Agent != nil:
-		return marshalTagged("type", "agent", v.Agent)
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
 	case v.Plugin != nil:
 		return marshalTagged("type", "plugin", v.Plugin)
 	case v.Vibest != nil:
@@ -6117,7 +6117,7 @@ func (v InboxTakeResponseDetailItemSender) MarshalJSON() ([]byte, error) {
 }
 
 func (v InboxTakeResponseDetailItemSender) serdeEnum() serdeEnum {
-	return serdeEnum{name: "InboxTakeResponseDetailItemSender", tag: "type", variants: []string{"agent", "plugin", "vibest", "user"}}
+	return serdeEnum{name: "InboxTakeResponseDetailItemSender", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
@@ -7006,10 +7006,11 @@ func (v *RemoteOutboxEventKind) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteOutboxEventActor struct {
-	Session string  `json:"session"`
-	Agent   *string `json:"agent,omitzero"`
-	Title   *string `json:"title,omitzero"`
-	Machine *string `json:"machine,omitzero"`
+	Type      string  `json:"type"`
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v RemoteOutboxEventActor) MarshalJSON() ([]byte, error) {
@@ -8652,10 +8653,11 @@ func (v *SessionSeenRequest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionSendRequestActor struct {
-	Session string  `json:"session"`
-	Agent   *string `json:"agent,omitzero"`
-	Title   *string `json:"title,omitzero"`
-	Machine *string `json:"machine,omitzero"`
+	Type      string  `json:"type"`
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v SessionSendRequestActor) MarshalJSON() ([]byte, error) {
