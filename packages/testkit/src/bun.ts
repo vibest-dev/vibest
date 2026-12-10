@@ -3,8 +3,8 @@ import { Bus } from "@vibest/core/bus"
 import { SQL_NAMES } from "@vibest/core/database/database"
 import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { Archive } from "@vibest/core/session/archive"
+import { Infos } from "@vibest/core/session/infos"
 import { Sends } from "@vibest/core/session/sends"
-import { Summaries } from "@vibest/core/session/summaries"
 import { services } from "@vibest/platform-bun/bun"
 import { Effect, Layer } from "effect"
 
@@ -18,9 +18,12 @@ const noSessions = Effect.die(new Error("this test has no sessions"))
 
 export const memoryPluginHost = Layer.mergeAll(
   memoryBus,
-  Layer.succeed(Summaries.Service, {
+  Layer.succeed(Infos.Service, {
     list: () => Effect.succeed([]),
-    get: () => Effect.succeed(undefined),
+    statuses: () => Effect.succeed([]),
+    get: () => noSessions,
+    result: () => noSessions,
+    status: () => noSessions,
     sentIn: () => Effect.succeed(0),
   }),
   Layer.succeed(Sends.Service, {

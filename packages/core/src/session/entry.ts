@@ -20,13 +20,13 @@ import { Agents, agentNotFound } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { archived, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harness, startableOptions } from "../harness.ts"
+import { Harness, harnessList } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
 import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { Processes } from "../runtime/processes.ts"
-import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
+import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
@@ -170,11 +170,10 @@ const make = Effect.gen(function* () {
         harness: input.harness ?? (input.current === undefined ? undefined : harnessIdOf(input.current)),
         provider: input.provider,
         model: input.model,
-        harnesses: yield* withHarness(startableOptions),
+        harnesses: yield* withHarness(harnessList),
         machine: input.machine,
         runtime: input.runtime,
         parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
-        machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),
       })
 
       return { ...decision, agent }

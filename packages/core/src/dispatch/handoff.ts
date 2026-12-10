@@ -10,7 +10,7 @@ import {
 import { Cause, Effect, Predicate, Ref } from "effect"
 
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
-import { Harness, preflight, startableOptions } from "../harness.ts"
+import { Harness, harnessList, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { IssueStore } from "../issue/store.ts"
@@ -42,7 +42,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const identity = yield* Identity.Service
     const issueStore = yield* IssueStore.Service
     const secrets = yield* Secret.Service
-    const { startOf, provided, machinesListing, chosenRuntime } = start
+    const { startOf, provided, chosenRuntime } = start
 
     const isHere = (machine: string) => machine === "" || machine === "local" || machine === identity.name
 
@@ -101,14 +101,13 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           harness: input.harness ?? from.harness,
           provider,
           model,
-          harnesses: yield* startableOptions.pipe(
+          harnesses: yield* harnessList.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
           machine: "local",
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
-          machines: yield* machinesListing,
           issues: (yield* issueStore.list(session.projectId))
             .filter((issue) => issue.sessions.includes(id))
             .map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),

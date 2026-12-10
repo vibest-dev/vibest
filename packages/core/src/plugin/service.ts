@@ -1,5 +1,4 @@
 import type * as VibestPlugin from "@vibest/plugin/effect"
-import type { MachineEvent } from "@vibest/plugin/effect"
 import type { SessionRefused, PluginInfo, PluginsNotActive, Routing } from "@vibest/schema/plugin"
 import type { AgentNotFound } from "@vibest/schema/session"
 import { Context, type Effect } from "effect"
@@ -38,7 +37,7 @@ export interface Interface {
   readonly settled: Effect.Effect<boolean>
   readonly machine: (
     hook: MachineHook,
-    event: MachineEvent,
+    event: VibestPlugin.Machine.Info,
     runtime?: string,
   ) => Effect.Effect<{ readonly plugins: ReadonlyArray<string>; readonly notes: ReadonlyArray<PluginNote> }>
 }

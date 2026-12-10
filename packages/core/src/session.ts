@@ -1,5 +1,4 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
-import { messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
@@ -20,30 +19,22 @@ import {
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Context, Effect, Layer } from "effect"
 
-import { archived, exitedAt, type SessionRow, terminalOf } from "./database/rows.ts"
+import { exitedAt, terminalOf } from "./database/rows.ts"
 import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
 import type { Handoff } from "./dispatch/handoff-port.ts"
-import { PlatformNode } from "./effect/platform.ts"
-import { raisesSeen, unseenDone } from "./project/activity.ts"
-import { workspaceGit } from "./project/create.ts"
-import { ProjectStore } from "./project/store.ts"
-import { RemoteStore } from "./remote/store.ts"
+import { raisesSeen } from "./project/activity.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Delivery, unreachable } from "./session/delivery.ts"
-import { Launcher } from "./session/launcher.ts"
+import { Infos } from "./session/infos.ts"
 import { SessionLive } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
 import { Reconcile } from "./session/reconcile.ts"
 import type { SendRefused } from "./session/sends.ts"
-import { resolveEdgeRefs } from "./session/sql-edges.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
 import { type Outdated, Update } from "./session/update.ts"
-import { gitState } from "./worktree.ts"
-import { Git } from "./worktree/git.ts"
 
 export * as Session from "./session.ts"
 
@@ -67,66 +58,18 @@ export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dis
 
 export type { HandedOff, HandoffInput } from "./dispatch/handoff-port.ts"
 
-const LIST_CONCURRENCY = 8
-
 const SESSION_DEPS = [
   Archive.node,
   SessionStore.node,
   Delivery.node,
   Dispatch.node,
-  Git.node,
-  Launcher.node,
-  ProjectStore.node,
   Reconcile.node,
-  RemoteStore.node,
   Runtimes.node,
   SessionLive.node,
   SessionLocks.node,
   Update.node,
-  PlatformNode.childProcessSpawner,
-  PlatformNode.fileSystem,
-  PlatformNode.path,
+  Infos.node,
 ] as const
-
-const unreadableGit = (error: string): SessionSchema.Git => ({
-  branch: "",
-  pushed: false,
-  saved: false,
-  why: "",
-  unknown: error,
-})
-
-const TASK_CUT = 500
-
-const taskOf = (task: string | null) =>
-  task !== null && task.length > TASK_CUT ? `${task.slice(0, TASK_CUT - 1)}…` : task
-
-const executionOf = (row: SessionRow): SessionSchema.Execution | null => {
-  if (row.openExecution !== null)
-    return { executionId: row.openExecution.id, outcome: null, summary: "", endedAt: null }
-
-  const last = row.lastExecution
-
-  return last === null
-    ? null
-    : {
-        executionId: last.id,
-        outcome: last.outcome,
-        summary: last.reply?.trim().split("\n")[0] ?? "",
-        endedAt: last.endedAt,
-      }
-}
-
-export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State =>
-  archived(row)
-    ? "archived"
-    : waiting
-      ? "waiting"
-      : (row.process?.placedAt ?? null) !== null && exitedAt(row) === null && row.openExecution !== null
-        ? "running"
-        : row.process?.endReason === "stopped"
-          ? "stopped"
-          : "idle"
 
 export interface Interface {
   readonly run: (
@@ -211,13 +154,7 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const git = yield* Git.Service
-  const projectStore = yield* ProjectStore.Service
-  const remoteStore = yield* RemoteStore.Service
-  const { worktreeOf } = yield* Launcher.Service
+  const { get, result, status, list, statuses } = yield* Infos.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
@@ -266,145 +203,6 @@ export const make = Effect.gen(function* () {
 
     return text.trimEnd()
   })
-
-  const oneRepository = (projectId: string) =>
-    Effect.gen(function* () {
-      const directory = yield* projectStore.projectDirectory(projectId)
-      const repositories = yield* projectStore.projectRemote(projectId)
-
-      if (directory === undefined || repositories.length !== 1) return undefined
-      const root = repositories[0]!.path
-
-      return (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === root ? root : undefined
-    })
-
-  const readGit = (session: SessionRow, worktree: string) =>
-    Effect.gen(function* () {
-      if ((yield* oneRepository(session.projectId)) !== undefined)
-        return (yield* gitState(worktree)) ?? unreadableGit("git cannot read it")
-
-      const repos = yield* workspaceGit(worktree)
-
-      if (repos) {
-        const unsaved = repos.find((r) => !r.saved)
-
-        return {
-          branch: repos.map((r) => `${r.name}=${r.branch}`).join("\n"),
-          pushed: repos.every((r) => r.pushed),
-          saved: repos.every((r) => r.saved),
-          why: unsaved ? `${unsaved.name}: ${unsaved.why}` : "",
-        }
-      }
-
-      return (yield* gitState(worktree)) ?? unreadableGit("git cannot read it")
-    }).pipe(Effect.catch((error) => Effect.succeed(unreadableGit(messageOf(error)))))
-
-  const gitOf = Effect.fn("Session.git")(
-    (session: SessionRow) =>
-      worktreeOf(session).pipe(
-        Effect.flatMap((worktree) => readGit(session, worktree)),
-        Effect.catchTag("SessionNotFound", () => Effect.succeed(null)),
-      ),
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, path),
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    Effect.provideService(Git.Service, git),
-  )
-
-  const seenOf = (row: SessionRow) => {
-    const terminal = terminalOf(row)
-
-    return terminal === null
-      ? Effect.succeed(undefined)
-      : runtimes.route(terminal.runtime).pipe(
-          Effect.flatMap((rt) => (rt.seen === undefined ? Effect.succeed(undefined) : rt.seen(terminal.target))),
-          Effect.orElseSucceed(() => undefined),
-        )
-  }
-
-  const statusOf = (row: SessionRow) =>
-    Effect.all([seenOf(row), gitOf(row)], { concurrency: 2 }).pipe(
-      Effect.map(([seen, sessionGit]): SessionSchema.Status => ({
-        sessionId: row.id,
-        status: unseenDone(row.status, seen),
-        finishedTurns: seen?.finishedTurns ?? null,
-        git: sessionGit,
-      })),
-    )
-
-  const infos = (rows: ReadonlyArray<SessionRow>, waiting: ReadonlySet<string>) =>
-    Effect.gen(function* () {
-      const ids = rows.map((row) => row.id)
-      const briefs = yield* sessionStore.sessionBriefs(ids)
-      const edges = yield* sessionStore.sessionEdges(ids)
-      const machineNames = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
-
-      return yield* Effect.forEach(
-        rows,
-        (row) =>
-          worktreeOf(row).pipe(
-            Effect.orElseSucceed(() => ""),
-            Effect.map((directory): SessionSchema.Info => {
-              return {
-                sessionId: row.id,
-                projectId: row.projectId,
-                parentSessionId: row.parentSessionId,
-                title: row.title,
-                agent: row.agent,
-                harness: row.choice.harness,
-                provider: row.choice.provider,
-                model: row.choice.model,
-                runtime: row.choice.runtime,
-                ...(row.process?.routing && { routing: row.process.routing }),
-                directory,
-                terminal: terminalOf(row),
-                to: resolveEdgeRefs(edges.get(row.id) ?? [], machineNames),
-                task: taskOf(briefs.get(row.id)?.task ?? null),
-                execution: executionOf(row),
-                state: stateOf(row, waiting.has(row.id)),
-                createdAt: row.createdAt,
-                activeAt: row.lastActiveAt,
-              }
-            }),
-          ),
-        { concurrency: LIST_CONCURRENCY },
-      )
-    })
-
-  const get = Effect.fn("Session.get")(function* (id: string) {
-    const row = yield* requireSession(sessionStore, id)
-    const waiting = new Set(yield* sessionStore.waitQueue(id))
-
-    return (yield* infos([row], waiting))[0]!
-  })
-
-  const result = Effect.fn("Session.result")(function* (id: string) {
-    const session = yield* get(id)
-
-    return { session, reply: (yield* sessionStore.latestReply(id)) ?? null }
-  })
-
-  const status = Effect.fn("Session.status")((id: string) =>
-    requireSession(sessionStore, id).pipe(Effect.flatMap(statusOf)),
-  )
-
-  const rowsOf = (filter: SessionFilter) =>
-    Effect.gen(function* () {
-      const queue = yield* sessionStore.waitQueue()
-      const rows = yield* sessionStore.listSessions({ ...filter, waiting: filter.waiting ?? queue })
-
-      return { rows, waiting: new Set(queue) }
-    })
-
-  const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
-    rowsOf(filter).pipe(Effect.flatMap(({ rows, waiting }) => infos(rows, waiting))),
-  )
-
-  const statuses = Effect.fn("Session.statuses")((filter: SessionFilter = {}) =>
-    rowsOf(filter).pipe(
-      Effect.flatMap(({ rows }) => Effect.forEach(rows, statusOf, { concurrency: LIST_CONCURRENCY })),
-    ),
-  )
 
   return Service.of({
     run,

@@ -6,7 +6,7 @@ import { type HcTerminal, KIND, LABEL } from "./terminal-runtime.ts"
 
 type Hc = Pick<HcClient, "call">
 
-type Event = VibestPlugin.MachineEvent
+type Event = VibestPlugin.Machine.Info
 
 type Terminal = HcTerminal
 
@@ -35,7 +35,7 @@ const settled = (hc: Hc, core: string) =>
     }
   })
 
-const hcThere = (event: Event) => event.runtimes.find((r) => r.runtime === KIND)
+const hcThere = (event: Event) => event.runtimes?.find((r) => r.runtime === KIND)
 
 export const connect = (hc: Hc, event: Event) => {
   const notes: Array<VibestPlugin.MachineNote> = []
@@ -134,7 +134,7 @@ export const remove = (hc: Hc, event: Event) => {
     const there = hcThere(event)
     const core = there?.link?.core
 
-    if (core === undefined && event.runtimes.length > 0 && there === undefined) return
+    if (core === undefined && (event.runtimes?.length ?? 0) > 0 && there === undefined) return
     const rows = (yield* hc.call("machine.list", {})).machines
     const doomed = rows.filter((row) => (core === undefined ? row.target === event.target : row.id === core))
 
