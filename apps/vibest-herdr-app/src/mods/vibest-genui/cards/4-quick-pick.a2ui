@@ -1,0 +1,11 @@
+-- 新 mod 的名字
+$/name = ""
+root = Column([
+  Text("新的 mod 叫什么？点一个就算回答，或者自己起。"),
+  Button(Text("vibest-attention：和后端资源同名"), action=Event("reply", userMessage="mod 命名为 vibest-attention，目录和 mod.json 都用这个名字。")),
+  Button(Text("vibest-ask：更短，强调是 agent 在提问"), action=Event("reply", userMessage="mod 命名为 vibest-ask，目录和 mod.json 都用这个名字。")),
+  Row([
+    TextField("自己起", $/name, placeholder="vibest-…", weight=1),
+    Button(Text("就叫这个"), action=Event("reply", userMessage=formatString("mod 命名为 ${/name}，目录和 mod.json 都用这个名字。")), checks=[?required($/name, "先填名字")])
+  ], align="end")
+])

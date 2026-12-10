@@ -21,5 +21,8 @@
   "dependencies": {
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@a2ui/agent": "0.3.0"
   }
 }

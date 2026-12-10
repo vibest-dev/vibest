@@ -1,0 +1,2 @@
+-- 一份不合目录的卡片：编译报错会原样返回给 agent
+root = Column([Carousel([Text("a")]), Text("b")])

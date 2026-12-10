@@ -1,0 +1,16 @@
+-- orders 表迁移方式需要你决定
+$/plan = ["B"]
+$/keepOld = true
+$/note = ""
+root = Column([
+  Text("`orders` 旧表有 **3 处外键依赖**，直接改列类型会锁表约 40 秒。需要你定迁移方式。\n\n- **表大小**：4,200 万行 / 18 GB\n- **高峰写入**：约 320 次/秒\n- **受影响服务**：checkout, billing, reports"),
+  ChoicePicker(options=[{label: "A 原地改：2 分钟完成，锁表约 40 秒，高峰期会有下单失败。", value: "A"}, {label: "B 影子表：多花 10 分钟，不锁表，需要双写一段时间。", value: "B"}], value=$/plan),
+  CheckBox("迁移后保留旧表一周", $/keepOld),
+  Row([
+    Button(Text("按所选方案做"), "primary", action=Event("reply", userMessage=formatString("用方案 ${/plan} 迁移 orders 表；keep_old_table=${/keepOld}。完成后在 I-35 里记录耗时。"))),
+    Button(Text("先别动"), action=Event("reply", userMessage="暂停迁移，不要改任何表。等我进一步通知。"))
+  ]),
+  Divider(),
+  TextField("两个都不要？说说你的想法", $/note, placeholder="比如：等周末低峰再做"),
+  Button(Text("按我说的做"), action=Event("reply", userMessage=formatString("两个方案都不采用。按这个来：${/note}")), checks=[?required($/note, "先写下你的想法")])
+])

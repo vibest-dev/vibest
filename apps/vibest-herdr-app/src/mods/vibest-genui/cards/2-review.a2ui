@@ -1,0 +1,12 @@
+-- 3 处范围外改动等你裁决
+$/v = {timeout: [], rename: [], legacy: []}
+$/why = ""
+opts = [{label: "保留", value: "keep"}, {label: "撤回", value: "revert"}]
+root = Column([
+  Text("任务是修复重试逻辑，但我顺手改了下面 3 处。每处请裁决，全部裁决后才能提交。"),
+  Card(Column([Text("**超时从 30s 改为 60s**\n`client.ts:41`，CI 上偶发超时。"), ChoicePicker(options=opts, value=$/v/timeout, displayStyle="chips")])),
+  Card(Column([Text("**fetchAll 重命名为 listAll**\n涉及 12 个调用点。"), ChoicePicker(options=opts, value=$/v/rename, displayStyle="chips")])),
+  Card(Column([Text("**删除 legacy/ 目录**\n没有引用，但未确认是否有外部脚本在用。"), ChoicePicker(options=opts, value=$/v/legacy, displayStyle="chips")])),
+  TextField("补充说明（可选）", $/why, variant="longText"),
+  Button(Text("提交裁决"), "primary", action=Event("reply", userMessage=formatString("范围外改动的裁决：超时=${/v/timeout}，重命名=${/v/rename}，删除 legacy=${/v/legacy}。标为 revert 的立即撤回。补充：${/why}")), checks=[?required($/v/timeout, "还有未裁决的改动"), ?required($/v/rename, "还有未裁决的改动"), ?required($/v/legacy, "还有未裁决的改动")])
+])

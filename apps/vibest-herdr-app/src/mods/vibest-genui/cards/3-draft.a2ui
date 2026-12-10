@@ -1,0 +1,14 @@
+-- 提交说明待确认
+$/message = "fix(core): 重启后恢复未完成的 execution\n\n进程退出时 execution 留在 open 状态，重启后 session 无法再接收消息。\n启动时扫描并关闭这些 execution，原因记为 restart。"
+$/push = false
+$/pr = false
+root = Column([
+  Text("改动已通过测试。这是我拟的提交说明，你可以直接改。"),
+  TextField("提交说明", $/message, variant="longText"),
+  CheckBox("提交后推送到远端", $/push),
+  CheckBox("开一个 PR（标题取提交说明的第一行）", $/pr),
+  Row([
+    Button(Text("用这版提交"), "primary", action=Event("reply", userMessage=formatString("用下面的说明提交，原样使用不要改写。push=${/push}，open_pr=${/pr}。\n\n${/message}"))),
+    Button(Text("重写"), action=Event("reply", userMessage="提交说明不行，重新拟一版，更短，标题不超过 50 个字符。先不要提交。"))
+  ])
+])

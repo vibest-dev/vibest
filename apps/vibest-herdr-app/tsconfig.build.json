@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["build.ts", "install.ts"]
+  "include": ["build.ts", "install.ts", "genui-samples.ts"]
 }
