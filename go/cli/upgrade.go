@@ -213,7 +213,7 @@ func detectedPlatform() (*update.PlatformTarget, error) {
 
 func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel, progress *progressLine) (*update.ResolvedRelease, error) {
 	progress.stage("Checking for a newer vibest…")
-	config := update.ReleaseConfigFromEnv()
+	config := update.ReleaseConfigFor(method)
 	found, err := update.ResolveLatest(update.BuildHTTPClient(config.Timeout), method, channel, config, platform)
 	if err != nil {
 		return nil, errors.New("UpgradeFailed: " + err.Error())
@@ -296,9 +296,8 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	}
 	info := found.Curl
 	latest := info.Version
-	config := update.ReleaseConfigFromEnv()
-	httpClient := update.BuildHTTPClient(config.Timeout)
-	binDir := resolveCurlBinDir(shareDir)
+	httpClient := update.BuildHTTPClient(update.DefaultHTTPTimeout)
+	binDir := curlBinDir(shareDir)
 	versionsDir := joinPath(shareDir, "versions")
 	notWritable := func(dir, fix string, err error) error {
 		return errors.New("UpgradeFailed: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine + ". Nothing was installed")
@@ -381,7 +380,7 @@ func installedEntry(install update.PackageInstall) (string, error) {
 func installedVibest(method update.InstallMethod, selfExe string) (string, bool) {
 	switch method.Kind {
 	case update.InstallCurl:
-		return joinPath(resolveCurlBinDir(method.ShareDir), "vibest"), true
+		return joinPath(curlBinDir(method.ShareDir), "vibest"), true
 	case update.InstallNpm:
 		platform, err := update.DetectPlatformTarget()
 		if err != nil {
@@ -543,20 +542,8 @@ func makeWritable(dir string, withContents bool) string {
 	return "sudo chown" + recursive + " \"$(id -un)\" " + quoted
 }
 
-func resolveCurlBinDir(shareDir string) string {
-	if explicit, ok := sock.NonEmptyEnv("VIBEST_BIN_DIR"); ok {
-		return explicit
-	}
-	if recorded, err := os.ReadFile(joinPath(shareDir, "bin")); err == nil && utf8.Valid(recorded) {
-		if trimmed := strings.TrimSpace(string(recorded)); trimmed != "" {
-			return trimmed
-		}
-	}
-	home, ok := sock.NonEmptyEnv("HOME")
-	if !ok {
-		home = "."
-	}
-	return joinPath(joinPath(home, ".local"), "bin")
+func curlBinDir(shareDir string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(shareDir)), "bin")
 }
 
 func childSpawnFailure(err error) string {

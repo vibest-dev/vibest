@@ -106,7 +106,6 @@ func TestVersionedInstallProbesBeforeMoveAndRollsBackNonSymlinkBinAndMetadata(t 
 	existingBin := binDir + "/vibest"
 	testkit.WriteExecutable(t, existingBin, "#!/bin/sh\necho 'vibest v0.1.0'\n")
 	writeText(t, shareDir+"/current", "0.1.0\n")
-	writeText(t, shareDir+"/bin", "/previous/bin\n")
 
 	stageBadPre := temp + "/stage-bad-pre"
 	testkit.WriteExecutable(t, stageBadPre+"/bin/vibest", "#!/bin/sh\necho 'vibest v9.9.9'\n")
@@ -185,7 +184,7 @@ func expectUntouched(t *testing.T, shareDir, existingBin string) {
 	if exists(shareDir + "/versions/0.2.0") {
 		t.Fatal("versions/0.2.0 must not exist")
 	}
-	if readFile(t, shareDir+"/current") != "0.1.0\n" || readFile(t, shareDir+"/bin") != "/previous/bin\n" {
+	if readFile(t, shareDir+"/current") != "0.1.0\n" {
 		t.Fatal("records changed")
 	}
 	if !exists(existingBin) {

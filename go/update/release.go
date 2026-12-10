@@ -47,16 +47,26 @@ func DefaultReleaseConfig() ReleaseConfig {
 	}
 }
 
-func ReleaseConfigFromEnv() ReleaseConfig {
+func ReleaseConfigFor(method InstallMethod) ReleaseConfig {
 	config := DefaultReleaseConfig()
-	if value := os.Getenv("VIBEST_RELEASES_URL"); value != "" {
+	if value := RecordedReleases(method); value != "" {
 		config.ReleasesURL = value
 	}
-	config.DownloadURL = os.Getenv("VIBEST_DOWNLOAD_URL")
 	if value := os.Getenv("npm_config_registry"); value != "" {
 		config.NpmRegistryURL = value
 	}
 	return config
+}
+
+func RecordedReleases(method InstallMethod) string {
+	if method.Kind != InstallCurl {
+		return ""
+	}
+	data, err := os.ReadFile(joinPath(method.ShareDir, "releases"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 type ReleaseInfo struct {
