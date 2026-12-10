@@ -146,7 +146,7 @@ describe("@vibest/harness-grok", () => {
     assert.deepStrictEqual(
       recorded.map((r) => [r.path, r.body]),
       [
-        ["/api/hook/ready", "{}"],
+        ["/api/hook/grok/ready", "{}"],
         ["/api/hook/grok/prompt", prompt],
         ["/api/hook/grok/execution-end", stop],
         ["/api/hook/grok/execution-end", event("StopCancelled", "main", { cancelledBy: "user" })],

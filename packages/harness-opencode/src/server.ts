@@ -130,15 +130,15 @@ const integration = (ctx: Context, sessionId: string) =>
           )
         })
 
-      const ready = (payload: {
-        readonly pid?: number
-        readonly harness?: string
-        readonly harnessSessionId?: string
-      }) =>
+      const ready = (payload: { readonly pid?: number; readonly harnessSessionId?: string }) =>
         Effect.gen(function* () {
-          const answer = yield* withVibest(yield* claim, (client) => client["server.hook"]["hook.ready"]({ payload }), {
-            start: false,
-          })
+          const answer = yield* withVibest(
+            yield* claim,
+            (client) => client["server.hook"]["hook.ready"]({ params: { harness: HARNESS }, payload }),
+            {
+              start: false,
+            },
+          )
 
           if (answer.process !== undefined) yield* Ref.set(processId, String(answer.process))
         }).pipe(
@@ -235,7 +235,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
-            yield* ready({ harness: HARNESS, harnessSessionId: conversationOf(event.sessionID) })
+            yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
           }
 
           if (event.prompt.text.trim() === "") return

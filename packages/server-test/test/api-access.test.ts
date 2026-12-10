@@ -105,7 +105,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.archive", c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })],
         ["server.stop", c["server.server"]["server.stop"]({ payload: { instance: "x" } })],
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
-        ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
+        ["hook.ready", c["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
         ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { sessionIds: [id] } })],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
@@ -352,8 +352,8 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       assert.deepStrictEqual(yield* sessionStore.creatorOf(child.sessionId), { local: id })
 
-      yield* a["server.hook"]["hook.ready"]({ payload: {} })
-      yield* w["server.hook"]["hook.ready"]({ payload: { pid: 4242 } })
+      yield* a["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })
+      yield* w["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: 4242 } })
       assert.isDefined(yield* sessionStore.readyAt(id))
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.pid, 4242)
 
@@ -363,10 +363,10 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.isArray((yield* w["server.automation"]["automation.list"]({ headers: {}, query: {} })).data)
       yield* withHeaders(bare["server.server"]["server.concurrency"]({}), protocolHeaders())
       assert.isArray(
-        yield* withHeaders(
+        (yield* withHeaders(
           bare["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } }),
           protocolHeaders(),
-        ),
+        )).data,
       )
       yield* withHeaders(bare["server.subscription"]["subscription.list"]({}), protocolHeaders())
       assert.isArray((yield* withHeaders(bare["server.agent"]["agent.list"](), protocolHeaders())).data)

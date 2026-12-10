@@ -8155,13 +8155,22 @@
           "summary": "Subscribe to inbox wakeups and interrupts"
         }
       },
-      "/api/hook/ready": {
+      "/api/hook/{harness}/ready": {
         "post": {
           "tags": [
             "hook"
           ],
           "operationId": "hook.ready",
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "harness",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
@@ -8283,16 +8292,6 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "harness": {
-                      "anyOf": [
-                        {
-                          "type": "string"
                         },
                         {
                           "type": "null"

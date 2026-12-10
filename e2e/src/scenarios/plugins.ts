@@ -488,7 +488,7 @@ export default Plugin.define({
       )
 
       const builtinHook = await guard("Shell", {
-        command: 'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready',
+        command: 'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready',
       })
 
       expect(

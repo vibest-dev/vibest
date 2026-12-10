@@ -275,7 +275,11 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "sub", agentId: "a1" })
     await h.prompt("next", { kind: "composer" })
     await settle()
-    assert.deepStrictEqual(h.paths(), ["/api/hook/ready", "/api/hook/claude/execution-end", "/api/hook/claude/prompt"])
+    assert.deepStrictEqual(h.paths(), [
+      "/api/hook/claude/ready",
+      "/api/hook/claude/execution-end",
+      "/api/hook/claude/prompt",
+    ])
     const reported = h.requests.filter((r) => !r.url.endsWith("/wait"))
     assert.deepStrictEqual(reported[1]!.body, {
       hook_event_name: "ExecutionComplete",
@@ -560,7 +564,11 @@ describe("Claude plugin inbox", () => {
     await h.prompt("next", { kind: "composer" })
     await h.tick()
     await h.tick()
-    const hooks = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.url.split("/").at(-1))
+
+    const hooks = h.requests
+      .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
+      .map((r) => r.url.split("/").at(-1))
+
     assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
   })
 

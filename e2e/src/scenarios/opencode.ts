@@ -47,7 +47,7 @@ const fakeOpenCodeModel = (ran: string) => {
       return toolDone
         ? reply("OC-GUARD-DONE")
         : toolCall("call-guard", "shell", {
-            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/opencode/ready > ${ran}`,
             description: "ask vibestd",
           })
 

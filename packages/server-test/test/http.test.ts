@@ -52,7 +52,7 @@ const postUnix = (socketPath: string, path: string, headers: Record<string, stri
             method: "POST",
             path,
             headers: {
-              "content-type": path === "/api/hook/ready" ? "application/json" : "text/plain",
+              "content-type": path === "/api/hook/claude/ready" ? "application/json" : "text/plain",
               ...headers,
             },
           },
@@ -150,7 +150,7 @@ describe("vibestd's unified HTTP API", () => {
 
       const plain = yield* postUnix(
         layout.socket,
-        "/api/hook/ready",
+        "/api/hook/claude/ready",
         {
           ...sessionHeaders({ projectId: String(projectId), sessionId: worker, harness: "claude" }),
           "content-type": "text/plain",
@@ -172,7 +172,11 @@ describe("vibestd's unified HTTP API", () => {
       const first = (yield* sessionStore.currentProcessId(worker))!
 
       const ready = (process: number, pid: number, pluginVersion = VERSION) =>
-        call("/api/hook/ready", { sessionId: worker, process: String(process), pluginVersion }, JSON.stringify({ pid }))
+        call(
+          "/api/hook/claude/ready",
+          { sessionId: worker, process: String(process), pluginVersion },
+          JSON.stringify({ pid }),
+        )
 
       assert.deepStrictEqual((yield* ready(first, 111)).body, { process: first })
       yield* nextProcess(worker)
@@ -198,7 +202,8 @@ describe("vibestd's unified HTTP API", () => {
       const { call, worker, sessionStore } = yield* project
       yield* until(sessionStore.getSession(worker), (s) => (s ? (s.process?.placedAt ?? null) : undefined) != null)
       const process = (yield* sessionStore.currentProcessId(worker))!
-      const ready = (body: string) => call("/api/hook/ready", { sessionId: worker, process: String(process) }, body)
+      const ready = (body: string) =>
+        call("/api/hook/claude/ready", { sessionId: worker, process: String(process) }, body)
       const pid = () => Effect.map(sessionStore.getSession(worker), (session) => pidOf(session!))
       const readyAt = yield* sessionStore.readyAt(worker)
       const reportedPid = yield* pid()

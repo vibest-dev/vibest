@@ -55,7 +55,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       })
 
     return handlers
-      .handle("hook.ready", ({ payload: { pid, harness, harnessSessionId } }) =>
+      .handle("hook.ready", ({ params: { harness }, payload: { pid, harnessSessionId } }) =>
         Effect.gen(function* () {
           const caller = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest

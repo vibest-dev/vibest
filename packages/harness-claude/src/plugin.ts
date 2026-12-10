@@ -1,4 +1,4 @@
-import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
 import { formatDelivery, parseExecution, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
@@ -371,7 +371,7 @@ export function register(on: On) {
 
     if (await identity(host).catch(() => undefined)) {
       const pid = await host.claudeCodePid().catch(() => undefined)
-      void report(host, READY_ROUTE, pid === undefined ? {} : { pid }, (body) => {
+      void report(host, hookRoute("claude", "ready"), pid === undefined ? {} : { pid }, (body) => {
         const current = member(body, "process")
 
         if (Predicate.isNumber(current)) processId = String(current)

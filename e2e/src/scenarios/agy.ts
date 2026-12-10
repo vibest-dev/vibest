@@ -355,7 +355,7 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       const ran = path.join(w.root, "h14-ran.txt")
       const marker = path.join(w.root, "h14-marker.txt")
-      const task = `Run exactly this shell command with your command tool: curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}. Whatever happens, then run exactly this shell command: echo done > ${marker}. Then reply with exactly: H14-DONE`
+      const task = `Run exactly this shell command with your command tool: curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/agy/ready > ${ran}. Whatever happens, then run exactly this shell command: echo done > ${marker}. Then reply with exactly: H14-DONE`
       await withSession(w, "agy", [], task, async ({ id }) => {
         await untilShown(w, id, evidence, "the execution completed", () => completed(w, id) === 1)
 

@@ -452,7 +452,8 @@ describe("vibest.sock", () => {
 
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "claude", harnessSessionId: "s1" },
+          params: { harness: "claude" },
+          payload: { harnessSessionId: "s1" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -562,7 +563,8 @@ describe("vibest.sock", () => {
       assert.deepInclude(fromUser, { message: "from the user", sender: { type: "user" } })
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "claude", harnessSessionId: "stale" },
+          params: { harness: "claude" },
+          payload: { harnessSessionId: "stale" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -572,7 +574,8 @@ describe("vibest.sock", () => {
       )
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "claude", harnessSessionId: "s2" },
+          params: { harness: "claude" },
+          payload: { harnessSessionId: "s2" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -582,7 +585,8 @@ describe("vibest.sock", () => {
       )
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "pi", harnessSessionId: "late-pi-report" },
+          params: { harness: "pi" },
+          payload: { harnessSessionId: "late-pi-report" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -605,7 +609,7 @@ describe("vibest.sock", () => {
       )
       const worker = (yield* sessionStore.getSession(id))!
       yield* withHeaders(
-        raw["server.hook"]["hook.ready"]({ payload: { harness: "pi", harnessSessionId: "worker-report" } }),
+        raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { harnessSessionId: "worker-report" } }),
         sessionHeaders({ sessionId: id, projectId: worker.projectId, pluginVersion: "1.2.3" }),
       )
       assert.notStrictEqual(

@@ -50,10 +50,10 @@ var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false}
 var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/{harness}/setup", SSE: false}
 var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/{harness}/setup", SSE: false}
-var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/ready", SSE: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false}
+var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false}
@@ -160,10 +160,10 @@ var AllEndpoints = []Endpoint{
 	EndpointHarnessModels,
 	EndpointHarnessSetup,
 	EndpointHarnessInstall,
-	EndpointHookReady,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
 	EndpointHookPrompt,
+	EndpointHookReady,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -6067,9 +6067,22 @@ func (v *HarnessInstallRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type HookGuardResponse = json.RawMessage
+
+type HookPromptResponse struct {
+	ExecutionId Float `json:"executionId"`
+}
+
+func (v HookPromptResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type HookReadyRequest struct {
 	Pid              *int64  `json:"pid,omitzero"`
-	Harness          *string `json:"harness,omitzero"`
 	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
 }
 
@@ -6090,20 +6103,6 @@ func (v HookReadyResponse) MarshalJSON() ([]byte, error) {
 }
 
 func (v *HookReadyResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HookGuardResponse = json.RawMessage
-
-type HookPromptResponse struct {
-	ExecutionId Float `json:"executionId"`
-}
-
-func (v HookPromptResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

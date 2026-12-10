@@ -237,7 +237,8 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
         connect(layout.socket).pipe(
           Effect.flatMap((client) =>
             client["server.hook"]["hook.ready"]({
-              payload: { harness: "pi", harnessSessionId },
+              params: { harness: "pi" },
+              payload: { harnessSessionId },
             }),
           ),
         ),
@@ -362,7 +363,8 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
                     pluginVersion: VERSION,
                     ...(current !== undefined && { process: current }),
                   }),
-                  (client) => client["server.hook"]["hook.ready"]({ payload: { pid: process.pid } }),
+                  (client) =>
+                    client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: process.pid } }),
                   { start: false },
                 ),
               ),

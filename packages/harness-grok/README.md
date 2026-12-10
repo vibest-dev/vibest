@@ -6,7 +6,7 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
   to `POST /api/hook/grok/guard` on `$VIBEST_HOME/vibest.sock`; vibestd maps grok's tool call to the guard's shape (the
   `grok` definition's `guardCall`) and answers `{"decision":"allow"}` or `{"decision":"deny","reason":…}`. The hook
   runs fail-closed, and answers deny itself, naming why, when vibestd cannot be reached or answers an error.
-- **readiness**: `SessionStart` records the session's own grok session id and posts `POST /api/hook/ready`.
+- **readiness**: `SessionStart` records the session's own grok session id and posts `POST /api/hook/grok/ready`.
 - **a typed prompt**: `UserPromptSubmit` posts to `POST /api/hook/grok/prompt`.
 - **the execution end**: `Stop` (a real turn end), `StopFailure` and `StopCancelled` post to
   `POST /api/hook/grok/execution-end`; vibestd writes the session's result (completed, failed or interrupted).
