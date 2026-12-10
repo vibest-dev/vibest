@@ -14,16 +14,6 @@ func NonEmptyEnv(name string) (string, bool) {
 	return value, value != ""
 }
 
-func EnvFlag(name string, fallback bool) bool {
-	switch os.Getenv(name) {
-	case "1":
-		return true
-	case "0":
-		return false
-	}
-	return fallback
-}
-
 func AgentSessionFromEnv() (string, bool) {
 	return NonEmptyEnv("VIBEST_SESSION_ID")
 }

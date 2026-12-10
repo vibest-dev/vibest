@@ -10,9 +10,7 @@ export const PluginEntry = Schema.Union([
 export const ConfigFile = Schema.Struct({
   plugins: Schema.optional(Schema.Array(PluginEntry)),
   concurrency: Schema.optional(Schema.Json),
-  tcpListener: Schema.optional(Schema.Boolean),
   defaultHarness: Schema.optional(Schema.String),
-  cloneDirectory: Schema.optional(Schema.String),
   providers: Schema.optional(Schema.Record(Schema.String, ConfigProvider.Info)),
   codemode: Schema.optional(
     Schema.Struct({ vibest: Schema.optional(Schema.Union([Schema.Literal(false), Schema.Array(Schema.Json)])) }),

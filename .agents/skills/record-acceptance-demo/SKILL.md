@@ -5,7 +5,7 @@ description: Record an end-to-end acceptance demo of vibest from a real PTY into
 
 # Record an acceptance demo
 
-The deliverable is a pair under `$VIBEST_PROJECT_DIR/artifacts/<slug>/` (`/tmp/vbaccept-<slug>-out/` outside a vibest session): `<slug>-demo.mp4` (1920x1080 H.264) with its
+The deliverable is a pair under `<project folder>/artifacts/<slug>/`, the project folder being the path your session facts name (`/tmp/vbaccept-<slug>-out/` outside a vibest session): `<slug>-demo.mp4` (1920x1080 H.264) with its
 keyframe PNGs, and `<slug>-report.md`. The video shows what a user would see; the report holds what a reviewer needs to
 trust it. Two scripts in `scripts/` do the mechanics:
 
@@ -118,9 +118,8 @@ input is echoed, so wait for what the program prints, not for what you typed. `t
 `tape.press(keys)` sends raw bytes (`"\x1b"`, `"\x03"`). `tape.close()` hangs up the PTY (SIGHUP, then SIGKILL after
 3 s). For a single command, `bun scripts/pty-tape.mjs <tape.json> -- <command> [args...]` records it to its exit.
 
-Then render:
+Then render, with `out` set to `<project folder>/artifacts/<slug>` in a vibest session and to `/tmp/vbaccept-<slug>-out` outside one:
 
 ```sh
-out="${VIBEST_PROJECT_DIR:+$VIBEST_PROJECT_DIR/artifacts/<slug>}"
-bun .agents/skills/record-acceptance-demo/scripts/studio.mjs /tmp/vbaccept-<slug>-*/demo.json "${out:-/tmp/vbaccept-<slug>-out}" <slug>
+bun .agents/skills/record-acceptance-demo/scripts/studio.mjs /tmp/vbaccept-<slug>-*/demo.json "$out" <slug>
 ```

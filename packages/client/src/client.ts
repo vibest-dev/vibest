@@ -102,6 +102,7 @@ export type Claim =
   | {
       readonly _tag: "session"
       readonly sessionId: string
+      readonly harness: string
       readonly harnessSessionId?: string
       readonly pluginVersion?: string
       readonly process?: string
@@ -121,8 +122,6 @@ const fromEnv = Effect.gen(function* () {
     Config.option(Config.String(name)).pipe(Effect.map((v) => Option.getOrUndefined(v) || undefined))
 
   return {
-    projectId: yield* read("VIBEST_PROJECT_ID"),
-    harness: yield* read("VIBEST_HARNESS"),
     process: yield* read("VIBEST_PROCESS_ID"),
     directory: (yield* Path.Path).resolve("."),
   }
@@ -138,6 +137,7 @@ export const claimHeaders = (claim: Claim) =>
         sessionHeaders({
           ...more,
           sessionId: claim.sessionId,
+          harness: claim.harness,
           harnessSessionId: claim.harnessSessionId,
           pluginVersion: claim.pluginVersion,
           ...(claim.process !== undefined && { process: claim.process }),

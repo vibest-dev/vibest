@@ -14,7 +14,7 @@ func projectCommand() *Command {
 	return &Command{
 		Name:      "project",
 		About:     "Projects: create, clone, add, move, archive, ls",
-		LongAbout: "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
+		LongAbout: "This repository's project folder (agents find its path in their session facts): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
 		Subcommands: []*Command{
 			{
 				Name:  "create",
@@ -27,11 +27,11 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under cloneDirectory in vibest.json (default ~/code) of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under ~/code of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
 					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "machine"},
-					{ID: "directory", Long: "directory", Help: "The folder to clone into; with --machine a relative folder is under that machine's cloneDirectory", ValueName: "directory"},
+					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code of the machine that clones", ValueName: "directory"},
 				},
 				Run: projectClone,
 			},

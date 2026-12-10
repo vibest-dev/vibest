@@ -74,7 +74,6 @@ Each vibestd detects its own machine `kind` once in memory at startup (`packages
 
 Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
 
-- **`VIBEST_MACHINE_KIND`**: when set to one of the 7 canonical kinds (case-insensitive, trimmed), wins over OS detection without running probes. Invalid values are ignored.
 - **macOS (`darwin`)**: probes `"product-name"` from `/usr/sbin/ioreg -rd1 -n product` (2 s timeout), falling back to `/usr/sbin/sysctl -n hw.model` when `ioreg` yields no recognized model: `Mac mini` / `Macmini*` → `mac-mini`, `Mac Studio` → `mac-studio`, `MacBook*` → `laptop`, `iMac` / `Mac Pro` → `desktop`, else `server`.
 - **Linux (`linux`)**: kernel release (`os.release()`) containing `microsoft` (case-insensitive, WSL) → `linux`; else DMI `/sys/class/dmi/id/sys_vendor` or `product_name` matching cloud/virtualization markers (`amazon ec2`, `google compute engine`, `virtual machine`, `hyper-v`, `azure`, `digitalocean`, `hetzner`, `vultr`, `linode`, `alibaba`, `tencent`, `oracle cloud`, `qemu`, `kvm`, `vmware`, `virtualbox`, `innotek`, `xen`, `parallels`, `openstack`, `racknerd`, `ovh`, `scaleway`, etc.) → `cloud`; else Apple product-name match (e.g. Asahi Linux on MacBook/Mac mini/Mac Studio/iMac/Mac Pro); else SMBIOS `/sys/class/dmi/id/chassis_type` (portable/laptop codes `8, 9, 10, 11, 14, 30, 31, 32` → `laptop`, desktop/tower codes `3, 4, 5, 6, 7, 13, 15, 16, 35, 36` → `desktop`, server/rack/blade codes `17–24, 28, 29` → `server`); else `server`.
 - **Other platforms or probe failures**: fall back to `server`.
@@ -165,13 +164,13 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    development build; A reads `<release>/version` first) is refused before anything is sent: no published SHA-256
    vouches for it, and a checksum A computed itself would only say the bytes arrived as A sent them.
 3. A second ssh call carries a tar of `install.sh`, `SHA256SUMS` and the archive on its stdin to a short sh script that
-   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with
-   `VIBEST_DOWNLOAD_URL=file://<dir>`. install.sh checks the archive's SHA-256 on B before unpacking (a missing line
+   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with its internal
+   `--from <dir>` (and `--releases` with A's own release source when A's install records one). install.sh checks the archive's SHA-256 on B before unpacking (a missing line
    fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
    link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
    installs exactly the published bytes even if A's copy or the transfer were damaged.
-4. A third ssh call runs the new vibest's `vibest upgrade` with `VIBEST_UPDATE_INSTALLED=<version>`, the variable a
-   package-manager handover already sets: it skips looking for a release and replaces B's vibestd the way a local
+4. A third ssh call runs the new vibest's `vibest upgrade` with the hidden `--installed-version <version>`, the argument
+   a package-manager handover already passes: it skips looking for a release and replaces B's vibestd the way a local
    update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
 5. A reconnects at once: `machine.connect` (`POST /api/machine/{machine}/connect`) restarts the supervisor without its
@@ -235,8 +234,7 @@ never clones, fetches or pulls. Without `--machine` it runs in this vibestd; wit
 the machine's connection (a B whose `remote` list lacks `project.clone` is refused with the advice above). The
 machine that clones picks the folder: `--directory` (relative to its clone base, or absolute; the CLI makes a local one
 absolute against its own directory), otherwise the repository name (the last path segment of the URL without `.git`)
-under its clone base. The clone base is `cloneDirectory` in that machine's `vibest.json` (absolute or `~/…`),
-default `~/code`. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
+under its clone base, `~/code` of that machine. A folder that exists and is not empty is refused before git runs. It runs `git clone --progress --
 <url> <folder>` (any URL git takes: ssh, https, git, any host; no terminal prompt), so it checks out the default
 branch, then records the folder as a project as `vibest project add` does. `Project.Clone` streams git's progress
 lines and ends with `{ projectId, directory }`; the CLI prints the lines on stderr and the result as JSON. A run on

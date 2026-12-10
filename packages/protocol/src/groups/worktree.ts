@@ -5,7 +5,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
@@ -20,5 +20,6 @@ const endpoints = HttpApiGroup.make("server.worktree").add(
 export type WorktreeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const WorktreeGroup = endpoints
+  .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "worktree", description: "Git worktrees of the projects' sessions" }))

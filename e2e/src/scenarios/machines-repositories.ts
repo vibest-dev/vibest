@@ -5,11 +5,11 @@ import pkg from "../../../packages/cli/package.json" with { type: "json" }
 import { GENERATION } from "../../../packages/protocol/src/protocol.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
+import { alive, binary, buildVersion, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
 import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
-import { packThis, releaseRoutes, serve, sha256, workDir } from "./update.ts"
+import { downloadPath, installSh, releaseRoutes, serve, sha256, thisInstall, workDir } from "./update.ts"
 
 const git = async (w: World, cwd: string, ...args: ReadonlyArray<string>) => {
   const r = await w.run(cwd, ["git", ...args])
@@ -203,18 +203,21 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const [olderBin, newerBin] = await Promise.all([otherRelease(w, OLDER), otherRelease(w, NEWER)])
-        s = await setup(w)
-        const root = await workDir(w, "m21")
-        const tarball = await packThis(w, root)
-        const routes = releaseRoutes(buildVersion, tarball, await sha256(tarball))
-        routes.set("/install.sh", () => new Response(Bun.file(path.join(checkout, "packages", "cli", "install.sh"))))
+        const routes = new Map<string, () => Response>()
         release = serve(routes)
-        const share = path.join(s.b, "share")
-        const binB = path.join(s.b, "bin")
+        const root = await workDir(w, "m21")
+        const installA = await thisInstall(w, root, `${release.url}/releases`)
+        const published = releaseRoutes(buildVersion, installA.tarball, await sha256(installA.tarball))
+        published.set(downloadPath(buildVersion, "install.sh"), () => new Response(Bun.file(installSh)))
+
+        for (const [at, route] of published) routes.set(at, route)
+        s = await setup(w, { aServerBinary: installA.link })
+        const share = path.join(s.b, ".local", "share", "vibest")
+        const binB = path.join(s.b, ".local", "bin")
         const link = path.join(binB, "vibest")
         const home = s.bEnv.VIBEST_HOME
         await fs.mkdir(binB, { recursive: true })
-        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: binB }
+        const bEnv = { ...s.bEnv, HOME: s.b, PATH: `${binB}:${s.bEnv.PATH}` }
 
         const exports = Object.entries(bEnv)
           .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
@@ -236,11 +239,8 @@ const checks: ReadonlyArray<Check> = [
 
         const vibestdOnB = async () => (JSON.parse(await recordedVibestd(home)) as { pid: number }).pid
 
-        const onA = (args: ReadonlyArray<string>, url = release!.url) =>
-          w.run(w.repository, [binary, ...args], {
-            env: { ...s!.aEnv, VIBEST_DOWNLOAD_URL: url },
-            timeoutMs: 180_000,
-          })
+        const onA = (args: ReadonlyArray<string>) =>
+          w.run(w.repository, [installA.link, ...args], { env: s!.aEnv, timeoutMs: 180_000 })
 
         const listed = async () =>
           (
@@ -283,17 +283,17 @@ const checks: ReadonlyArray<Check> = [
         await runsOlder()
         await until("mb needs_update", async () => (await listed())[0]?.state === "needs_update", 60_000)
 
-        const none = serve(new Map())
+        routes.clear()
 
         try {
-          const dev = await onA(["machine", "upgrade", "mb"], none.url)
+          const dev = await onA(["machine", "upgrade", "mb"])
           expect(
             dev.code !== 0 && dev.stderr.includes(`vibest ${buildVersion} has no published release`),
             `machine upgrade without a release: ${dev.code} ${dev.stderr}${dev.stdout}`,
           )
           expect((await fs.readlink(link)) === olderBin, "machine upgrade without a release changed B's link")
         } finally {
-          none.stop()
+          for (const [at, route] of published) routes.set(at, route)
         }
 
         const updated = await onA(["machine", "upgrade", "mb"])
@@ -380,7 +380,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M14",
     title:
-      "vibest project clone --machine clones a repository served over git:// into B's cloneDirectory, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --machine it clones here into --dir",
+      "vibest project clone --machine clones a repository served over git:// into the --directory folder on B, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --machine it clones here into --directory",
     run: async (w) => {
       let s: Setup | undefined
       let daemon: ReturnType<typeof Bun.spawn> | undefined
@@ -414,9 +414,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const clones = path.join(s.b, "clones")
-        await fs.writeFile(path.join(s.bEnv.VIBEST_HOME, "vibest.json"), JSON.stringify({ cloneDirectory: clones }))
+        const target = path.join(clones, "tools")
         await s.okA(["machine", "add", "mb", "b-host"])
-        const cloned = await s.onA(["project", "clone", url, "--machine", "mb"])
+
+        const cloned = await s.onA(["project", "clone", url, "--machine", "mb", "--directory", target])
+
         expect(cloned.code === 0, `project clone --machine mb: ${cloned.stderr}${cloned.stdout}`)
         const added = JSON.parse(cloned.stdout) as { projectId: string; directory: string; machine: string }
         const there = path.join(await fs.realpath(clones), "tools")
@@ -431,11 +433,12 @@ const checks: ReadonlyArray<Check> = [
           "B's clone is at the default branch",
         )
 
-        const again = await w.viaEntry(["project", "clone", url, "--machine", "mb"], { env: s.aEnv, asIs: true })
-        expect(
-          again.code !== 0 && again.stderr.includes(`${path.join(clones, "tools")} is not empty`),
-          `second clone: ${again.stderr}`,
-        )
+        const again = await w.viaEntry(["project", "clone", url, "--machine", "mb", "--directory", target], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
+        expect(again.code !== 0 && again.stderr.includes(`${target} is not empty`), `second clone: ${again.stderr}`)
 
         const here = path.join(w.root, "here-tools")
         const local = await s.onA(["project", "clone", url, "--directory", here])

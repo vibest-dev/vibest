@@ -88,7 +88,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}`))
 	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
-	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "VIBEST_PROJECT_ID=prj_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
+	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
@@ -356,10 +356,10 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	}
 }
 
-func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
+func TestStatusEmptySessionEnvDoesNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":39,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
-	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_UPDATE_CHECK=")
+	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {
 		t.Errorf("%+v", out)
@@ -431,6 +431,19 @@ func TestExecServerPreservesCanonicalBinPathAsArgv0InPackagedLayout(t *testing.T
 	out := invocation{bin: link, args: []string{"server", "--foreground"}, env: append(hostEnv(), "VIBEST_HOME="+dir), dir: dir, stdin: []byte("printf 'PS:%s\\n' \"$(ps -p $$ -o command=)\"\n")}.run(t)
 	line, _, _ := strings.Cut(out.Stdout, "\n")
 	if out.Code != 0 || !strings.HasPrefix(line, "PS:"+pkgBin) || strings.Contains(line, "libexec/vibestd") {
+		t.Errorf("%+v", out)
+	}
+}
+
+func TestVibestdAndWhatItStartsDoNotSeeTheHarnessDetectionVariablesOfTheShellThatStartedIt(t *testing.T) {
+	dir, _, libexec, link := packagedLayout(t)
+	if err := os.Symlink("/bin/sh", libexec); err != nil {
+		t.Fatal(err)
+	}
+	env := append(hostEnv(), "VIBEST_HOME="+dir, "HOME=/home/kept", "MCP_TOKEN=kept", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=c1", "CONDUCTOR_SESSION_ID=w1", "CURSOR_CONVERSATION_ID=x1")
+	script := "sh -c 'printf \"%s %s %s %s %s %s %s\\n\" \"$HOME\" \"${PATH:+path}\" \"$MCP_TOKEN\" \"${CLAUDECODE-none}\" \"${CLAUDE_CODE_SESSION_ID-none}\" \"${CONDUCTOR_SESSION_ID-none}\" \"${CURSOR_CONVERSATION_ID-none}\"'\n"
+	out := invocation{bin: link, args: []string{"server", "--foreground"}, env: env, dir: dir, stdin: []byte(script)}.run(t)
+	if out.Code != 0 || out.Stdout != "/home/kept path kept none none none none\n" {
 		t.Errorf("%+v", out)
 	}
 }

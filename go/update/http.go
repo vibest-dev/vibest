@@ -56,6 +56,7 @@ func BuildHTTPClient(timeout time.Duration) *http.Client {
 		TLSHandshakeTimeout: timeout,
 		IdleConnTimeout:     90 * time.Second,
 	}
+	transport.RegisterProtocol("file", http.NewFileTransport(http.Dir("/")))
 	return &http.Client{Transport: headerTransport{base: transport}}
 }
 
@@ -90,10 +91,11 @@ func statusText(code int) string {
 
 func send(ctx context.Context, client *http.Client, rawURL string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil || req.URL.Host == "" {
+	local := req != nil && req.URL.Scheme == "file"
+	if err != nil || (req.URL.Host == "" && !local) {
 		return nil, httpError(rawURL, "builder error")
 	}
-	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" && !local {
 		return nil, httpError(rawURL, "builder error for url ("+urlText(req.URL)+")")
 	}
 	resp, err := client.Do(req)
