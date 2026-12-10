@@ -43,6 +43,7 @@ import { carrierSql } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import { isLiveSession, allocateExecution, currentProcessId, openExecution, sessionSql, startedAt } from "./sql.ts"
+import type { Input } from "./transition.ts"
 
 export * as SessionStore from "./store.ts"
 
@@ -811,6 +812,14 @@ export const make = Effect.gen(function* () {
           return true
         }),
       ).pipe(Effect.orDie),
+    ),
+
+    observeExecution: Effect.fn("SessionStore.observeExecution")(
+      (id: string, observation: Extract<Input, { type: "observed" }>) =>
+        applyTransition(id, observation).pipe(
+          Effect.map((result) => result.verdict),
+          Effect.orDie,
+        ),
     ),
 
     executionTaken: Effect.fn("SessionStore.executionTaken")((id: string) =>

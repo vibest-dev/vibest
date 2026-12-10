@@ -1,7 +1,12 @@
 import { isSource, normalized } from "./shared.mjs"
 
 const loopFiles = ["/packages/core/src/", "/packages/server/src/"]
-const approvedLoops = [{ file: "/packages/core/src/plugin/supervisor.ts", kind: "Effect.forever", count: 1 }]
+
+const approvedLoops = [
+  { file: "/packages/core/src/plugin/supervisor.ts", kind: "Effect.forever", count: 1 },
+  { file: "/packages/server/src/sse.ts", kind: "Stream.tick", count: 1 },
+]
+
 const boundedRepeat = /\b(until|while|times)\b/
 
 const member = (node, object, property) =>
@@ -34,7 +39,7 @@ export const noBackgroundLoop = {
       MemberExpression(node) {
         if (member(node, "Effect", "forever") && !approved("Effect.forever")) report(node, "Effect.forever")
 
-        if (member(node, "Stream", "tick")) report(node, "Stream.tick")
+        if (member(node, "Stream", "tick") && !approved("Stream.tick")) report(node, "Stream.tick")
       },
       CallExpression(node) {
         if (member(node.callee, "Effect", "schedule")) report(node, "Effect.schedule")

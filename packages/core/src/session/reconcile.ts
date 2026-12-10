@@ -146,63 +146,56 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    const worked = yield* sessionStore.executionTaken(id)
-    const idle = s === "idle"
-    const ended = idle && worked
-    const now = yield* Clock.currentTimeMillis
-    const readyAt = session.process?.readyAt ?? null
-    const awaitingReady = adapter.ready === "integration" && readyAt === null
-    const unconfirmed = Duration.toMillis(CONFIRM_TIMEOUT) - (now - Math.max(executionStartedAt(session), readyAt ?? 0))
+    const verdict = yield* sessionStore.observeExecution(id, {
+      type: "observed",
+      state: s,
+      needsReady: adapter.ready === "integration",
+      at: yield* Clock.currentTimeMillis,
+      confirmWithin: Duration.toMillis(CONFIRM_TIMEOUT),
+      hookGrace: Duration.toMillis(HOOK_GRACE),
+      idleSeen: yield* Ref.get(r.idleSeen),
+    })
 
-    const unstarted = !worked && idle && !awaitingReady
+    if (verdict.kind !== "watching" && verdict.kind !== "expired") return
+    yield* Ref.set(r.idleSeen, verdict.idleSeen)
 
-    if (unstarted && unconfirmed <= 0) {
-      if (execution === undefined) return
-      const message = yield* notStarted(session)
+    if (verdict.kind === "expired") {
+      if (verdict.outcome === "not_started") {
+        const message = yield* notStarted(session)
 
-      if (yield* closeWithNotice(session, execution, "not_started", { message }, message))
-        yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
+        if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
+          yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
 
-      return
-    }
-
-    if (unstarted) yield* reactor.arm(`miss:${id}`, Duration.millis(unconfirmed), checkSession(id))
-
-    if (s === "blocked") {
-      if (
-        (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
-        (yield* sessionStore.creatorOf(session.id)) !== undefined
-      ) {
-        const since = new Date(yield* Clock.currentTimeMillis)
-        const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
-        yield* notice(
-          session,
-          `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
-        )
+        return
       }
 
-      return
+      const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
+
+      return yield* closeWithNotice(
+        session,
+        verdict.execution,
+        "lost",
+        { message: failure },
+        `${sessionLabel(session)} ended its execution with an error: ${failure}`,
+      )
     }
 
-    yield* Ref.set(r.blockedNotified, undefined)
+    if (verdict.due !== undefined)
+      yield* reactor.arm(`${verdict.due.timer}:${id}`, Duration.millis(verdict.due.after), checkSession(id))
 
-    if (!ended || execution === undefined) return yield* Ref.set(r.idleSeen, undefined)
+    if (s !== "blocked") return yield* Ref.set(r.blockedNotified, undefined)
 
-    const before = yield* Ref.get(r.idleSeen)
-    const idleSince = before?.execution === execution ? before.at : now
-    yield* Ref.set(r.idleSeen, { execution, at: idleSince })
-    const grace = Duration.toMillis(HOOK_GRACE) - (now - idleSince)
-
-    if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
-
-    const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
-    yield* closeWithNotice(
-      session,
-      execution,
-      "lost",
-      { message: failure },
-      `${sessionLabel(session)} ended its execution with an error: ${failure}`,
-    )
+    if (
+      (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
+      (yield* sessionStore.creatorOf(session.id)) !== undefined
+    ) {
+      const since = new Date(yield* Clock.currentTimeMillis)
+      const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
+      yield* notice(
+        session,
+        `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
+      )
+    }
   })
 
   const checkSession = (id: string, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))

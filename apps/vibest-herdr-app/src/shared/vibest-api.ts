@@ -18,16 +18,21 @@ export const ROUTES = routes({
   "attention.list": ["GET", "/api/attention"],
   "attention.resolve": ["POST", "/api/attention/resolve"],
   "event.subscribe": ["GET", "/api/event"],
+  "experimental.session.log": ["GET", "/api/experimental/session/:sessionId/log"],
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
   "machine.add": ["POST", "/api/machine"],
+  "machine.list": ["GET", "/api/machine"],
   "project.add": ["POST", "/api/project/location"],
   "project.archive": ["POST", "/api/project/:projectId/archive"],
   "project.current": ["GET", "/api/project/current"],
+  "project.list": ["GET", "/api/project"],
+  "server.ping": ["GET", "/api/server/ping"],
   "session.launch": ["POST", "/api/session/launch"],
+  "session.list": ["GET", "/api/session"],
   "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
-  "watch.subscribe": ["GET", "/api/watch"],
+  "session.status": ["GET", "/api/session/status"],
 })
 
 export type OperationId = keyof typeof ROUTES

@@ -6,7 +6,7 @@ import { Predicate } from "effect"
 import { MACHINE_HEADER, PROJECT_HEADER, SESSION_HEADER } from "../../../packages/schema/src/headers.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { vibestdAs, vibestdFirstEventAs } from "../world-http.ts"
+import { vibestdAs } from "../world-http.ts"
 import { alive, expect, row, until } from "../world.ts"
 import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
@@ -395,11 +395,10 @@ const checks: ReadonlyArray<Check> = [
 
         expect(seen.status === 204, `session.seen: ${shown(seen)}`)
 
-        const event = (await vibestdFirstEventAs(w, user, `/api/event?sessionId=${encodeURIComponent(id)}`)) as {
-          type?: string
-        }
+        const log = await vibestdAs(w, user, "GET", `/api/experimental/session/${encodeURIComponent(id)}/log`)
+        const first = (log.body as { data?: Array<{ type?: string }> } | undefined)?.data?.[0]
 
-        expect(Predicate.isString(event.type), `event.subscribe: ${JSON.stringify(event)}`)
+        expect(log.status === 200 && Predicate.isString(first?.type), `experimental.session.log: ${shown(log)}`)
       } finally {
         await s?.stop()
       }

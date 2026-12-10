@@ -153,7 +153,7 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 ### Machines
 
-Only the user. Another machine's vibestd is reached over ssh.
+Only the user, except `vibest machine ls`, which an agent runs too. Another machine's vibestd is reached over ssh.
 
 | Command                              | For                                                                                                                 |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |

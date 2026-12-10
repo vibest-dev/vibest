@@ -169,7 +169,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	done := serve(t, listener, 3, func(conn net.Conn, request capturedRequest) {
 		switch request.method + " " + request.target {
 		case "GET /api/server/ping":
-			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":49,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
+			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":50,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/server/stop":
 			var parsed ServerStopRequest
 			if err := decodeInto(request.body, &parsed); err != nil {
@@ -369,7 +369,7 @@ func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 func TestEnsureServerReturnsAtOnceWhenRunning(t *testing.T) {
 	path, listener := listen(t)
 	serve(t, listener, 1, func(conn net.Conn, _ capturedRequest) {
-		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":49,"version":"0.0.2-dev","instance":"existing_inst"}`))
+		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":50,"version":"0.0.2-dev","instance":"existing_inst"}`))
 	})
 	options := ServerOptionsForCommand(filepath.Dir(path), "/nonexistent/should-not-run", "vibest", nil)
 	ping, err := EnsureServer(options)
@@ -399,7 +399,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":49,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":50,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"

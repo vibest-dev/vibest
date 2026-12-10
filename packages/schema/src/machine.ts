@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionActor } from "./event.ts"
+import { ephemeral, SessionActor } from "./event.ts"
 import { MachineName } from "./id.ts"
 import { Runtime } from "./runtime.ts"
 
@@ -149,6 +149,10 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
+export const Event = {
+  Updated: ephemeral({ type: "machine.updated", schema: { machine: Info } }),
+}
+
 export const Report = Schema.Struct({
   machineId: Schema.String,
   name: Schema.String,
@@ -215,3 +219,7 @@ export const OutboxItem = Schema.Struct({
 })
 
 export type OutboxItem = typeof OutboxItem.Type
+
+export const OutboxAck = Schema.Struct({ itemIds: Schema.Array(Schema.String) }).annotate({ identifier: "OutboxAck" })
+
+export type OutboxAck = typeof OutboxAck.Type

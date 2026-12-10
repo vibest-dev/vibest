@@ -58,7 +58,9 @@ exactly the rules of a local call: an endpoint only the user calls admits a forw
 session; an endpoint only a session calls refuses a forwarded user, and a forwarded session too, since that session runs
 on A, not on B. A session `X` reaches
 on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
-sends them is signed with `X`; `user` reaches every session A's project started there. This
+sends them is signed with `X`; `user` reaches every session A's project started there. A session list the user asks
+for with no project (`session.list` through the machine header, as a client reads B's lists after B's relayed
+`server.connected`) lists every session on B: the same rows B's stream sends A. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.
 
 `Remote.Hello { id, name, callsMe }` answers B's `{ id, name, version, kind?, runtimes? }` and upserts the `remote` row with `id` and `name`
@@ -80,8 +82,8 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `server.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
-- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
+- **Local machine**: `server.ping` (`machineKind`), and `vibest status` (`server.machineKind`).
+- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `event.subscribe` (`machine.updated`).
 
 ## Machines: A dials B
 
@@ -310,9 +312,12 @@ each connected machine's rows (addressed `id`, `machine` set), asked of all mach
 one is on; `machines` lists every added machine, connected or not, with `state`, `since` and, when it is not connected,
 `why`. Each machine is given 3 s, as herdr-core's `terminal_list` (api.rs:291-333): one that does not answer in time, or
 whose `List` fails, adds no rows of its own, and every machine is listed with its line's state once the answers are in.
-The watch stream keeps a machine's last rows while it is not connected, drawn with its state, as herdr-core keeps its
-mirror. Its rows name a session on another machine by its address, as `List` does: the row's `id`, its `parentId`, its
-`to` links and `SessionEnded` all carry `<machine>/<id>`, so a client acts on a row with the id it was shown. A client
+The event stream relays each connected machine's own stream to every user client, with `machine` set; vibestd keeps no
+copy. A machine's relayed `server.connected` is the signal to read its lists through the local vibestd, and the
+client keeps those rows while the
+machine is not connected, drawn with its state, as herdr-core keeps its mirror. Its rows name a session on another
+machine by its address, as `List` does: the row's `id`, its `parentId`, its `to` links and `session.removed` all carry
+`<machine>/<id>`, so a client acts on a row with the id it was shown. A client
 that calls for a machine goes to its local vibestd with the `vibest-machine` header or an address; it opens no
 connection of its own to the other machine. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
 merged List), `server/src/machine/inbound.ts` (B's side of the run) and `server/src/machine/machines.ts` (add, dial,

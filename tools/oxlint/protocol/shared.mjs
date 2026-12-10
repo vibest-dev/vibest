@@ -1,17 +1,6 @@
-import fs from "node:fs"
-
 import { normalized } from "../shared.mjs"
 
 export const RULES = ".agents/rules/http-api-and-naming.md"
-
-export const BASELINE = new URL("./baseline.txt", import.meta.url)
-
-export const baseline = new Set(
-  fs
-    .readFileSync(BASELINE, "utf8")
-    .split("\n")
-    .filter((line) => line !== ""),
-)
 
 export const repoPath = (context) =>
   /(?:^|\/)((?:packages|apps)\/.+)$/.exec(normalized(context))?.[1] ?? normalized(context)
@@ -68,5 +57,5 @@ export const ownerName = (node) => {
 export const report = (context, rule, node, message) => {
   const key = `${rule} ${repoPath(context)} ${ownerName(node)}`
 
-  if (!baseline.has(key)) context.report({ node, message: `${message} [${key}]` })
+  context.report({ node, message: `${message} [${key}]` })
 }

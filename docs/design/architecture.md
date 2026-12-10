@@ -1188,7 +1188,7 @@ Plugins add subcommands through the `command` catalog.
 `<Tag>: <message>` on stderr; exit codes 0, 1 failure, 2 usage, 130 interrupted; text is a literal argument or
 `-` for stdin, empty text is `EmptyInput`, `@file` is not expanded.
 
-**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and the same API on vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`). Request headers are declared once in `HEADERS` (`packages/schema/src/headers.ts`) and follow [identity-context.md](../../.agents/rules/identity-context.md) rule 2: the caller kind follows from `vibest-session-id` and `via`, structured values follow RFC 9651, and `authorization`, `user-agent` and `via` keep their RFC 9110 meaning. Every endpoint except `server.ping` and `server.stop` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleServer` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
+**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`event.subscribe`, `inbox.subscribe`) and the same API on vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`). Request headers are declared once in `HEADERS` (`packages/schema/src/headers.ts`) and follow [identity-context.md](../../.agents/rules/identity-context.md) rule 2: the caller kind follows from `vibest-session-id` and `via`, structured values follow RFC 9651, and `authorization`, `user-agent` and `via` keep their RFC 9110 meaning. Every endpoint except `server.ping` and `server.stop` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleServer` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
 Ping's `capabilities` gets a boolean flag, and a client uses the feature only when the flag is there. Flags: `http`,
 `requests` (`Send` and `Run` take an optional `request` id: `vibest send` and `vibest run` make one per
 invocation and send a call whose connection dropped once more with it, and vibestd answers a repeat as the first;
@@ -1245,17 +1245,19 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   notice): `Project.Open` with `Project.EntryPlace`, then `Project.StartEntry` with `Project.RunningEntry`, then
   `Project.EntrySession`. Every call locates the project afresh, so a call made after a wait for the user sees a
   project moved meanwhile.
-- `Watch` and `Session.Seen` (user only, `projects` capability) serve the desktop. A Watch session carries `finished` (the
+- `event.subscribe` and `Session.Seen` (user only, `projects` capability) serve the desktop. A session row carries `finished` (the
   runtime's count of finished executions, null without `seen`) and `status` `done` when it is idle and its finished count is past
   the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
   first of blocked, done, working its sessions show, else idle (herdr's order: a finished agent waiting for the user
   outranks a busy one). `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
-- `Events({ session?, after?, follow? })` (user only, `events` capability, this machine only, never forwarded to a peer) streams
-  facts as `{ aggregate, seq, at, type, data }`: one session's by its `seq` (an ended session too; an unknown id fails
-  with `SessionNotFound`), or the whole log in commit order with each aggregate's `seq` rising. It reads the log by cursor in
-  pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
-  A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
+- `event.subscribe` (user only, optional `types`) is one live stream: `server.connected` with only the stream id
+  first, then the rows (`*.updated`, `*.removed`, `issue.updated`) and the public stored facts as they commit. The
+  reader is added before `server.connected` is sent, so a client that reads the list endpoints after it, keeps the events
+  that arrive meanwhile and applies them after the answer misses nothing. Each connected machine's stream is relayed per
+  client with `machine` set; its `server.connected` is the signal to read that machine's lists. A reader that falls 2 MiB behind is failed with
+  `EventDeliveryFailed`; nothing is replayed. `experimental.session.log` reads one session's stored facts a page at a time
+  after a `seq` (`Bus.logPage`), an ended session too, forwarded by address to the machine that has it.
 - `server.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
   watches Ping. `vibest upgrade` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.

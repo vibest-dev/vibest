@@ -72,6 +72,10 @@ export const Status = Schema.Struct({
 
 export type Status = typeof Status.Type
 
+export const Statuses = Schema.Record(SessionId, Status).annotate({ identifier: "SessionStatuses" })
+
+export type Statuses = typeof Statuses.Type
+
 export const Reply = Schema.Struct({
   executionId: Schema.Number,
   outcome: ExecutionOutcome,
@@ -478,6 +482,10 @@ export const HarnessInfo = Schema.Struct({
 }).annotate({ identifier: "Harness.Info" })
 
 export type HarnessInfo = typeof HarnessInfo.Type
+
+export const HarnessEvent = {
+  Updated: ephemeral({ type: "harness.updated", schema: { harness: HarnessInfo } }),
+}
 
 export class HarnessNotFound extends GuidedError<HarnessNotFound>()(
   "HarnessNotFound",

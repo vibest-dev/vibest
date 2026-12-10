@@ -1,4 +1,4 @@
-import { Machine, NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
+import { Machine, NoCommit, NoProject, OutboxAck, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
   ExecutionAllocationFailed,
@@ -14,7 +14,6 @@ import {
   Session,
 } from "@vibest/schema/session"
 import { RemoteRunInput } from "@vibest/schema/session-event"
-import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -56,7 +55,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     error: [Forbidden],
   }).pipe(described("Stream remote outbox", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.ack", "/api/remote/ack", {
-    payload: Schema.Struct({ itemIds: Schema.Array(Schema.String) }),
+    payload: OutboxAck,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   }).pipe(described("Acknowledge remote outbox items", "remote", { here: "link" })),
