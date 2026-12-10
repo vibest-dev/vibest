@@ -49,7 +49,7 @@ export interface Interface {
   readonly head: (dir: string) => Effect.Effect<string, GitError>
   readonly hasCommit: (dir: string, commit: string) => Effect.Effect<boolean>
   readonly removeWorktree: (root: string, path: string) => Effect.Effect<void, GitError>
-  readonly linkedWorktrees: (root: string) => Effect.Effect<ReadonlyArray<string>>
+  readonly linkedWorktrees: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError>
   readonly includedFiles: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError | PlatformError.PlatformError>
   readonly ignored: (cwd: string, paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitError>
   readonly state: (worktree: string) => Effect.Effect<GitState | undefined, PlatformError.PlatformError>
@@ -65,14 +65,6 @@ export const layer = Layer.effect(
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
     const worktreeLocks = new Map<string, Semaphore.Semaphore>()
-
-    const oneWorktreeChangeAtATime = (root: string) => {
-      const key = path.resolve(root)
-      const lock = worktreeLocks.get(key) ?? Semaphore.makeUnsafe(1)
-      worktreeLocks.set(key, lock)
-
-      return lock.withPermit
-    }
 
     const gitRaw = (cwd: string, args: ReadonlyArray<string>, input?: string, ok: ReadonlyArray<number> = [0]) =>
       gitSemaphore.withPermits(1)(
@@ -100,6 +92,14 @@ export const layer = Layer.effect(
         Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
         Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
       )
+
+    const oneWorktreeChangeAtATime = (root: string) => {
+      const key = path.resolve(root)
+      const lock = worktreeLocks.get(key) ?? Semaphore.makeUnsafe(1)
+      worktreeLocks.set(key, lock)
+
+      return lock.withPermit
+    }
 
     const nul = (out: string) => out.split("\0").filter(Boolean)
 
@@ -245,7 +245,7 @@ export const layer = Layer.effect(
       ),
       linkedWorktrees: Effect.fn("Git.linkedWorktrees")((root) =>
         git(root, "worktree", "list", "--porcelain").pipe(
-          Effect.orElseSucceed(() => ""),
+          oneWorktreeChangeAtATime(root),
           Effect.map((out) =>
             out
               .split("\n")

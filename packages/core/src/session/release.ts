@@ -308,7 +308,9 @@ export const make = Effect.gen(function* () {
         if (root === undefined) return `${worktree} is not a worktree of its repository; left alone`
 
         return (yield* removeLinked(root, worktree))?.reason
-      })
+      }).pipe(
+        Effect.catchTag("GitError", (e) => Effect.succeed(`worktree kept: git cannot list worktrees: ${e.message}`)),
+      )
 
       let tree: "removed" | "kept" | "gone" = "gone"
 
