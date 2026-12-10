@@ -124,7 +124,7 @@ export const callerTarget = (
       refused:
         id === undefined
           ? `--runtime-session names a runtime's session; pass --runtime (${specs.map((item) => item.id).join(", ")})`
-          : `--runtime ${id} does not take --session`,
+          : `--runtime ${id} does not take --runtime-session`,
     }
   }
 

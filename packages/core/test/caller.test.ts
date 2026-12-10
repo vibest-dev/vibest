@@ -100,7 +100,7 @@ describe("callerTarget", () => {
 
     assert.deepStrictEqual(callerTarget([herdr, hc], env, "hc"), {})
     assert.deepStrictEqual(callerTarget([herdr, hc], env, "hc", "foo"), {
-      refused: "--runtime hc does not take --session",
+      refused: "--runtime hc does not take --runtime-session",
     })
     assert.deepStrictEqual(callerTarget([herdr, hc], {}, undefined, "foo"), {
       refused: "--runtime-session names a runtime's session; pass --runtime (herdr, hc)",
