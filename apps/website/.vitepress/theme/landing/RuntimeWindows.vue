@@ -4,23 +4,22 @@ import { harnessName, type Harness } from "./scene"
 interface Agent {
   readonly name: string
   readonly harness: Harness
-  readonly depth: number
   readonly working: boolean
 }
 
 const agents: readonly Agent[] = [
-  { name: "tidepool", harness: "claude", depth: 0, working: true },
-  { name: "push-plan-kbpl", harness: "pi", depth: 1, working: false },
-  { name: "push-build-wmab", harness: "claude", depth: 1, working: true },
-  { name: "push-review-0kx1", harness: "opencode", depth: 1, working: true },
-  { name: "alerts-page-yutj", harness: "grok", depth: 1, working: false },
-  { name: "alerts-review-6suy", harness: "claude", depth: 1, working: false },
-  { name: "map-tiles-s6yy", harness: "grok", depth: 1, working: true },
-  { name: "station-markers-gn3y", harness: "agy", depth: 1, working: true },
-  { name: "map-search-zfhu", harness: "pi", depth: 1, working: false },
-  { name: "docs-q81t", harness: "pi", depth: 1, working: true },
-  { name: "alerts-guide-2hcd", harness: "claude", depth: 2, working: true },
-  { name: "api-reference-mm4e", harness: "agy", depth: 2, working: false },
+  { name: "tidepool", harness: "claude", working: true },
+  { name: "push-plan-kbpl", harness: "pi", working: false },
+  { name: "push-build-wmab", harness: "claude", working: true },
+  { name: "push-review-0kx1", harness: "opencode", working: true },
+  { name: "alerts-page-yutj", harness: "grok", working: false },
+  { name: "alerts-review-6suy", harness: "claude", working: false },
+  { name: "map-tiles-s6yy", harness: "grok", working: true },
+  { name: "station-markers-gn3y", harness: "agy", working: true },
+  { name: "map-search-zfhu", harness: "pi", working: false },
+  { name: "docs-q81t", harness: "pi", working: true },
+  { name: "alerts-guide-2hcd", harness: "claude", working: true },
+  { name: "api-reference-mm4e", harness: "agy", working: false },
 ]
 
 const transcript = [
@@ -76,13 +75,7 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
           <p class="app-project">tidepool</p>
           <p class="app-heading">Agents</p>
           <ul>
-            <li
-              v-for="agent in agents"
-              :key="agent.name"
-              :class="{ first: agent.depth === 0 }"
-              :style="{ '--depth': agent.depth }"
-            >
-              <span v-if="agent.depth > 0" class="app-guide" />
+            <li v-for="(agent, index) in agents" :key="agent.name" :class="{ first: index === 0 }">
               <span class="app-name">{{ agent.name }}</span>
               <span class="app-harness">{{ harnessName[agent.harness] }}</span>
               <span class="app-ring" :class="{ working: agent.working }" />
@@ -101,8 +94,8 @@ const windows: readonly { title: string; harness: Harness; active?: boolean }[] 
         </div>
       </div>
       <figcaption>
-        <strong>herdr-app on herdr-core.</strong> Every agent of the project sits in herdr-app's own Agents list, under
-        the agent that started it, with its harness and its state. Click one to step in and type.
+        <strong>herdr-app on herdr-core.</strong> Every agent of the project sits in herdr-app's own Agents list, with
+        its harness and its state. Click one to step in and type.
       </figcaption>
     </figure>
 
