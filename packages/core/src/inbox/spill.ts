@@ -1,7 +1,7 @@
-import type { Actor } from "@vibest/schema/event"
 import type { InboxRow } from "@vibest/schema/session"
 
 import { noticeEnvelope, unwrapped } from "../session/replies.ts"
+import { actorLabel } from "../session/sql-reads.ts"
 
 export const SPILL_COUNT = 3
 
@@ -15,17 +15,6 @@ export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.me
 
 export const spills = (batch: ReadonlyArray<InboxRow>) =>
   batch.length >= 2 && (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
-
-const actorLabel = (sender: Actor) => {
-  switch (sender.type) {
-    case "session":
-      return sender.machine === undefined ? sender.sessionId : `${sender.sessionId} on ${sender.machine}`
-    case "plugin":
-      return `plugin ${sender.plugin}`
-    default:
-      return sender.type
-  }
-}
 
 const headline = (message: string) => {
   const line = unwrapped(message)

@@ -140,8 +140,8 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFil
 		Runtime:        m.Optional("runtime"),
 		Request:        optional(requestID),
 		Machine:        m.Optional("machine"),
-		Project:        m.Optional("project"),
-		Issue:          m.Optional("issue"),
+		ProjectId:      m.Optional("project"),
+		IssueId:        m.Optional("issue"),
 		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunRequestFromItem {
 			return api.SessionRunRequestFromItem{SessionId: id}
 		}),

@@ -121,7 +121,7 @@ export const make = Effect.gen(function* () {
         })
       const directory = yield* projectStore.projectDirectory(id)
 
-      if (directory === undefined) return yield* new ProjectNotFound({ project: id })
+      if (directory === undefined) return yield* new ProjectNotFound({ projectId: id })
 
       return { id, directory }
     })

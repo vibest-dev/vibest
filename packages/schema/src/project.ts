@@ -92,19 +92,19 @@ export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
 export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
   "ProjectNotFound",
   {
-    project: Schema.String,
-    reason: Schema.optionalKey(Schema.Literals(["unknown", "notAdded"])),
+    projectId: Schema.optionalKey(Schema.String),
+    directory: Schema.optionalKey(Schema.String),
   },
   404,
   (e) =>
-    e.reason === "notAdded"
+    e.directory !== undefined
       ? {
-          message: `${e.project} is a repository no project of this machine holds`,
-          action: `Ask the user to add it (\`vibest project add ${e.project}\`) or work in a project's folder; reading never adds a project.`,
+          message: `${e.directory} is a repository no project of this machine holds`,
+          action: `Ask the user to add it (\`vibest project add ${e.directory}\`) or work in a project's folder; reading never adds a project.`,
           actionBy: "user",
         }
       : {
-          message: `no project ${e.project} on this machine`,
+          message: `no project ${e.projectId} on this machine`,
           action:
             "Use the project this session runs in (VIBEST_PROJECT_ID) or ask the user which project is meant; do not create a project for a stale id.",
         },

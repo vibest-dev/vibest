@@ -113,6 +113,18 @@ const RETIRED = new Set(["conversation", "executionState", "latest", "by", "ids"
 
 const ACTOR_TYPES = new Set(["session", "user", "plugin", "vibest"])
 
+const ENTITIES = new Set([
+  "session",
+  "project",
+  "remote",
+  "issue",
+  "attention",
+  "execution",
+  "automation",
+  "credential",
+  "attempt",
+])
+
 const RULES = ".agents/rules/http-api-and-naming.md"
 
 type JsonSchema = {
@@ -257,14 +269,37 @@ describe("one spelling per concept", () => {
       for (const field of fields)
         assert.isFalse(RETIRED.has(field), `${name}.${field} is a retired spelling (${RULES} section 4)`)
 
-      const execution = object.properties?.execution
-
-      if (execution !== undefined)
-        assert.notInclude(["number", "string"], execution.type, `${name}.execution is an id; spell it executionId`)
-
       for (const value of Object.values(object.properties ?? {}))
         assert.notInclude(value.enum ?? [], "completed", `${name}: the good end of an execution is succeeded`)
     }
+  })
+
+  const isReference = (schema: JsonSchema | undefined): boolean => {
+    const at = resolve(schema)
+    const members = (at?.anyOf ?? at?.oneOf ?? [at]).map(resolve).filter((member) => member?.type !== "null")
+
+    return (
+      members.length > 0 &&
+      (members.every((member) => member?.type === "string") ||
+        (members.length === 1 && ["number", "integer"].includes(members[0]?.type ?? "")))
+    )
+  }
+
+  it(`refers to an entity by its id or number in a field or parameter named <entity>Id, per ${RULES} section 4`, () => {
+    for (const { name, object } of everywhere)
+      for (const [field, value] of Object.entries(object.properties ?? {}))
+        assert.isFalse(
+          ENTITIES.has(field) && isReference(value),
+          `${name}.${field} refers to a ${field} by its id or number; spell it ${field}Id`,
+        )
+
+    for (const [route, item] of Object.entries(spec.paths))
+      for (const method of ["get", "post", "put", "patch", "delete"] as const)
+        for (const parameter of (item[method]?.parameters ?? []) as ReadonlyArray<{ readonly name: string }>)
+          assert.isFalse(
+            ENTITIES.has(parameter.name),
+            `${method.toUpperCase()} ${route}: parameter ${parameter.name} refers to an entity; spell it ${parameter.name}Id`,
+          )
   })
 
   it(`names who acted actor in every body and result (an inbox message keeps sender), per ${RULES} section 4`, () => {
