@@ -22,6 +22,8 @@ import (
 
 const parityFixture = "testdata/argv_parity.jsonl"
 
+const stopLine = "STOP / HTTP/1.1"
+
 var updateParity = flag.Bool("update", false, "rewrite the expected stdout and stderr of testdata/argv_parity.jsonl with what the binary prints")
 
 type route struct {
@@ -174,31 +176,41 @@ func serveParity(t *testing.T, socket, version string, c *parityCase) *fakeVibes
 		defer server.done.Done()
 		for {
 			conn, err := listener.Accept()
-			if err != nil {
+			if err != nil || !server.respond(conn, version, c.Reply, &failures, pingStatus, pingBody) {
 				return
 			}
-			server.respond(conn, version, c.Reply, &failures, pingStatus, pingBody)
 		}
 	}()
 	return server
 }
 
-func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, failures *int, pingStatus, pingBody string) {
+func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, failures *int, pingStatus, pingBody string) bool {
 	defer conn.Close()
 	request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
+	if request.Line == stopLine {
+		return false
+	}
 	s.mu.Lock()
 	s.seen = append(s.seen, [3]string{request.Method, request.Route, request.Body})
 	s.mu.Unlock()
 	if request.Route == "/api/server/ping" && *failures > 0 {
 		*failures--
 		_ = testkit.WriteJSONResponse(conn, pingStatus, pingBody)
-		return
+		return true
 	}
 	_ = testkit.WriteJSONResponse(conn, "200 OK", answer(request.Method, request.Route, version, reply))
+	return true
 }
 
-func (s *fakeVibestd) stop() [][3]string {
-	_ = s.listener.Close()
+func (s *fakeVibestd) stop(t *testing.T) [][3]string {
+	defer s.listener.Close()
+	conn, err := net.Dial("unix", s.listener.Addr().String())
+	if err != nil {
+		t.Error(err)
+		return nil
+	}
+	_, _ = io.WriteString(conn, stopLine+"\r\n\r\n")
+	_ = conn.Close()
 	s.done.Wait()
 	return s.seen
 }
@@ -289,7 +301,7 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 	testkit.WriteExecutable(t, failing, "#!/bin/sh\nexit 1\n")
 	bin := installedWith(t, failing)
 	got := invocation{bin: bin, args: c.Argv, env: env, dir: repo}.run(t)
-	seen := server.stop()
+	seen := server.stop(t)
 	n := normalizer{root: root, bin: bin, version: version}
 	result := parityResult{code: got.Code, stdout: n.apply(got.Stdout), stderr: n.apply(got.Stderr), requests: []any{}}
 	for _, request := range seen {
