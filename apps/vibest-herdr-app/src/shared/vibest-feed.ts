@@ -16,6 +16,7 @@ import {
 import { SseResponse } from "./sse.ts"
 import { target } from "./vibest-api.ts"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
+import { VIEW } from "./view-state-slots.ts"
 import {
   applyFrame,
   firstDelivery,
@@ -102,6 +103,8 @@ export class VibestFeed {
     if (next.view !== this.written.view) this.host.write(STATE, next.view)
 
     if (next.harnesses !== this.written.harnesses) this.host.write(HARNESSES, next.harnesses)
+
+    if (next.kinds !== this.written.kinds) this.host.write(VIEW.machineKinds.key, next.kinds)
 
     this.state = state
     this.written = next

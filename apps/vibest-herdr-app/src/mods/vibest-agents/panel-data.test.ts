@@ -169,23 +169,23 @@ describe("panel-data", () => {
 
   it("returns only disconnected machines that belong to the selected project group", () => {
     const machines: VibestMachine[] = [
-      { name: "local", state: "connected", why: "" },
-      { name: "mac-mini", state: "unreachable", why: "ssh timed out" },
-      { name: "work.home", state: "unreachable", why: "cannot reach 192.168.1.8" },
+      { name: "local", state: "connected", why: "", kind: null },
+      { name: "mac-mini", state: "unreachable", why: "ssh timed out", kind: null },
+      { name: "work.home", state: "unreachable", why: "cannot reach 192.168.1.8", kind: null },
     ]
 
     expect(projectOfflineMachines(group, machines)).toEqual([
-      { name: "mac-mini", state: "unreachable", why: "ssh timed out" },
+      { name: "mac-mini", state: "unreachable", why: "ssh timed out", kind: null },
     ])
     expect(projectOfflineMachines(null, machines)).toEqual([])
   })
 
   it("words a machine that is not connected by its state and why, and gives the login command when it needs one", () => {
-    expect(machineNote({ name: "mac-mini", state: "unreachable", why: "ssh timed out" })).toBe(
+    expect(machineNote({ name: "mac-mini", state: "unreachable", why: "ssh timed out", kind: null })).toBe(
       "mac-mini · unreachable · ssh timed out",
     )
-    expect(machineNote({ name: "vps", state: "connecting", why: "" })).toBe("vps · connecting")
-    expect(machineNote({ name: "vps", state: "needs_login", why: "ssh refused the key" })).toBe(
+    expect(machineNote({ name: "vps", state: "connecting", why: "", kind: null })).toBe("vps · connecting")
+    expect(machineNote({ name: "vps", state: "needs_login", why: "ssh refused the key", kind: null })).toBe(
       "vps needs a login: run vibest machine login vps",
     )
   })

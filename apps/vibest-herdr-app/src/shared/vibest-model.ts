@@ -1,5 +1,5 @@
 import type { ProjectRepository } from "@vibest/protocol/schemas"
-import type { MachineStatus } from "@vibest/schema/machine"
+import type { MachineKind, MachineStatus } from "@vibest/schema/machine"
 import type { ProjectStatus } from "@vibest/schema/project"
 import type { AgentStatus, HarnessStatus } from "@vibest/schema/session"
 
@@ -48,6 +48,7 @@ export interface VibestMachine {
   readonly name: string
   readonly state: MachineStatus
   readonly why: string
+  readonly kind: MachineKind | null
 }
 
 export const loginCommand = (name: string): string => `vibest machine login ${name}`
@@ -69,6 +70,7 @@ export interface VibestState {
   readonly projects: readonly VibestProject[]
   readonly sessions: readonly VibestSession[]
   readonly machines: readonly VibestMachine[]
+  readonly machineKind: MachineKind | null
   readonly note: string
 }
 

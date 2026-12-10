@@ -11,6 +11,7 @@ import {
   type VibestState,
   type WatchedState,
 } from "./vibest-model.ts"
+import type { MachineKinds } from "./view-state-slots.ts"
 
 type Type = WatchEvent["type"]
 
@@ -41,6 +42,7 @@ export const emptyState = (note: string): WatchedState => ({
   projects: [],
   sessions: [],
   machines: [],
+  machineKind: null,
   harnesses: [],
   note,
 })
@@ -86,7 +88,12 @@ const session = (s: WatchSession): VibestSession => ({
   to: (s.to ?? []).map((ref) => ref.sessionId),
 })
 
-const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.status, why: m.why ?? "" })
+const machine = (m: WireMachine): VibestMachine => ({
+  name: m.name,
+  state: m.status,
+  why: m.why ?? "",
+  kind: m.kind ?? null,
+})
 
 const same =
   (id: string, where: string) =>
@@ -103,6 +110,7 @@ const apply: Handlers = {
     projects: event.projects.map((p) => project(p, now)),
     sessions: event.sessions.map(session),
     machines: event.machines.map(machine),
+    machineKind: event.machineKind ?? null,
     harnesses: [],
     note: "",
   }),
@@ -158,14 +166,21 @@ export const firstDelivery = (before: WatchedState, after: WatchedState): boolea
 export interface Published {
   readonly view: string
   readonly harnesses: string
+  readonly kinds: string
 }
 
-export const NOTHING_PUBLISHED: Published = { view: "", harnesses: "" }
+export const NOTHING_PUBLISHED: Published = { view: "", harnesses: "", kinds: "" }
+
+export const kindsOf = (state: VibestState): MachineKinds =>
+  Object.fromEntries([
+    ...(state.machineKind === null ? [] : [[LOCAL, state.machineKind]]),
+    ...state.machines.flatMap((m) => (m.kind === null ? [] : [[m.name, m.kind]])),
+  ])
 
 export const published = (state: WatchedState): Published => {
   const { harnesses, ...view } = state
 
-  return { view: JSON.stringify(view), harnesses: JSON.stringify(harnesses) }
+  return { view: JSON.stringify(view), harnesses: JSON.stringify(harnesses), kinds: JSON.stringify(kindsOf(state)) }
 }
 
 export const viewOf = (raw: string, note: string): VibestState => (raw === "" ? emptyState(note) : JSON.parse(raw))

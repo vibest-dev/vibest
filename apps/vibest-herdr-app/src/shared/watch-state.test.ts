@@ -7,6 +7,7 @@ import {
   emptyState,
   firstDelivery,
   harnessListsOf,
+  kindsOf,
   published,
   viewOf,
   type WatchFrame,
@@ -100,10 +101,11 @@ describe("applyFrame", () => {
   it("tracks machines and says it is reconnecting when the watch ends with an error", () => {
     const up = step(
       snap,
-      wire(`{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"connected"}}]}`),
+      wire(`{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"connected","kind":"mac-mini"}}]}`),
     )
 
-    expect(up.machines).toEqual([{ name: "mini", state: "connected", why: "" }])
+    expect(up.machines).toEqual([{ name: "mini", state: "connected", why: "", kind: "mac-mini" }])
+    expect(kindsOf({ ...up, machineKind: "laptop" })).toEqual({ [LOCAL]: "laptop", mini: "mac-mini" })
     expect(step(up, wire(`{"result":[{"type":"machine.removed","machine":"mini"}]}`)).machines).toEqual([])
     expect(step(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toBe("Reconnecting to vibest…")
   })

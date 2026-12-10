@@ -46,9 +46,10 @@ const session = (
 
 export const mockState = (now: number): VibestState => ({
   note: "Mock data",
+  machineKind: null,
   machines: [
-    { name: "mac-mini", state: "connected", why: "" },
-    { name: "devbox", state: "unreachable", why: "devbox runs an older vibest; run vibest upgrade there" },
+    { name: "mac-mini", state: "connected", why: "", kind: null },
+    { name: "devbox", state: "unreachable", why: "devbox runs an older vibest; run vibest upgrade there", kind: null },
   ],
   projects: [
     project("p-vibest", LOCAL, "/Users/me/code/vibest", "working", ["github.com/acme/vibest"]),
