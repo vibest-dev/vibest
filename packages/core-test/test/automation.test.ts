@@ -27,6 +27,7 @@ import {
   ONE_MACHINE_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
   ACTOR_MIGRATION_ID,
+  ACTOR_NAMES_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -659,6 +660,17 @@ describe("Automation core", () => {
           yield* sql`ALTER TABLE session RENAME COLUMN title TO name`
           yield* sql`ALTER TABLE execution RENAME COLUMN allocated_at TO booked_at`
 
+          for (const [table, from, to] of [
+            ["session", "origin_remote_id", "origin_remote"],
+            ["session", "origin_project_id", "origin_project"],
+            ["session", "origin_session_id", "origin_session"],
+            ["outbox", "actor_session_id", "from_session"],
+            ["outbox", "actor_agent", "from_agent"],
+            ["outbox", "actor_title", "from_title"],
+            ["outbox", "actor_machine", "from_machine"],
+          ])
+            yield* sql.unsafe(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`)
+
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
           yield* bus.transaction(
             bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/legacy", repositories: [] }),
@@ -685,6 +697,7 @@ describe("Automation core", () => {
               ONE_MACHINE_MIGRATION_ID,
               VOCABULARY_MIGRATION_ID,
               ACTOR_MIGRATION_ID,
+              ACTOR_NAMES_MIGRATION_ID,
             ],
           )
           assert.deepStrictEqual(
