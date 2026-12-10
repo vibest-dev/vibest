@@ -258,11 +258,11 @@ export const runnableNote = (runnable: ReadonlyArray<string>) =>
 export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
   "NoHarnessChosen",
   {
-    runnable: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
   },
   422,
   (e) => ({
-    message: `no harness to inherit${runnableNote(e.runnable)}`,
+    message: `no harness to inherit${runnableNote(e.known)}`,
     action:
       "Name a harness: `vibest run <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
   }),
@@ -389,13 +389,13 @@ export class HarnessNotFound extends GuidedError<HarnessNotFound>()(
   "HarnessNotFound",
   {
     harness: Schema.String,
-    harnesses: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
     message: Schema.String,
   },
   404,
   (e) => ({
-    action: e.harnesses.length === 0 ? addPluginHint : `Use one of: ${e.harnesses.join(", ")}.`,
-    ...(e.harnesses.length === 0 && { actionBy: "user" as const }),
+    action: e.known.length === 0 ? addPluginHint : `Use one of: ${e.known.join(", ")}.`,
+    ...(e.known.length === 0 && { actionBy: "user" as const }),
   }),
 ) {}
 

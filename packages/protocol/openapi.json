@@ -2153,7 +2153,7 @@
                                       "machine": {
                                         "type": "string"
                                       },
-                                      "machines": {
+                                      "known": {
                                         "type": "array",
                                         "items": {
                                           "type": "string"
@@ -2164,7 +2164,7 @@
                                       "_tag",
                                       "message",
                                       "machine",
-                                      "machines"
+                                      "known"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -22084,7 +22084,7 @@
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
             },
-            "runnable": {
+            "known": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -22093,7 +22093,7 @@
           },
           "required": [
             "_tag",
-            "runnable"
+            "known"
           ],
           "additionalProperties": false
         },
@@ -22272,7 +22272,7 @@
             "machine": {
               "type": "string"
             },
-            "machines": {
+            "known": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -22283,7 +22283,7 @@
             "_tag",
             "message",
             "machine",
-            "machines"
+            "known"
           ],
           "additionalProperties": false
         },
@@ -23127,13 +23127,13 @@
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
             },
-            "ref": {
+            "attentionId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "ref"
+            "attentionId"
           ],
           "additionalProperties": false
         },
@@ -23265,13 +23265,13 @@
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
             },
-            "ref": {
+            "issueId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
-            "ref"
+            "issueId"
           ],
           "additionalProperties": false
         },
@@ -24746,14 +24746,14 @@
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
             },
-            "name": {
+            "secret": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
             "message",
-            "name"
+            "secret"
           ],
           "additionalProperties": false
         },
@@ -28736,7 +28736,7 @@
             "harness": {
               "type": "string"
             },
-            "harnesses": {
+            "known": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -28747,7 +28747,7 @@
             "_tag",
             "message",
             "harness",
-            "harnesses"
+            "known"
           ],
           "additionalProperties": false
         },

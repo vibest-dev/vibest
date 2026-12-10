@@ -37,15 +37,15 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
             Effect.orDie,
           )
 
-        return row === undefined ? yield* new Issue.IssueNotFound({ ref }) : row
+        return row === undefined ? yield* new Issue.IssueNotFound({ issueId: ref }) : row
       }
 
-      if (!ID_REF.test(ref)) return yield* new Issue.IssueNotFound({ ref })
+      if (!ID_REF.test(ref)) return yield* new Issue.IssueNotFound({ issueId: ref })
 
       const rows = yield* sql<IssueRow>`${select} WHERE id >= ${ref} AND id < ${`${ref}~`}
         ${projectId === undefined ? sql`` : sql`AND project_id = ${projectId}`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
 
-      if (rows.length === 0) return yield* new Issue.IssueNotFound({ ref })
+      if (rows.length === 0) return yield* new Issue.IssueNotFound({ issueId: ref })
 
       if (rows.length > 1) return yield* new Issue.AmbiguousIssue({ prefix: ref, matches: rows.map((row) => row.id) })
 

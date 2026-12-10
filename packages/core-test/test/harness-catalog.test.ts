@@ -196,7 +196,7 @@ describe("harness availability and models", () => {
         const unknown = yield* Effect.flip(harnessModels("nosuch", null))
         assert.isTrue(
           Predicate.isTagged(unknown, "HarnessNotFound") &&
-            ["quick", "hang", "old"].every((id) => unknown.harnesses.includes(id)),
+            ["quick", "hang", "old"].every((id) => unknown.known.includes(id)),
           JSON.stringify(unknown),
         )
 

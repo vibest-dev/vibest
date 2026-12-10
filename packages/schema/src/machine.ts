@@ -17,19 +17,23 @@ export class MachineNotFound extends GuidedError<MachineNotFound>()(
   "MachineNotFound",
   {
     machine: Schema.String,
-    machines: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
     message: Schema.String,
   },
   404,
   (e) =>
-    e.machines.length === 0
+    e.known.length === 0
       ? { action: "Ask the user to add the machine (`vibest machine add <name> <target>`).", actionBy: "user" }
       : { action: "Use one of the listed machine names." },
 ) {
   static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
     const known = machines.length === 0 ? "none is added" : `machines: ${machines.join(", ")}`
 
-    return new MachineNotFound({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
+    return new MachineNotFound({
+      machine,
+      known: machines,
+      message: `unknown machine ${JSON.stringify(machine)}; ${known}`,
+    })
   }
 }
 

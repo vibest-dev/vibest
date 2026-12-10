@@ -348,7 +348,7 @@ export const make = Effect.gen(function* () {
         Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
       )
 
-      if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
+      if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
       const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
       const runtimeKind = rt.id

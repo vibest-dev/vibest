@@ -394,11 +394,11 @@ func (v *AttentionInfo) UnmarshalJSON(data []byte) error {
 }
 
 type AttentionNotFoundEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Ref      string         `json:"ref"`
+	Tag         string         `json:"_tag"`
+	Message     *string        `json:"message,omitzero"`
+	Action      *string        `json:"action,omitzero"`
+	ActionBy    *ErrorActionBy `json:"actionBy,omitzero"`
+	AttentionId string         `json:"attentionId"`
 }
 
 func (v AttentionNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -2534,12 +2534,12 @@ func (v *HarnessModelPage) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessNotFoundEncoded struct {
-	Tag       string         `json:"_tag"`
-	Message   string         `json:"message"`
-	Action    *string        `json:"action,omitzero"`
-	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
-	Harness   string         `json:"harness"`
-	Harnesses []string       `json:"harnesses"`
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Harness  string         `json:"harness"`
+	Known    []string       `json:"known"`
 }
 
 func (v HarnessNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3482,7 +3482,7 @@ type IssueNotFoundEncoded struct {
 	Message  *string        `json:"message,omitzero"`
 	Action   *string        `json:"action,omitzero"`
 	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Ref      string         `json:"ref"`
+	IssueId  string         `json:"issueId"`
 }
 
 func (v IssueNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -3595,7 +3595,7 @@ type MachineNotFoundEncoded struct {
 	Action   *string        `json:"action,omitzero"`
 	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
 	Machine  string         `json:"machine"`
-	Machines []string       `json:"machines"`
+	Known    []string       `json:"known"`
 }
 
 func (v MachineNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -4628,7 +4628,7 @@ type NoHarnessChosenEncoded struct {
 	Message  *string        `json:"message,omitzero"`
 	Action   *string        `json:"action,omitzero"`
 	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Runnable []string       `json:"runnable"`
+	Known    []string       `json:"known"`
 }
 
 func (v NoHarnessChosenEncoded) MarshalJSON() ([]byte, error) {
@@ -5173,7 +5173,7 @@ type SecretNotFoundEncoded struct {
 	Message  string         `json:"message"`
 	Action   *string        `json:"action,omitzero"`
 	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Name     string         `json:"name"`
+	Secret   string         `json:"secret"`
 }
 
 func (v SecretNotFoundEncoded) MarshalJSON() ([]byte, error) {

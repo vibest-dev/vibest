@@ -127,7 +127,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             message: `a placement plugin chose ${decision.machine.id}, and a handoff to another machine is not supported yet`,
           })
 
-        if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: [] })
+        if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: [] })
         const harnessId = decision.harness
 
         if (harnesses.find(harnessId) === undefined) return yield* unprovided(harnessId, harnesses.all)

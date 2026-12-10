@@ -64,10 +64,10 @@ export type ResolveInput = typeof ResolveInput.Type
 
 export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
   "AttentionNotFound",
-  { ref: Schema.String },
+  { attentionId: Schema.String },
   404,
   (e) => ({
-    message: `no attention item ${e.ref} in this project`,
+    message: `no attention item ${e.attentionId} in this project`,
     action: "Run `vibest attention ls` and use a listed id.",
   }),
 ) {}

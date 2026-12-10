@@ -88,7 +88,7 @@ const redactStrings = (value: Schema.Json, redact: (text: string) => string): Sc
 
 const invalid = (message: string) => new InvalidRequest({ message })
 
-const notFound = (name: string) => new SecretNotFound({ name, message: `Secret not found: ${name}` })
+const notFound = (name: string) => new SecretNotFound({ secret: name, message: `Secret not found: ${name}` })
 
 export const make = Effect.gen(function* () {
   const store = yield* SecretStore.Service

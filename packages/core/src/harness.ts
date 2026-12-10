@@ -506,7 +506,7 @@ const found = (id: string) =>
       ? Effect.fail(
           new HarnessNotFound({
             harness: id,
-            harnesses: harnesses.all.map((loaded) => loaded.id),
+            known: harnesses.all.map((loaded) => loaded.id),
             message: unprovided(id, harnesses.all).message,
           }),
         )
