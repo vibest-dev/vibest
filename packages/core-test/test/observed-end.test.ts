@@ -42,12 +42,11 @@ const ends = (id: string) =>
 
 describe("observed execution end", () => {
   test(
-    "an end reported by an integration harness waits for its execution to be accepted",
+    "an end reported by a pulling harness waits for its execution to be accepted",
     Effect.gen(function* () {
       const harnesses = yield* Harnesses.Service
-      const pi = yield* harnesses.get("pi")
+      const pi = yield* harnesses.get("pulling-pi")
       const observed = pi.executionEnd?.({ type: "execution.end", reply: "done" })
-      assert.strictEqual(pi.ready, "integration")
       assert.isTrue(executionEndFrom(pi, observed!, 1).needsReady)
     }),
     { hooked: ["pi"] },

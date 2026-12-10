@@ -21,7 +21,6 @@ export const PI: HarnessDefinition = {
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
-  ready: "integration",
   promptArgs: ["--"],
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),
@@ -46,7 +45,6 @@ export const CLAUDE: HarnessDefinition = {
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
-  ready: "integration",
   promptArgs: ["--"],
   checkProvider: noProvider("claude"),
   launchArgs: (i) => [
@@ -69,7 +67,6 @@ export const AGY: HarnessDefinition = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"] },
-  ready: "runtime",
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", "ctrl+u"],
   checkProvider: noProvider("agy"),
@@ -92,7 +89,7 @@ export const AGY: HarnessDefinition = {
       ...(error !== "" && { failure: error }),
     }
   },
-  prompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
 }
 
 export const GROK: HarnessDefinition = {
@@ -103,7 +100,6 @@ export const GROK: HarnessDefinition = {
   systemPromptInPrompt: true,
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
-  ready: "runtime",
   promptArgs: ["--"],
   checkProvider: noProvider("grok"),
   launchArgs: (i) => [

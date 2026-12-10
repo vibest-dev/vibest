@@ -2,6 +2,7 @@ import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
 import { Option, Schema } from "effect"
 
+import { pulls } from "../harness/registry.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 
 const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))
@@ -141,7 +142,7 @@ export const executionEndFrom = (
     failure,
     limited: isUsageLimitError(failure),
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
-    needsReady: adapter.ready === "integration",
+    needsReady: pulls(adapter),
     ...(observed.executionId !== undefined && { execution: observed.executionId }),
   }
 }

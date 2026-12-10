@@ -7,6 +7,8 @@ import * as Registry from "../plugin/registry.ts"
 
 export * as Harnesses from "./registry.ts"
 
+export const pulls = (definition: HarnessDefinition | undefined) => definition?.delivery === "pull"
+
 export const unprovided = (id: string, loaded: ReadonlyArray<HarnessDefinition>) =>
   new HarnessUnavailable({
     harness: id,
