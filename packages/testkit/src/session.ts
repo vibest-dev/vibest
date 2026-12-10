@@ -211,7 +211,7 @@ const readyOnStart = LayerNode.make({
           const execution =
             launch?.working && process !== undefined ? yield* sessionStore.launchExecution(session, process) : undefined
 
-          const harness = launch?.env.VIBEST_HARNESS
+          const harness = launch?.harness
 
           if (execution !== undefined && harness !== undefined && harnesses.find(harness)?.ready === "integration")
             if (yield* sessionStore.acceptExecution(session, execution))

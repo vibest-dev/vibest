@@ -61,7 +61,7 @@ const guarded = (sessionId: string) =>
     const layout = yield* Layout
     yield* pi.handle("tool_call", (e, ctx) =>
       Effect.gen(function* () {
-        const headers = yield* claimHeaders(Claim.session({ sessionId, pluginVersion: VERSION }))
+        const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
         const input = encodeJson({ tool_name: e.toolName, tool_input: e.input, cwd: ctx.cwd })
 
         const exit = yield* hookCall(layout.socket, headers, (client) =>
@@ -94,6 +94,7 @@ const lastReply = (messages: ReadonlyArray<AgentMessage>) => {
 const claimOf = (sessionId: string, ctx: ExtensionContext, current?: string) =>
   Claim.session({
     sessionId,
+    harness: "pi",
     harnessSessionId: ctx.sessionManager.getSessionId(),
     pluginVersion: VERSION,
     ...(current !== undefined && { process: current }),
@@ -374,6 +375,7 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
                 withVibest(
                   Claim.session({
                     sessionId,
+                    harness: "pi",
                     pluginVersion: VERSION,
                     ...(current !== undefined && { process: current }),
                   }),

@@ -88,7 +88,7 @@ func defaultEntry(m *Matches) int {
 			Here:                 here,
 			CallerEnv:            callerEnvFrom(os.Environ()),
 			Env:                  onboardEnvFromEnv(),
-			SuppressUpdateNotice: inSession || !sock.EnvFlag("VIBEST_UPDATE_CHECK", true),
+			SuppressUpdateNotice: inSession,
 			Pid:                  uint32(os.Getpid()),
 		}
 		outcome, err = runDefaultWith(client, ping, cmd, TerminalUI{}, ctx)

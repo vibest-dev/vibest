@@ -132,6 +132,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
         return Claim.session({
           sessionId,
+          harness: HARNESS,
           pluginVersion: VERSION,
           ...(session !== undefined && { harnessSessionId: conversationOf(session) }),
           ...(process !== undefined && { process }),

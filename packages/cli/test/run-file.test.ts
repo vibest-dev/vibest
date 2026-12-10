@@ -29,11 +29,10 @@ const capture = Plugin.define({
     ),
 })
 
-const agentEnv = (home: string, sessionId: string, projectId: string) => ({
+const agentEnv = (home: string, sessionId: string) => ({
   HOME: home,
   VIBEST_HOME: home,
   VIBEST_SESSION_ID: sessionId,
-  VIBEST_PROJECT_ID: projectId,
 })
 
 describe("vibest run --file", () => {
@@ -62,7 +61,7 @@ describe("vibest run --file", () => {
           { agent: "coordinator" },
         )
 
-        const env = agentEnv(layout.home, entry.sessionId, String(entry.projectId))
+        const env = agentEnv(layout.home, entry.sessionId)
 
         const ran = yield* runVibest(repo, env, [
           "run",

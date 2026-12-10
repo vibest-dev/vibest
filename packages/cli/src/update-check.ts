@@ -1,6 +1,5 @@
 import { channelOf, installMethod, latestOf } from "@vibest/client/release"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
-import { envFlag } from "@vibest/schema/env-flag"
 import { VibestCommand } from "@vibest/schema/layout"
 import { Clock, Duration, Effect, Exit, FileSystem, Ref, Schedule } from "effect"
 
@@ -38,8 +37,6 @@ export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
   })
 
 export const updater = Effect.gen(function* () {
-  if (!(yield* envFlag("VIBEST_UPDATE_CHECK", true))) return Effect.succeed(NOT_CHECKED)
-
   const method = yield* resolveInstallMethod
 
   if (!method) return Effect.succeed(NOT_CHECKED)
