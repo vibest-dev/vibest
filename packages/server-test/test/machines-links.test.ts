@@ -161,7 +161,7 @@ describe("cross-machine directed session graph", () => {
         (chunk) => {
           const first = chunk[0]
 
-          if (first === undefined || !Predicate.isTagged(first, "Snapshot")) return false
+          if (first === undefined || first.type !== "snapshot") return false
           const localRow = first.sessions.find((s) => s.sessionId === local.sessionId && s.machine === undefined)
           const remoteRow = first.sessions.find((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
 

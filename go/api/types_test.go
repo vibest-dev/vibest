@@ -26,7 +26,7 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"status":"connected","extra":1}`, `{"status":"connected"}`},
 		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","status":"failed"}`, `{"status":"failed","error":"boom"}`},
-		{"WatchEvent", func() any { return new(WatchEvent) }, `{"_tag":"MachineRemoved","name":"mini"}`, `{"_tag":"MachineRemoved","name":"mini"}`},
+		{"WatchEvent", func() any { return new(WatchEvent) }, `{"type":"machine.removed","machine":"mini"}`, `{"type":"machine.removed","machine":"mini"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":true}`, `{"key":"k","op":"eq","value":true}`},
@@ -90,7 +90,7 @@ func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 	var watch WatchEvent
-	if err := decodeInto([]byte(`{"_tag":"MachineRemoved","name":"mini"}`), &watch); err != nil || watch.MachineRemoved == nil || watch.MachineRemoved.Name != "mini" {
+	if err := decodeInto([]byte(`{"type":"machine.removed","machine":"mini"}`), &watch); err != nil || watch.MachineRemoved == nil || watch.MachineRemoved.Machine != "mini" {
 		t.Fatalf("decoded %+v, %v", watch, err)
 	}
 }

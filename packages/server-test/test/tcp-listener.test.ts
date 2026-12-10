@@ -251,7 +251,7 @@ describe("the TCP listener", () => {
         })
 
         const first = yield* sse.nextEvent("snapshot")
-        assert.isTrue(Predicate.isTagged(first, "Snapshot"))
+        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "snapshot")
 
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
@@ -270,7 +270,8 @@ describe("the TCP listener", () => {
         for (let i = 0; i < 10 && !sawDelta; i++) {
           const ev = yield* sse.nextEvent(`delta-${i}`)
 
-          if (Predicate.isTagged(ev, "Session") || Predicate.isTagged(ev, "Project")) sawDelta = true
+          if (Predicate.hasProperty(ev, "type") && (ev.type === "session.updated" || ev.type === "project.updated"))
+            sawDelta = true
         }
 
         assert.isTrue(sawDelta, "expected live Project or Session delta over SSE")
@@ -400,7 +401,7 @@ describe("the TCP listener", () => {
         })
 
         const first = yield* sse.nextEvent("spoof-snapshot")
-        assert.isTrue(Predicate.isTagged(first, "Snapshot"))
+        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "snapshot")
 
         const afterIntegration = (yield* sessionStore.getSession(id))?.process?.integration
         assert.deepStrictEqual(afterIntegration, beforeIntegration)

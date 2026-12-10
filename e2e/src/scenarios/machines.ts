@@ -1,8 +1,6 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { Predicate } from "effect"
-
 import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
@@ -740,9 +738,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "A's watch stream relays mb's grok row",
           async () =>
-            watch.events.some(
-              (e) => e.machine === "mb" && e.harness?.id === "grok" && Predicate.isTagged(e, "Harness"),
-            ),
+            watch.events.some((e) => e.machine === "mb" && e.harness?.id === "grok" && e.type === "harness.updated"),
           30_000,
         )
         watch.close()

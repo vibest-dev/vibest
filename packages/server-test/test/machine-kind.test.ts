@@ -15,10 +15,10 @@ import { until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
-import { Effect, FileSystem, Layer, Predicate, Stream } from "effect"
+import { Effect, FileSystem, Layer, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
+const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
   Layer.succeed(

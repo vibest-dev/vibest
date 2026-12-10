@@ -30,7 +30,7 @@ import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Deferred, Effect, Layer, Predicate, Queue, Stream } from "effect"
+import { Deferred, Effect, Layer, Queue, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
@@ -65,7 +65,7 @@ const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: R
     return { next }
   })
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
+const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
 
 const remoteSession = (sessionId: string, projectId: string, name: string) => ({
   sessionId,
@@ -297,8 +297,8 @@ describe("Watch with remote machines", () => {
         )
 
         const added = yield* cliWatch.next(
-          (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-            Predicate.isTagged(e, "Session") && e.session.sessionId === `box2/${bSub}` && e.session.machine === "box2",
+          (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+            e.type === "session.updated" && e.session.sessionId === `box2/${bSub}` && e.session.machine === "box2",
         )
 
         assert.strictEqual(added.session.projectId, bProject)
@@ -306,8 +306,8 @@ describe("Watch with remote machines", () => {
         yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
 
         const ended = yield* cliWatch.next(
-          (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
-            Predicate.isTagged(e, "SessionEnded") && e.sessionId === `box2/${bSub}` && e.machine === "box2",
+          (e): e is Extract<WatchEvent, { type: "session.ended" }> =>
+            e.type === "session.ended" && e.sessionId === `box2/${bSub}` && e.machine === "box2",
         )
 
         assert.strictEqual(ended.projectId, bProject)
@@ -315,11 +315,11 @@ describe("Watch with remote machines", () => {
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
 
         const removed = yield* cliWatch.next(
-          (e): e is Extract<WatchEvent, { _tag: "MachineRemoved" }> =>
-            Predicate.isTagged(e, "MachineRemoved") && e.name === "box2",
+          (e): e is Extract<WatchEvent, { type: "machine.removed" }> =>
+            e.type === "machine.removed" && e.machine === "box2",
         )
 
-        assert.strictEqual(removed.name, "box2")
+        assert.strictEqual(removed.machine, "box2")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -408,8 +408,8 @@ describe("Watch with remote machines", () => {
         )
 
         const mismatched = yield* watch.next(
-          (e): e is Extract<WatchEvent, { _tag: "Machine" }> =>
-            Predicate.isTagged(e, "Machine") &&
+          (e): e is Extract<WatchEvent, { type: "machine.updated" }> =>
+            e.type === "machine.updated" &&
             e.machine.name === "old-box" &&
             e.machine.state === "needs_update" &&
             (e.machine.why ?? "").includes("generation none"),
@@ -441,7 +441,8 @@ describe("Watch with remote machines", () => {
             if (watchAttempts === 1)
               return Stream.concat(
                 Stream.make(
-                  Listing.WatchEvents.Snapshot({
+                  Listing.watchEvent({
+                    type: "snapshot",
                     projects: [
                       { id: p1, directory: "/remote/p1", activity: "idle", repositories: [], openAttentionCount: 0 },
                     ],
@@ -454,7 +455,8 @@ describe("Watch with remote machines", () => {
 
             return Stream.concat(
               Stream.make(
-                Listing.WatchEvents.Snapshot({
+                Listing.watchEvent({
+                  type: "snapshot",
                   projects: [
                     { id: p2, directory: "/remote/p2", activity: "idle", repositories: [], openAttentionCount: 0 },
                   ],
@@ -517,7 +519,8 @@ describe("Watch with remote machines", () => {
             return watchAttempts === 1
               ? Stream.concat(
                   Stream.make(
-                    Listing.WatchEvents.Snapshot({
+                    Listing.watchEvent({
+                      type: "snapshot",
                       projects: [remoteProject(p1), remoteProject(p2)],
                       sessions: [remoteSession(s1, p1, "sess-1")],
                       machines: [],
@@ -527,7 +530,8 @@ describe("Watch with remote machines", () => {
                 )
               : Stream.concat(
                   Stream.make(
-                    Listing.WatchEvents.Snapshot({
+                    Listing.watchEvent({
+                      type: "snapshot",
                       projects: [remoteProject(p2)],
                       sessions: [remoteSession(s2, p2, "sess-2")],
                       machines: [],
@@ -545,7 +549,8 @@ describe("Watch with remote machines", () => {
           watch: () =>
             Stream.concat(
               Stream.make(
-                Listing.WatchEvents.Snapshot({
+                Listing.watchEvent({
+                  type: "snapshot",
                   projects: [remoteProject(p3)],
                   sessions: [remoteSession(s3, p3, "sess-3")],
                   machines: [],
@@ -567,21 +572,20 @@ describe("Watch with remote machines", () => {
         const removals = (machine: string) =>
           Effect.sync(() =>
             seen.flatMap((e) =>
-              (Predicate.isTagged(e, "SessionEnded") || Predicate.isTagged(e, "ProjectRemoved")) &&
-              e.machine === machine
-                ? [`${e._tag} ${Predicate.isTagged(e, "SessionEnded") ? e.sessionId : e.id}`]
-                : Predicate.isTagged(e, "MachineRemoved") && e.name === machine
-                  ? ["MachineRemoved"]
+              (e.type === "session.ended" || e.type === "project.removed") && e.machine === machine
+                ? [`${e.type} ${e.type === "session.ended" ? e.sessionId : e.projectId}`]
+                : e.type === "machine.removed" && e.machine === machine
+                  ? ["machine.removed"]
                   : [],
             ),
           )
 
         const sessionSeen = (id: string) =>
-          Effect.sync(() => seen.some((e) => Predicate.isTagged(e, "Session") && e.session.sessionId === id))
+          Effect.sync(() => seen.some((e) => e.type === "session.updated" && e.session.sessionId === id))
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: "flaky-host" } }))
         yield* untilVirtual(sessionSeen(`flaky-box/${s2}`), (ok) => ok)
-        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded flaky-box/${s1}`, `ProjectRemoved ${p1}`])
+        assert.deepStrictEqual(yield* removals("flaky-box"), [`session.ended flaky-box/${s1}`, `project.removed ${p1}`])
 
         net.fail("flaky-host", 255, "ssh: connect to host flaky-host port 22: Connection refused")
         yield* net.cutAll("flaky-host")
@@ -589,16 +593,16 @@ describe("Watch with remote machines", () => {
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
         )
-        assert.deepStrictEqual(yield* removals("flaky-box"), [`SessionEnded flaky-box/${s1}`, `ProjectRemoved ${p1}`])
+        assert.deepStrictEqual(yield* removals("flaky-box"), [`session.ended flaky-box/${s1}`, `project.removed ${p1}`])
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
         yield* untilVirtual(sessionSeen(`gone-box/${s3}`), (ok) => ok)
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "gone-box" } }))
-        yield* untilVirtual(removals("gone-box"), (r) => r.includes("MachineRemoved"))
+        yield* untilVirtual(removals("gone-box"), (r) => r.includes("machine.removed"))
         assert.deepStrictEqual(yield* removals("gone-box"), [
-          `SessionEnded gone-box/${s3}`,
-          `ProjectRemoved ${p3}`,
-          "MachineRemoved",
+          `session.ended gone-box/${s3}`,
+          `project.removed ${p3}`,
+          "machine.removed",
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -619,11 +623,11 @@ describe("Watch with remote machines", () => {
           harnesses: () => [remoteHarness(++reads)],
           watch: () => {
             watches++
-            const snapshot = Listing.WatchEvents.Snapshot({ projects: [], sessions: [], machines: [] })
+            const snapshot = Listing.watchEvent({ type: "snapshot", projects: [], sessions: [], machines: [] })
 
             return watches === 1
               ? Stream.concat(
-                  Stream.make(snapshot, Listing.WatchEvents.Harness({ harness: remoteHarness(100) })),
+                  Stream.make(snapshot, Listing.watchEvent({ type: "harness.updated", harness: remoteHarness(100) })),
                   Stream.never,
                 )
               : Stream.concat(Stream.make(snapshot), Stream.never)
@@ -639,7 +643,7 @@ describe("Watch with remote machines", () => {
 
         const harnessRows = Effect.sync(() =>
           seen.flatMap((e) =>
-            Predicate.isTagged(e, "Harness") && e.harness.listing.type === "listed"
+            e.type === "harness.updated" && e.harness.listing.type === "listed"
               ? [`${e.machine} ${e.harness.id} ${e.harness.listing.listedAt}`]
               : [],
           ),
@@ -647,7 +651,7 @@ describe("Watch with remote machines", () => {
 
         const machineState = (state: string) =>
           Effect.sync(() =>
-            seen.some((e) => Predicate.isTagged(e, "Machine") && e.machine.name === "hb" && e.machine.state === state),
+            seen.some((e) => e.type === "machine.updated" && e.machine.name === "hb" && e.machine.state === state),
           )
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: "hb-host" } }))

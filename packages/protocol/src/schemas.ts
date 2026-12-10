@@ -217,24 +217,26 @@ export const WatchSession = Schema.Struct({
 export type WatchSession = typeof WatchSession.Type
 
 export const WatchEvent = Schema.Union([
-  Schema.TaggedStruct("Snapshot", {
+  Schema.Struct({
+    type: Schema.tag("snapshot"),
     projects: Schema.Array(ProjectRow),
     sessions: Schema.Array(WatchSession),
     machines: Schema.Array(ListedMachine),
     machineKind: Schema.optional(MachineKind),
   }),
-  Schema.TaggedStruct("Project", { project: ProjectRow }),
-  Schema.TaggedStruct("ProjectRemoved", { id: ProjectId, machine: Schema.optional(MachineName) }),
-  Schema.TaggedStruct("Session", { session: WatchSession }),
-  Schema.TaggedStruct("SessionEnded", {
+  Schema.Struct({ type: Schema.tag("project.updated"), project: ProjectRow }),
+  Schema.Struct({ type: Schema.tag("project.removed"), projectId: ProjectId, machine: Schema.optional(MachineName) }),
+  Schema.Struct({ type: Schema.tag("session.updated"), session: WatchSession }),
+  Schema.Struct({
+    type: Schema.tag("session.ended"),
     sessionId: SessionId,
     projectId: ProjectId,
     machine: Schema.optional(MachineName),
   }),
-  Schema.TaggedStruct("Machine", { machine: ListedMachine }),
-  Schema.TaggedStruct("MachineRemoved", { name: MachineName }),
-  Schema.TaggedStruct("Harness", { harness: HarnessInfo, machine: Schema.optional(MachineName) }),
-])
+  Schema.Struct({ type: Schema.tag("machine.updated"), machine: ListedMachine }),
+  Schema.Struct({ type: Schema.tag("machine.removed"), machine: MachineName }),
+  Schema.Struct({ type: Schema.tag("harness.updated"), harness: HarnessInfo, machine: Schema.optional(MachineName) }),
+]).pipe(Schema.toTaggedUnion("type"))
 
 export type WatchEvent = typeof WatchEvent.Type
 

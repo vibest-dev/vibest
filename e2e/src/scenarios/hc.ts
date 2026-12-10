@@ -40,7 +40,7 @@ type Entry = { sessionId: string; agent: string; status: string; execution: { ou
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
 
 type Watched = {
-  _tag: string
+  type: string
   projects: Array<{ id: string; activity: string }>
   sessions: Array<{ sessionId: string; projectId: string; status: string; finishedAt: number | null }>
 }
@@ -524,7 +524,7 @@ const checks: ReadonlyArray<Check> = [
 
         const snapshot = async () => {
           const first = (await vibestdWatch(w, repo)) as Watched | undefined
-          expect(first?._tag === "Snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
+          expect(first?.type === "snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
           last = first
 
           return first!

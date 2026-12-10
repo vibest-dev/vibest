@@ -263,17 +263,17 @@
 {"type":"EventSubscribeEvent","input":"{\"id\":\"e\",\"type\":\"t\",\"createdAt\":1,\"durable\":{\"aggregateId\":\"p\",\"seq\":1,\"version\":1},\"data\":{\"a\":1,\"a\":2}}","want":"OK"}
 {"type":"EventSubscribeEvent","input":"{\"id\":\"e\",\"type\":\"t\",\"createdAt\":123456789.123456789e3,\"durable\":{\"aggregateId\":\"p\",\"seq\":1,\"version\":1},\"data\":1}","want":"ERR invalid type: floating point `123456789123.45679`, expected i64 at line 1 column 54"}
 {"type":"EventSubscribeEvent","input":"{\"id\":\"e\",\"type\":\"t\",\"createdAt\":0.1,\"durable\":{\"aggregateId\":\"p\",\"seq\":1,\"version\":1},\"data\":1}","want":"ERR invalid type: floating point `0.1`, expected i64 at line 1 column 36"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"MachineRemoved\"}","want":"ERR missing field `name`"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"MachineRemoved\",\"name\":\"mini\"}","want":"OK"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"x\",\"listing\":{\"type\":\"pending\"}}}","want":"ERR invalid type: string \"x\", expected internally tagged enum HarnessStatus"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":{\"type\":\"listed\"}}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":{\"type\":\"nope\"}}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":5}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":{\"type\":\"listed\",\"listedAt\":1.5}}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":\"x\"}","want":"ERR invalid type: string \"x\", expected struct HarnessInfo"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":[1]}","want":"ERR invalid type: integer `1`, expected a string"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":[\"i\",\"b\",null,null,\"ready\",{\"type\":\"pending\"},9]}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
-{"type":"WatchSubscribeEvent","input":"{\"_tag\":\"Harness\",\"harness\":[\"i\",\"b\",null,null,\"ready\",{\"type\":\"pending\"}]}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"machine.removed\"}","want":"ERR missing field `machine`"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"machine.removed\",\"machine\":\"mini\"}","want":"OK"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"x\",\"listing\":{\"type\":\"pending\"}}}","want":"ERR invalid type: string \"x\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":{\"type\":\"listed\"}}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":{\"type\":\"nope\"}}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":5}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":{\"id\":\"i\",\"binary\":\"b\",\"status\":\"ready\",\"listing\":{\"type\":\"listed\",\"listedAt\":1.5}}}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":\"x\"}","want":"ERR invalid type: string \"x\", expected struct HarnessInfo"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":[1]}","want":"ERR invalid type: integer `1`, expected a string"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":[\"i\",\"b\",null,null,\"ready\",{\"type\":\"pending\"},9]}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
+{"type":"WatchSubscribeEvent","input":"{\"type\":\"harness.updated\",\"harness\":[\"i\",\"b\",null,null,\"ready\",{\"type\":\"pending\"}]}","want":"ERR invalid type: string \"ready\", expected internally tagged enum HarnessStatus"}
 {"type":"GenerateNative","input":"{\"a\":1}","want":"OK"}
 {"type":"GenerateNative","input":"{\"a\":1,\"a\":2}","want":"OK"}
 {"type":"GenerateNative","input":"[]","want":"ERR invalid type: sequence, expected a map at line 1 column 0"}

@@ -22,11 +22,11 @@ import {
 import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Predicate } from "effect"
+import { Context, Effect, Layer, Predicate } from "effect"
 
 import { ListScope } from "./machine/remote.ts"
 
-export const WatchEvents = Data.taggedEnum<WatchEvent>()
+export const watchEvent = (event: WatchEvent): WatchEvent => event
 
 const LS_TASK = 500
 
@@ -236,7 +236,7 @@ export const sessionListing = (deps: {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const ended = WatchEvents.SessionEnded({ sessionId: id, projectId: identity.projectId })
+      const ended = watchEvent({ type: "session.ended", sessionId: id, projectId: identity.projectId })
       const row = yield* sessionStore.getSession(id)
 
       if (row === undefined || archived(row)) return [ended]
@@ -254,25 +254,25 @@ export const sessionListing = (deps: {
       if (info === undefined) return [ended]
       const [session] = yield* watched([info])
 
-      return [WatchEvents.Session({ session: session! })]
+      return [watchEvent({ type: "session.updated", session: session! })]
     })
 
   const watchProject = (id: string) =>
     Effect.gen(function* () {
       const [row] = yield* projectStore.watchProjects(id)
 
-      if (row === undefined) return [WatchEvents.ProjectRemoved({ id })]
+      if (row === undefined) return [watchEvent({ type: "project.removed", projectId: id })]
       const activity = projectActivity(yield* projectStatuses(id))
       const repositories = yield* resolveRepositories(row.id, row.directory, false)
 
-      return [WatchEvents.Project({ project: { ...row, activity, repositories } })]
+      return [watchEvent({ type: "project.updated", project: { ...row, activity, repositories } })]
     })
 
   const watchHarness = (id: string) =>
     harnessGet(id).pipe(
       Effect.provideService(Harness.Service, harness),
       Effect.provideService(Harnesses.Service, harnesses),
-      Effect.map((info) => [WatchEvents.Harness({ harness: info })]),
+      Effect.map((info) => [watchEvent({ type: "harness.updated", harness: info })]),
       Effect.catchTag("HarnessNotFound", () => Effect.succeed([])),
     )
 

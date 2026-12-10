@@ -161,7 +161,7 @@ export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, rep
   const headers = await cliHeadersAt(socketPath, repo)
 
   const events: Array<{
-    readonly _tag: string
+    readonly type: string
     readonly machine?: string
     readonly harness?: { readonly id: string }
   }> = []

@@ -23,7 +23,7 @@ import {
   type TestServices,
 } from "@vibest/testkit/fakes"
 import { asCli, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
-import { Effect, Fiber, Layer, Option, Predicate, Queue, type Scope, Stream } from "effect"
+import { Effect, Fiber, Layer, Option, Queue, type Scope, Stream } from "effect"
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
   rpcTest(name, program, { sshHosts: { work: "Git.Internal.Example" } })
@@ -70,7 +70,7 @@ const watching = (repo: string) =>
     return { next, c }
   })
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
+const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
 
 describe("Watch", () => {
   test(
@@ -98,8 +98,8 @@ describe("Watch", () => {
       })
 
       const ran = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.execution?.outcome === null,
+        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+          e.type === "session.updated" && e.session.sessionId === id && e.session.execution?.outcome === null,
       )
 
       assert.strictEqual(ran.session.parentSessionId, entryId)
@@ -113,8 +113,8 @@ describe("Watch", () => {
       })
 
       const seen = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
-          Predicate.isTagged(e, "Project") && e.project.directory === other,
+        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+          e.type === "project.updated" && e.project.directory === other,
       )
 
       assert.deepStrictEqual(seen.project, {
@@ -127,8 +127,8 @@ describe("Watch", () => {
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
       yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
-          Predicate.isTagged(e, "SessionEnded") && e.sessionId === id && e.projectId === project,
+        (e): e is Extract<WatchEvent, { type: "session.ended" }> =>
+          e.type === "session.ended" && e.sessionId === id && e.projectId === project,
       )
     }),
   )
@@ -146,15 +146,15 @@ describe("Watch", () => {
       })
 
       yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.startedAt !== null,
+        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+          e.type === "session.updated" && e.session.sessionId === id && e.session.startedAt !== null,
       )
 
       yield* sessionStore.endProcess(id, "exited")
 
       const exited = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.exitedAt !== null,
+        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+          e.type === "session.updated" && e.session.sessionId === id && e.session.exitedAt !== null,
       )
 
       assert.isNotNull(exited.session.exitedAt)
@@ -164,8 +164,8 @@ describe("Watch", () => {
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
       yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "SessionEnded" }> =>
-          Predicate.isTagged(e, "SessionEnded") && e.sessionId === id && e.projectId === project,
+        (e): e is Extract<WatchEvent, { type: "session.ended" }> =>
+          e.type === "session.ended" && e.sessionId === id && e.projectId === project,
       )
     }),
   )
@@ -181,8 +181,8 @@ describe("Watch", () => {
       yield* Effect.promise(() => fs.cp(repo, moved, { recursive: true }))
       yield* projectStore.moveProject(project, moved, [])
       yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") && e.session.sessionId === entryId && e.session.worktree === moved,
+        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+          e.type === "session.updated" && e.session.sessionId === entryId && e.session.worktree === moved,
       )
     }),
   )
@@ -206,8 +206,8 @@ describe("Watch", () => {
       const { next } = yield* watching(repo)
       yield* reading.reached
 
-      const counted = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Session" }> =>
-        Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.finishedAt === 1
+      const counted = (e: WatchEvent): e is Extract<WatchEvent, { type: "session.updated" }> =>
+        e.type === "session.updated" && e.session.sessionId === id && e.session.finishedAt === 1
 
       yield* herdr.countFinished(terminal["id"]!)
       yield* observer.next(counted)
@@ -232,7 +232,7 @@ describe("Watch", () => {
       })
 
       const isSession = (status: string, finished: number) => (e: WatchEvent) =>
-        Predicate.isTagged(e, "Session") &&
+        e.type === "session.updated" &&
         e.session.sessionId === id &&
         e.session.status === status &&
         e.session.finishedAt === finished
@@ -243,7 +243,7 @@ describe("Watch", () => {
       yield* sessionStore.setStatus(id, "idle")
 
       const isProject = (activity: string) => (e: WatchEvent) =>
-        Predicate.isTagged(e, "Project") && e.project.id === project && e.project.activity === activity
+        e.type === "project.updated" && e.project.id === project && e.project.activity === activity
 
       yield* next((e): e is WatchEvent => isSession("idle", 0)(e))
       yield* herdr.countFinished(terminal["id"]!)
@@ -281,7 +281,7 @@ describe("Watch", () => {
 
       yield* next(
         (e): e is WatchEvent =>
-          Predicate.isTagged(e, "Session") && e.session.sessionId === id && e.session.status === "working",
+          e.type === "session.updated" && e.session.sessionId === id && e.session.status === "working",
       )
       const terminal = (yield* herdr.terminalOf(id))!
       yield* Effect.repeat(herdr.countFinished(terminal["id"]!), { times: 5 })
@@ -325,7 +325,7 @@ describe("Watch", () => {
       })
 
       const inStatus = (status: string) => (e: WatchEvent) =>
-        Predicate.isTagged(e, "Session") && e.session.sessionId === entryId && e.session.status === status
+        e.type === "session.updated" && e.session.sessionId === entryId && e.session.status === status
 
       yield* sessionStore.setStatus(entryId, "working")
       yield* first.next((e): e is WatchEvent => inStatus("working")(e))
@@ -359,7 +359,7 @@ describe("Watch", () => {
       const next = yield* Effect.forkScoped(Stream.runHead(after))
       yield* bus.publish(ProjectChanged, { projectId: project })
       const event = yield* Fiber.join(next)
-      assert.strictEqual(Option.isSome(event) && event.value._tag, "Project")
+      assert.strictEqual(Option.isSome(event) && event.value.type, "project.updated")
     }).pipe(Effect.provide(WatchFeed.layer.pipe(Layer.provide(Listing.layer)))),
   )
 
@@ -396,7 +396,7 @@ describe("Watch", () => {
             (response) => {
               response.once("data", (chunk: Buffer) => {
                 response.pause()
-                assert.include(chunk.toString("utf8"), "Snapshot")
+                assert.include(chunk.toString("utf8"), "snapshot")
                 resume(Effect.succeed(response))
               })
             },
@@ -466,13 +466,13 @@ describe("Watch", () => {
 
       yield* sessionStore.setStatus(entryId, "working")
       yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
-          Predicate.isTagged(e, "Project") && e.project.id === project && e.project.activity === "working",
+        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+          e.type === "project.updated" && e.project.id === project && e.project.activity === "working",
       )
       yield* sessionStore.setStatus(entryId, "idle")
       yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
-          Predicate.isTagged(e, "Project") && e.project.id === project && e.project.activity === "idle",
+        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+          e.type === "project.updated" && e.project.id === project && e.project.activity === "idle",
       )
       assert.strictEqual(remoteReads, 0)
 
@@ -480,8 +480,8 @@ describe("Watch", () => {
       yield* bus.publish(ProjectChanged, { projectId: project })
 
       const refreshed = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
-          Predicate.isTagged(e, "Project") &&
+        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+          e.type === "project.updated" &&
           e.project.id === project &&
           e.project.repositories[0]?.identity === "github.com/org/updated",
       )
@@ -525,8 +525,8 @@ describe("Watch", () => {
       })
 
       const multiEvent = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
-          Predicate.isTagged(e, "Project") && e.project.id === openedMulti.projectId,
+        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+          e.type === "project.updated" && e.project.id === openedMulti.projectId,
       )
 
       const expectedMulti = [
@@ -546,8 +546,8 @@ describe("Watch", () => {
       yield* bus.publish(ProjectChanged, { projectId: openedMulti.projectId })
 
       const updated = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Project" }> =>
-          Predicate.isTagged(e, "Project") &&
+        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+          e.type === "project.updated" &&
           e.project.id === openedMulti.projectId &&
           e.project.repositories.some((r) => r.path === repoC && r.identity === "gitlab.com/team/newly-added"),
       )
@@ -588,8 +588,8 @@ describe("Watch", () => {
       })
 
       const linked = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") &&
+        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+          e.type === "session.updated" &&
           e.session.sessionId === a.sessionId &&
           e.session.to.some((t) => t.sessionId === b.sessionId),
       )
@@ -602,8 +602,8 @@ describe("Watch", () => {
       })
 
       const unlinked = yield* next(
-        (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
-          Predicate.isTagged(e, "Session") &&
+        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+          e.type === "session.updated" &&
           e.session.sessionId === a.sessionId &&
           !e.session.to.some((t) => t.sessionId === b.sessionId),
       )

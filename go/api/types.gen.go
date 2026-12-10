@@ -9105,100 +9105,100 @@ func (v *WatchSubscribeEventSnapshotMachineKind) UnmarshalJSON(data []byte) erro
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventProjectProjectActivity string
+type WatchSubscribeEventProjectUpdatedProjectActivity string
 
-const WatchSubscribeEventProjectProjectActivityBlocked WatchSubscribeEventProjectProjectActivity = "blocked"
-const WatchSubscribeEventProjectProjectActivityDone WatchSubscribeEventProjectProjectActivity = "done"
-const WatchSubscribeEventProjectProjectActivityWorking WatchSubscribeEventProjectProjectActivity = "working"
-const WatchSubscribeEventProjectProjectActivityIdle WatchSubscribeEventProjectProjectActivity = "idle"
+const WatchSubscribeEventProjectUpdatedProjectActivityBlocked WatchSubscribeEventProjectUpdatedProjectActivity = "blocked"
+const WatchSubscribeEventProjectUpdatedProjectActivityDone WatchSubscribeEventProjectUpdatedProjectActivity = "done"
+const WatchSubscribeEventProjectUpdatedProjectActivityWorking WatchSubscribeEventProjectUpdatedProjectActivity = "working"
+const WatchSubscribeEventProjectUpdatedProjectActivityIdle WatchSubscribeEventProjectUpdatedProjectActivity = "idle"
 
-func (v WatchSubscribeEventProjectProjectActivity) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventProjectProjectActivity", variants: []string{"blocked", "done", "working", "idle"}}
+func (v WatchSubscribeEventProjectUpdatedProjectActivity) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventProjectUpdatedProjectActivity", variants: []string{"blocked", "done", "working", "idle"}}
 }
 
-func (v *WatchSubscribeEventProjectProjectActivity) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventProjectUpdatedProjectActivity) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventProjectProjectRepositoriesItem struct {
+type WatchSubscribeEventProjectUpdatedProjectRepositoriesItem struct {
 	Path     string  `json:"path"`
 	Identity *string `json:"identity" vibest:"nullable"`
 }
 
-func (v WatchSubscribeEventProjectProjectRepositoriesItem) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventProjectUpdatedProjectRepositoriesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventProjectProjectRepositoriesItem) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventProjectUpdatedProjectRepositoriesItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventProjectProject struct {
-	Id                 string                                              `json:"id"`
-	Directory          *string                                             `json:"directory" vibest:"nullable"`
-	Activity           WatchSubscribeEventProjectProjectActivity           `json:"activity"`
-	Repositories       []WatchSubscribeEventProjectProjectRepositoriesItem `json:"repositories"`
-	OpenAttentionCount Float                                               `json:"openAttentionCount"`
-	Machine            *string                                             `json:"machine,omitzero"`
+type WatchSubscribeEventProjectUpdatedProject struct {
+	Id                 string                                                     `json:"id"`
+	Directory          *string                                                    `json:"directory" vibest:"nullable"`
+	Activity           WatchSubscribeEventProjectUpdatedProjectActivity           `json:"activity"`
+	Repositories       []WatchSubscribeEventProjectUpdatedProjectRepositoriesItem `json:"repositories"`
+	OpenAttentionCount Float                                                      `json:"openAttentionCount"`
+	Machine            *string                                                    `json:"machine,omitzero"`
 }
 
-func (v WatchSubscribeEventProjectProject) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventProjectUpdatedProject) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventProjectProject) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventProjectUpdatedProject) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionStatus string
+type WatchSubscribeEventSessionUpdatedSessionStatus string
 
-const WatchSubscribeEventSessionSessionStatusIdle WatchSubscribeEventSessionSessionStatus = "idle"
-const WatchSubscribeEventSessionSessionStatusWorking WatchSubscribeEventSessionSessionStatus = "working"
-const WatchSubscribeEventSessionSessionStatusBlocked WatchSubscribeEventSessionSessionStatus = "blocked"
-const WatchSubscribeEventSessionSessionStatusDone WatchSubscribeEventSessionSessionStatus = "done"
-const WatchSubscribeEventSessionSessionStatusUnknown WatchSubscribeEventSessionSessionStatus = "unknown"
+const WatchSubscribeEventSessionUpdatedSessionStatusIdle WatchSubscribeEventSessionUpdatedSessionStatus = "idle"
+const WatchSubscribeEventSessionUpdatedSessionStatusWorking WatchSubscribeEventSessionUpdatedSessionStatus = "working"
+const WatchSubscribeEventSessionUpdatedSessionStatusBlocked WatchSubscribeEventSessionUpdatedSessionStatus = "blocked"
+const WatchSubscribeEventSessionUpdatedSessionStatusDone WatchSubscribeEventSessionUpdatedSessionStatus = "done"
+const WatchSubscribeEventSessionUpdatedSessionStatusUnknown WatchSubscribeEventSessionUpdatedSessionStatus = "unknown"
 
-func (v WatchSubscribeEventSessionSessionStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionStatus", variants: []string{"idle", "working", "blocked", "done", "unknown"}}
+func (v WatchSubscribeEventSessionUpdatedSessionStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSessionUpdatedSessionStatus", variants: []string{"idle", "working", "blocked", "done", "unknown"}}
 }
 
-func (v *WatchSubscribeEventSessionSessionStatus) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionExitReason string
+type WatchSubscribeEventSessionUpdatedSessionExitReason string
 
-const WatchSubscribeEventSessionSessionExitReasonExited WatchSubscribeEventSessionSessionExitReason = "exited"
-const WatchSubscribeEventSessionSessionExitReasonRestart WatchSubscribeEventSessionSessionExitReason = "restart"
-const WatchSubscribeEventSessionSessionExitReasonHandoff WatchSubscribeEventSessionSessionExitReason = "handoff"
-const WatchSubscribeEventSessionSessionExitReasonArchived WatchSubscribeEventSessionSessionExitReason = "archived"
-const WatchSubscribeEventSessionSessionExitReasonLaunchFailed WatchSubscribeEventSessionSessionExitReason = "launch_failed"
-const WatchSubscribeEventSessionSessionExitReasonSuperseded WatchSubscribeEventSessionSessionExitReason = "superseded"
-const WatchSubscribeEventSessionSessionExitReasonStopped WatchSubscribeEventSessionSessionExitReason = "stopped"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonExited WatchSubscribeEventSessionUpdatedSessionExitReason = "exited"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonRestart WatchSubscribeEventSessionUpdatedSessionExitReason = "restart"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonHandoff WatchSubscribeEventSessionUpdatedSessionExitReason = "handoff"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonArchived WatchSubscribeEventSessionUpdatedSessionExitReason = "archived"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonLaunchFailed WatchSubscribeEventSessionUpdatedSessionExitReason = "launch_failed"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonSuperseded WatchSubscribeEventSessionUpdatedSessionExitReason = "superseded"
+const WatchSubscribeEventSessionUpdatedSessionExitReasonStopped WatchSubscribeEventSessionUpdatedSessionExitReason = "stopped"
 
-func (v WatchSubscribeEventSessionSessionExitReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
+func (v WatchSubscribeEventSessionUpdatedSessionExitReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSessionUpdatedSessionExitReason", variants: []string{"exited", "restart", "handoff", "archived", "launch_failed", "superseded", "stopped"}}
 }
 
-func (v *WatchSubscribeEventSessionSessionExitReason) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionExitReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionTerminal struct {
+type WatchSubscribeEventSessionUpdatedSessionTerminal struct {
 	Runtime string            `json:"runtime"`
 	Machine *string           `json:"machine,omitzero"`
 	Target  map[string]string `json:"target"`
 }
 
-func (v WatchSubscribeEventSessionSessionTerminal) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionTerminal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionTerminal) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionTerminal) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionGit struct {
+type WatchSubscribeEventSessionUpdatedSessionGit struct {
 	Branch  string  `json:"branch"`
 	Pushed  bool    `json:"pushed"`
 	Saved   bool    `json:"saved"`
@@ -9206,206 +9206,206 @@ type WatchSubscribeEventSessionSessionGit struct {
 	Unknown *string `json:"unknown,omitzero"`
 }
 
-func (v WatchSubscribeEventSessionSessionGit) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionGit) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionGit) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionGit) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionRoutingTraceItemOutcome string
+type WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome string
 
-const WatchSubscribeEventSessionSessionRoutingTraceItemOutcomeOk WatchSubscribeEventSessionSessionRoutingTraceItemOutcome = "ok"
-const WatchSubscribeEventSessionSessionRoutingTraceItemOutcomeRefused WatchSubscribeEventSessionSessionRoutingTraceItemOutcome = "refused"
-const WatchSubscribeEventSessionSessionRoutingTraceItemOutcomeCrashed WatchSubscribeEventSessionSessionRoutingTraceItemOutcome = "crashed"
-const WatchSubscribeEventSessionSessionRoutingTraceItemOutcomeTimeout WatchSubscribeEventSessionSessionRoutingTraceItemOutcome = "timeout"
+const WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcomeOk WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome = "ok"
+const WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcomeRefused WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome = "refused"
+const WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcomeCrashed WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome = "crashed"
+const WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcomeTimeout WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome = "timeout"
 
-func (v WatchSubscribeEventSessionSessionRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
+func (v WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
 }
 
-func (v *WatchSubscribeEventSessionSessionRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem struct {
+type WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemChangesItem struct {
 	Field     string          `json:"field"`
 	From      json.RawMessage `json:"from,omitzero"`
 	To        json.RawMessage `json:"to,omitzero"`
 	Overwrote *string         `json:"overwrote,omitzero"`
 }
 
-func (v WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionRoutingTraceItem struct {
-	Plugin     string                                                         `json:"plugin"`
-	Hook       string                                                         `json:"hook"`
-	Outcome    WatchSubscribeEventSessionSessionRoutingTraceItemOutcome       `json:"outcome"`
-	DurationMs Float                                                          `json:"durationMs"`
-	Changes    []WatchSubscribeEventSessionSessionRoutingTraceItemChangesItem `json:"changes"`
-	Reason     *string                                                        `json:"reason,omitzero"`
-	Error      *string                                                        `json:"error,omitzero"`
+type WatchSubscribeEventSessionUpdatedSessionRoutingTraceItem struct {
+	Plugin     string                                                                `json:"plugin"`
+	Hook       string                                                                `json:"hook"`
+	Outcome    WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                                                 `json:"durationMs"`
+	Changes    []WatchSubscribeEventSessionUpdatedSessionRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                                               `json:"reason,omitzero"`
+	Error      *string                                                               `json:"error,omitzero"`
 }
 
-func (v WatchSubscribeEventSessionSessionRoutingTraceItem) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionRoutingTraceItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionRoutingTraceItem) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionRoutingTraceItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionRouting struct {
-	Decisions map[string]string                                   `json:"decisions"`
-	Trace     []WatchSubscribeEventSessionSessionRoutingTraceItem `json:"trace"`
+type WatchSubscribeEventSessionUpdatedSessionRouting struct {
+	Decisions map[string]string                                          `json:"decisions"`
+	Trace     []WatchSubscribeEventSessionUpdatedSessionRoutingTraceItem `json:"trace"`
 }
 
-func (v WatchSubscribeEventSessionSessionRouting) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionRouting) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionRouting) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionExecutionOutcome string
+type WatchSubscribeEventSessionUpdatedSessionExecutionOutcome string
 
-const WatchSubscribeEventSessionSessionExecutionOutcomeSucceeded WatchSubscribeEventSessionSessionExecutionOutcome = "succeeded"
-const WatchSubscribeEventSessionSessionExecutionOutcomeFailed WatchSubscribeEventSessionSessionExecutionOutcome = "failed"
-const WatchSubscribeEventSessionSessionExecutionOutcomeInterrupted WatchSubscribeEventSessionSessionExecutionOutcome = "interrupted"
-const WatchSubscribeEventSessionSessionExecutionOutcomeLost WatchSubscribeEventSessionSessionExecutionOutcome = "lost"
-const WatchSubscribeEventSessionSessionExecutionOutcomeNotStarted WatchSubscribeEventSessionSessionExecutionOutcome = "not_started"
+const WatchSubscribeEventSessionUpdatedSessionExecutionOutcomeSucceeded WatchSubscribeEventSessionUpdatedSessionExecutionOutcome = "succeeded"
+const WatchSubscribeEventSessionUpdatedSessionExecutionOutcomeFailed WatchSubscribeEventSessionUpdatedSessionExecutionOutcome = "failed"
+const WatchSubscribeEventSessionUpdatedSessionExecutionOutcomeInterrupted WatchSubscribeEventSessionUpdatedSessionExecutionOutcome = "interrupted"
+const WatchSubscribeEventSessionUpdatedSessionExecutionOutcomeLost WatchSubscribeEventSessionUpdatedSessionExecutionOutcome = "lost"
+const WatchSubscribeEventSessionUpdatedSessionExecutionOutcomeNotStarted WatchSubscribeEventSessionUpdatedSessionExecutionOutcome = "not_started"
 
-func (v WatchSubscribeEventSessionSessionExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSessionSessionExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
+func (v WatchSubscribeEventSessionUpdatedSessionExecutionOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSessionUpdatedSessionExecutionOutcome", variants: []string{"succeeded", "failed", "interrupted", "lost", "not_started"}}
 }
 
-func (v *WatchSubscribeEventSessionSessionExecutionOutcome) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionExecutionOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionExecution struct {
-	ExecutionId Float                                              `json:"executionId"`
-	Outcome     *WatchSubscribeEventSessionSessionExecutionOutcome `json:"outcome" vibest:"nullable"`
-	Summary     string                                             `json:"summary"`
-	EndedAt     *Float                                             `json:"endedAt" vibest:"nullable"`
+type WatchSubscribeEventSessionUpdatedSessionExecution struct {
+	ExecutionId Float                                                     `json:"executionId"`
+	Outcome     *WatchSubscribeEventSessionUpdatedSessionExecutionOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string                                                    `json:"summary"`
+	EndedAt     *Float                                                    `json:"endedAt" vibest:"nullable"`
 }
 
-func (v WatchSubscribeEventSessionSessionExecution) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionExecution) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSessionToItem struct {
+type WatchSubscribeEventSessionUpdatedSessionToItem struct {
 	SessionId string  `json:"sessionId"`
 	Machine   *string `json:"machine,omitzero"`
 }
 
-func (v WatchSubscribeEventSessionSessionToItem) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSessionToItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSessionToItem) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSessionToItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSessionSession struct {
-	SessionId       string                                       `json:"sessionId"`
-	Title           string                                       `json:"title"`
-	Agent           string                                       `json:"agent"`
-	Issues          []string                                     `json:"issues"`
-	Harness         string                                       `json:"harness"`
-	Provider        *string                                      `json:"provider" vibest:"nullable"`
-	Model           *string                                      `json:"model" vibest:"nullable"`
-	Status          WatchSubscribeEventSessionSessionStatus      `json:"status"`
-	StartedAt       *Float                                       `json:"startedAt" vibest:"nullable"`
-	ExitedAt        *Float                                       `json:"exitedAt" vibest:"nullable"`
-	ExitReason      *WatchSubscribeEventSessionSessionExitReason `json:"exitReason" vibest:"nullable"`
-	Waiting         bool                                         `json:"waiting"`
-	ArchivedAt      *Float                                       `json:"archivedAt" vibest:"nullable"`
-	ProjectId       string                                       `json:"projectId"`
-	Runtime         string                                       `json:"runtime"`
-	Terminal        *WatchSubscribeEventSessionSessionTerminal   `json:"terminal" vibest:"nullable"`
-	Worktree        string                                       `json:"worktree"`
-	RepositoryRoot  *string                                      `json:"repositoryRoot" vibest:"nullable"`
-	Git             *WatchSubscribeEventSessionSessionGit        `json:"git" vibest:"nullable"`
-	Routing         *WatchSubscribeEventSessionSessionRouting    `json:"routing,omitzero"`
-	CreatedAt       Float                                        `json:"createdAt"`
-	LastActiveAt    Float                                        `json:"lastActiveAt"`
-	Task            *string                                      `json:"task" vibest:"nullable"`
-	Execution       *WatchSubscribeEventSessionSessionExecution  `json:"execution" vibest:"nullable"`
-	Machine         *string                                      `json:"machine,omitzero"`
-	View            *string                                      `json:"view,omitzero"`
-	ParentSessionId *string                                      `json:"parentSessionId" vibest:"nullable"`
-	FinishedAt      *Float                                       `json:"finishedAt" vibest:"nullable"`
-	To              []WatchSubscribeEventSessionSessionToItem    `json:"to"`
+type WatchSubscribeEventSessionUpdatedSession struct {
+	SessionId       string                                              `json:"sessionId"`
+	Title           string                                              `json:"title"`
+	Agent           string                                              `json:"agent"`
+	Issues          []string                                            `json:"issues"`
+	Harness         string                                              `json:"harness"`
+	Provider        *string                                             `json:"provider" vibest:"nullable"`
+	Model           *string                                             `json:"model" vibest:"nullable"`
+	Status          WatchSubscribeEventSessionUpdatedSessionStatus      `json:"status"`
+	StartedAt       *Float                                              `json:"startedAt" vibest:"nullable"`
+	ExitedAt        *Float                                              `json:"exitedAt" vibest:"nullable"`
+	ExitReason      *WatchSubscribeEventSessionUpdatedSessionExitReason `json:"exitReason" vibest:"nullable"`
+	Waiting         bool                                                `json:"waiting"`
+	ArchivedAt      *Float                                              `json:"archivedAt" vibest:"nullable"`
+	ProjectId       string                                              `json:"projectId"`
+	Runtime         string                                              `json:"runtime"`
+	Terminal        *WatchSubscribeEventSessionUpdatedSessionTerminal   `json:"terminal" vibest:"nullable"`
+	Worktree        string                                              `json:"worktree"`
+	RepositoryRoot  *string                                             `json:"repositoryRoot" vibest:"nullable"`
+	Git             *WatchSubscribeEventSessionUpdatedSessionGit        `json:"git" vibest:"nullable"`
+	Routing         *WatchSubscribeEventSessionUpdatedSessionRouting    `json:"routing,omitzero"`
+	CreatedAt       Float                                               `json:"createdAt"`
+	LastActiveAt    Float                                               `json:"lastActiveAt"`
+	Task            *string                                             `json:"task" vibest:"nullable"`
+	Execution       *WatchSubscribeEventSessionUpdatedSessionExecution  `json:"execution" vibest:"nullable"`
+	Machine         *string                                             `json:"machine,omitzero"`
+	View            *string                                             `json:"view,omitzero"`
+	ParentSessionId *string                                             `json:"parentSessionId" vibest:"nullable"`
+	FinishedAt      *Float                                              `json:"finishedAt" vibest:"nullable"`
+	To              []WatchSubscribeEventSessionUpdatedSessionToItem    `json:"to"`
 }
 
-func (v WatchSubscribeEventSessionSession) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdatedSession) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSessionSession) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdatedSession) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventMachineMachineState string
+type WatchSubscribeEventMachineUpdatedMachineState string
 
-const WatchSubscribeEventMachineMachineStateConnecting WatchSubscribeEventMachineMachineState = "connecting"
-const WatchSubscribeEventMachineMachineStateConnected WatchSubscribeEventMachineMachineState = "connected"
-const WatchSubscribeEventMachineMachineStateNeedsLogin WatchSubscribeEventMachineMachineState = "needs_login"
-const WatchSubscribeEventMachineMachineStateNeedsUpdate WatchSubscribeEventMachineMachineState = "needs_update"
-const WatchSubscribeEventMachineMachineStateUnreachable WatchSubscribeEventMachineMachineState = "unreachable"
+const WatchSubscribeEventMachineUpdatedMachineStateConnecting WatchSubscribeEventMachineUpdatedMachineState = "connecting"
+const WatchSubscribeEventMachineUpdatedMachineStateConnected WatchSubscribeEventMachineUpdatedMachineState = "connected"
+const WatchSubscribeEventMachineUpdatedMachineStateNeedsLogin WatchSubscribeEventMachineUpdatedMachineState = "needs_login"
+const WatchSubscribeEventMachineUpdatedMachineStateNeedsUpdate WatchSubscribeEventMachineUpdatedMachineState = "needs_update"
+const WatchSubscribeEventMachineUpdatedMachineStateUnreachable WatchSubscribeEventMachineUpdatedMachineState = "unreachable"
 
-func (v WatchSubscribeEventMachineMachineState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventMachineMachineState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+func (v WatchSubscribeEventMachineUpdatedMachineState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventMachineUpdatedMachineState", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
 }
 
-func (v *WatchSubscribeEventMachineMachineState) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventMachineUpdatedMachineState) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventMachineMachineKind string
+type WatchSubscribeEventMachineUpdatedMachineKind string
 
-const WatchSubscribeEventMachineMachineKindServer WatchSubscribeEventMachineMachineKind = "server"
-const WatchSubscribeEventMachineMachineKindCloud WatchSubscribeEventMachineMachineKind = "cloud"
-const WatchSubscribeEventMachineMachineKindLinux WatchSubscribeEventMachineMachineKind = "linux"
-const WatchSubscribeEventMachineMachineKindDesktop WatchSubscribeEventMachineMachineKind = "desktop"
-const WatchSubscribeEventMachineMachineKindLaptop WatchSubscribeEventMachineMachineKind = "laptop"
-const WatchSubscribeEventMachineMachineKindMacMini WatchSubscribeEventMachineMachineKind = "mac-mini"
-const WatchSubscribeEventMachineMachineKindMacStudio WatchSubscribeEventMachineMachineKind = "mac-studio"
+const WatchSubscribeEventMachineUpdatedMachineKindServer WatchSubscribeEventMachineUpdatedMachineKind = "server"
+const WatchSubscribeEventMachineUpdatedMachineKindCloud WatchSubscribeEventMachineUpdatedMachineKind = "cloud"
+const WatchSubscribeEventMachineUpdatedMachineKindLinux WatchSubscribeEventMachineUpdatedMachineKind = "linux"
+const WatchSubscribeEventMachineUpdatedMachineKindDesktop WatchSubscribeEventMachineUpdatedMachineKind = "desktop"
+const WatchSubscribeEventMachineUpdatedMachineKindLaptop WatchSubscribeEventMachineUpdatedMachineKind = "laptop"
+const WatchSubscribeEventMachineUpdatedMachineKindMacMini WatchSubscribeEventMachineUpdatedMachineKind = "mac-mini"
+const WatchSubscribeEventMachineUpdatedMachineKindMacStudio WatchSubscribeEventMachineUpdatedMachineKind = "mac-studio"
 
-func (v WatchSubscribeEventMachineMachineKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventMachineMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+func (v WatchSubscribeEventMachineUpdatedMachineKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventMachineUpdatedMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
 }
 
-func (v *WatchSubscribeEventMachineMachineKind) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventMachineUpdatedMachineKind) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventMachineMachine struct {
-	Name            string                                 `json:"name"`
-	State           WatchSubscribeEventMachineMachineState `json:"state"`
-	StatusChangedAt Float                                  `json:"statusChangedAt"`
-	Why             *string                                `json:"why,omitzero"`
-	Kind            *WatchSubscribeEventMachineMachineKind `json:"kind,omitzero"`
+type WatchSubscribeEventMachineUpdatedMachine struct {
+	Name            string                                        `json:"name"`
+	State           WatchSubscribeEventMachineUpdatedMachineState `json:"state"`
+	StatusChangedAt Float                                         `json:"statusChangedAt"`
+	Why             *string                                       `json:"why,omitzero"`
+	Kind            *WatchSubscribeEventMachineUpdatedMachineKind `json:"kind,omitzero"`
 }
 
-func (v WatchSubscribeEventMachineMachine) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventMachineUpdatedMachine) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventMachineMachine) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventMachineUpdatedMachine) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9424,21 +9424,21 @@ func (v *WatchSubscribeEventSnapshot) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventProject struct {
-	Project WatchSubscribeEventProjectProject `json:"project"`
+type WatchSubscribeEventProjectUpdated struct {
+	Project WatchSubscribeEventProjectUpdatedProject `json:"project"`
 }
 
-func (v WatchSubscribeEventProject) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventProjectUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventProject) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventProjectUpdated) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type WatchSubscribeEventProjectRemoved struct {
-	Id      string  `json:"id"`
-	Machine *string `json:"machine,omitzero"`
+	ProjectId string  `json:"projectId"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v WatchSubscribeEventProjectRemoved) MarshalJSON() ([]byte, error) {
@@ -9449,15 +9449,15 @@ func (v *WatchSubscribeEventProjectRemoved) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSession struct {
-	Session WatchSubscribeEventSessionSession `json:"session"`
+type WatchSubscribeEventSessionUpdated struct {
+	Session WatchSubscribeEventSessionUpdatedSession `json:"session"`
 }
 
-func (v WatchSubscribeEventSession) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventSessionUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventSession) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSessionUpdated) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9475,20 +9475,20 @@ func (v *WatchSubscribeEventSessionEnded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventMachine struct {
-	Machine WatchSubscribeEventMachineMachine `json:"machine"`
+type WatchSubscribeEventMachineUpdated struct {
+	Machine WatchSubscribeEventMachineUpdatedMachine `json:"machine"`
 }
 
-func (v WatchSubscribeEventMachine) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventMachineUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventMachine) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventMachineUpdated) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type WatchSubscribeEventMachineRemoved struct {
-	Name string `json:"name"`
+	Machine string `json:"machine"`
 }
 
 func (v WatchSubscribeEventMachineRemoved) MarshalJSON() ([]byte, error) {
@@ -9499,54 +9499,54 @@ func (v *WatchSubscribeEventMachineRemoved) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventHarness struct {
+type WatchSubscribeEventHarnessUpdated struct {
 	Harness HarnessInfo `json:"harness"`
 	Machine *string     `json:"machine,omitzero"`
 }
 
-func (v WatchSubscribeEventHarness) MarshalJSON() ([]byte, error) {
+func (v WatchSubscribeEventHarnessUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WatchSubscribeEventHarness) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventHarnessUpdated) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type WatchSubscribeEvent struct {
 	Snapshot       *WatchSubscribeEventSnapshot
-	Project        *WatchSubscribeEventProject
+	ProjectUpdated *WatchSubscribeEventProjectUpdated
 	ProjectRemoved *WatchSubscribeEventProjectRemoved
-	Session        *WatchSubscribeEventSession
+	SessionUpdated *WatchSubscribeEventSessionUpdated
 	SessionEnded   *WatchSubscribeEventSessionEnded
-	Machine        *WatchSubscribeEventMachine
+	MachineUpdated *WatchSubscribeEventMachineUpdated
 	MachineRemoved *WatchSubscribeEventMachineRemoved
-	Harness        *WatchSubscribeEventHarness
+	HarnessUpdated *WatchSubscribeEventHarnessUpdated
 }
 
 func (v WatchSubscribeEvent) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.Snapshot != nil:
-		return marshalTagged("_tag", "Snapshot", v.Snapshot)
-	case v.Project != nil:
-		return marshalTagged("_tag", "Project", v.Project)
+		return marshalTagged("type", "snapshot", v.Snapshot)
+	case v.ProjectUpdated != nil:
+		return marshalTagged("type", "project.updated", v.ProjectUpdated)
 	case v.ProjectRemoved != nil:
-		return marshalTagged("_tag", "ProjectRemoved", v.ProjectRemoved)
-	case v.Session != nil:
-		return marshalTagged("_tag", "Session", v.Session)
+		return marshalTagged("type", "project.removed", v.ProjectRemoved)
+	case v.SessionUpdated != nil:
+		return marshalTagged("type", "session.updated", v.SessionUpdated)
 	case v.SessionEnded != nil:
-		return marshalTagged("_tag", "SessionEnded", v.SessionEnded)
-	case v.Machine != nil:
-		return marshalTagged("_tag", "Machine", v.Machine)
+		return marshalTagged("type", "session.ended", v.SessionEnded)
+	case v.MachineUpdated != nil:
+		return marshalTagged("type", "machine.updated", v.MachineUpdated)
 	case v.MachineRemoved != nil:
-		return marshalTagged("_tag", "MachineRemoved", v.MachineRemoved)
-	case v.Harness != nil:
-		return marshalTagged("_tag", "Harness", v.Harness)
+		return marshalTagged("type", "machine.removed", v.MachineRemoved)
+	case v.HarnessUpdated != nil:
+		return marshalTagged("type", "harness.updated", v.HarnessUpdated)
 	}
 	return nil, emptyEnum("WatchSubscribeEvent")
 }
 
 func (v WatchSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEvent", tag: "_tag", variants: []string{"Snapshot", "Project", "ProjectRemoved", "Session", "SessionEnded", "Machine", "MachineRemoved", "Harness"}}
+	return serdeEnum{name: "WatchSubscribeEvent", tag: "type", variants: []string{"snapshot", "project.updated", "project.removed", "session.updated", "session.ended", "machine.updated", "machine.removed", "harness.updated"}}
 }
 
 func (v *WatchSubscribeEvent) UnmarshalJSON(data []byte) error {

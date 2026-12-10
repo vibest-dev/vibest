@@ -19174,10 +19174,10 @@
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "Snapshot"
+                                    "snapshot"
                                   ]
                                 },
                                 "projects": {
@@ -19946,7 +19946,7 @@
                                 }
                               },
                               "required": [
-                                "_tag",
+                                "type",
                                 "projects",
                                 "sessions",
                                 "machines"
@@ -19956,10 +19956,10 @@
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "Project"
+                                    "project.updated"
                                   ]
                                 },
                                 "project": {
@@ -20052,7 +20052,7 @@
                                 }
                               },
                               "required": [
-                                "_tag",
+                                "type",
                                 "project"
                               ],
                               "additionalProperties": false
@@ -20060,13 +20060,13 @@
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "ProjectRemoved"
+                                    "project.removed"
                                   ]
                                 },
-                                "id": {
+                                "projectId": {
                                   "type": "string",
                                   "pattern": "^prj_"
                                 },
@@ -20083,18 +20083,18 @@
                                 }
                               },
                               "required": [
-                                "_tag",
-                                "id"
+                                "type",
+                                "projectId"
                               ],
                               "additionalProperties": false
                             },
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "Session"
+                                    "session.updated"
                                   ]
                                 },
                                 "session": {
@@ -20679,7 +20679,7 @@
                                 }
                               },
                               "required": [
-                                "_tag",
+                                "type",
                                 "session"
                               ],
                               "additionalProperties": false
@@ -20687,10 +20687,10 @@
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "SessionEnded"
+                                    "session.ended"
                                   ]
                                 },
                                 "sessionId": {
@@ -20713,7 +20713,7 @@
                                 }
                               },
                               "required": [
-                                "_tag",
+                                "type",
                                 "sessionId",
                                 "projectId"
                               ],
@@ -20722,10 +20722,10 @@
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "Machine"
+                                    "machine.updated"
                                   ]
                                 },
                                 "machine": {
@@ -20798,7 +20798,7 @@
                                 }
                               },
                               "required": [
-                                "_tag",
+                                "type",
                                 "machine"
                               ],
                               "additionalProperties": false
@@ -20806,30 +20806,30 @@
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "MachineRemoved"
+                                    "machine.removed"
                                   ]
                                 },
-                                "name": {
+                                "machine": {
                                   "type": "string",
                                   "minLength": 1
                                 }
                               },
                               "required": [
-                                "_tag",
-                                "name"
+                                "type",
+                                "machine"
                               ],
                               "additionalProperties": false
                             },
                             {
                               "type": "object",
                               "properties": {
-                                "_tag": {
+                                "type": {
                                   "type": "string",
                                   "enum": [
-                                    "Harness"
+                                    "harness.updated"
                                   ]
                                 },
                                 "harness": {
@@ -20848,7 +20848,7 @@
                                 }
                               },
                               "required": [
-                                "_tag",
+                                "type",
                                 "harness"
                               ],
                               "additionalProperties": false
