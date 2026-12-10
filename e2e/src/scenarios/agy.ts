@@ -42,7 +42,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
   const repo = await project(w, name)
   await skipUnlessSetUp(w, repo)
   const session = `${w.herdrSession}-${name}`
-  const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  const herdrSocket = w.herdrSocket(session)
   const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
 
   if (core) w.ownRuntimes.add("hc")

@@ -8,7 +8,7 @@ import { Predicate, type Schema } from "effect"
 
 import { alive, commandOf, note, startedAt } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
-import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
+import { removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
@@ -21,7 +21,7 @@ import {
   stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
-import { keptForAModel } from "./world/user-env.ts"
+import { configWithoutHc, keptForAModel } from "./world/user-env.ts"
 
 export const checkout = path.resolve(import.meta.dirname, "../..")
 
@@ -113,14 +113,6 @@ const shellsKeepingTheWorld = async (dir: string, userBashEnv: string | undefine
   )
 }
 
-const configWithoutHc = async (dir: string, user: string) => {
-  await fsPromises.mkdir(dir, { mode: 0o700 })
-  await fsPromises.mkdir(path.join(user, "herdr"), { recursive: true })
-
-  for (const name of await fsPromises.readdir(user).catch((): Array<string> => []))
-    if (name !== "herdr-core") await fsPromises.symlink(path.join(user, name), path.join(dir, name))
-}
-
 export const releaseStandIn = () =>
   Bun.serve({
     port: 0,
@@ -172,6 +164,7 @@ export class World {
   readonly hcSocket: string
   readonly shellDir: string
   readonly configHome: string
+  readonly herdrSessions: string
   readonly ownRuntimes = new Set<string>()
   private readonly entryModels: Array<{ readonly stop: () => void }> = []
   private readonly hcCores = new Map<string, number>()
@@ -188,6 +181,7 @@ export class World {
     this.hcSocket = path.join(root, "hc.sock")
     this.shellDir = path.join(root, "shell")
     this.configHome = path.join(root, "config")
+    this.herdrSessions = path.join(this.configHome, "herdr", "sessions")
     this.config = {
       pi: path.join(root, "pi-agent"),
       claude: path.join(root, "claude"),
@@ -197,6 +191,10 @@ export class World {
   }
 
   readonly redact: (text: string) => string
+
+  herdrSocket(session: string) {
+    return path.join(this.herdrSessions, session, "herdr.sock")
+  }
 
   writeEvidence(file: string, text: string) {
     return fsPromises.writeFile(file, this.redact(text))
@@ -593,7 +591,7 @@ export class World {
   }
 
   private async ensureHerdr(session: string, env: Record<string, string>) {
-    const socket = path.join(this.home, ".config", "herdr", "sessions", session, "herdr.sock")
+    const socket = this.herdrSocket(session)
 
     if (fs.existsSync(socket)) {
       this.noteHerdr(session, socket)
@@ -741,7 +739,7 @@ export class World {
       }
     }
 
-    const sessionsDir = herdrConfigSessions(this.home)
+    const sessionsDir = this.herdrSessions
 
     const run = (args: ReadonlyArray<string>, extra: Record<string, string | undefined> = {}) =>
       this.run(this.root, ["herdr", ...args], { timeoutMs: 20_000, env: extra })

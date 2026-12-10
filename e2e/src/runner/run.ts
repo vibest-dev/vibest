@@ -162,7 +162,7 @@ export const runChecks = async (o: {
 
     if (snapshot !== undefined)
       await fs.writeFile(path.join(evidence, `${evidenceName}.events.json`), redact(JSON.stringify(snapshot, null, 2)))
-    const left = await herdrSessionsLeft(world.herdrSession)
+    const left = await herdrSessionsLeft(world.herdrSessions, world.herdrSession)
 
     if (left.length > 0) problem(`herdr sessions left after the check: ${left.join(", ")}`)
     await fs.writeFile(path.join(evidence, `${evidenceName}.json`), redact(JSON.stringify(world.log, null, 2)))
