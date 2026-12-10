@@ -1,17 +1,14 @@
-import { withHeaders } from "@vibest/client/client"
-import { Identity } from "@vibest/core/identity"
+import { Address } from "@vibest/core/machine/address"
+import type { Link } from "@vibest/core/machine/link"
+import { Machines } from "@vibest/core/machine/machines"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
-import { peerHeaders } from "@vibest/protocol/protocol"
 import { EventStream } from "@vibest/schema/event-stream"
 import type { Machine } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Queue, type Scope, Stream } from "effect"
 
 import { frame } from "../event-feed.ts"
-import { Address } from "./address.ts"
-import type { Line } from "./line.ts"
-import { Machines } from "./machines.ts"
 
 export * as Relay from "./relay.ts"
 
@@ -30,7 +27,6 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Relay
 
 const make = Effect.gen(function* () {
   const machines = yield* Machines.Service
-  const self = yield* Identity.Service
   const sessionStore = yield* SessionStore.Service
 
   const viewed = (name: string, item: EventStream.Item) =>
@@ -50,35 +46,30 @@ const make = Effect.gen(function* () {
     types: ReadonlyArray<EventStream.Item["type"]> | undefined,
   ) =>
     Effect.gen(function* () {
-      const query = types === undefined ? {} : { types }
       const wanted = (type: string) => types === undefined || types.length === 0 || types.some((t) => t === type)
 
       const out = yield* Queue.bounded<string>(RELAY_BACKLOG)
       const upstreams = yield* FiberMap.make<string>()
-      const links = new Map<string, Line.Link>()
+      const links = new Map<string, Link.Link>()
 
-      const follow = (name: string, link: Line.Link) =>
-        link
-          .stream(
-            Stream.unwrap(withHeaders(link.client["server.event"]["event.subscribe"]({ query }), peerHeaders(self.id))),
-          )
-          .pipe(
-            Stream.runForEach((event) =>
-              Effect.flatMap(relayed(name, event), (shownItem) =>
-                shownItem === undefined ? Effect.void : Queue.offer(out, frame(shownItem)),
-              ),
+      const follow = (name: string, link: Link.Link) =>
+        link.events(types).pipe(
+          Stream.runForEach((event) =>
+            Effect.flatMap(relayed(name, event), (shownItem) =>
+              shownItem === undefined ? Effect.void : Queue.offer(out, frame(shownItem)),
             ),
-            Effect.tap(() => Effect.logWarning("a machine's event stream ended; reconnecting", { machine: name })),
-            Effect.catchCause((cause) =>
-              Cause.hasInterruptsOnly(cause)
-                ? Effect.failCause(cause)
-                : Effect.logWarning("a machine's event stream failed; reconnecting", { machine: name, cause }),
-            ),
-            Effect.repeat({ schedule: UPSTREAM_RETRY, while: () => links.get(name) === link }),
-            Effect.asVoid,
-          )
+          ),
+          Effect.tap(() => Effect.logWarning("a machine's event stream ended; reconnecting", { machine: name })),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.failCause(cause)
+              : Effect.logWarning("a machine's event stream failed; reconnecting", { machine: name, cause }),
+          ),
+          Effect.repeat({ schedule: UPSTREAM_RETRY, while: () => links.get(name) === link }),
+          Effect.asVoid,
+        )
 
-      const sync = (machine: Machine.Info, link: Line.Link | undefined) =>
+      const sync = (machine: Machine.Info, link: Link.Link | undefined) =>
         Effect.gen(function* () {
           if (machine.status === "connected" && link !== undefined) {
             if (links.get(machine.name) !== link) {
@@ -135,5 +126,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Machines.node, Identity.node, SessionStore.node],
+  deps: [Machines.node, SessionStore.node],
 })

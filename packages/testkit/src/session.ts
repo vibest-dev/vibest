@@ -5,7 +5,7 @@ import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
-import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -19,10 +19,12 @@ import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Link } from "@vibest/core/machine/link"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
 import { Hooks } from "@vibest/core/plugin/hooks"
+import * as PluginContexts from "@vibest/core/plugin/host"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
@@ -145,36 +147,45 @@ export const pluginsHost = (
     ...added.map(candidateOf),
   ]
 
-  return LayerNode.make({
+  const activation = LayerNode.make({
+    name: "test/PluginActivation",
+    layer: Layer.effect(
+      Plugins.Activation,
+      Effect.map(makeHost(options.timeout === undefined ? {} : { timeout: options.timeout }), (host) => ({
+        host,
+        opened: host.holdNow(),
+      })),
+    ),
+    deps: [Agents.node, Hooks.node, Subscriptions.node],
+  })
+
+  const host = LayerNode.make({
     name: "test/Plugins",
-    layer: Layer.effectContext(
+    layer: Layer.effect(
+      PluginHost,
       Effect.gen(function* () {
-        const host = yield* makeHost(options.timeout === undefined ? {} : { timeout: options.timeout })
+        const { host, opened } = yield* Plugins.Activation
+        const bound = yield* PluginContexts.withContexts(host)
 
-        if (options.activateLate) {
-          const release = host.holdNow()
-          yield* host.activate(loaded).pipe(Effect.andThen(release), Effect.forkScoped)
-        } else yield* host.activate(loaded)
+        if (options.activateLate) yield* bound.activate(loaded).pipe(Effect.andThen(opened), Effect.forkScoped)
+        else yield* bound.activate(loaded).pipe(Effect.andThen(opened))
 
-        return Context.make(Plugins.Service, host.service).pipe(
-          Context.add(PluginHost, {
-            load: (added) => host.activate([...loaded, ...added.map(candidateOf)]),
-          }),
-        )
+        return { load: (added) => bound.activate([...loaded, ...added.map(candidateOf)]) }
       }),
     ),
     deps: [
+      activation,
       Agents.node,
       Archive.node,
       Bus.node,
       Database.node,
+      Dispatch.node,
       ProjectStore.node,
       SessionStore.node,
       InboxStore.node,
       RemoteStore.node,
       Harnesses.node,
       Hooks.node,
-      HandoffPort.node,
       Runtimes.node,
       Sends.node,
       SessionLive.node,
@@ -184,7 +195,17 @@ export const pluginsHost = (
       home,
     ],
   })
+
+  return { activation, host, late: options.activateLate === true }
 }
+
+export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>
+  makeHost().pipe(
+    Effect.flatMap(PluginContexts.withContexts),
+    Effect.tap((host) => host.activate(candidates)),
+    Effect.map((host) => host.service),
+    Effect.provide(Hooks.layer),
+  )
 
 const readyOnStart = LayerNode.make({
   name: "test/IntegrationReadyOnStart",
@@ -363,10 +384,10 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       App.node,
       UpdateCheck.node,
       HeapDump.node,
-      plugins,
+      plugins.host,
       Agents.node,
       readyOnStart,
-      startupReconciled,
+      ...(plugins.late ? [] : [startupReconciled]),
     ]),
     [
       PlatformNode.layout.replace(home),
@@ -381,9 +402,11 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
       VibestApiTools.httpConnectorNode.replace(platform),
       CodeMode.builtinToolsNode.replace(VibestApiTools.node),
-      Plugins.node.replace(plugins),
+      Plugins.activationNode.replace(plugins.activation),
+      PluginContexts.node.replace(plugins.host),
       RepositoryUrl.node.replace(defaultSsh),
       Line.machineTransportNode.replace(defaultTransport),
+      Link.node.replace(Line.node),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
@@ -507,8 +530,8 @@ export type TestServices = Layer.Success<ReturnType<typeof sessionFrom>> | FakeR
 
 export { sessionFrom as testLayer }
 
-export const restartSessions = Effect.gen(function* () {
-  const held = [
+const heldServices = Effect.gen(function* () {
+  return [
     Agents.node.replace(Layer.succeed(Agents.Service, yield* Agents.Service)),
     Bus.node.replace(Layer.succeed(Bus.Service, yield* Bus.Service)),
     Database.node.replace(Layer.succeed(Database.Service, yield* Database.Service)),
@@ -524,9 +547,7 @@ export const restartSessions = Effect.gen(function* () {
     Harness.node.replace(Layer.succeed(Harness.Service, yield* Harness.Service)),
     Harnesses.node.replace(Layer.succeed(Harnesses.Service, yield* Harnesses.Service)),
     Inbox.node.replace(Layer.succeed(Inbox.Service, yield* Inbox.Service)),
-    Plugins.node.replace(Layer.succeed(Plugins.Service, yield* Plugins.Service)),
     Processes.node.replace(Layer.succeed(Processes.Service, yield* Processes.Service)),
-    Runtimes.node.replace(Layer.succeed(Runtimes.Service, yield* Runtimes.Service)),
     Secret.node.replace(Layer.succeed(Secret.Service, yield* Secret.Service)),
     Subscriptions.node.replace(Layer.succeed(Subscriptions.Service, yield* Subscriptions.Service)),
     PlatformNode.childProcessSpawner.replace(
@@ -538,6 +559,14 @@ export const restartSessions = Effect.gen(function* () {
     App.node.replace(Layer.succeed(App.Service, yield* App.Service)),
     PlatformNode.path.replace(Layer.succeed(Path.Path, yield* Path.Path)),
   ]
+})
+
+export const restartSessions = Effect.gen(function* () {
+  const held = [
+    ...(yield* heldServices),
+    Plugins.node.replace(Layer.succeed(Plugins.Service, yield* Plugins.Service)),
+    Runtimes.node.replace(Layer.succeed(Runtimes.Service, yield* Runtimes.Service)),
+  ]
 
   const fresh = yield* Layer.build(
     Layer.fresh(LayerNode.compile(LayerNode.group([Session.node]), { replacements: held })),
@@ -545,3 +574,68 @@ export const restartSessions = Effect.gen(function* () {
 
   return Context.get(fresh, Session.Service)
 })
+
+export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
+  Effect.gen(function* () {
+    const fake = yield* FakeRuntime
+
+    const runtimePlugin = VibestPlugin.Plugin.define({
+      id: "test-runtime",
+      effect: (context) => context.runtime.transform((editor) => editor.add(fake.runtime)).pipe(Effect.asVoid),
+    })
+
+    const activation = LayerNode.make({
+      name: "test/PluginActivation",
+      layer: Layer.effect(
+        Plugins.Activation,
+        Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
+      ),
+      deps: [Agents.node, Hooks.node, Subscriptions.node],
+    })
+
+    const host = LayerNode.make({
+      name: "test/SlowPlugins",
+      layer: Layer.effectDiscard(
+        Effect.gen(function* () {
+          const { host, opened } = yield* Plugins.Activation
+          const bound = yield* PluginContexts.withContexts(host)
+          const candidates = [{ source: "test:runtime", revision: "-", options: {}, plugin: runtimePlugin }]
+          yield* activates.pipe(Effect.andThen(bound.activate(candidates)), Effect.andThen(opened), Effect.forkScoped)
+        }),
+      ),
+      deps: [
+        activation,
+        Dispatch.node,
+        Runtimes.node,
+        Harnesses.node,
+        Hooks.node,
+        Subscriptions.node,
+        Agents.node,
+        Bus.node,
+        Sends.node,
+        Archive.node,
+        Infos.node,
+      ],
+    })
+
+    const emptyRuntimes = LayerNode.make({
+      service: Runtimes.Service,
+      layer: Layer.effect(Runtimes.Service, makeRuntimes),
+      deps: [Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode],
+    })
+
+    const held = [
+      ...(yield* heldServices),
+      runtimeNode.replace(Layer.succeed(FakeRuntime, fake)),
+      Runtimes.hostEnvNode.replace(noHostEnv),
+      Runtimes.node.replace(emptyRuntimes),
+      Plugins.activationNode.replace(activation),
+      PluginContexts.node.replace(host),
+    ]
+
+    const fresh = yield* Layer.build(
+      Layer.fresh(LayerNode.compile(LayerNode.group([Session.node, PluginContexts.node]), { replacements: held })),
+    )
+
+    return Context.get(fresh, Session.Service)
+  })

@@ -49,8 +49,8 @@ blocker.
 
 ## D9. Update from the registry
 
-`vibest upgrade` from npm's registry finds a newer published release, asks before installing it, and after the
-confirmation the running vibestd is replaced by the new version.
+`vibest upgrade` from npm's registry finds a newer published release and installs it without asking first: the person
+asked for the upgrade. The running vibestd is then replaced by the new version.
 
 ## D11. Stopping is bounded
 
@@ -79,7 +79,11 @@ vibest; `vibest server restart` and `vibest upgrade` replace it the same way.
 ## D15. Memory does not grow with use
 
 vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
-messages and archived cycle after cycle, from the second cycle on its live objects and JavaScript heap stay level. Its
+messages and archived cycle after cycle, from the second cycle on its live objects, its JavaScript heap and its memory
+outside that heap stay level. Memory outside the heap is the footprint less the heap's capacity, read once the allocator
+has returned the pages the collection freed: a full collection every half second until two footprints agree within
+256 KiB. Read at once after the collection, the footprint still holds up to about 12 MB of freed pages, depending on when
+the collector last ran. Its
 footprint after a full collection and as read without one is measured and reported, not held to a fixed figure. The footprint is the memory vibestd itself dirtied: on macOS the physical
 footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
 Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP

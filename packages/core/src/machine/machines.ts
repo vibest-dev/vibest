@@ -1,17 +1,5 @@
-import { withHeaders } from "@vibest/client/client"
-import { type PipeClient } from "@vibest/client/pipe"
-import { App } from "@vibest/core/app"
-import { PlatformNode } from "@vibest/core/effect/platform"
-import { Identity } from "@vibest/core/identity"
-import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
-import { MachineInfo } from "@vibest/core/remote/machine-info"
-import type { MachineRow } from "@vibest/core/remote/sql"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { Runtimes } from "@vibest/core/runtime/registry"
-import { SessionStore } from "@vibest/core/session/store"
 import { type Runtime } from "@vibest/plugin/effect"
-import { type PeerCaller, peerHeaders } from "@vibest/protocol/protocol"
-import { address } from "@vibest/schema/id"
+import { address, MachineNamePattern } from "@vibest/schema/id"
 import {
   type Machine,
   MachineAlreadyAdded,
@@ -44,8 +32,17 @@ import {
   Stream,
 } from "effect"
 
-import { EXIT_WAIT, type Link, Line, type LineError, MachineDown, machineTransportNode, unrejected } from "./line.ts"
-import { nameProblem, targetProblem } from "./ssh.ts"
+import { App } from "../app.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { Identity } from "../identity.ts"
+import { errorMessage, type MachineHook, type PluginNote, Plugins } from "../plugin.ts"
+import * as Reactor from "../reactor.ts"
+import { MachineInfo } from "../remote/machine-info.ts"
+import type { MachineRow } from "../remote/sql.ts"
+import { RemoteStore } from "../remote/store.ts"
+import { Runtimes } from "../runtime/registry.ts"
+import { SessionStore } from "../session/store.ts"
+import { EXIT_WAIT, Link, MachineDown, type MachineRejected, unrejected } from "./link.ts"
 
 export * as Machines from "./machines.ts"
 
@@ -63,6 +60,30 @@ const cannotShow = (name: string, kind: string) =>
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
 
+const UNSAFE = /[\p{Cc}\s]/u
+
+export const nameProblem = (name: string) =>
+  MachineNamePattern.test(name)
+    ? undefined
+    : `machine name ${JSON.stringify(name)}: use only letters, digits, -, _ and ., and not . or .. alone`
+
+export const targetProblem = (target: string) => {
+  const at = target.indexOf("@")
+
+  if (target === "") return "the ssh target is empty"
+
+  if (new TextEncoder().encode(target).length > 1024) return "the ssh target is longer than 1024 bytes"
+
+  if (UNSAFE.test(target)) return "the ssh target has a space or a control character"
+
+  if (target.startsWith("-")) return "the ssh target starts with -"
+
+  if (at !== -1 && target.slice(0, at).includes(":"))
+    return "the ssh target names a password; use a key (ssh-agent or ~/.ssh/config)"
+
+  return undefined
+}
+
 const noteText = (note: PluginNote) => `${note.message}${note.fix === undefined ? "" : `; fix: ${note.fix}`}`
 
 interface View {
@@ -79,7 +100,7 @@ const alreadyNamed = (name: string) =>
 export type MachineChange = Data.TaggedEnum<{
   readonly Updated: {
     readonly machine: Machine.Info
-    readonly link: Link | undefined
+    readonly link: Link.Link | undefined
   }
   readonly Removed: {
     readonly name: string
@@ -94,7 +115,7 @@ type Entry = {
   readonly why?: string | undefined
   readonly version?: string | undefined
   readonly kind?: MachineKind | undefined
-  readonly link?: Link | undefined
+  readonly link?: Link.Link | undefined
 }
 
 const outdated = (entry: Entry): Entry =>
@@ -114,7 +135,7 @@ const make = Effect.gen(function* () {
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
-  const open = yield* Line.opener
+  const { open } = yield* Link.Service
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
   const entries = new Map<string, Entry>()
@@ -245,10 +266,7 @@ const make = Effect.gen(function* () {
         yield* Effect.logInfo(`machine ${name}: ${entry.status}${entry.why ? ` (${entry.why})` : ""}`)
     })
 
-  const ack = (link: Link, id: string) =>
-    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { itemIds: [id] } }), peerHeaders(self.id))
-
-  const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
+  const receive = (row: MachineRow, link: Link.Link, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.machineId)) ?? row.name
       const sender = item.sessionId
@@ -278,18 +296,17 @@ const make = Effect.gen(function* () {
         if (item.type === "send") {
           const actor = yield* remoteStore.sessionActorOf(item.recipientSessionId)
 
-          yield* askLink(
-            link,
-            "session.send",
-            (client) =>
-              client["server.session"]["session.send"]({
-                params: { sessionId: sender },
-                payload: {
-                  text: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.text}`,
-                  actor,
-                },
-              }),
-            { projectId: yield* sessionStore.projectOfSession(item.recipientSessionId) },
+          const projectId = yield* sessionStore.projectOfSession(item.recipientSessionId)
+
+          yield* askLink(link, "session.send", (found) =>
+            found.send(
+              sender,
+              {
+                text: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.text}`,
+                actor,
+              },
+              { projectId },
+            ),
           ).pipe(
             Effect.catch((e) =>
               Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
@@ -298,12 +315,12 @@ const make = Effect.gen(function* () {
         }
       }
 
-      yield* ack(link, item.itemId)
+      yield* link.ack([item.itemId])
     })
 
   type First = {
     readonly row: MachineRow
-    readonly opened: Line.Opened
+    readonly opened: Link.Opened
     readonly scope: Scope.Closeable
   }
 
@@ -330,9 +347,7 @@ const make = Effect.gen(function* () {
       if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(entryOf(row), "connect.after")))
       const link = opened.link
 
-      const outbox = Stream.unwrap(
-        withHeaders(link.client["server.remote"]["remote.outbox"](), peerHeaders(self.id)),
-      ).pipe(
+      const outbox = link.outbox.pipe(
         Stream.runForEach((item) => receive(row, link, item)),
         Effect.matchCauseEffect({
           onSuccess: () => Effect.void,
@@ -401,21 +416,29 @@ const make = Effect.gen(function* () {
       fibers.set(name, yield* Effect.forkIn(supervise(name, first), scope, { startImmediately: true }))
     })
 
-  yield* runtimes.added.pipe(
-    Stream.runForEach((started) =>
-      Effect.flatMap(remoteStore.machines, (rows) =>
-        Effect.forEach(
-          rows.filter((row) => entries.get(row.name)?.status === "connected"),
-          (row) =>
-            Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(entryOf(row), "connect.after", runtime))),
-          { concurrency: "unbounded", discard: true },
+  yield* Effect.forkIn(
+    Effect.gen(function* () {
+      yield* plugins.settled
+      yield* runtimes.added.pipe(
+        Stream.runForEach((started) =>
+          Effect.flatMap(remoteStore.machines, (rows) =>
+            Effect.forEach(
+              rows.filter((row) => entries.get(row.name)?.status === "connected"),
+              (row) =>
+                Effect.forEach(started, (runtime) =>
+                  lock.withLock(row.name)(fire(entryOf(row), "connect.after", runtime)),
+                ),
+              { concurrency: "unbounded", discard: true },
+            ),
+          ),
         ),
-      ),
-    ),
-    Effect.forkIn(scope, { startImmediately: true }),
-  )
+        Effect.forkIn(scope, { startImmediately: true }),
+      )
 
-  for (const row of yield* remoteStore.machines) yield* start(row.name)
+      for (const row of yield* remoteStore.machines) yield* start(row.name)
+    }).pipe(Reactor.logFailure("machines")),
+    scope,
+  )
 
   const failed = (message: string) => new MachineFailed({ message })
 
@@ -524,7 +547,7 @@ const make = Effect.gen(function* () {
       })),
     )
 
-  const offers = (link: Link, op: string) =>
+  const offers = (link: Link.Link, op: string) =>
     link.offered.has(op)
       ? Effect.succeed(link)
       : Effect.fail(
@@ -534,15 +557,8 @@ const make = Effect.gen(function* () {
           }),
         )
 
-  const askLink = <A, E>(
-    link: Link,
-    op: string,
-    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    caller: PeerCaller = {},
-  ) =>
-    Effect.flatMap(offers(link, op), (found) =>
-      found.call(withHeaders(f(found.client), peerHeaders(self.id, caller))),
-    ).pipe(Effect.mapError(unrejected))
+  const askLink = <A, E>(link: Link.Link, op: string, f: (found: Link.Link) => Effect.Effect<A, E | MachineRejected>) =>
+    Effect.flatMap(offers(link, op), f).pipe(Effect.mapError(unrejected))
 
   const known = Effect.fn("Machines.known")(function* (name: string) {
     const row = yield* remoteStore.machineNamed(name)
@@ -587,12 +603,8 @@ const make = Effect.gen(function* () {
 
   const usable = (name: string, op: string) => Effect.flatMap(link(name), (found) => offers(found, op))
 
-  const ask = <A, E>(
-    name: string,
-    op: string,
-    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    caller: PeerCaller = {},
-  ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, caller))
+  const ask = <A, E>(name: string, op: string, f: (found: Link.Link) => Effect.Effect<A, E | MachineRejected>) =>
+    Effect.flatMap(link(name), (found) => askLink(found, op, f))
 
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
@@ -713,9 +725,7 @@ const make = Effect.gen(function* () {
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {
       return yield* link(name).pipe(
-        Effect.flatMap((found) =>
-          askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
-        ),
+        Effect.flatMap((found) => askLink(found, "machine.load", (l) => l.load)),
         Effect.catchTag("SessionNotFound", (e) =>
           Effect.fail(new MachineUnavailable({ machine: name, status: "connected", message: e.message })),
         ),
@@ -747,7 +757,7 @@ export const node = LayerNode.make({
   deps: [
     RemoteStore.node,
     SessionStore.node,
-    machineTransportNode,
+    Link.node,
     Plugins.node,
     Runtimes.node,
     Identity.node,

@@ -4,6 +4,7 @@ import type { AgentNotFound } from "@vibest/schema/session"
 import { Context, type Effect } from "effect"
 
 import type { LaunchChoice } from "../agent/launch.ts"
+import type { Hooks } from "./hooks.ts"
 
 export type MachineHook = keyof VibestPlugin.MachineHooks
 
@@ -41,5 +42,14 @@ export interface Interface {
     runtime?: string,
   ) => Effect.Effect<{ readonly plugins: ReadonlyArray<string>; readonly notes: ReadonlyArray<PluginNote> }>
 }
+
+export interface Input {
+  readonly plugin: string
+  readonly activation: Hooks.Activation
+  readonly options: VibestPlugin.PluginOptions
+  readonly stats: Hooks.Stats
+}
+
+export type ContextFor = (input: Input) => VibestPlugin.Context
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Plugins") {}

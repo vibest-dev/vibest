@@ -22,23 +22,19 @@ import {
 
 import { definitionLaunch, type LaunchChoice } from "./agent/launch.ts"
 import { Agents, agentNotFound } from "./agent/registry.ts"
-import { Bus } from "./bus.ts"
-import { Admission } from "./dispatch/admission.ts"
-import { HandoffPort } from "./dispatch/handoff-port.ts"
-import { PlatformNode } from "./effect/platform.ts"
-import { Harnesses } from "./harness/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
-import * as PluginHost from "./plugin/host.ts"
 import * as Registry from "./plugin/registry.ts"
-import { Service, type StartInput, type MachineHook, type PluginNote, type RunDecision } from "./plugin/service.ts"
-import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
-import { supervise } from "./plugin/supervisor.ts"
+import {
+  type ContextFor,
+  Service,
+  type StartInput,
+  type MachineHook,
+  type PluginNote,
+  type RunDecision,
+} from "./plugin/service.ts"
+import { type AnyPlugin, type Candidate, keyOf } from "./plugin/sources.ts"
 import { logFailure } from "./reactor.ts"
-import { Runtimes } from "./runtime/registry.ts"
-import { Archive } from "./session/archive.ts"
-import { Infos } from "./session/infos.ts"
-import { Sends } from "./session/sends.ts"
 
 export * as Plugins from "./plugin.ts"
 
@@ -50,7 +46,15 @@ export { DEBOUNCE, RECHECK } from "./plugin/supervisor.ts"
 
 export { errorMessage }
 
-export type { Interface, MachineHook, PluginNote, RunDecision, StartInput } from "./plugin/service.ts"
+export type {
+  ContextFor,
+  Input,
+  Interface,
+  MachineHook,
+  PluginNote,
+  RunDecision,
+  StartInput,
+} from "./plugin/service.ts"
 
 export { Service } from "./plugin/service.ts"
 
@@ -212,9 +216,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const subscriptions = yield* Subscriptions.Service
     const hooks = yield* Hooks.Service
     const agents = yield* Agents.Service
-    const contextFor = yield* PluginHost.make
 
-    const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats) {
+    const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats, contextFor: ContextFor) {
       const plugin = candidate.plugin
       const scope = yield* Scope.fork(root)
       const running: Running = { candidate, scope, broken: undefined }
@@ -255,6 +258,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       candidate: Candidate,
       previous: Slot | undefined,
       ids: ReadonlySet<string>,
+      contextFor: ContextFor,
     ) {
       const stats = previous?.stats ?? {
         calls: 0,
@@ -287,7 +291,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           ? plugin.error
           : unchanged && previous.setupFailed
             ? previous.failure!
-            : yield* setUp({ ...candidate, plugin }, stats)
+            : yield* setUp({ ...candidate, plugin }, stats, contextFor)
 
       if (!Predicate.isString(outcome)) return { ...base, running: outcome }
       const failed: Slot = { ...base, failure: outcome, setupFailed: !("error" in plugin) }
@@ -297,7 +301,9 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return unchanged && previous.rollback !== undefined ? { ...failed, rollback: previous.rollback } : failed
       }
 
-      const restored = ids.has(last.plugin.id) ? `Duplicate plugin ID: ${last.plugin.id}` : yield* setUp(last, stats)
+      const restored = ids.has(last.plugin.id)
+        ? `Duplicate plugin ID: ${last.plugin.id}`
+        : yield* setUp(last, stats, contextFor)
 
       return Predicate.isString(restored)
         ? { ...failed, rollback: `revision ${last.revision} not restored: ${restored}` }
@@ -326,7 +332,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       return { candidates, failures }
     }
 
-    const activate = (incoming: ReadonlyArray<Candidate>) =>
+    const activate = (incoming: ReadonlyArray<Candidate>, contextFor: ContextFor) =>
       Registry.batch(
         Effect.gen(function* () {
           const { candidates, failures } = keepRunning(incoming)
@@ -356,6 +362,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
               candidate,
               retired.find((s) => idOf(s.candidate) === idOf(candidate)),
               ids,
+              contextFor,
             )
 
             if (slot.running) ids.add(slot.running.candidate.plugin.id)
@@ -563,53 +570,27 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     return { service: Service.of({ agent, start, guard, list, settled, machine }), activate, holdNow, importing }
   })
 
-export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>
-  makeHost().pipe(
-    Effect.tap((host) => host.activate(candidates)),
-    Effect.map((host) => host.service),
-    Effect.provide(Hooks.layer),
-  )
+export type Host = Effect.Success<ReturnType<typeof makeHost>>
+
+export class Activation extends Context.Service<
+  Activation,
+  { readonly host: Host; readonly opened: Effect.Effect<void> }
+>()("vibest/Plugins/Activation") {}
+
+export const activationNode = LayerNode.make({
+  service: Activation,
+  layer: Layer.effect(
+    Activation,
+    Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
+  ),
+  deps: [Agents.node, Hooks.node, Subscriptions.node],
+})
 
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    yield* (yield* PluginLoader).prepare
-    const host = yield* makeHost()
-    const concurrency = yield* Admission.Service
-    const opened = yield* openSources(DEFAULT_TIMEOUT)
-
-    const sources = {
-      ...opened,
-      operations: Effect.tap(opened.operations, (read) => concurrency.configure(read.concurrency)),
-    }
-
-    const builtins = yield* Builtins
-    yield* supervise(host, builtins, sources)
-
-    return host.service
+    return (yield* Activation).host.service
   }),
 )
 
-export const node = LayerNode.make({
-  service: Service,
-  layer,
-  deps: [
-    builtinsNode,
-    Agents.node,
-    Bus.node,
-    Admission.node,
-    Harnesses.node,
-    Hooks.node,
-    pluginLoaderNode,
-    Runtimes.node,
-    Sends.node,
-    Archive.node,
-    HandoffPort.node,
-    Subscriptions.node,
-    Infos.node,
-    PlatformNode.digest,
-    PlatformNode.fileSystem,
-    PlatformNode.layout,
-    PlatformNode.path,
-  ],
-})
+export const node = LayerNode.make({ service: Service, layer, deps: [activationNode] })

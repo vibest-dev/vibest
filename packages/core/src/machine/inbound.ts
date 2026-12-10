@@ -1,13 +1,3 @@
-import { Bus } from "@vibest/core/bus"
-import { archived } from "@vibest/core/database/rows"
-import { Identity } from "@vibest/core/identity"
-import { safeRepositoryDirectory, sameWorktreeBucket } from "@vibest/core/paths"
-import { repositoryIdentity } from "@vibest/core/project/repository-url"
-import type { OutboxRow } from "@vibest/core/remote/sql"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { Session } from "@vibest/core/session"
-import { SessionStore } from "@vibest/core/session/store"
-import { Git } from "@vibest/core/worktree/git"
 import {
   NoCommit,
   NoProject,
@@ -21,6 +11,17 @@ import { NoRuntime, type Session as SessionSchema, SessionNotFound } from "@vibe
 import type { RemoteRunInput, SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Queue, Stream } from "effect"
+
+import { Bus } from "../bus.ts"
+import { archived } from "../database/rows.ts"
+import { Identity } from "../identity.ts"
+import { safeRepositoryDirectory, sameWorktreeBucket } from "../paths.ts"
+import { repositoryIdentity } from "../project/repository-url.ts"
+import type { OutboxRow } from "../remote/sql.ts"
+import { RemoteStore } from "../remote/store.ts"
+import { Session } from "../session.ts"
+import { SessionStore } from "../session/store.ts"
+import { Git } from "../worktree/git.ts"
 
 export * as Inbound from "./inbound.ts"
 

@@ -19,6 +19,7 @@ import {
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
+import { Plugins } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
 import {
@@ -51,6 +52,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
+  const plugins = yield* Plugins.Service
   const harnesses = yield* Harnesses.Service
   const inbox = yield* Inbox.Service
   const processes = yield* Processes.Service
@@ -346,7 +348,8 @@ export const make = Effect.gen(function* () {
   )
 
   yield* Effect.forkIn(
-    endStrays.pipe(
+    plugins.settled.pipe(
+      Effect.andThen(endStrays),
       Effect.andThen(armClaims),
       Effect.andThen(republish()),
       Effect.andThen(reconcile("all")),
@@ -368,6 +371,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Plugins.node,
     Archive.node,
     Bus.node,
     SessionStore.node,

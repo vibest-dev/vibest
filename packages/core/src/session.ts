@@ -23,7 +23,7 @@ import { Context, Effect, Layer } from "effect"
 
 import { exitedAt, terminalOf } from "./database/rows.ts"
 import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
-import type { Handoff } from "./dispatch/handoff-port.ts"
+import type { Handoff } from "./dispatch/handoff.ts"
 import { raisesSeen } from "./project/activity.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
@@ -58,7 +58,7 @@ export { HOOK_GRACE, START_TIMEOUT } from "./session/reconcile.ts"
 
 export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dispatch.ts"
 
-export type { HandedOff, HandoffInput } from "./dispatch/handoff-port.ts"
+export type { HandedOff, HandoffInput } from "./dispatch/handoff.ts"
 
 const SESSION_DEPS = [
   Archive.node,

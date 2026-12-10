@@ -46,7 +46,6 @@ import { SessionStore } from "../session/store.ts"
 import { copyIncluded, mainCheckout } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { Admission } from "./admission.ts"
-import { HandoffPort } from "./handoff-port.ts"
 import * as HandoffFlow from "./handoff.ts"
 import * as Start from "./start.ts"
 import type { Attachment } from "./start.ts"
@@ -122,7 +121,6 @@ export const make = Effect.gen(function* () {
   const launcher = yield* Launcher.Service
   const delivery = yield* Delivery.Service
   const admission = yield* Admission.Service
-  const handoffPort = yield* HandoffPort.Service
   const issueStore = yield* IssueStore.Service
   const { transaction } = yield* Bus.Service
   const remoteStore = yield* RemoteStore.Service
@@ -530,14 +528,18 @@ export const make = Effect.gen(function* () {
 
   const handoff = yield* HandoffFlow.make(start)
 
-  yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
-  yield* admission.limits.pipe(
-    Stream.runForEach(() => walk),
-    Effect.forkScoped,
+  yield* Effect.forkIn(
+    Effect.gen(function* () {
+      yield* plugins.settled
+      yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
+      yield* admission.limits.pipe(
+        Stream.runForEach(() => walk),
+        Effect.forkScoped,
+      )
+      yield* walk
+    }).pipe(Reactor.logFailure("dispatch")),
+    scope,
   )
-  yield* Effect.forkIn(walk.pipe(Reactor.logFailure("dispatch")), scope)
-
-  yield* handoffPort.bind(handoff)
 
   return { run, handoff }
 })
@@ -560,7 +562,6 @@ export const node = LayerNode.make({
     Inbox.node,
     Delivery.node,
     Executions.node,
-    HandoffPort.node,
     ProjectStore.node,
     Identity.node,
     Drain.node,

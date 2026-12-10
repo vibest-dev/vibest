@@ -1,11 +1,11 @@
 import { IssueStore } from "@vibest/core/issue/store"
+import { Remote } from "@vibest/core/machine/remote"
 import { VibestApi } from "@vibest/protocol/api"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
-import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 import { Routing } from "./remote.ts"
 
