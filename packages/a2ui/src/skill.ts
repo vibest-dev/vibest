@@ -49,7 +49,8 @@ vibest attention open '<summary>' [--issue <n>] [--ui <file|->]
 vibest attention resolve <id>      # withdraw your own item once you no longer need it
 \`\`\`
 
-- One item per session: opening again while yours is open replaces its summary and its ui.
+- Every open is its own item. To replace an item, resolve the old one (\`vibest attention resolve <id>\`) and open a new one.
+- When the user dismisses an item of yours or its issue closes, vibest tells you with a notice naming the item; when you withdraw it yourself, nothing is said.
 - The summary stands alone. Terminals, \`vibest attention ls\` and every client that cannot draw the ui show only the
   summary, so it says what you need and what the choices are.
 - The person can always answer in their own words, whatever the ui offers; read the message you get, not only the exits

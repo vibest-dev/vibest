@@ -149,12 +149,9 @@ const attentionUpdated = {
 
 export const AttentionUpdated = Event.durable({
   type: "project.attention.updated",
-  ...third,
-  schema: { ...attentionUpdated, ui: optional(Attention.UI) },
-  previous: [
-    { version: 1, schema: Schema.Struct({ ...attentionUpdated, actor: StoredActor }) },
-    { version: 2, schema: Schema.Struct(attentionUpdated) },
-  ],
+  ...next,
+  schema: attentionUpdated,
+  previous: [{ version: 1, schema: Schema.Struct({ ...attentionUpdated, actor: StoredActor }) }],
 })
 
 export type AttentionUpdated = Event.Payload<typeof AttentionUpdated>

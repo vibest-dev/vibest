@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { endUnanswered } from "../inbox/sql.ts"
 import { issueSql } from "../issue/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -64,9 +65,9 @@ export const make = Effect.gen(function* () {
     return yield* tx(
       Effect.gen(function* () {
         if (ref === undefined) {
-          const ids = yield* resolveOpenAttention(sql, publish, sql`project_id = ${projectId}`, "dismissed", actor)
+          const ended = yield* endUnanswered(sql, publish, sql`project_id = ${projectId}`, "dismissed", actor)
 
-          return yield* Effect.forEach(ids, items.byId)
+          return yield* Effect.forEach(ended, (item) => items.byId(item.id))
         }
 
         const item = yield* items.resolve(projectId, ref)
@@ -74,13 +75,11 @@ export const make = Effect.gen(function* () {
         if (agent !== undefined && item.sessionId !== agent)
           return yield* invalid(`${item.attentionId} belongs to another session`)
 
-        yield* resolveOpenAttention(
-          sql,
-          publish,
-          sql`id = ${item.attentionId}`,
-          input.message !== undefined ? "replied" : agent === undefined ? "dismissed" : "withdrawn",
-          actor,
-        )
+        const where = sql`id = ${item.attentionId}`
+
+        if (input.message !== undefined) yield* resolveOpenAttention(sql, publish, where, "replied", actor)
+        else if (agent === undefined) yield* endUnanswered(sql, publish, where, "dismissed", actor)
+        else yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
 
         return [yield* items.byId(item.attentionId)]
       }),

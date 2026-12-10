@@ -1,6 +1,6 @@
 import type { Check } from "../check.ts"
 import { creatorIn, entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
-import { binary, expect, needs, runId, until } from "../world.ts"
+import { binary, expect, needs, rows, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Issue = { issueId: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
@@ -34,7 +34,13 @@ const firstExecution = [
   `${binary} attention resolve att_ -- self-answer`,
 ]
 
-const answeredExecution = [`${binary} issue update 1 --status done`, `${binary} attention open 'one more question'`]
+const answeredExecution = [
+  `${binary} issue update 1 --status done`,
+  `${binary} attention open 'one more question'`,
+  `${binary} attention open 'about the docs' --issue 2`,
+]
+
+const UNANSWERED = "without an answer"
 
 const workerModel = () => {
   const outputs: Array<string> = []
@@ -52,6 +58,8 @@ const workerModel = () => {
 
     if (last?.role === "tool") outputs.push(text(last))
     else prompts.push(prompt)
+
+    if (prompt.includes(UNANSWERED)) return reply("noted")
     const steps = prompt.includes(ANSWER) ? answeredExecution : firstExecution
     const next = steps[done.length]
 
@@ -77,7 +85,7 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their state; the subagent moves I-1 to blocked and asks twice (one item), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue and an archive resolve the others",
+      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their state; the subagent moves I-1 to blocked and asks twice (two items), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue and the user's dismissal resolve its next items and tell it so, and an archive resolves the rest",
     run: async (w) => {
       needs("pi", "herdr")
       const model = workerModel()
@@ -149,16 +157,19 @@ const checks: ReadonlyArray<Check> = [
 
         await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 6, 180_000)
         expect((await issue("1")).issue.status === "blocked", `I-1 is ${(await issue("1")).issue.status}`)
-        const [asked, ...more] = await open()
+        const [asked, first, ...more] = await open()
         expect(
           asked !== undefined &&
             more.length === 0 &&
+            first?.sessionId === worker &&
+            first.summary === "pick a or b" &&
+            first.ui === null &&
             asked.sessionId === worker &&
             asked.issueId === t1.issueId &&
             asked.summary === "pick a or b for the login form" &&
             asked.ui?.type === "a2ui" &&
             asked.ui.source === UI,
-          `the queue after two asks and a broken one: ${JSON.stringify(await open())}`,
+          `the queue after two asks (two items) and a broken one: ${JSON.stringify(await open())}`,
         )
         expect(
           model.outputs.some((output) => output.includes("InvalidAttention") && output.includes("Carousel")),
@@ -186,7 +197,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const afterReply = await open()
         expect(
-          !afterReply.some((i) => i.attentionId === asked!.attentionId),
+          !afterReply.some((i) => i.attentionId === asked!.attentionId || i.attentionId === first!.attentionId),
           `open after the reply: ${JSON.stringify(afterReply)}`,
         )
         const all = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
@@ -204,7 +215,7 @@ const checks: ReadonlyArray<Check> = [
           model.prompts.some((p) => p.includes(ANSWER)),
           `the worker's prompts: ${model.prompts}`,
         )
-        await until("the worker asked one more question", async () => (await open()).length === 1, 60_000)
+        await until("the worker asked two more questions", async () => (await open()).length === 2, 60_000)
 
         const docs = await w.json<Item>(["attention", "open", "review the docs", "--issue", "2"], cwd)
         await w.ok(["issue", "update", "2", "--status", "canceled"], cwd)
@@ -215,8 +226,29 @@ const checks: ReadonlyArray<Check> = [
           `a canceled issue left its item open: ${JSON.stringify(closed)}`,
         )
 
-        const [last] = await open()
-        expect(last?.sessionId === worker && last.summary === "one more question", `open: ${JSON.stringify(last)}`)
+        const [last, ...rest] = await open()
+        expect(
+          rest.length === 0 && last?.sessionId === worker && last.summary === "one more question",
+          `open after the docs issue closed: ${JSON.stringify(await open())}`,
+        )
+        await w.ok(["attention", "resolve", last!.attentionId], cwd)
+
+        const told = () =>
+          rows<{ text: string }>(
+            w,
+            "SELECT text FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND status = 'delivered'",
+            worker,
+          )
+            .map((each) => each.text)
+            .join("\n")
+
+        await until(
+          "the worker was told its items ended unanswered",
+          () =>
+            told().includes('("about the docs") ended without an answer: its issue was closed') &&
+            told().includes(`The user dismissed your attention item ${last!.attentionId} ("one more question")`),
+          60_000,
+        )
         await w.ok(["archive", worker], cwd)
         expect((await open()).length === 0, `open after the archive: ${JSON.stringify(await open())}`)
       } finally {

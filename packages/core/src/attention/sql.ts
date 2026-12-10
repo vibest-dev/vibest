@@ -94,23 +94,6 @@ export const openAttention = (
     const issue = input.issueId === undefined ? {} : { issueId: input.issueId }
     const ui = input.ui === undefined ? {} : { ui: input.ui }
 
-    const [open] =
-      input.sessionId === undefined
-        ? []
-        : yield* sql<{ id: string }>`SELECT id FROM attention
-            WHERE session_id = ${input.sessionId} AND resolved_at IS NULL LIMIT 1`
-
-    if (open !== undefined) {
-      const attentionId = Attention.ID.make(open.id)
-      yield* publish(
-        ProjectEvent.AttentionUpdated,
-        { projectId: input.projectId, attentionId, ...issue, summary: input.summary, ...ui, actor: input.actor },
-        { at },
-      )
-
-      return attentionId
-    }
-
     const attentionId = yield* nextId(sql, at)
     yield* publish(
       ProjectEvent.AttentionOpened,
@@ -137,7 +120,7 @@ export const resolveOpenAttention = (
   actor: Actor,
 ) =>
   Effect.gen(function* () {
-    const rows = yield* sql<{ id: string; projectId: string }>`SELECT id, project_id FROM attention
+    const rows = yield* sql<Ended>`SELECT id, project_id, session_id, summary FROM attention
       WHERE resolved_at IS NULL AND ${where} ORDER BY id`
 
     for (const row of rows)
@@ -148,8 +131,15 @@ export const resolveOpenAttention = (
         actor,
       })
 
-    return rows.map((row) => row.id)
+    return rows
   })
+
+export type Ended = {
+  readonly id: string
+  readonly projectId: string
+  readonly sessionId: string | null
+  readonly summary: string
+}
 
 export const openOrphanAttention = (
   sql: SqlClient.SqlClient,
@@ -163,19 +153,25 @@ export const openOrphanAttention = (
 
     if (session === undefined || session.parentSessionId === null) return
 
-    const [open] = yield* sql<{ summary: string; uiType: string | null; uiSource: string | null }>`SELECT summary,
-      ui_type, ui_source FROM attention WHERE session_id = ${sessionId} AND resolved_at IS NULL LIMIT 1`
+    const [open] = yield* sql<{ id: string; summary: string }>`SELECT id, summary FROM attention
+      WHERE session_id = ${sessionId} AND resolved_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`
 
-    const kept =
-      open === undefined || open.summary.includes(summary)
-        ? (open?.summary ?? summary)
-        : `${open.summary}\n\n${summary}`
+    if (open === undefined) {
+      yield* openAttention(sql, publish, {
+        projectId: session.projectId,
+        sessionId,
+        summary,
+        actor: { type: "vibest" },
+      })
 
-    yield* openAttention(sql, publish, {
-      projectId: session.projectId,
-      sessionId,
-      summary: kept,
-      ui: open?.uiType === "a2ui" && open.uiSource !== null ? { type: "a2ui", source: open.uiSource } : undefined,
-      actor: { type: "vibest" },
-    })
+      return
+    }
+
+    if (!open.summary.includes(summary))
+      yield* publish(ProjectEvent.AttentionUpdated, {
+        projectId: session.projectId,
+        attentionId: Attention.ID.make(open.id),
+        summary: `${open.summary}\n\n${summary}`,
+        actor: { type: "vibest" },
+      })
   })

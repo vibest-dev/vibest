@@ -19,7 +19,7 @@ export const layer = Layer.effectDiscard(
       ProjectEvent.AttentionUpdated,
       ({ created, data }) =>
         sql`UPDATE attention SET summary = ${data.summary}, issue_id = coalesce(${data.issueId ?? null}, issue_id),
-          ui_type = ${data.ui?.type ?? null}, ui_source = ${data.ui?.source ?? null}, updated_at = ${created}
+          updated_at = ${created}
           WHERE id = ${data.attentionId}`,
     )
     yield* bus.project(
