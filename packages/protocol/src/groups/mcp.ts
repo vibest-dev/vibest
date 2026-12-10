@@ -56,10 +56,7 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   }).pipe(described("Describe an MCP tool", "agent", { codemode: "offered" })),
   HttpApiEndpoint.post("mcp.call", "/api/mcp/server/:server/tool/:tool/call", {
     params: ServerToolPath,
-    payload: Schema.Struct({
-      arguments: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
-      maxBytes: Schema.optional(Schema.Number),
-    }),
+    payload: Mcp.CallInput,
     success: Mcp.CallResult,
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError, Mcp.AuthError],
   }).pipe(described("Call an MCP tool", "agent")),
@@ -75,10 +72,7 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   }).pipe(described("List SEP-2640 skills advertised by an MCP server", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("mcp.read", "/api/mcp/server/:server/resource/read", {
     params: ServerPath,
-    payload: Schema.Struct({
-      uri: Schema.String,
-      maxBytes: Schema.optional(Schema.Number),
-    }),
+    payload: Mcp.ReadInput,
     success: Mcp.ReadResourceResult,
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError, Mcp.AuthError],
   }).pipe(described("Read a skill:// or MCP resource URI with digest check", "agent", { codemode: "default" })),

@@ -1,4 +1,6 @@
 import { Credential } from "@opencode/schema/credential"
+import { Generate } from "@opencode/schema/generate"
+import { Integration } from "@opencode/schema/integration"
 import { Schema, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
@@ -15,9 +17,24 @@ export const CredentialSummary = Credential.Entry.mapFields(Struct.omit(["value"
 
 export type CredentialSummary = typeof CredentialSummary.Type
 
-export { Generate } from "@opencode/schema/generate"
+export { Generate }
 
-export { Integration } from "@opencode/schema/integration"
+export const DecisionRequest = Generate.DecisionRequest.mapFields((fields) => ({
+  ...fields,
+  questions: fields.questions.annotate({
+    description: "Question names must be unique; duplicates fail with InvalidRequest",
+  }),
+})).annotate({ identifier: "Generate.DecisionRequest" })
+
+export { Integration }
+
+export const ConnectKeyInput = Schema.Struct({ key: Schema.String, label: Schema.optional(Schema.String) }).annotate({
+  identifier: "IntegrationConnectKeyInput",
+})
+
+export const OAuthCompleteInput = Schema.Struct({ code: Schema.optional(Schema.String) }).annotate({
+  identifier: "IntegrationOAuthCompleteInput",
+})
 
 export { Model } from "@opencode/schema/model"
 

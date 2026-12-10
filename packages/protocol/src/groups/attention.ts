@@ -9,7 +9,6 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
-import { AttentionReplyBody } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
@@ -45,7 +44,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
-    payload: AttentionReplyBody,
+    payload: Attention.ReplyInput,
     success: Attention.Info,
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
   })
