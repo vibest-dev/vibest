@@ -113,6 +113,13 @@ const shellsKeepingTheWorld = async (dir: string, userBashEnv: string | undefine
   )
 }
 
+const configWithoutHc = async (dir: string, user: string) => {
+  await fsPromises.mkdir(dir, { mode: 0o700 })
+
+  for (const name of await fsPromises.readdir(user).catch((): Array<string> => []))
+    if (name !== "herdr-core") await fsPromises.symlink(path.join(user, name), path.join(dir, name))
+}
+
 export const releaseStandIn = () =>
   Bun.serve({
     port: 0,
@@ -163,6 +170,7 @@ export class World {
   readonly herdrSession: string
   readonly hcSocket: string
   readonly shellDir: string
+  readonly configHome: string
   readonly ownRuntimes = new Set<string>()
   private readonly entryModels: Array<{ readonly stop: () => void }> = []
   private readonly hcCores = new Map<string, number>()
@@ -178,6 +186,7 @@ export class World {
     this.herdrSession = path.basename(root)
     this.hcSocket = path.join(root, "hc.sock")
     this.shellDir = path.join(root, "shell")
+    this.configHome = path.join(root, "config")
     this.config = {
       pi: path.join(root, "pi-agent"),
       claude: path.join(root, "claude"),
@@ -205,6 +214,7 @@ export class World {
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
     await shellsKeepingTheWorld(w.shellDir, login.BASH_ENV)
+    await configWithoutHc(w.configHome, login.XDG_CONFIG_HOME ?? path.join(login.HOME ?? os.homedir(), ".config"))
     await w.sh(root, ["git", "init", "-q", "-b", "main", "--bare", w.origin])
     await w.sh(root, ["git", "init", "-q", "-b", "main", w.repository])
     await fsPromises.writeFile(path.join(w.repository, "README.md"), "# shop\n")
@@ -234,6 +244,7 @@ export class World {
         HISTFILE: path.join(this.shellDir, ".bash_history"),
         ZDOTDIR: this.shellDir,
         BASH_ENV: path.join(this.shellDir, ".bash_env"),
+        XDG_CONFIG_HOME: this.configHome,
         HC_SOCKET: this.hcSocket,
         GIT_AUTHOR_NAME: "vibest e2e",
         GIT_AUTHOR_EMAIL: "e2e@vibest.invalid",
