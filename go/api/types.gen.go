@@ -46,10 +46,10 @@ var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path:
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false}
-var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/setup", SSE: false}
-var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/setup", SSE: false}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false}
+var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/{harness}/setup", SSE: false}
+var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/{harness}/setup", SSE: false}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/ready", SSE: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false}
@@ -156,10 +156,10 @@ var AllEndpoints = []Endpoint{
 	EndpointEventSubscribe,
 	EndpointExperimentalGenerateDecisions,
 	EndpointHarnessList,
-	EndpointHarnessSetup,
-	EndpointHarnessInstall,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
+	EndpointHarnessSetup,
+	EndpointHarnessInstall,
 	EndpointHookReady,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
@@ -6037,33 +6037,6 @@ type ExperimentalGenerateDecisionsResponse = GenerateDecisionResult
 
 type HarnessListResponse = HarnessPage
 
-type HarnessSetupQuery struct {
-	Harness *string `json:"harness,omitzero"`
-}
-
-func (v HarnessSetupQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessSetupQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type HarnessSetupResponse = HarnessSetupPage
-
-type HarnessInstallRequest struct {
-	Harness  string  `json:"harness"`
-	Reviewed *string `json:"reviewed" vibest:"nullable"`
-}
-
-func (v HarnessInstallRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *HarnessInstallRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessGetResponse = HarnessInfo
 
 type HarnessModelsQuery struct {
@@ -6079,6 +6052,20 @@ func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessModelsResponse = HarnessModelPage
+
+type HarnessSetupResponse = HarnessSetupPage
+
+type HarnessInstallRequest struct {
+	Reviewed *string `json:"reviewed" vibest:"nullable"`
+}
+
+func (v HarnessInstallRequest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HarnessInstallRequest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
 
 type HookReadyRequest struct {
 	Pid              *int64  `json:"pid,omitzero"`

@@ -9578,7 +9578,7 @@
           "summary": "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds"
         }
       },
-      "/api/harness/setup": {
+      "/api/harness/{harness}/setup": {
         "get": {
           "tags": [
             "harness"
@@ -9587,11 +9587,11 @@
           "parameters": [
             {
               "name": "harness",
-              "in": "query",
+              "in": "path",
               "schema": {
                 "type": "string"
               },
-              "required": false
+              "required": true
             }
           ],
           "security": [],
@@ -9691,14 +9691,23 @@
               }
             }
           },
-          "summary": "List the setup changes harnesses still need"
+          "summary": "List the setup changes a harness still needs"
         },
         "post": {
           "tags": [
             "harness"
           ],
           "operationId": "harness.install",
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "harness",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
@@ -9796,9 +9805,6 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "harness": {
-                      "type": "string"
-                    },
                     "reviewed": {
                       "anyOf": [
                         {
@@ -9811,7 +9817,6 @@
                     }
                   },
                   "required": [
-                    "harness",
                     "reviewed"
                   ],
                   "additionalProperties": false

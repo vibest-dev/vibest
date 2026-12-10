@@ -285,9 +285,11 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 		switch {
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
-		case method == "GET" && strings.HasPrefix(path, "/api/harness/setup"):
+		case method == "GET" && strings.HasSuffix(path, "/setup") && path != "/api/harness/claude/setup":
+			return 200, `{"data":[],"cursor":{}}`
+		case method == "GET" && path == "/api/harness/claude/setup":
 			return 200, `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
-		case method == "POST" && path == "/api/harness/setup":
+		case method == "POST" && path == "/api/harness/agy/setup":
 			mu.Lock()
 			installed = append(installed, body)
 			mu.Unlock()

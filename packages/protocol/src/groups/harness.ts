@@ -52,16 +52,17 @@ const endpoints = HttpApiGroup.make("server.harness").add(
       { codemode: "default" },
     ),
   ),
-  HttpApiEndpoint.get("harness.setup", "/api/harness/setup", {
-    query: Schema.Struct({ harness: Schema.optional(Schema.String) }),
+  HttpApiEndpoint.get("harness.setup", "/api/harness/:harness/setup", {
+    params: Schema.Struct({ harness: Schema.String }),
     success: Page("HarnessSetupPage", HarnessSetup),
     error: [Forbidden, HarnessUnavailable],
   })
     .middleware(UserMiddleware)
     .middleware(CallerMiddleware)
-    .pipe(described("List the setup changes harnesses still need", "user")),
-  HttpApiEndpoint.post("harness.install", "/api/harness/setup", {
-    payload: Schema.Struct({ harness: Schema.String, reviewed: Schema.NullOr(Schema.String) }),
+    .pipe(described("List the setup changes a harness still needs", "user")),
+  HttpApiEndpoint.post("harness.install", "/api/harness/:harness/setup", {
+    params: Schema.Struct({ harness: Schema.String }),
+    payload: Schema.Struct({ reviewed: Schema.NullOr(Schema.String) }),
     success: Schema.Void,
     error: [Forbidden, HarnessUnavailable],
   })
