@@ -169,7 +169,7 @@ const integration = (ctx: Context, sessionId: string) =>
             ctx.session.prompt({
               sessionID: session,
               text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
-              metadata: { vibest: { ids: [...taken.ids] } },
+              metadata: { vibest: { ids: [...taken.messageIds] } },
               delivery: "queue",
             }),
           ).pipe(Effect.tapError(() => Ref.set(busy, false)))

@@ -6201,9 +6201,9 @@ func (v *InboxTakeResponseDetailItem) UnmarshalJSON(data []byte) error {
 }
 
 type InboxTakeResponse struct {
-	Ids     []Float                       `json:"ids"`
-	Content string                        `json:"content"`
-	Detail  []InboxTakeResponseDetailItem `json:"detail"`
+	MessageIds []Float                       `json:"messageIds"`
+	Content    string                        `json:"content"`
+	Detail     []InboxTakeResponseDetailItem `json:"detail"`
 }
 
 func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
@@ -6215,8 +6215,8 @@ func (v *InboxTakeResponse) UnmarshalJSON(data []byte) error {
 }
 
 type InboxWaitResponse struct {
-	Ready     bool   `json:"ready"`
-	Interrupt *Float `json:"interrupt,omitzero"`
+	Ready                bool   `json:"ready"`
+	InterruptExecutionId *Float `json:"interruptExecutionId,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

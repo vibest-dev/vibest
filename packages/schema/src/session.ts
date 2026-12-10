@@ -98,7 +98,7 @@ export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
     .join("\n\n")
 
 export const Taken = Schema.Struct({
-  ids: Schema.Array(Schema.Number),
+  messageIds: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
 })
@@ -114,7 +114,10 @@ export const InboxSignal = Schema.Union([
 
 export type InboxSignal = typeof InboxSignal.Type
 
-export const InboxWaited = Schema.Struct({ ready: Schema.Boolean, interrupt: Schema.optionalKey(Schema.Number) })
+export const InboxWaited = Schema.Struct({
+  ready: Schema.Boolean,
+  interruptExecutionId: Schema.optionalKey(Schema.Number),
+})
 
 export type HarnessId = string
 

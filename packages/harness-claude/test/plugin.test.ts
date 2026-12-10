@@ -176,7 +176,7 @@ const batch = (
   content: string,
 ) => ({
   status: 200,
-  body: { ids: [execution], content, detail },
+  body: { messageIds: [execution], content, detail },
 })
 
 const ownSubmit = { kind: "plugin", name: "vibest" }
@@ -206,7 +206,10 @@ describe("Claude plugin interrupt", () => {
       (r.url.endsWith("/wait")
         ? {
             status: 200,
-            body: state.interrupt === undefined ? { ready: false } : { ready: false, interrupt: state.interrupt },
+            body:
+              state.interrupt === undefined
+                ? { ready: false }
+                : { ready: false, interruptExecutionId: state.interrupt },
           }
         : r.url.endsWith("/hook/claude/prompt") && typed.length > 0
           ? { status: 200, body: { executionId: typed.shift()! } }

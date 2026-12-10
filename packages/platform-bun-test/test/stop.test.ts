@@ -384,7 +384,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       assert.isUndefined(yield* inbox.take(sessionId, undefined))
       assert.isArray(yield* joinAdvancingClock(stopping))
       yield* leave
-      assert.lengthOf((yield* inbox.take(sessionId, undefined))!.ids, 1)
+      assert.lengthOf((yield* inbox.take(sessionId, undefined))!.messageIds, 1)
     }),
     { harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, AGY] },
   )

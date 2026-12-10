@@ -301,7 +301,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
               customType: "vibest",
               content: taken.content,
               display: true,
-              details: { ids: taken.ids, detail: taken.detail },
+              details: { ids: taken.messageIds, detail: taken.detail },
             },
             { triggerTurn: true },
           )

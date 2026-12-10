@@ -7613,7 +7613,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "ids": {
+                      "messageIds": {
                         "type": "array",
                         "items": {
                           "anyOf": [
@@ -7750,7 +7750,7 @@
                       }
                     },
                     "required": [
-                      "ids",
+                      "messageIds",
                       "content",
                       "detail"
                     ],
@@ -7859,7 +7859,7 @@
                       "ready": {
                         "type": "boolean"
                       },
-                      "interrupt": {
+                      "interruptExecutionId": {
                         "anyOf": [
                           {
                             "type": "number"

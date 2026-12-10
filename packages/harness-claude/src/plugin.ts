@@ -242,7 +242,7 @@ export function register(on: On) {
     if (waited.status === 409) return false
     answered(host, waited, "wait")
 
-    const interrupt = member(waited.body, "interrupt")
+    const interrupt = member(waited.body, "interruptExecutionId")
 
     if (Predicate.isNumber(interrupt)) {
       interruptFor = interrupt
@@ -323,7 +323,7 @@ export function register(on: On) {
       return report(
         host,
         hookRoute("claude", "prompt"),
-        { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.ids },
+        { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.messageIds },
         bind(host),
       )
     })
@@ -372,7 +372,7 @@ export function register(on: On) {
     if (await identity(host).catch(() => undefined)) {
       const pid = await host.claudeCodePid().catch(() => undefined)
       void report(host, hookRoute("claude", "ready"), pid === undefined ? {} : { pid }, (body) => {
-        const current = member(body, "process")
+        const current = member(body, "processId")
 
         if (Predicate.isNumber(current)) processId = String(current)
       })
@@ -429,7 +429,7 @@ export function register(on: On) {
             void report(host, hookRoute("claude", "prompt"), {
               hook_event_name: "PromptSubmit",
               origin: "vibest",
-              ids: batch.ids,
+              ids: batch.messageIds,
               refused: true,
             })
           }
