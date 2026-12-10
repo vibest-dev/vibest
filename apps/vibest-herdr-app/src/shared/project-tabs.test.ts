@@ -6,6 +6,7 @@ import {
   EMPTY_PROJECT_TABS,
   entryTabKey,
   findProjectForSessionId,
+  isClosableEntry,
   lastActiveProjectTab,
   parseProjectTabs,
   previousProjectTab,
@@ -23,6 +24,7 @@ const session = (id: string, title = id, machine = "local", topLevel = true): Se
   sessionId: id,
   title,
   topLevel,
+  running: true,
 })
 
 describe("project-tabs", () => {
@@ -97,10 +99,10 @@ describe("project-tabs", () => {
 
     const synced = pruneProjectTabs(state, {
       sessions: [
-        { projectKey: "proj-a", machine: "local", sessionId: "s1", title: "First", isTop: true },
-        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Second live", isTop: true },
-        { projectKey: "proj-a", machine: "mac-mini", sessionId: "r1", title: "Remote", isTop: true },
-        { projectKey: "proj-a", machine: "local", sessionId: "sub1", title: "Subagent", isTop: false },
+        { projectKey: "proj-a", machine: "local", sessionId: "s1", title: "First", isTop: true, running: true },
+        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Second live", isTop: true, running: true },
+        { projectKey: "proj-a", machine: "mac-mini", sessionId: "r1", title: "Remote", isTop: true, running: true },
+        { projectKey: "proj-a", machine: "local", sessionId: "sub1", title: "Subagent", isTop: false, running: true },
       ],
       loadedSessionMachines: new Set(["local", "mac-mini"]),
     })
@@ -155,6 +157,41 @@ describe("project-tabs", () => {
     })
   })
 
+  it("keeps a stopped root conversation's tab, closable, and gives none to a stopped one it never had", () => {
+    const state = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", session("s1", "First"))
+
+    const pruned = pruneProjectTabs(state, {
+      sessions: [
+        { projectKey: "proj-a", machine: "local", sessionId: "s1", title: "First", isTop: true, running: false },
+        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Old", isTop: true, running: false },
+      ],
+      loadedSessionMachines: new Set(["local"]),
+    })
+
+    const stopped = { ...session("s1", "First"), running: false }
+
+    expect(projectTabList(pruned, "proj-a").entries).toEqual([stopped])
+    expect(isClosableEntry(stopped)).toBe(true)
+    expect(isClosableEntry(session("s1"))).toBe(false)
+    expect(
+      projectTabList(closeProjectTab(pruned, "proj-a", sessionTabKey("local", "s1")).next, "proj-a").entries,
+    ).toEqual([])
+    expect(parseProjectTabs(serializeProjectTabs(pruned))).toEqual(pruned)
+  })
+
+  it("drops a stopped sub-agent's tab, which has nothing to show", () => {
+    const state = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", { ...session("s2", "Child"), topLevel: false })
+
+    const pruned = pruneProjectTabs(state, {
+      sessions: [
+        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Child", isTop: false, running: false },
+      ],
+      loadedSessionMachines: new Set(["local"]),
+    })
+
+    expect(projectTabList(pruned, "proj-a").entries).toEqual([])
+  })
+
   it("prunes dead sessions missing from liveSessions and falls back activeKey to the remaining live tab", () => {
     let state = EMPTY_PROJECT_TABS
 
@@ -162,7 +199,16 @@ describe("project-tabs", () => {
     state = activateProjectTab(state, "proj-agyx", session("ses_dead", "Vibest/agyx", "local"))
 
     const pruned = pruneProjectTabs(state, {
-      sessions: [{ projectKey: "proj-agyx", machine: "mac-mini", sessionId: "ses_live", title: "main", isTop: true }],
+      sessions: [
+        {
+          projectKey: "proj-agyx",
+          machine: "mac-mini",
+          sessionId: "ses_live",
+          title: "main",
+          isTop: true,
+          running: true,
+        },
+      ],
       loadedSessionMachines: new Set(["local", "mac-mini"]),
     })
 

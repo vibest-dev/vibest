@@ -35,6 +35,7 @@ import secrets from "./scenarios/secrets.ts"
 import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
+import steer from "./scenarios/steer.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 import { checkout } from "./world.ts"
@@ -56,7 +57,7 @@ const areas = {
   rex,
   opencode,
   sessions,
-  delivery: [...delivery, ...links, ...gaps.delivery],
+  delivery: [...delivery, ...steer, ...links, ...gaps.delivery],
   routing,
   entry: entrySession,
   machines: [

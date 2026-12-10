@@ -14,6 +14,7 @@ import {
   unlistedMachines,
 } from "./harness-list.ts"
 import { SseResponse } from "./sse.ts"
+import { target } from "./vibest-api.ts"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
 import {
   applyFrame,
@@ -149,7 +150,9 @@ export class VibestFeed {
 
     this.stream += 1
 
-    await socket.write(`GET /api/watch HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`)
+    await socket.write(
+      `GET ${target("watch.subscribe")} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`,
+    )
 
     try {
       for (;;) {

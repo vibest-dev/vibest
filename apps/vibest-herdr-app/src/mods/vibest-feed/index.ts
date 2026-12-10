@@ -18,6 +18,7 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
+import { stoppedSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { TurnReply } from "../../shared/turn-replies.ts"
 import { LOCAL, type VibestSession } from "../../shared/vibest-model.ts"
@@ -75,7 +76,11 @@ export default class Feed extends View implements FeedUi {
   session(): VibestSession | null {
     const state = this.feed.state
 
-    return focusedVibestSession(projectGroups(state), state.sessions, panes())?.session ?? null
+    return (
+      stoppedSession(state.sessions) ??
+      focusedVibestSession(projectGroups(state), state.sessions, panes())?.session ??
+      null
+    )
   }
 
   followInput(): boolean {
@@ -202,7 +207,7 @@ export default class Feed extends View implements FeedUi {
       cleared.notify()
 
       cleared.spawn(async (task) => {
-        const sent = await sendMessage(session.id, message).then(
+        const sent = await sendMessage(session.id, session.machine, message).then(
           () => true,
           () => false,
         )
@@ -247,6 +252,7 @@ export default class Feed extends View implements FeedUi {
         openRuns: this.openRuns,
         query: this.query,
         here,
+        stopped: session !== null && session.terminal === null,
         now: Date.now(),
       },
       this,

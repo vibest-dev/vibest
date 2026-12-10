@@ -12,5 +12,10 @@
     "skipLibCheck": true,
     "paths": { "herdr": ["./types/herdr-app-0.1.18/herdr.d.ts"] }
   },
-  "include": ["src", "mod-folders.test.ts", "types/herdr-app-0.1.18/gpui-kit.d.ts"]
+  "include": [
+    "src",
+    "mod-folders.test.ts",
+    "types/herdr-app-0.1.18/gpui-kit.d.ts",
+    "../../tools/tsconfig/web-globals.d.ts"
+  ]
 }

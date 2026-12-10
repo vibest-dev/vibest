@@ -1,15 +1,5 @@
 import net from "net"
 
-import type {
-  AttentionReplyBody,
-  LaunchPayload,
-  LaunchSuccess,
-  MachineAddBody,
-  ProjectAddBody,
-  ProjectArchiveBody,
-  SeenBody,
-  SendBody,
-} from "@vibest/protocol/payloads"
 import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
@@ -23,6 +13,7 @@ import { appHome, home, readTextFile, setShared, shared } from "herdr"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { SseResponse } from "./sse.ts"
 import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
+import { type OperationId, type Payload, type RequestArgs, ROUTES, type Success, target } from "./vibest-api.ts"
 import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STATE, VibestFeed } from "./vibest-feed.ts"
 import { type HarnessList, LOCAL, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
@@ -42,121 +33,95 @@ const vibestHome = async (): Promise<string> => {
 
 const server = async (): Promise<Server | null> => {
   const home = await vibestHome()
-  const text = (await readTextFile(`${home}/vibestd.json`)) ?? (await readTextFile(`${home}/vibestd.pid`))
+  const text = await readTextFile(`${home}/vibestd.json`)
 
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
 }
 
-interface OpenedProject {
-  readonly projectId: string
-}
-
-type CallBody =
-  | typeof LaunchPayload.Encoded
-  | typeof SendBody.Encoded
-  | typeof SeenBody.Encoded
-  | typeof ProjectArchiveBody.Encoded
-  | typeof ProjectAddBody.Encoded
-  | typeof MachineAddBody.Encoded
-  | typeof AttentionReplyBody.Encoded
-  | typeof Attention.ResolveInput.Encoded
-
 export type VibestIssueStatus = Issue.Status
 
-export type VibestIssue = Issue.Info
+export type VibestIssue = typeof Issue.Info.Encoded
 
-export type VibestAttention = Attention.Info
+export type VibestAttention = typeof Attention.Info.Encoded
 
 export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
 export { VibestdError }
 
-interface Page<T> {
-  readonly data: readonly T[]
-  readonly cursor: { readonly next?: string }
+interface Target {
+  readonly machine?: string
+  readonly projectId?: string
 }
 
-const call = async <T>(
-  method: string,
-  path: string,
-  body?: CallBody,
-  machine = LOCAL,
-  project?: string,
-): Promise<T | null> => {
+const call = async <Id extends OperationId>(
+  id: Id,
+  ...[request]: RequestArgs<Id, Target>
+): Promise<Success<Id> | null> => {
   const d = await server()
 
   if (!d) throw new Error("vibestd is not running")
 
+  const machine = request?.machine ?? LOCAL
+  const projectId = request?.projectId
+
   const headers = {
     ...auth(d),
-    ...(project !== undefined && { [PROJECT_HEADER]: project }),
+    ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
     ...(machine !== LOCAL && { [MACHINE_HEADER]: machine }),
   }
 
-  const init: ShellFetchOptions = body
-    ? { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) }
-    : { method, headers }
+  const method = ROUTES[id][0]
 
-  const response = await fetch(`${d.url}${path}`, init)
+  const init: ShellFetchOptions =
+    request?.payload === undefined
+      ? { method, headers }
+      : { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(request.payload) }
+
+  const response = await fetch(`${d.url}${target(id, request)}`, init)
   const text = await response.text()
 
   if (!response.ok)
     throw refusalFrom(response.status, text.startsWith("{") ? JSON.parse(text) : text === "" ? null : { message: text })
 
-  const reply: T | null = text === "" ? null : JSON.parse(text)
+  const reply: Success<Id> | null = text === "" ? null : JSON.parse(text)
 
   return reply
 }
 
-export const launch = async (projectId: string, params: LaunchPayload, machine: string): Promise<string | null> =>
-  (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine, projectId))?.sessionId ?? null
+export const launch = async (
+  projectId: string,
+  payload: Payload<"session.launch">,
+  machine: string,
+): Promise<string | null> => (await call("session.launch", { payload, machine, projectId }))?.sessionId ?? null
 
-export const sendMessage = async (id: string, text: string): Promise<void> => {
-  await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, {
-    text,
-  } satisfies typeof SendBody.Encoded)
+export const sendMessage = async (sessionId: string, machine: string, text: string): Promise<void> => {
+  await call("session.send", { params: { sessionId }, payload: { text }, machine })
 }
 
-export const markSeen = async (id: string, finished: number): Promise<void> => {
-  await call<object>("POST", `/api/session/${id}/seen`, { finishedTurns: finished } satisfies typeof SeenBody.Encoded)
+export const markSeen = async (sessionId: string, machine: string, finishedTurns: number): Promise<void> => {
+  await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, machine })
 }
 
-const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> => {
-  return (await call<{ readonly data: readonly HarnessInfo[] }>("GET", "/api/harness", undefined, machine))?.data ?? []
-}
+const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> =>
+  (await call("harness.list", { machine }))?.data ?? []
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
-  const body: typeof ProjectArchiveBody.Encoded = force ? { force: true } : {}
-
-  await call<object>("POST", `/api/project/${encodeURIComponent(projectId)}/archive`, body, machine)
+  await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, machine })
 }
 
 export const addProject = async (directory: string): Promise<string | null> =>
-  (await call<OpenedProject>("POST", "/api/project/location", { directory } satisfies typeof ProjectAddBody.Encoded))
-    ?.projectId ?? null
+  (await call("project.add", { payload: { directory } }))?.projectId ?? null
 
 export const addMachine = async (name: string, target: string): Promise<void> => {
-  await call<object>("POST", "/api/machine", { name, target } satisfies typeof MachineAddBody.Encoded)
+  await call("machine.add", { payload: { name, target } })
 }
 
-export const replyAttention = async (projectId: string, ref: string, message: string): Promise<void> => {
-  await call<VibestAttention>(
-    "POST",
-    `/api/attention/${encodeURIComponent(ref)}/reply`,
-    { message } satisfies typeof AttentionReplyBody.Encoded,
-    LOCAL,
-    projectId,
-  )
+export const replyAttention = async (projectId: string, attentionId: string, message: string): Promise<void> => {
+  await call("attention.reply", { params: { attentionId }, payload: { message }, projectId })
 }
 
-export const resolveAttention = async (projectId: string, id: string): Promise<void> => {
-  await call<{ readonly data: VibestAttention[] }>(
-    "POST",
-    "/api/attention/resolve",
-    { attentionId: id } satisfies typeof Attention.ResolveInput.Encoded,
-    LOCAL,
-    projectId,
-  )
+export const resolveAttention = async (projectId: string, attentionId: string): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId }, projectId })
 }
 
 export interface ProjectSnapshot {
@@ -166,28 +131,32 @@ export interface ProjectSnapshot {
   readonly notes: string | null
 }
 
-const everyPage = async <T>(path: string, projectId: string, after?: string): Promise<T[]> => {
-  const query = after === undefined ? "?limit=500" : `?limit=500&cursor=${encodeURIComponent(after)}`
-  const page = await call<Page<T>>("GET", `${path}${query}`, undefined, LOCAL, projectId)
-  const rest = page?.cursor.next === undefined ? [] : await everyPage<T>(path, projectId, page.cursor.next)
+interface Page<T> {
+  readonly data: readonly T[]
+  readonly cursor: { readonly next?: string }
+}
 
-  return [...(page?.data ?? []), ...rest]
+const everyPage = async <T>(page: (cursor?: string) => Promise<Page<T> | null>, cursor?: string): Promise<T[]> => {
+  const current = await page(cursor)
+  const rest = current?.cursor.next === undefined ? [] : await everyPage(page, current.cursor.next)
+
+  return [...(current?.data ?? []), ...rest]
 }
 
 const notesText = (directory: string, machine: string) =>
   readTextFile(projectNotesPath(directory), { on: machine === LOCAL ? null : machine })
 
 export const projectNotes = async (projectId: string, machine: string): Promise<string | null> => {
-  const info = await call<VibestProjectInfo>("GET", "/api/project/current", undefined, machine, projectId)
+  const info = await call("project.current", { machine, projectId })
 
   return info === null ? null : notesText(info.directory, machine)
 }
 
 export const projectSnapshot = async (projectId: string): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
-    everyPage<VibestIssue>("/api/issue", projectId),
-    everyPage<VibestAttention>("/api/attention", projectId),
-    call<VibestProjectInfo>("GET", "/api/project/current", undefined, LOCAL, projectId),
+    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId })),
+    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId })),
+    call("project.current", { projectId }),
   ])
 
   const notes = info === null ? null : await notesText(info.directory, LOCAL)

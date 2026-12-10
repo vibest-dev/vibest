@@ -4,6 +4,7 @@ import { checking, nextCommand, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { feedShown, sessionKey } from "../../shared/feed-view.ts"
+import type { WatchedRoot } from "../../shared/focus-target.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
@@ -22,13 +23,16 @@ import {
   focusProjectTab,
   followMain,
   followPendingLaunch,
+  followStopped,
   followView,
+  followWatched,
   type MenuAnchor,
   openProjectNewMenu,
   openSpaceNewMenu,
   processNewAction,
   selectTabIndex,
   showTabs,
+  stoppedRef,
   switchRecentTab,
   syncStartRequest,
   viewMode,
@@ -65,6 +69,7 @@ export default class Topbar extends View {
   selectedKey: string | null = null
   selectedIndex = -1
   feed: WatchOwner
+  watched: WatchedRoot | null = null
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -73,6 +78,7 @@ export default class Topbar extends View {
     this.selectedKey = null
     this.selectedIndex = -1
     this.feed = new WatchOwner()
+    this.watched = null
     this.cx = cx
 
     if (checking()) return
@@ -114,16 +120,18 @@ export default class Topbar extends View {
     const groups = projectGroups(live)
     const allPanes = panes()
 
+    const stopped = stoppedRef()
+
     const synced = syncProjectTabs({
       groups,
       sessions: live.sessions,
       vibestMachines: live.machines,
       panes: allPanes,
       localLoaded: this.feed.state.note === "",
-      startActive: start !== null,
+      startActive: start !== null || stopped !== null,
     })
 
-    const activeGroup = activeProject(start?.key ?? null, synced, groups).group
+    const activeGroup = activeProject(start?.key ?? stopped?.projectKey ?? null, synced, groups).group
 
     if (activeGroup !== null) {
       const defaultMachine = synced.focused ? synced.focused.session.machine : null
@@ -153,6 +161,10 @@ export default class Topbar extends View {
     const live = this.feed.state
     const groups = projectGroups(live)
 
+    if (!checking()) this.watched = followWatched(this.watched, groups, live.sessions)
+
+    const stopped = checking() ? null : followStopped(groups, this.cx)
+
     const synced = checking()
       ? { tabs: readProjectTabs(), focused: null }
       : syncProjectTabs({
@@ -161,19 +173,23 @@ export default class Topbar extends View {
           vibestMachines: live.machines,
           panes: allPanes,
           localLoaded: this.feed.state.note === "",
-          startActive: start !== null,
+          startActive: start !== null || stopped !== null,
         })
 
     if (!checking()) {
       const feedOn = synced.focused !== null && feedShown(sessionKey(synced.focused.session))
 
-      if (!followView()) followMain(start !== null ? "start" : feedOn ? "feed" : "terminals")
+      if (!followView()) followMain(start !== null ? "start" : stopped !== null || feedOn ? "feed" : "terminals")
       processNewAction(this.cx)
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
 
-    const { key: activeProjectKey, group: activeGroup } = activeProject(start?.key ?? null, synced, groups)
+    const { key: activeProjectKey, group: activeGroup } = activeProject(
+      start?.key ?? stopped?.projectKey ?? null,
+      synced,
+      groups,
+    )
 
     const state = topbarState({
       layout: tree,

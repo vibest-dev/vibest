@@ -1,0 +1,73 @@
+import type { DefinedEndpoint } from "@vibest/protocol/api"
+import type { Schema } from "effect"
+
+type Operation<Id> = Extract<DefinedEndpoint, { readonly identifier: Id }>
+
+type Wire<C> =
+  C extends Schema.toCodecJson<infer S>
+    ? S["Encoded"]
+    : C extends Schema.toCodecStringTree<infer S>
+      ? S["Encoded"]
+      : never
+
+type Route<Id> = readonly [Operation<Id>["method"], Operation<Id>["path"]]
+
+const routes = <const R extends { readonly [Id in keyof R]: Route<Id> }>(table: R): R => table
+
+export const ROUTES = routes({
+  "attention.list": ["GET", "/api/attention"],
+  "attention.reply": ["POST", "/api/attention/:attentionId/reply"],
+  "attention.resolve": ["POST", "/api/attention/resolve"],
+  "event.subscribe": ["GET", "/api/event"],
+  "harness.list": ["GET", "/api/harness"],
+  "issue.list": ["GET", "/api/issue"],
+  "machine.add": ["POST", "/api/machine"],
+  "project.add": ["POST", "/api/project/location"],
+  "project.archive": ["POST", "/api/project/:projectId/archive"],
+  "project.current": ["GET", "/api/project/current"],
+  "session.launch": ["POST", "/api/session/launch"],
+  "session.seen": ["POST", "/api/session/:sessionId/seen"],
+  "session.send": ["POST", "/api/session/:sessionId/send"],
+  "watch.subscribe": ["GET", "/api/watch"],
+})
+
+export type OperationId = keyof typeof ROUTES
+
+type Params<Id extends OperationId> = Wire<Operation<Id>["~Params"]>
+
+type Query<Id extends OperationId> = Wire<Operation<Id>["~Query"]>
+
+export type Payload<Id extends OperationId> = Wire<Operation<Id>["~Payload"]>
+
+export type Success<Id extends OperationId> = Wire<Operation<Id>["~Success"]>
+
+type Part<Key extends string, T> = [T] extends [never]
+  ? { readonly [K in Key]?: never }
+  : {} extends T
+    ? { readonly [K in Key]?: T }
+    : { readonly [K in Key]: T }
+
+type Address<Id extends OperationId> = Part<"params", Params<Id>> & Part<"query", Query<Id>>
+
+type Request<Id extends OperationId> = Address<Id> & Part<"payload", Payload<Id>>
+
+type Args<R, Extra> = {} extends R ? [request?: R & Extra] : [request: R & Extra]
+
+export type RequestArgs<Id extends OperationId, Extra> = Args<Request<Id>, Extra>
+
+type QueryValues = Readonly<Record<string, string | number | boolean | undefined>>
+
+const queryText = (query: QueryValues): string => {
+  const pairs = Object.entries(query)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+
+  return pairs.length === 0 ? "" : `?${pairs.join("&")}`
+}
+
+export const target = <Id extends OperationId>(id: Id, ...[request]: Args<Address<Id>, {}>): string => {
+  const params: Readonly<Record<string, string>> = request?.params ?? {}
+  const path = ROUTES[id][1].replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(params[name]))
+
+  return `${path}${queryText(request?.query ?? {})}`
+}
