@@ -76,8 +76,8 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         output: "page",
         about:
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
-        args: ["id"],
-        fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
+        args: ["attentionId"],
+        fields: { attentionId: ITEM_REF, all: "Every open item of this project (the user only)" },
       },
     }),
   ),

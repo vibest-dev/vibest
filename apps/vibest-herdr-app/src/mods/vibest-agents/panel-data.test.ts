@@ -205,7 +205,7 @@ describe("reloading a project's issues", () => {
   }
 
   const item: VibestAttention = {
-    id: Attention.ID.make("att_1"),
+    attentionId: Attention.ID.make("att_1"),
     projectId: "p",
     sessionId: null,
     issueId: null,
@@ -327,7 +327,7 @@ describe("agentCards", () => {
 
     const attention: VibestAttention[] = [
       {
-        id: Attention.ID.make("att_1"),
+        attentionId: Attention.ID.make("att_1"),
         projectId: "prj_1",
         sessionId: "c",
         issueId: null,
@@ -337,7 +337,7 @@ describe("agentCards", () => {
         resolvedAt: null,
       },
       {
-        id: Attention.ID.make("att_2"),
+        attentionId: Attention.ID.make("att_2"),
         projectId: "prj_1",
         sessionId: "a",
         issueId: null,
@@ -407,7 +407,7 @@ describe("focusOf", () => {
 
     const attention: VibestAttention[] = [
       {
-        id: Attention.ID.make("att_1"),
+        attentionId: Attention.ID.make("att_1"),
         projectId: "prj_1",
         sessionId: "w",
         issueId: null,

@@ -16088,10 +16088,10 @@
             "output": "page",
             "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
             "args": [
-              "id"
+              "attentionId"
             ],
             "fields": {
-              "id": {
+              "attentionId": {
                 "name": "id",
                 "help": "An attention item id (att_…), or a unique prefix of one"
               },
@@ -22959,7 +22959,7 @@
         "AttentionInfo": {
           "type": "object",
           "properties": {
-            "id": {
+            "attentionId": {
               "$ref": "#/components/schemas/AttentionId"
             },
             "projectId": {
@@ -23040,7 +23040,7 @@
             }
           },
           "required": [
-            "id",
+            "attentionId",
             "projectId",
             "sessionId",
             "issueId",
@@ -23169,7 +23169,7 @@
         "AttentionResolveInput": {
           "type": "object",
           "properties": {
-            "id": {
+            "attentionId": {
               "type": "string",
               "description": "An attention item id (att_…), or a unique prefix of one"
             },

@@ -306,7 +306,7 @@ describe("the TCP listener", () => {
         assert.strictEqual(outbox.status, 403)
         assert.match(outbox.body, /remote\.outbox is for another vibestd/)
 
-        const ready = yield* ask("POST", "/api/hook/ready", {})
+        const ready = yield* ask("POST", "/api/hook/claude/ready", {})
         assert.strictEqual(ready.status, 403)
         assert.match(ready.body, /hook\.ready is an agent's own/)
 
@@ -517,7 +517,7 @@ describe("the TCP listener", () => {
 
         assert.strictEqual(unlinked.edges.length, 2)
 
-        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finished: 1 })
+        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finishedAt: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
 
@@ -526,15 +526,17 @@ describe("the TCP listener", () => {
         }
 
         const archived = (yield* call("POST", `/api/project/${other.projectId}/archive`, {})) as {
-          readonly id: string
+          readonly projectId: string
         }
 
-        assert.strictEqual(archived.id, other.projectId)
+        assert.strictEqual(archived.projectId, other.projectId)
 
         const listed = (query: string) =>
           call("GET", `/api/project${query}`).pipe(
             Effect.map((rows) =>
-              (rows as { readonly data: ReadonlyArray<{ readonly id: string }> }).data.map((row) => row.id),
+              (rows as { readonly data: ReadonlyArray<{ readonly projectId: string }> }).data.map(
+                (row) => row.projectId,
+              ),
             ),
           )
 
@@ -573,16 +575,16 @@ describe("the TCP listener", () => {
             }),
           )
 
-        const replied = (yield* ok("POST", `/api/attention/${asked.id}/reply`, {
+        const replied = (yield* ok("POST", `/api/attention/${asked.attentionId}/reply`, {
           message: "the first",
-        })) as { readonly id: string }
+        })) as { readonly attentionId: string }
 
-        assert.strictEqual(replied.id, asked.id)
+        assert.strictEqual(replied.attentionId, asked.attentionId)
         assert.isArray(((yield* ok("GET", "/api/agent/outdated")) as { readonly data: unknown }).data)
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 
-        const noProject = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
+        const noProject = yield* call("POST", `/api/attention/${asked.attentionId}/reply`, { message: "again" })
         assert.strictEqual(noProject.status, 403)
         assert.match(noProject.body, /attention\.reply acts on a project/)
       }),

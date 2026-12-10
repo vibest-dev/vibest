@@ -38,13 +38,15 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
           const item = yield* attention.get(project.id, params.attentionId)
 
           if (item.resolvedAt !== null)
-            return yield* new Attention.InvalidAttention({ message: `${item.id} is already resolved` })
+            return yield* new Attention.InvalidAttention({ message: `${item.attentionId} is already resolved` })
 
           if (item.sessionId === null)
-            return yield* new Attention.InvalidAttention({ message: `${item.id} names no session to reply to` })
+            return yield* new Attention.InvalidAttention({
+              message: `${item.attentionId} names no session to reply to`,
+            })
           yield* sessions.send(item.sessionId, payload.message, yield* actor)
 
-          return yield* attention.get(project.id, item.id)
+          return yield* attention.get(project.id, item.attentionId)
         }),
       )
       .handle("attention.resolve", ({ payload }) =>
@@ -61,7 +63,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
 
           const rows = yield* attention.list(project?.id, query.resolved === true, page)
 
-          return pageReply(pageOf(rows, page.limit, (item) => [item.updatedAt, item.id]))
+          return pageReply(pageOf(rows, page.limit, (item) => [item.updatedAt, item.attentionId]))
         }),
       )
   }),

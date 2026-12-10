@@ -375,14 +375,14 @@ func (v *AmbiguousSessionEncoded) UnmarshalJSON(data []byte) error {
 type AttentionId = string
 
 type AttentionInfo struct {
-	Id         AttentionId `json:"id"`
-	ProjectId  string      `json:"projectId"`
-	SessionId  *string     `json:"sessionId" vibest:"nullable"`
-	IssueId    *IssueId    `json:"issueId" vibest:"nullable"`
-	Summary    string      `json:"summary"`
-	CreatedAt  Float       `json:"createdAt"`
-	UpdatedAt  Float       `json:"updatedAt"`
-	ResolvedAt *Float      `json:"resolvedAt" vibest:"nullable"`
+	AttentionId AttentionId `json:"attentionId"`
+	ProjectId   string      `json:"projectId"`
+	SessionId   *string     `json:"sessionId" vibest:"nullable"`
+	IssueId     *IssueId    `json:"issueId" vibest:"nullable"`
+	Summary     string      `json:"summary"`
+	CreatedAt   Float       `json:"createdAt"`
+	UpdatedAt   Float       `json:"updatedAt"`
+	ResolvedAt  *Float      `json:"resolvedAt" vibest:"nullable"`
 }
 
 func (v AttentionInfo) MarshalJSON() ([]byte, error) {
@@ -436,8 +436,8 @@ func (v *AttentionPage) UnmarshalJSON(data []byte) error {
 }
 
 type AttentionResolveInput struct {
-	Id  *string `json:"id,omitzero"`
-	All *bool   `json:"all,omitzero"`
+	AttentionId *string `json:"attentionId,omitzero"`
+	All         *bool   `json:"all,omitzero"`
 }
 
 func (v AttentionResolveInput) MarshalJSON() ([]byte, error) {

@@ -9,7 +9,13 @@ type Listed = { sessionId: string; issues: Array<string>; state: string }
 
 type IssueDetail = Omit<Issue, "sessions"> & { sessions: Array<Listed> }
 
-type Item = { id: string; sessionId: string | null; issueId: string | null; summary: string; resolvedAt: number | null }
+type Item = {
+  attentionId: string
+  sessionId: string | null
+  issueId: string | null
+  summary: string
+  resolvedAt: number | null
+}
 
 const ANSWER = "choose-a-please"
 
@@ -147,13 +153,16 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(asked!.resolvedAt === null, "the worker's own reply resolved its item")
 
-        const replied = await w.json<Item>(["attention", "reply", asked!.id, "--", ANSWER], cwd)
+        const replied = await w.json<Item>(["attention", "reply", asked!.attentionId, "--", ANSWER], cwd)
         expect(replied.resolvedAt !== null, `reply: ${JSON.stringify(replied)}`)
         const afterReply = await open()
-        expect(!afterReply.some((i) => i.id === asked!.id), `open after the reply: ${JSON.stringify(afterReply)}`)
+        expect(
+          !afterReply.some((i) => i.attentionId === asked!.attentionId),
+          `open after the reply: ${JSON.stringify(afterReply)}`,
+        )
         const all = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
         expect(
-          all.some((i) => i.id === asked!.id && i.resolvedAt !== null),
+          all.some((i) => i.attentionId === asked!.attentionId && i.resolvedAt !== null),
           `--all: ${JSON.stringify(all)}`,
         )
 
@@ -171,7 +180,7 @@ const checks: ReadonlyArray<Check> = [
         const docs = await w.json<Item>(["attention", "open", "review the docs", "--issue", "2"], cwd)
         await w.ok(["issue", "update", "2", "--status", "canceled"], cwd)
         const items = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
-        const closed = items.find((item) => item.id === docs.id)
+        const closed = items.find((item) => item.attentionId === docs.attentionId)
         expect(
           closed !== undefined && closed.resolvedAt !== null,
           `a canceled issue left its item open: ${JSON.stringify(closed)}`,

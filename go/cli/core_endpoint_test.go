@@ -358,7 +358,7 @@ func TestIssueLsGetCreateUpdateMatchHTTPContractAndStdout(t *testing.T) {
 
 func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}`
+	item := `{"attentionId":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}`
 	list := "[" + item + "]"
 	page := `{"data":` + list + `,"cursor":{}}`
 	checks := []struct{ cmd, method, route, body, resp string }{
@@ -366,7 +366,7 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 		{"attention ls --all", "GET", "/api/attention?resolved=true", "", page},
 		{"attention open Review --issue 35", "POST", "/api/attention", `{"summary":"Review","issueId":"35"}`, item},
 		{"attention reply att_1 Approved", "POST", "/api/attention/att_1/reply", `{"message":"Approved"}`, item},
-		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"id":"att_1"}`, page},
+		{"attention resolve att_1", "POST", "/api/attention/resolve", `{"attentionId":"att_1"}`, page},
 		{"attention resolve --all", "POST", "/api/attention/resolve", `{"all":true}`, page},
 	}
 	for _, c := range checks {
@@ -382,7 +382,7 @@ func TestAttentionLsGetOpenReplyResolveAndEmptyReplyGuard(t *testing.T) {
 
 func TestAttentionReplyReadsStdinAndRejectsBlankStdin(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}`
+	item := `{"attentionId":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}`
 	server := spawnOneShotServer(t, h.sock, "200 OK", item)
 	out := h.cmd("attention", "reply", "att_1", "-").input([]byte("Approved from stdin")).run(t)
 	req := server.one(t)
