@@ -114,8 +114,8 @@ export const DeclarationsResult = Schema.Struct({
 
 export type DeclarationsResult = typeof DeclarationsResult.Type
 
-export class UnavailableError extends GuidedError<UnavailableError>()(
-  "CodeModeUnavailableError",
+export class Unavailable extends GuidedError<Unavailable>()(
+  "CodeModeUnavailable",
   {
     message: Schema.String,
   },
