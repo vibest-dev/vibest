@@ -1,6 +1,7 @@
+import { ConfigFile } from "@vibest/schema/config-file"
 import { Layout } from "@vibest/schema/layout"
 import { ProjectCloneFailed } from "@vibest/schema/project"
-import { Config, Effect, FileSystem, Option, Path, Predicate } from "effect"
+import { Config, Effect, FileSystem, Option, Path, Schema } from "effect"
 
 import { safeRepositoryDirectory } from "../paths.ts"
 import { PluginLoader } from "../plugin/sources.ts"
@@ -23,13 +24,11 @@ const configuredBase = Effect.gen(function* () {
     catch: () => refused(`${layout.config} is not valid JSON`),
   })
 
-  const configured = Predicate.isObject(raw) && "cloneDirectory" in raw ? raw.cloneDirectory : undefined
+  const config = yield* Schema.decodeUnknownEffect(Schema.Struct({ cloneDirectory: ConfigFile.fields.cloneDirectory }))(
+    raw,
+  ).pipe(Effect.mapError(() => refused(`${layout.config}: cloneDirectory is not a string`)))
 
-  if (configured === undefined) return DEFAULT_CLONE_DIRECTORY
-
-  if (!Predicate.isString(configured)) return yield* refused(`${layout.config}: cloneDirectory is not a string`)
-
-  return configured
+  return config.cloneDirectory ?? DEFAULT_CLONE_DIRECTORY
 })
 
 export const cloneDestination = Effect.fn("Project.cloneDestination")(function* (

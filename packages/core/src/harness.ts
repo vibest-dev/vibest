@@ -136,7 +136,7 @@ export const make = Effect.gen(function* () {
   const plugins = envHarnesses || embedded || beside
   const searchPath = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":").filter(Boolean)
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
-  const stablePlugins = layout === undefined || !plugins ? undefined : path.join(layout.home, "harnesses")
+  const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
 
   if (stablePlugins !== undefined && plugins && stablePlugins !== plugins)
     yield* linkStable(fs, path, stablePlugins, plugins)

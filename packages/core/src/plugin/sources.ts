@@ -1,5 +1,6 @@
 import type { Plugin as PromisePlugin } from "@vibest/plugin"
 import type { Plugin as EffectPlugin } from "@vibest/plugin/effect"
+import { ConfigFile } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -48,18 +49,9 @@ interface Collected {
   readonly listings: Set<string>
 }
 
-const ConfigEntry = Schema.Union([
-  Schema.String,
-  Schema.Struct({ package: Schema.String, options: Schema.optional(Schema.Record(Schema.String, Schema.Json)) }),
-])
+const PluginConfig = Schema.Struct({ plugins: ConfigFile.fields.plugins, concurrency: ConfigFile.fields.concurrency })
 
-const ConfigFile = Schema.Struct({
-  plugins: Schema.optional(Schema.Array(ConfigEntry)),
-  concurrency: Schema.optional(Schema.Json),
-  tcpListener: Schema.optional(Schema.Boolean),
-})
-
-type ConfigFile = typeof ConfigFile.Type
+type PluginConfig = typeof PluginConfig.Type
 
 const PackageManifest = Schema.fromJsonString(Schema.Struct({ name: Schema.String, exports: Schema.Json }))
 
@@ -141,7 +133,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
   const layout = yield* Layout
   const loader = yield* PluginLoader
   const imported = new Map<string, Imported>()
-  let lastConfig: ConfigFile = { plugins: [] }
+  let lastConfig: PluginConfig = { plugins: [] }
   let warnedConfiguredRuntime = false
 
   const sha = (bytes: Uint8Array) => digest.digestHex(Digest.sha256, bytes)
@@ -303,7 +295,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
           )
         }),
       ),
-      Effect.flatMap(Schema.decodeUnknownEffect(ConfigFile)),
+      Effect.flatMap(Schema.decodeUnknownEffect(PluginConfig)),
       Effect.tap((config) => Effect.sync(() => (lastConfig = config))),
       Effect.tapError((e) =>
         Effect.logWarning(`${layout.config} ignored, keeping its last valid plugins: ${messageOf(e)}`),

@@ -10,6 +10,7 @@ import {
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
 import { protocolMismatch } from "@vibest/protocol/protocol"
+import { ConfigFile } from "@vibest/schema/config-file"
 import { envFlag } from "@vibest/schema/env-flag"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
@@ -47,11 +48,7 @@ export type Endpoint = typeof Endpoint.Type
 
 export class Service extends Context.Service<Service, Option.Option<Endpoint>>()("vibest/TcpListener") {}
 
-const ConfigFile = Schema.Struct({
-  tcpListener: Schema.optional(Schema.Boolean),
-})
-
-const decodeConfig = Schema.decodeUnknownOption(ConfigFile)
+const decodeConfig = Schema.decodeUnknownOption(Schema.Struct({ tcpListener: ConfigFile.fields.tcpListener }))
 const Callers = Data.taggedEnum<CallerIdentity>()
 
 declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }

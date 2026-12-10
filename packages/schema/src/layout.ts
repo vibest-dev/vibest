@@ -29,6 +29,13 @@ export class Layout extends Context.Service<
     readonly projects: string
     readonly config: string
     readonly plugins: string
+    readonly mcpConfig: string
+    readonly secrets: string
+    readonly secretKey: string
+    readonly harnesses: string
+    readonly cache: string
+    readonly toolOutput: string
+    readonly heap: string
     readonly scratchRoot: string
     readonly allocationWorktree: (repository: string, name: string) => string
     readonly project: (projectId: string) => string
@@ -60,6 +67,13 @@ export class Layout extends Context.Service<
         projects: path.join(home, ProjectFolder.projects),
         config: path.join(home, "vibest.json"),
         plugins: path.join(home, "plugins"),
+        mcpConfig: path.join(home, "mcp.json"),
+        secrets: path.join(home, "secrets.enc"),
+        secretKey: path.join(home, "secrets.key"),
+        harnesses: path.join(home, "harnesses"),
+        cache: path.join(home, "cache"),
+        toolOutput: path.join(home, "tool-output"),
+        heap: path.join(home, "heap"),
         scratchRoot: resolvedScratch,
         allocationWorktree: (repository, name) => path.join(home, "worktrees", repository, name),
         project: (projectId) => path.join(home, ProjectFolder.projects, projectId),

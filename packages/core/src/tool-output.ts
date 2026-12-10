@@ -3,7 +3,7 @@ import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Predicate, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { Spill } from "./spill.ts"
@@ -12,7 +12,6 @@ export * as ToolOutput from "./tool-output.ts"
 
 export const MAX_LINES = 2_000
 export const MAX_BYTES = 50 * 1024
-export const DIRECTORY = "tool-output"
 
 const encoder = new TextEncoder()
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
@@ -209,10 +208,9 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
     const layout = yield* Layout
     const spill = yield* Spill.Service
-    const defaultDir = path.join(layout.home, DIRECTORY)
+    const defaultDir = layout.toolOutput
 
     const projects = yield* fs
       .readDirectory(layout.scratchRoot)
