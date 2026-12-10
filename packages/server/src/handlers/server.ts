@@ -8,8 +8,8 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { CAPABILITIES, GENERATION } from "@vibest/protocol/protocol"
-import type { ServerIdentity } from "@vibest/protocol/schemas"
 import { pageReply } from "@vibest/schema/page"
+import type { Server } from "@vibest/schema/server"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Predicate } from "effect"
@@ -22,7 +22,7 @@ import { UpdateCheck } from "../update-check.ts"
 
 export * as ServerHandlers from "./server.ts"
 
-export class Identity extends Context.Service<Identity, ServerIdentity>()("vibest/ServerIdentity") {}
+export class Identity extends Context.Service<Identity, Server.Identity>()("vibest/ServerIdentity") {}
 
 export const identityNode = LayerNode.unbound(Identity)
 

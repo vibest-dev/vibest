@@ -89,7 +89,7 @@ func attachCommand(argv []string, hc string) []string {
 	return out
 }
 
-func runtimeDoctor(client *api.Client) ([]api.RuntimeDoctorPageDataItem, error) {
+func runtimeDoctor(client *api.Client) ([]api.RuntimeCheck, error) {
 	var rows api.RuntimeDoctorResponse
 	err := client.PostJSON(api.EndpointRuntimeDoctor.Path, api.RuntimeDoctorRequest{Harnesses: []string{}}, &rows)
 	return rows.Data, err

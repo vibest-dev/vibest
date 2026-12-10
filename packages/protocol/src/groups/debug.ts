@@ -1,5 +1,4 @@
-import { LocalPath } from "@vibest/schema/local-path"
-import { Schema } from "effect"
+import { Debug } from "@vibest/schema/debug"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -8,13 +7,8 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.debug").add(
   HttpApiEndpoint.post("debug.heapDump", "/api/debug/heap-dump", {
-    payload: Schema.Struct({
-      path: Schema.optional(LocalPath).annotate({
-        description:
-          "Path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot.",
-      }),
-    }),
-    success: Schema.Struct({ path: Schema.String }),
+    payload: Debug.HeapDumpInput,
+    success: Debug.HeapDump,
     error: [InvalidRequest, HeapSnapshotExists, HeapSnapshotUnwritable],
   }).pipe(
     described("Write a heap snapshot", "agent", {

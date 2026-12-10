@@ -45,10 +45,10 @@ import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/effect"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
-import { NOT_CHECKED, type ServerIdentity } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { MachineKind } from "@vibest/schema/machine"
+import { Server } from "@vibest/schema/server"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { ServerHandlers } from "@vibest/server/handlers/server"
 import { HeapDump } from "@vibest/server/heap-dump"
@@ -374,7 +374,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
     [
       PlatformNode.layout.replace(home),
       App.node.replace(Layer.succeed(App.Service, { version: "test" })),
-      UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(NOT_CHECKED))),
+      UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(Server.NOT_CHECKED))),
       HeapDump.snapshotNode.replace(Layer.succeed(HeapDump.Snapshot, () => new Uint8Array())),
       Runtimes.node.replace(runtimes),
       Harness.node.replace(harnessLayer()),
@@ -434,7 +434,7 @@ export interface TestOptions extends FakeRuntimeOptions {
     sessionStore: SessionStore.Interface,
     bus: Bus.Interface,
   ) => Session.Interface
-  readonly identity?: ServerIdentity
+  readonly identity?: Server.Identity
   readonly version?: string
   readonly machineKind?: MachineKind
 }
