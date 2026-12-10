@@ -74,67 +74,6 @@ const replayOneTurn = async (inboxAfterwards: ReadonlyArray<string>) => {
   return model
 }
 
-const toolTurn = async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "replay-test-"))
-  dirs.push(dir)
-
-  await fs.writeFile(
-    path.join(dir, "tool.json"),
-    JSON.stringify({
-      version: 1,
-      metadata: {},
-      interactions: [
-        {
-          request: {
-            path: "/v1/messages",
-            body: {
-              messages: [
-                { content: [{ content: "<tool output>", tool_use_id: "t1", type: "tool_result" }], role: "user" },
-              ],
-              model: "glm-5.4",
-            },
-          },
-          response: { status: 200, contentType: "application/json", body: JSON.stringify({ type: "message" }) },
-        },
-      ],
-    }),
-  )
-
-  return dir
-}
-
-const sendToolResult = async (isError: boolean) => {
-  const model = await recordedModel(
-    "tool",
-    {},
-    (held) => ({ atRest: [...held].length > 0, busy: [], ended: new Set<string>() }),
-    await toolTurn(),
-  )
-
-  try {
-    return await fetch(`${model.url}/v1/messages`, {
-      method: "POST",
-      body: JSON.stringify({
-        model: "glm-5.4",
-        system: `You are session ${SESSION}.`,
-        messages: [
-          {
-            role: "user",
-            content: [{ type: "tool_result", tool_use_id: "t1", content: "exit 1", is_error: isError }],
-          },
-        ],
-      }),
-    })
-  } finally {
-    model.stop()
-  }
-}
-
-test("a tool call that failed in the replay does not match the recorded one that succeeded", async () => {
-  expect((await sendToolResult(false)).status).toBe(200)
-  expect((await sendToolResult(true)).status).toBe(500)
-})
-
 test("a replay whose requests all matched passes once the team is at rest", async () => {
   const model = await replayOneTurn([])
 

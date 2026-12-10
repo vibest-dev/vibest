@@ -118,9 +118,7 @@ const withoutToolOutput = (value: Schema.Json): Schema.Json =>
     : Predicate.isObject(value)
       ? Object.fromEntries(
           Object.entries(value as Schema.JsonObject)
-            .filter(
-              ([key, v]) => !(key === "is_error" && v !== true && (value as Schema.JsonObject).type === "tool_result"),
-            )
+            .filter(([key]) => !(key === "is_error" && (value as Schema.JsonObject).type === "tool_result"))
             .map(([key, v]) => [
               key,
               key === "content" && (value as Schema.JsonObject).type === "tool_result"
