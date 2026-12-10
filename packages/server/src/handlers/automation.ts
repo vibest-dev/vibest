@@ -49,6 +49,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
               message: `session ${caller.sessionId} runs on another machine; it creates its automations there`,
             })
           const project = yield* checks.project("automation.create")
+          const actor = yield* checks.actor
 
           const action =
             payload.action.type === "code"
@@ -63,7 +64,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
               ...payload,
               action,
               projectId: project.id,
-              actor: AutomationSchema.actorFor(undefined),
+              actor,
             })
 
           if (payload.trigger.type === "event") {
@@ -80,7 +81,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
           return yield* automation.create({
             ...payload,
             action,
-            actor: AutomationSchema.actorFor(caller.sessionId),
+            actor,
             projectId: project.id,
           })
         }),

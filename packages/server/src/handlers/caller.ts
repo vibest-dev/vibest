@@ -15,7 +15,7 @@ import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
-import type { Actor, SessionActor, UserActor } from "@vibest/schema/event"
+import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
@@ -72,7 +72,7 @@ export const make = Effect.gen(function* () {
   const git = yield* Git.Service
   const remoteStore = yield* RemoteStore.Service
 
-  const actorOf = (c: CallerIdentity, forwarded?: SessionActor): Effect.Effect<Actor> =>
+  const actorOf = (c: CallerIdentity, forwarded?: SessionActor): Effect.Effect<SessionActor | UserActor> =>
     Effect.gen(function* () {
       if (Predicate.isTagged(c, "Session")) return yield* remoteStore.sessionActorOf(c.sessionId)
 

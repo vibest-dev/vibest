@@ -1,6 +1,6 @@
 {
-  "protocol": 42,
-  "generation": 12,
+  "protocol": 43,
+  "generation": 13,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "42"
+      "version": "43"
     },
     "paths": {
       "/api/project/location": {
@@ -26818,8 +26818,16 @@
                   ]
                 },
                 "sessionId": {
-                  "type": "string",
-                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                  "type": "string"
+                },
+                "agent": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "machine": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -26836,6 +26844,22 @@
                   "enum": [
                     "user"
                   ]
+                },
+                "harness": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "harnessSessionId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "app": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "appSessionId": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "required": [

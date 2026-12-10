@@ -537,7 +537,10 @@ func (v *AutomationActionPrompt) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationActorSession struct {
-	SessionId string `json:"sessionId"`
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
 }
 
 func (v AutomationActorSession) MarshalJSON() ([]byte, error) {
@@ -548,7 +551,12 @@ func (v *AutomationActorSession) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AutomationActorUser struct{}
+type AutomationActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
 
 func (v AutomationActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)

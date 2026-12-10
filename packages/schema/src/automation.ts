@@ -2,7 +2,8 @@ import { Duration, Option, Schema } from "effect"
 
 import { CodeMode } from "./codemode.ts"
 import { GuidedError } from "./error.ts"
-import { generatedId, SessionId, SessionReference } from "./id.ts"
+import { SessionActor, UserActor } from "./event.ts"
+import { generatedId, SessionReference } from "./id.ts"
 
 export * as Automation from "./automation.ts"
 
@@ -168,20 +169,14 @@ export const CodeSend = Schema.Struct({
 
 export type CodeSend = typeof CodeSend.Type
 
-export const Actor = Schema.Union([
-  Schema.Struct({ type: Schema.tag("session"), sessionId: SessionId }),
-  Schema.Struct({ type: Schema.tag("user") }),
-]).pipe(
-  Schema.toTaggedUnion("type"),
-  Schema.annotate({ identifier: "AutomationActor", description: "Who created the automation" }),
-)
+export const Actor = Schema.Union([SessionActor, UserActor]).annotate({
+  identifier: "AutomationActor",
+  description: "Who created the automation",
+})
 
 export type Actor = typeof Actor.Type
 
 export const actorSessionId = (actor: Actor) => (actor.type === "session" ? actor.sessionId : undefined)
-
-export const actorFor = (sessionId: SessionId | undefined): Actor =>
-  sessionId === undefined ? { type: "user" } : { type: "session", sessionId }
 
 export const CodeResult = Schema.Struct({
   state: optional(Schema.Json),
