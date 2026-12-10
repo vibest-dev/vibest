@@ -178,7 +178,7 @@ const waiter =
 
 const fullIntegration: Check = {
   id: "H25",
-  title: `Codex on herdr-core with vibest's hooks: the first task completes with its reply; a send is typed as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same Codex session, which still has its history; vibest interrupt ends an execution interrupted; a model API error ends the execution lost, since Codex runs no hook for it, and the next send completes`,
+  title: `Codex on herdr-core with vibest's hooks: the first task completes with its reply; a send is typed as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same Codex session, which still has its history; vibest interrupt ends an execution interrupted once the pane stops working, and a send made as soon as it returns is typed as its own execution; a model API error ends the execution lost, since Codex runs no hook for it, and the next send completes`,
   run: async (w) => {
     const c = await codexWorld(w, "cxhc")
     const ids: Array<string> = []

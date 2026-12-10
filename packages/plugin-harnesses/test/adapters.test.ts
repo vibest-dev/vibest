@@ -330,7 +330,7 @@ describe("HarnessAdapter", () => {
     assert.includeMembers([...fresh], ["--no-daemon", "--dangerously-bypass-hook-trust"])
     assert.deepStrictEqual(
       fresh.filter((arg) => arg.startsWith("hooks.")).map((arg) => arg.slice(0, arg.indexOf("="))),
-      ["hooks.SessionStart", "hooks.UserPromptSubmit", "hooks.PreToolUse", "hooks.Stop", "hooks.Interrupt"],
+      ["hooks.SessionStart", "hooks.UserPromptSubmit", "hooks.PreToolUse", "hooks.Stop"],
     )
     assert.include(
       fresh.find((arg) => arg.startsWith("hooks.Stop=")),
@@ -349,16 +349,12 @@ describe("HarnessAdapter", () => {
     assert.deepStrictEqual(Harness.harnessArgv(codex, { ...input, resume: true }, message).slice(-2), ["--", message])
   })
 
-  it("codex's execution ends at its own Stop with the last reply or at Interrupt; a subagent's is none", () => {
+  it("codex's execution ends at its own Stop with the last reply; a subagent's and an Interrupt are none", () => {
     const end = codex.executionEnd!
     const stop = { hook_event_name: "Stop", session_id: "s1", last_assistant_message: "done" }
     assert.deepStrictEqual(end(stop), { reply: "done", harnessSessionId: "s1" })
     assert.deepStrictEqual(end({ ...stop, last_assistant_message: null }), { reply: "", harnessSessionId: "s1" })
-    assert.deepStrictEqual(end({ hook_event_name: "Interrupt", session_id: "s1" }), {
-      reply: "",
-      interrupted: true,
-      harnessSessionId: "s1",
-    })
+    assert.isUndefined(end({ hook_event_name: "Interrupt", session_id: "s1" }))
     assert.deepStrictEqual(end({ ...stop, executionId: 6 }), { reply: "done", harnessSessionId: "s1", executionId: 6 })
     assert.isUndefined(end({ ...stop, agent_id: "a1" }))
     assert.isUndefined(end({ hook_event_name: "PostModelRequest", session_id: "s1", status: "failed" }))
