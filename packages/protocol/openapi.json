@@ -1,6 +1,6 @@
 {
-  "protocol": 45,
-  "generation": 15,
+  "protocol": 46,
+  "generation": 16,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "45"
+      "version": "46"
     },
     "paths": {
       "/api/project/location": {
@@ -161,25 +161,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "ProjectInfo",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "projectId": {
-                        "type": "string",
-                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "directory": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "projectId",
-                      "directory"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/ProjectInfo"
                   }
                 }
               }
@@ -294,17 +280,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "directory": {
-                      "type": "string",
-                      "format": "local-path"
-                    }
-                  },
-                  "required": [
-                    "directory"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ProjectAddInput"
                 }
               }
             },
@@ -330,25 +306,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "ProjectInfo",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "projectId": {
-                        "type": "string",
-                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "directory": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "projectId",
-                      "directory"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/ProjectInfo"
                   }
                 }
               }
@@ -1132,36 +1094,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "ProjectFolder",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "directory": {
-                        "type": "string"
-                      },
-                      "preferences": {
-                        "type": "string"
-                      },
-                      "notes": {
-                        "type": "string"
-                      },
-                      "memory": {
-                        "type": "string"
-                      },
-                      "artifacts": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "directory",
-                      "preferences",
-                      "notes",
-                      "memory",
-                      "artifacts"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/ProjectFolder"
                   }
                 }
               }
@@ -2068,7 +2005,7 @@
           "x-cli": {
             "command": "ls",
             "brief": "List sessions that have not exited, as JSON",
-            "about": "Sessions that have not exited, as JSON: each session's agent, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. vibest result has the full task; vibest ls --issue lists the sessions on an issue",
+            "about": "Sessions that have not exited, as JSON: each session's agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
             "fields": {
               "stopped": {
                 "help": "Include sessions that are not running, archived ones too",
@@ -17080,92 +17017,7 @@
                                 "projects": {
                                   "type": "array",
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "projectId": {
-                                        "type": "string",
-                                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                      },
-                                      "directory": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "status": {
-                                        "type": "string",
-                                        "enum": [
-                                          "blocked",
-                                          "done",
-                                          "working",
-                                          "idle"
-                                        ]
-                                      },
-                                      "repositories": {
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "path": {
-                                              "type": "string"
-                                            },
-                                            "identity": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                }
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "path",
-                                            "identity"
-                                          ],
-                                          "additionalProperties": false
-                                        }
-                                      },
-                                      "openAttentionCount": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          }
-                                        ]
-                                      },
-                                      "machine": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "projectId",
-                                      "directory",
-                                      "status",
-                                      "repositories",
-                                      "openAttentionCount"
-                                    ],
-                                    "additionalProperties": false
+                                    "$ref": "#/components/schemas/ProjectInfo"
                                   }
                                 },
                                 "sessions": {
@@ -17290,92 +17142,7 @@
                                   ]
                                 },
                                 "project": {
-                                  "type": "object",
-                                  "properties": {
-                                    "projectId": {
-                                      "type": "string",
-                                      "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                    },
-                                    "directory": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "status": {
-                                      "type": "string",
-                                      "enum": [
-                                        "blocked",
-                                        "done",
-                                        "working",
-                                        "idle"
-                                      ]
-                                    },
-                                    "repositories": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "object",
-                                        "properties": {
-                                          "path": {
-                                            "type": "string"
-                                          },
-                                          "identity": {
-                                            "anyOf": [
-                                              {
-                                                "type": "string"
-                                              },
-                                              {
-                                                "type": "null"
-                                              }
-                                            ]
-                                          }
-                                        },
-                                        "required": [
-                                          "path",
-                                          "identity"
-                                        ],
-                                        "additionalProperties": false
-                                      }
-                                    },
-                                    "openAttentionCount": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "machine": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "projectId",
-                                    "directory",
-                                    "status",
-                                    "repositories",
-                                    "openAttentionCount"
-                                  ],
-                                  "additionalProperties": false
+                                  "$ref": "#/components/schemas/ProjectInfo"
                                 }
                               },
                               "required": [
@@ -19935,6 +19702,83 @@
             "outcome",
             "summary",
             "endedAt"
+          ],
+          "additionalProperties": false
+        },
+        "ProjectInfo": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "directory": {
+              "type": "string"
+            },
+            "archivedAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repositories": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProjectRepository"
+              }
+            },
+            "machine": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "projectId",
+            "directory",
+            "archivedAt",
+            "repositories"
+          ],
+          "additionalProperties": false
+        },
+        "ProjectRepository": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "path",
+            "identity"
           ],
           "additionalProperties": false
         },
@@ -28259,46 +28103,41 @@
           ],
           "additionalProperties": false
         },
+        "ProjectFolder": {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": "string"
+            },
+            "preferences": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "memory": {
+              "type": "string"
+            },
+            "artifacts": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "directory",
+            "preferences",
+            "notes",
+            "memory",
+            "artifacts"
+          ],
+          "additionalProperties": false
+        },
         "ProjectPage": {
           "type": "object",
           "properties": {
             "data": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "projectId": {
-                    "type": "string",
-                    "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                  },
-                  "directory": {
-                    "type": "string"
-                  },
-                  "archivedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "projectId",
-                  "directory",
-                  "archivedAt"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/ProjectInfo"
               }
             },
             "cursor": {
@@ -28433,6 +28272,19 @@
           "required": [
             "_tag",
             "message"
+          ],
+          "additionalProperties": false
+        },
+        "ProjectAddInput": {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "type": "string",
+              "format": "local-path"
+            }
+          },
+          "required": [
+            "directory"
           ],
           "additionalProperties": false
         }

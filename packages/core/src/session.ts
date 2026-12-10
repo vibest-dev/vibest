@@ -96,10 +96,10 @@ const unreadableGit = (error: string): SessionSchema.Git => ({
   unknown: error,
 })
 
-const LIST_TASK = 500
+const TASK_CUT = 500
 
-const listTask = (task: string | null) =>
-  task !== null && task.length > LIST_TASK ? `${task.slice(0, LIST_TASK - 1)}…` : task
+const taskOf = (task: string | null) =>
+  task !== null && task.length > TASK_CUT ? `${task.slice(0, TASK_CUT - 1)}…` : task
 
 const executionOf = (row: SessionRow): SessionSchema.Execution | null => {
   if (row.openExecution !== null)
@@ -332,7 +332,7 @@ export const make = Effect.gen(function* () {
       })),
     )
 
-  const infos = (rows: ReadonlyArray<SessionRow>, waiting: ReadonlySet<string>, cut: boolean) =>
+  const infos = (rows: ReadonlyArray<SessionRow>, waiting: ReadonlySet<string>) =>
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
@@ -345,8 +345,6 @@ export const make = Effect.gen(function* () {
           worktreeOf(row).pipe(
             Effect.orElseSucceed(() => ""),
             Effect.map((directory): SessionSchema.Info => {
-              const task = briefs.get(row.id)?.task ?? null
-
               return {
                 sessionId: row.id,
                 projectId: row.projectId,
@@ -361,7 +359,7 @@ export const make = Effect.gen(function* () {
                 directory,
                 terminal: terminalOf(row),
                 to: resolveEdgeRefs(edges.get(row.id) ?? [], machineNames),
-                task: cut ? listTask(task) : task,
+                task: taskOf(briefs.get(row.id)?.task ?? null),
                 execution: executionOf(row),
                 state: stateOf(row, waiting.has(row.id)),
                 createdAt: row.createdAt,
@@ -377,7 +375,7 @@ export const make = Effect.gen(function* () {
     const row = yield* requireSession(sessionStore, id)
     const waiting = new Set(yield* sessionStore.waitQueue(id))
 
-    return (yield* infos([row], waiting, false))[0]!
+    return (yield* infos([row], waiting))[0]!
   })
 
   const result = Effect.fn("Session.result")(function* (id: string) {
@@ -399,7 +397,7 @@ export const make = Effect.gen(function* () {
     })
 
   const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
-    rowsOf(filter).pipe(Effect.flatMap(({ rows, waiting }) => infos(rows, waiting, true))),
+    rowsOf(filter).pipe(Effect.flatMap(({ rows, waiting }) => infos(rows, waiting))),
   )
 
   const statuses = Effect.fn("Session.statuses")((filter: SessionFilter = {}) =>
