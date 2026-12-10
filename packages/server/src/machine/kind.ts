@@ -1,11 +1,9 @@
 import { MachineKind } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, FileSystem, Option, Schema } from "effect"
+import { Context, Duration, Effect, FileSystem } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 export * as Kind from "./kind.ts"
-
-export const MACHINE_KIND_ENV = "VIBEST_MACHINE_KIND"
 
 const PROBE_TIMEOUT = Duration.seconds(2)
 
@@ -79,18 +77,9 @@ const CHASSIS_KINDS: ReadonlyMap<string, MachineKind> = new Map<string, MachineK
   ["36", "desktop"],
 ])
 
-const decodeMachineKind = Schema.decodeUnknownOption(MachineKind)
-
 export interface RuntimeEnv {
   readonly platform: string
   readonly release: string
-  readonly envKind?: string | undefined
-}
-
-export const parseEnvKind = (value: string | undefined): MachineKind | undefined => {
-  if (value === undefined) return undefined
-
-  return Option.getOrUndefined(decodeMachineKind(value.trim().toLowerCase()))
 }
 
 export const parseIoregProductName = (output: string): string | undefined => {
@@ -187,10 +176,6 @@ const detectLinux = (release: string) =>
 export const probeMachineKind = Effect.fn("Kind.probe")(function* (
   env: RuntimeEnv,
 ): Effect.fn.Return<MachineKind, never, FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner> {
-  const overridden = parseEnvKind(env.envKind)
-
-  if (overridden !== undefined) return overridden
-
   switch (env.platform) {
     case "darwin":
       return yield* detectDarwin
