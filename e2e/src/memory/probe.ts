@@ -33,9 +33,14 @@ const measure = async (ask: Ask) => {
 
   if (ask.snapshot) fs.writeFileSync(ask.snapshot, JSON.stringify(Bun.generateHeapSnapshot()))
   const collected = { footprint: footprint(), rss: process.memoryUsage.rss() }
-  await Bun.sleep(1_000)
-  Bun.gc(true)
-  const settled = { footprint: footprint(), heapCapacity: heapStats().heapCapacity }
+  let settled = { footprint: collected.footprint, heapCapacity: heapStats().heapCapacity, tries: 0 }
+
+  for (let last = Infinity; Math.abs(settled.footprint - last) > 262_144 && settled.tries < 10;) {
+    last = settled.footprint
+    await Bun.sleep(500)
+    Bun.gc(true)
+    settled = { footprint: footprint(), heapCapacity: heapStats().heapCapacity, tries: settled.tries + 1 }
+  }
 
   return { natural, ...collected, stats, settled }
 }
