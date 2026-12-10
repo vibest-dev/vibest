@@ -344,7 +344,7 @@ const facts = (r: SystemPromptInput) =>
     ...(r.scratchpadDir === undefined
       ? []
       : [
-          `The project scratchpad is ${r.scratchpadDir} (VIBEST_SCRATCHPAD_DIR); put temporary handoffs, task briefs, review notes, repro scripts, and scratch files here (left in OS temp after archive, cleaned by OS reboot). Reserve ${r.projectDir}/${ProjectFolder.artifacts}/ strictly for human-facing deliverables.`,
+          `The project scratchpad is ${r.scratchpadDir}; put temporary handoffs, task briefs, review notes, repro scripts, and scratch files here (left in OS temp after archive, cleaned by OS reboot). Reserve ${r.projectDir}/${ProjectFolder.artifacts}/ strictly for human-facing deliverables.`,
         ]),
     ...boardFacts(r.board),
     rosterFact(r.agents),

@@ -3,6 +3,8 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { Predicate } from "effect"
+
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
 
 const quoted = (value: string): string => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
@@ -80,20 +82,43 @@ const gitCommonDir = (env: NodeJS.ProcessEnv): Promise<{ readonly code: number; 
     child.on("close", (code) => finish(code ?? 1))
   })
 
+const directoryOf = (text: string): string | undefined => {
+  const info: unknown = JSON.parse(text)
+
+  return Predicate.hasProperty(info, "directory") && Predicate.isString(info.directory) ? info.directory : undefined
+}
+
+const callerProjectFolder = (env: NodeJS.ProcessEnv): Promise<string | undefined> =>
+  new Promise((resolve) => {
+    if (env.VIBEST_SESSION_ID === undefined || env.VIBEST_SESSION_ID === "") return resolve(undefined)
+
+    const child = childProcess.spawn(env.VIBEST_CLI_PATH || "vibest", ["api", "project.info"], {
+      env,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+
+    const out: Array<Buffer> = []
+
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk))
+    child.on("error", () => resolve(undefined))
+    child.on("close", (code) => resolve(code === 0 ? directoryOf(Buffer.concat(out).toString("utf8")) : undefined))
+  })
+
 const canonical = (dir: string): Promise<string> => fs.realpath(dir).catch(() => path.resolve(dir))
 
 export const isolationProfile = async (env: NodeJS.ProcessEnv): Promise<string> => {
   const common = await gitCommonDir(env)
   const primary = common.code === 0 ? path.dirname(common.stdout.trim()) : undefined
+  const projectDir = await callerProjectFolder(env)
 
   const deny = isolationDeny({
     homeVibest: path.join(os.homedir(), ".vibest"),
     ...(primary !== undefined && primary !== path.parse(primary).root && { primaryCheckout: primary }),
     repoRoot: REPO_ROOT,
-    ...(process.env.VIBEST_SCRATCHPAD_DIR !== undefined &&
-      process.env.VIBEST_SCRATCHPAD_DIR !== "" && { scratchpad: process.env.VIBEST_SCRATCHPAD_DIR }),
-    ...(process.env.VIBEST_PROJECT_DIR !== undefined &&
-      process.env.VIBEST_PROJECT_DIR !== "" && { projectDir: process.env.VIBEST_PROJECT_DIR }),
+    ...(projectDir !== undefined && {
+      projectDir,
+      scratchpad: path.join(os.tmpdir(), `vibest-${os.userInfo().uid}`, path.basename(projectDir), "scratchpad"),
+    }),
   })
 
   const denied: Array<string> = []

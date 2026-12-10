@@ -7,7 +7,7 @@ when a session starts in a Project, a folder still named `memories/` is folded i
 `memory/` is not there yet, `memories/` is renamed. If both are present, each file under `memories/` moves to the same
 path in `memory/` when that path is free; an identical file is dropped; a file that differs is kept beside the existing
 one as `<name>.from-memories-<UTC timestamp><ext>`, and that name is logged. `memories/` does not remain. Each Project also gets a
-shared temporary scratchpad (`VIBEST_SCRATCHPAD_DIR`, under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`,
+shared temporary scratchpad (under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, also named in the session facts,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
 handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
 when it counts as working.
